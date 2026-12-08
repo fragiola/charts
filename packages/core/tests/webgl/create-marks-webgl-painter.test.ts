@@ -5,8 +5,8 @@ import { marksToBuffers } from "../../src/marks/create-mark-buffers-builder.ts";
 import type { Mark } from "../../src/marks/mark.ts";
 import { createMarksWebglPainter } from "../../src/webgl/create-marks-webgl-painter.ts";
 import { tessellateBuffers } from "../../src/webgl/tessellate-buffers.ts";
+import { everyShapeMarks } from "../fixtures/every-shape-marks.ts";
 import { fakeGl, fakeWebglCanvas, fakeWebglHost } from "../fixtures/fake-gl.ts";
-import { everyShapeMarks } from "../fixtures/family-views.ts";
 import { drag, shapesChart, wheel } from "../fixtures/shapes-chart.ts";
 
 const FILLED: MarkStyle = { fill: "red", stroke: "blue", lineWidth: 2 };

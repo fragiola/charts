@@ -3,6 +3,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createTestLayout } from "../../core/tests/fixtures/test-layout.ts";
 import {
     type CanvasHost,
     ChartMarksCanvas,
@@ -13,7 +14,6 @@ import {
     type ChartContextValue,
     createChartData,
 } from "../src/index.ts";
-import { createPolarLayout } from "../src/polar.ts";
 import { Capture, fakeHost } from "./fixtures/chart.tsx";
 
 afterEach(() => {
@@ -66,11 +66,12 @@ describe("ChartMarksCanvas and Chart.Marks hovered", () => {
                 document={{
                     version: 1,
                     axes: [],
-                    series: [{ id: "share", kind: "pie" }],
+                    // a kind that names no axes: the layout places the series
+                    series: [{ id: "share", kind: "calendar" }],
                 }}
                 data={data}
                 host={fakeHost()}
-                layout={createPolarLayout()}
+                layout={createTestLayout()}
             >
                 <ChartMarksCanvas
                     host={host}
@@ -88,13 +89,20 @@ describe("ChartMarksCanvas and Chart.Marks hovered", () => {
         expect(canvas.width).toBe(2000);
         expect(new Set(fills)).toEqual(new Set(["teal"]));
         expect(painterRef.current?.stats()).toMatchObject({
-            marks: 3,
+            // a bar and a dot per point
+            marks: 6,
             batches: 1,
         });
         const layer = container.querySelector('[data-testid="hovered"]');
         expect(layer?.children).toHaveLength(0);
+        const second = into.current?.engine
+            .get("view")
+            .layout?.marks.find((mark) => mark.index === 1 && !mark.part);
         act(() => {
-            into.current?.engine.run("hover-at", { x: 600, y: 210 });
+            into.current?.engine.run("hover-at", {
+                x: second?.x ?? Number.NaN,
+                y: second?.y ?? Number.NaN,
+            });
         });
         expect(layer?.children).toHaveLength(1);
         expect(layer?.firstElementChild?.getAttribute("data-index")).toBe("1");

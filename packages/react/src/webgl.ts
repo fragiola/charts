@@ -8,11 +8,6 @@ export {
     type ChartMarksWebglState,
 } from "./webgl/chart-marks-webgl.tsx";
 export {
-    ChartScene,
-    type ChartSceneProps,
-    type ChartSceneState,
-} from "./webgl/chart-scene.tsx";
-export {
     ChartWebgl,
     type ChartWebglProps,
     type ChartWebglState,

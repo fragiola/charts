@@ -10,11 +10,12 @@ import {
     materializeMark,
     shapeAt,
 } from "../../src/marks/materialize-mark.ts";
-import { everyShapeMarks, familyViews } from "../fixtures/family-views.ts";
+import { everyShapeMarks } from "../fixtures/every-shape-marks.ts";
+import { layoutViews } from "../fixtures/layout-views.ts";
 
 describe("mark buffers", () => {
-    it("hold every family's marks and give them back as the same objects", () => {
-        for (const { name, view } of familyViews()) {
+    it("hold every layout view's marks and give them back as the same objects", () => {
+        for (const { name, view } of layoutViews()) {
             expect(view.marks.length, name).toBeGreaterThan(0);
             const buffers = marksToBuffers(view.marks);
             expect(buffers.count, name).toBe(view.marks.length);

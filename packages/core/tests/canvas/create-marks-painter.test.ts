@@ -1,41 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { createMarksPainter } from "../../src/canvas/create-marks-painter.ts";
 import { traceMark } from "../../src/canvas/trace-mark.ts";
-import { createChartData } from "../../src/data/create-chart-data.ts";
-import { createChartEngine } from "../../src/engine/chart-engine.ts";
-import { createChartModel } from "../../src/model/create-chart-model.ts";
-import { createPolarLayout } from "../../src/polar/create-polar-layout.ts";
 import {
     fakeCanvas,
     fakeCanvasHost,
     fakeContext,
 } from "../fixtures/fake-canvas.ts";
-import { createFakeHost, fakeElement } from "../fixtures/fake-host.ts";
+import { testChart, values } from "../fixtures/layout-views.ts";
 
-function pie() {
-    const data = createChartData();
-    data.set("share", {
-        x: Float64Array.of(0, 1, 2),
-        y: Float64Array.of(1, 1, 2),
-    });
-    const layout = createPolarLayout();
-    const model = createChartModel(
-        { version: 1, axes: [], series: [{ id: "share", kind: "pie" }] },
-        { commands: layout.commands },
-    );
-    const engine = createChartEngine({
-        model,
-        data,
-        host: createFakeHost().host,
-        layout,
-    });
-    engine.adapter.attach(fakeElement());
-    return { engine, model, data };
-}
+/** three bars and their dots: the test layout over one series */
+const bars = () => testChart({ share: values(1, 1, 2) });
 
 describe("the marks painter", () => {
     it("draws a layout's marks in batches of one look, at the pixel ratio", () => {
-        const { engine, data } = pie();
+        const { engine, data } = bars();
         const canvas = fakeCanvas();
         const canvasHost = fakeCanvasHost();
         const big = { fill: "red" };
@@ -49,38 +27,39 @@ describe("the marks painter", () => {
         expect([canvas.canvas.width, canvas.canvas.height]).toEqual([
             1000, 400,
         ]);
-        // slices 0 and 1 share a look: one path; slice 2 another
+        // points 0 and 1 share a look: one path for their bars and dots; point 2 another
         expect(painter.stats()).toMatchObject({
             paints: 1,
-            marks: 3,
+            marks: 6,
             batches: 2,
         });
         const fills = canvas.named("fill");
         expect(fills.map((call) => call.fillStyle)).toEqual(["blue", "red"]);
         expect(canvas.named("stroke")).toHaveLength(1);
+        expect(canvas.named("rect")).toHaveLength(3);
         expect(canvas.named("arc")).toHaveLength(3);
         // a data change repaints; a hover does not
         canvas.clear();
-        data.set("share", {
-            x: Float64Array.of(0, 1),
-            y: Float64Array.of(1, 3),
-        });
+        data.set("share", values(1, 3));
         expect(painter.stats().paints).toBe(2);
         painter.destroy();
-        data.set("share", { x: Float64Array.of(0), y: Float64Array.of(1) });
+        data.set("share", values(1));
         expect(painter.stats().paints).toBe(2);
     });
 
     it("skips the marks the style returns null for", () => {
-        const { engine } = pie();
+        const { engine } = bars();
         const canvas = fakeCanvas();
+        const red = { fill: "red" };
         const painter = createMarksPainter({
             engine,
             canvas: canvas.canvas,
             host: fakeCanvasHost().host,
-            style: (mark) => (mark.index === 0 ? { fill: "red" } : null),
+            style: (mark) => (mark.index === 0 ? red : null),
         });
+        // the first point's bar and dot, one look: one path
         expect(painter.stats().batches).toBe(1);
+        expect(canvas.named("rect")).toHaveLength(1);
         expect(canvas.named("arc")).toHaveLength(1);
     });
 

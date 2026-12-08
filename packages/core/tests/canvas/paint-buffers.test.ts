@@ -15,6 +15,7 @@ import {
 } from "../../src/marks/create-mark-buffers-builder.ts";
 import type { Mark } from "../../src/marks/mark.ts";
 import { materializeMark } from "../../src/marks/materialize-mark.ts";
+import { everyShapeMarks } from "../fixtures/every-shape-marks.ts";
 import {
     type ContextCall,
     fakeCanvas,
@@ -22,7 +23,7 @@ import {
     fakeContext,
 } from "../fixtures/fake-canvas.ts";
 import { input } from "../fixtures/fake-host.ts";
-import { everyShapeMarks, familyViews } from "../fixtures/family-views.ts";
+import { layoutViews } from "../fixtures/layout-views.ts";
 import { referencePaint } from "../fixtures/reference-marks.ts";
 import { drag, shapesChart, wheel } from "../fixtures/shapes-chart.ts";
 
@@ -43,9 +44,9 @@ const plain = (calls: readonly ContextCall[]) =>
     }));
 
 describe("the buffer painter", () => {
-    it("draws every shape kind as the direct paint of its marks does, on every family", () => {
+    it("draws every shape kind as the direct paint of its marks does, on every layout view", () => {
         for (const { name, view } of [
-            ...familyViews(),
+            ...layoutViews(),
             {
                 name: "moved",
                 view: { marks: everyShapeMarks() },

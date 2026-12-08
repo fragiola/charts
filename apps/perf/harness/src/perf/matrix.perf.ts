@@ -1,9 +1,8 @@
 // Epic H (#44): every playground scenario the other specs leave out, each beside its ECharts or
 // ECharts GL page: the first render, then a wheel zoom, a drag pan and a pointer sweep where the
-// chart has them (the polar, hierarchy, flow and band-only bar charts have no zoom axis: hover
-// only), unthrottled and at 4× CPU. A gallery is measured on its first chart; its baseline page
-// draws the same set. The hidden harness pages (contract-bare, contract-families,
-// pipeline-shapes, perf-placeholder) have no counterpart and are not compared. A report only:
+// chart has them (the band-only bar charts have no zoom axis: hover only), unthrottled and at 4× CPU. A gallery is measured on its first chart; its baseline page
+// draws the same set. The hidden harness pages (contract-bare, pipeline-shapes,
+// perf-placeholder) have no counterpart and are not compared. A report only:
 // docs/reports/data/<scenario>.json, never a gate (AGENTS.md rule 8).
 import { type Locator, type Page, test } from "@playwright/test";
 import { BASELINE, PLAYGROUND } from "../ports.ts";
@@ -36,48 +35,12 @@ const HOVER: readonly Interaction[] = ["pointer-sweep"];
 
 const MATRIX: readonly MatrixEntry[] = [
     {
-        scenario: "polar-gallery",
-        renderer: "fragiola-svg",
-        target: plotIn("chart-pie"),
-        baseline: "/echarts/polar",
-        baselineTarget: byTestId("chart-pie"),
-        interactions: HOVER,
-    },
-    {
-        scenario: "stats-gallery",
-        renderer: "fragiola-svg",
-        target: plotIn("chart-histogram"),
-        baseline: "/echarts/stats",
-        baselineTarget: byTestId("chart-histogram"),
-    },
-    {
         scenario: "bars-composition",
         renderer: "fragiola-svg",
         target: plotIn("bars-grouped"),
         baseline: "/echarts/bars",
         baselineTarget: byTestId("bars-grouped"),
         interactions: HOVER,
-    },
-    {
-        scenario: "hierarchy-gallery",
-        renderer: "fragiola-svg",
-        target: plotIn("chart-treemap"),
-        baseline: "/echarts/treemap",
-        interactions: HOVER,
-    },
-    {
-        scenario: "sankey",
-        renderer: "fragiola-svg",
-        target: plotIn("chart-sankey"),
-        baseline: "/echarts/sankey",
-        interactions: HOVER,
-    },
-    {
-        scenario: "globe",
-        renderer: "fragiola-svg",
-        target: plotIn("chart-globe"),
-        baseline: "/echarts-gl/globe",
-        baselineRenderer: "echarts-gl",
     },
     {
         scenario: "a11y-line",

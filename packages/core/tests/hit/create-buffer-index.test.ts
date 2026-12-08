@@ -13,7 +13,7 @@ import { shapeBounds } from "../../src/marks/mark-hit.ts";
 import { materializeMark } from "../../src/marks/materialize-mark.ts";
 import { createLinearScale } from "../../src/scale/create-linear-scale.ts";
 import { createLogScale } from "../../src/scale/create-log-scale.ts";
-import { familyViews } from "../fixtures/family-views.ts";
+import { layoutViews } from "../fixtures/layout-views.ts";
 import { referenceView } from "../fixtures/reference-marks.ts";
 
 /** pixels over a view's frame and a margin, every `step`, and at each mark's edges and slop */
@@ -48,8 +48,8 @@ const id = (mark: Mark | null) =>
         : null;
 
 describe("the spatial index over buffers", () => {
-    it("answers every hit as mark-hit does over the marks, on every family", () => {
-        for (const { name, view, slop } of familyViews()) {
+    it("answers every hit as mark-hit does over the marks, on every layout view", () => {
+        for (const { name, view, slop } of layoutViews()) {
             const reference = referenceView({
                 marks: view.marks,
                 frame: view.frame,
@@ -73,7 +73,7 @@ describe("the spatial index over buffers", () => {
     });
 
     it("answers through a transform as over the transformed marks", () => {
-        for (const { name, view, slop } of familyViews()) {
+        for (const { name, view, slop } of layoutViews()) {
             const buffers = marksToBuffers(view.marks);
             const transform = affineTransform(1.7, -40, 1.7, 25);
             const moved = buffers.runs.flatMap((run) =>
@@ -100,7 +100,7 @@ describe("the spatial index over buffers", () => {
     });
 
     it("hits arcs as drawn under axes of unequal scales (a radius by the size factor)", () => {
-        for (const { name, view, slop } of familyViews()) {
+        for (const { name, view, slop } of layoutViews()) {
             const buffers = marksToBuffers(view.marks);
             const transform = affineTransform(3, -400, 0.5, 60);
             const moved = buffers.runs.flatMap((run) =>
@@ -154,26 +154,31 @@ describe("the spatial index over buffers", () => {
         }
     });
 
-    it("leaves out the marks that answer no hit, as the family's own view", () => {
-        const stats = familyViews().find(
-            (entry) => entry.name === "candlestick",
-        );
-        if (!stats) throw new Error();
-        const buffers = marksToBuffers(stats.view.marks);
+    it("leaves out the marks that answer no hit, as a view over the other marks", () => {
+        const [test] = layoutViews();
+        if (!test) throw new Error();
+        const buffers = marksToBuffers(test.view.marks);
         const buffered = createBufferView({
             buffers,
-            frame: stats.view.frame,
-            slop: stats.slop,
+            frame: test.view.frame,
+            slop: test.slop,
             hittable: (run, i) =>
-                buffers.parts[columnAt(run.part, i) - 1] !== "volume",
+                buffers.parts[columnAt(run.part, i) - 1] !== "dot",
         });
-        for (const [px, py] of probes(stats.view, 3)) {
-            expect(id(buffered.hit(px, py))).toBe(id(stats.view.hit(px, py)));
+        const bars = test.view.marks.filter((mark) => mark.part !== "dot");
+        expect(bars.length).toBeLessThan(test.view.marks.length);
+        const reference = referenceView({
+            marks: bars,
+            frame: test.view.frame,
+            slop: test.slop,
+        });
+        for (const [px, py] of probes(test.view, 3)) {
+            expect(id(buffered.hit(px, py))).toBe(id(reference.hit(px, py)));
         }
     });
 
     it("finds the marks in a pixel box as a scan of their bounds does", () => {
-        for (const { name, view } of familyViews()) {
+        for (const { name, view } of layoutViews()) {
             const buffers = marksToBuffers(view.marks);
             const index = createBufferIndex(buffers);
             const transform = identityTransform();
@@ -252,8 +257,8 @@ describe("a point's mark in a buffer view", () => {
             r: 1,
         });
 
-    it("is the point's first mark in drawing order, on every family", () => {
-        for (const { name, view } of familyViews()) {
+    it("is the point's first mark in drawing order, on every layout view", () => {
+        for (const { name, view } of layoutViews()) {
             const buffered = createBufferView({
                 buffers: marksToBuffers(view.marks),
                 frame: view.frame,

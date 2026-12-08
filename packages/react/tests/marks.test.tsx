@@ -1,7 +1,9 @@
-// The layout parts (Q8): `Chart.Marks` and `Chart.Guides` render a family's marks from the
-// engine's layout view, with their state as data-* and no text of their own.
+// The layout parts (Q8): `Chart.Marks` and `Chart.Guides` render a layout's marks from the
+// engine's layout view, with their state as data-* and no text of their own. The layout is the
+// core's test layout: a bar and a dot (the part `"dot"`) per point, a baseline per series.
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { createTestLayout } from "../../core/tests/fixtures/test-layout.ts";
 import {
     Chart,
     type ChartContextValue,
@@ -9,18 +11,18 @@ import {
     createChartData,
     type Mark,
 } from "../src/index.ts";
-import { createPolarLayout } from "../src/polar.ts";
 import { Capture, fakeHost } from "./fixtures/chart.tsx";
 
 afterEach(cleanup);
 
-const PIE: ChartDocument = {
+const BARS: ChartDocument = {
     version: 1,
     axes: [],
-    series: [{ id: "share", kind: "pie" }],
+    // a kind that names no axes: the layout places the series (decision 41)
+    series: [{ id: "share", kind: "calendar" }],
 };
 
-function pieData() {
+function barsData() {
     const data = createChartData();
     data.set("share", {
         x: Float64Array.of(0, 1, 2),
@@ -29,16 +31,17 @@ function pieData() {
     return data;
 }
 
-function Pie(props: {
+function Bars(props: {
     into: { current: ChartContextValue | null };
+    document?: ChartDocument;
     children?: React.ReactNode;
 }) {
     return (
         <Chart.Root
-            document={PIE}
-            data={pieData()}
+            document={props.document ?? BARS}
+            data={barsData()}
             host={fakeHost()}
-            layout={createPolarLayout({ innerRadius: 0.5 })}
+            layout={createTestLayout()}
         >
             <Chart.Plot>
                 <Chart.Guides />
@@ -51,15 +54,18 @@ function Pie(props: {
 }
 
 describe("Chart.Marks and Chart.Mark", () => {
-    it("renders a path per slice with its shape and point as data-*", () => {
+    it("renders a path per mark with its shape, part and point as data-*", () => {
         const into = { current: null as ChartContextValue | null };
-        const { container } = render(<Pie into={into} />);
+        const { container } = render(<Bars into={into} />);
         const marks = container.querySelectorAll('[data-chart-part="mark"]');
-        expect(marks).toHaveLength(3);
-        expect(marks[0]?.getAttribute("data-shape")).toBe("arc");
+        expect(marks).toHaveLength(6);
+        expect(marks[0]?.getAttribute("data-shape")).toBe("rect");
         expect(marks[0]?.getAttribute("data-series-id")).toBe("share");
-        expect(marks[2]?.getAttribute("data-index")).toBe("2");
-        expect(marks[0]?.getAttribute("d")).toMatch(/^M.*A.*Z$/);
+        expect(marks[0]?.hasAttribute("data-part")).toBe(false);
+        expect(marks[1]?.getAttribute("data-shape")).toBe("circle");
+        expect(marks[1]?.getAttribute("data-part")).toBe("dot");
+        expect(marks[5]?.getAttribute("data-index")).toBe("2");
+        expect(marks[0]?.getAttribute("d")).toMatch(/^M.*Z$/);
         expect(container.textContent).toBe("");
     });
 
@@ -76,37 +82,51 @@ describe("Chart.Marks and Chart.Mark", () => {
             value: 1,
         };
         const { container } = render(
-            <Pie into={into}>
+            <Bars into={into}>
                 <svg aria-hidden="true">
                     <Chart.Mark mark={polygon} data-testid="polygon" />
                 </svg>
-            </Pie>,
+            </Bars>,
         );
         expect(
             container
                 .querySelector('[data-testid="polygon"]')
                 ?.getAttribute("fill-rule"),
         ).toBe("evenodd");
-        const arcs = container.querySelectorAll('[data-shape="arc"]');
-        expect(arcs[0]?.getAttribute("fill-rule")).toBeNull();
+        const rects = container.querySelectorAll('[data-shape="rect"]');
+        expect(rects[0]?.getAttribute("fill-rule")).toBeNull();
     });
 
     it("shows selection, hover, focus and explosion as data-* from the model and engine", () => {
         const into = { current: null as ChartContextValue | null };
-        const { container } = render(<Pie into={into} />);
+        // the explosion comes with the document: its command belongs to a family (not in v1)
+        const { container } = render(
+            <Bars
+                into={into}
+                document={{
+                    ...BARS,
+                    exploded: [{ seriesId: "share", index: 2 }],
+                }}
+            />,
+        );
         const chart = into.current as ChartContextValue;
+        const second = chart.engine
+            .get("view")
+            .layout?.marks.find((mark) => mark.index === 1 && !mark.part);
         act(() => {
             chart.model.run("selection.set", {
                 points: [{ seriesId: "share", index: 1 }],
             });
-            chart.model.run("slice.explode", { seriesId: "share", index: 2 });
             chart.model.run("point.focus", { seriesId: "share", index: 0 });
-            // 3 o'clock, inside the ring: the second slice
-            chart.engine.run("hover-at", { x: 650, y: 210 });
+            // the middle of the second bar
+            chart.engine.run("hover-at", {
+                x: second?.x ?? Number.NaN,
+                y: second?.y ?? Number.NaN,
+            });
         });
         const mark = (index: number) =>
             container.querySelector(
-                `[data-chart-part="mark"][data-index="${index}"]`,
+                `[data-chart-part="mark"][data-index="${index}"]:not([data-part])`,
             );
         expect(mark(1)?.hasAttribute("data-selected")).toBe(true);
         expect(mark(1)?.hasAttribute("data-hovered")).toBe(true);
@@ -119,14 +139,14 @@ describe("Chart.Marks and Chart.Mark", () => {
         const into = { current: null as ChartContextValue | null };
         const seen: Mark[] = [];
         const { container } = render(
-            <Pie into={into}>
+            <Bars into={into}>
                 <Chart.Marks selected data-testid="selected">
                     {(mark) => {
                         seen.push(mark);
                         return <Chart.Mark mark={mark} className="ring" />;
                     }}
                 </Chart.Marks>
-            </Pie>,
+            </Bars>,
         );
         const layer = container.querySelector('[data-testid="selected"]');
         expect(layer?.children).toHaveLength(0);
@@ -135,6 +155,7 @@ describe("Chart.Marks and Chart.Mark", () => {
                 points: [{ seriesId: "share", index: 2 }],
             });
         });
+        // the selected point's mark: its first in drawing order (the bar)
         expect(layer?.children).toHaveLength(1);
         expect(layer?.firstElementChild?.getAttribute("class")).toBe("ring");
         expect(seen.at(-1)?.index).toBe(2);
@@ -142,37 +163,24 @@ describe("Chart.Marks and Chart.Mark", () => {
 });
 
 describe("Chart.Guides", () => {
-    it("renders a radar's rings, spokes and areas, filtered by kind", () => {
-        const data = createChartData();
-        data.set("r", {
-            x: Float64Array.of(0, 1, 2),
-            y: Float64Array.of(3, 6, 9),
-        });
+    it("renders the layout's guides, filtered by kind, with their series as data-*", () => {
+        const into = { current: null as ChartContextValue | null };
         const { container } = render(
-            <Chart.Root
-                document={{
-                    version: 1,
-                    axes: [],
-                    series: [{ id: "r", kind: "radar" }],
-                }}
-                data={data}
-                host={fakeHost()}
-                layout={createPolarLayout()}
-            >
-                <Chart.Plot>
-                    <Chart.Guides kind="spoke" data-testid="spokes" />
-                    <Chart.Guides />
-                </Chart.Plot>
-            </Chart.Root>,
+            <Bars into={into}>
+                <Chart.Guides kind="baseline" data-testid="baselines" />
+            </Bars>,
         );
         expect(
             container.querySelectorAll(
-                '[data-testid="spokes"] [data-chart-part="guide"]',
+                '[data-testid="baselines"] [data-chart-part="guide"]',
             ),
-        ).toHaveLength(3);
+        ).toHaveLength(1);
         expect(
-            container.querySelector('[data-kind="area"][data-series-id="r"]'),
+            container.querySelector(
+                '[data-kind="baseline"][data-series-id="share"]',
+            ),
         ).not.toBeNull();
+        expect(container.querySelector('[data-kind="frame"]')).not.toBeNull();
         expect(container.textContent).toBe("");
     });
 });

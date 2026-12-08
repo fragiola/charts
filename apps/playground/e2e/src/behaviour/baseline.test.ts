@@ -20,8 +20,6 @@ for (const library of ["echarts", "uplot"]) {
 
 // Epic H: the pages added so every playground scenario has an ECharts counterpart
 for (const path of [
-    "/echarts/polar",
-    "/echarts/stats",
     "/echarts/bars",
     "/echarts/days",
     "/echarts/line-1m-area",
@@ -29,7 +27,6 @@ for (const path of [
     "/echarts/synced",
     "/echarts/live-feed",
     "/echarts/walk-5k",
-    "/echarts-gl/globe",
 ]) {
     test(`the baseline renders ${path}`, async ({ page }) => {
         await page.goto(`${BASELINE}${path}`);
