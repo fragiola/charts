@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { summarizeProfile } from "../e2e/src/perf/cpu-profile.ts";
-import { isHardwareRenderer, softwareMessage } from "../e2e/src/perf/gpu.ts";
+import { summarizeProfile } from "../apps/perf/harness/src/perf/cpu-profile.ts";
+import {
+    isHardwareRenderer,
+    softwareMessage,
+} from "../apps/perf/harness/src/perf/gpu.ts";
 
 describe("isHardwareRenderer", () => {
     it.each([

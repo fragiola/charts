@@ -52,22 +52,22 @@ describe("the source layout check", () => {
         expect(
             isLooseSourceFile("packages/core/src/scale/create-linear-scale.ts"),
         ).toBe(false);
-        expect(isLooseSourceFile("playground/src/main.tsx")).toBe(false);
+        expect(isLooseSourceFile("apps/playground/src/main.tsx")).toBe(false);
     });
 
     it("reports each bad name once, with the folder it belongs to", () => {
         expect(
             layoutProblems([
                 "packages/core/src/scale/LinearScale.ts",
-                "playground/src/scenarios/Bad_Dir/a.tsx",
-                "playground/src/scenarios/Bad_Dir/b.tsx",
+                "apps/playground/src/scenarios/Bad_Dir/a.tsx",
+                "apps/playground/src/scenarios/Bad_Dir/b.tsx",
                 ".github/workflows/CI.yml",
                 "packages/react/src/foo.ts",
                 "packages/react/src/components/chart-line.tsx",
             ]),
         ).toEqual([
             "packages/core/src/scale/LinearScale.ts: not kebab-case",
-            "playground/src/scenarios/Bad_Dir: not kebab-case",
+            "apps/playground/src/scenarios/Bad_Dir: not kebab-case",
             expect.stringMatching(
                 /^packages\/react\/src\/foo\.ts: a package's src\/ root/,
             ),

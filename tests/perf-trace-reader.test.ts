@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readTrace, type TraceEvent } from "../e2e/src/perf/trace-reader.ts";
+import {
+    readTrace,
+    type TraceEvent,
+} from "../apps/perf/harness/src/perf/trace-reader.ts";
 
 const WINDOW = {
     startMark: "poc:interaction:start",

@@ -1,17 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SCENARIOS } from "../playground/src/scenarios/scenarios.ts";
+import { SCENARIOS } from "../apps/playground/src/scenarios/scenarios.ts";
 
 const scenariosDir = join(
     import.meta.dirname,
     "..",
+    "apps",
     "playground",
     "src",
     "scenarios",
 );
 
-/** The scenario folders: every directory of playground/src/scenarios. */
+/** The scenario folders: every directory of apps/playground/src/scenarios. */
 function folders(): string[] {
     return readdirSync(scenariosDir, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
@@ -19,7 +20,7 @@ function folders(): string[] {
         .sort();
 }
 
-// A scenario is served at `/<id>` from `./<id>/<id>.tsx` (playground/src/app/app.tsx): the
+// A scenario is served at `/<id>` from `./<id>/<id>.tsx` (apps/playground/src/app/app.tsx): the
 // manifest, the folders and the imports must agree.
 describe("the playground manifest", () => {
     it("lists every scenario folder, and only those", () => {

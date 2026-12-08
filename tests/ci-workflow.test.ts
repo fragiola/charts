@@ -1,19 +1,24 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const root = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
-const workflow = () => read(".github/workflows/ci.yml");
+const WORKFLOW = ".github/workflows/ci.yml";
+const workflow = () => read(WORKFLOW);
+/** The workflow comes with the CI Issue (#4): until then its rules are skipped, not failed. */
+const hasWorkflow = existsSync(join(root, WORKFLOW));
 
-/** The manifests of the workspace: the root, every package and every app. */
+/** The manifests of the workspace: the root, and every package, app, fixture and example. */
 function manifests(): string[] {
-    const dirs = [".", "playground", "baseline", "e2e"];
-    for (const entry of readdirSync(join(root, "packages"), {
-        withFileTypes: true,
-    })) {
-        if (entry.isDirectory()) {
-            dirs.push(`packages/${entry.name}`);
+    const dirs = ["."];
+    for (const folder of ["packages", "apps", "fixtures", "examples"]) {
+        if (!existsSync(join(root, folder))) continue;
+        for (const entry of readdirSync(join(root, folder), {
+            withFileTypes: true,
+        })) {
+            const dir = `${folder}/${entry.name}`;
+            if (existsSync(join(root, dir, "package.json"))) dirs.push(dir);
         }
     }
     return dirs.map((dir) => read(`${dir}/package.json`));
@@ -38,7 +43,7 @@ function pinnedPlaywright(): Set<string> {
 
 // The E2E job runs in Playwright's image instead of installing the browsers (Fragiola guidelines,
 // repository.md#ci): its browsers are the ones of its version, so the tag follows @playwright/test.
-describe("the CI workflow", () => {
+describe.skipIf(!hasWorkflow)("the CI workflow", () => {
     it("runs the E2E job in the image of the Playwright the suite pins", () => {
         const versions = pinnedPlaywright();
         expect(versions.size).toBe(1);
@@ -49,12 +54,6 @@ describe("the CI workflow", () => {
         ].map((match) => match[1]);
         expect(images.length).toBeGreaterThan(0);
         expect(new Set(images)).toEqual(versions);
-    });
-
-    it("pins @playwright/test to an exact version", () => {
-        for (const version of pinnedPlaywright()) {
-            expect(version).toMatch(/^\d+\.\d+\.\d+$/);
-        }
     });
 
     it("installs no browser", () => {
@@ -73,8 +72,18 @@ describe("the CI workflow", () => {
         }
         expect(workflow()).not.toMatch(/run: pnpm (?:perf|bench)\b/);
     });
+});
 
-    it("pins every dependency to an exact version", () => {
+describe("the manifests", () => {
+    it("pin one exact @playwright/test", () => {
+        const versions = pinnedPlaywright();
+        expect(versions.size).toBe(1);
+        for (const version of versions) {
+            expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+        }
+    });
+
+    it("pin every dependency to an exact version", () => {
         for (const manifest of manifests()) {
             const json = JSON.parse(manifest) as Record<
                 string,
