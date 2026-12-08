@@ -1,6 +1,6 @@
-// From Query Builder (fragiola/query-builder, scripts/check-layout.ts), itself from Calendar
-// (fragiola/calendar), itself from Dockable (fragiola/dockable, scripts/check-layout.ts), same
-// author and licence. Fails when the repository leaves the Fragiola source layout: a tracked file
+// Adapted from Dockable (fragiola/dockable, scripts/check-layout.ts), same author and licence.
+//
+// Fails when the repository leaves the source layout (AGENTS.md, "Source layout"): a tracked file
 // or folder whose name is not kebab-case, or a source file at the root of a package's `src/` that
 // is not one of its entries. Run by `pnpm check` (`check:layout`), over `git ls-files`.
 import { execFileSync } from "node:child_process";
@@ -23,18 +23,23 @@ export const FIXED_NAMES: ReadonlySet<string> = new Set([
 export const SRC_ENTRIES: ReadonlySet<string> = new Set([
     "index.ts",
     "parts.ts",
-    "typed.ts",
-    "context.ts",
-    "public-api.ts",
+    "canvas.ts",
+    "webgl.ts",
+    "worker.ts",
+    // the chart families' opt-in entries (Epic D, decision 41)
+    "polar.ts",
+    "stats.ts",
+    "layout.ts",
+    "geo.ts",
 ]);
 
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
  * Whether one path segment follows the naming rule: kebab-case once its suffixes are removed
- * (`.test.ts`, `.d.ts`, `.directive.ts`, any extension). A leading `.` (`.github`) is a tool's
- * folder or file and is not checked; a leading `_` (`_kit`) marks a folder that is not an example,
- * and the rest of the name is checked.
+ * (`.test.ts`, `.d.ts`, `.config.ts`, any extension). A leading `.` (`.github`) is a tool's
+ * folder or file and is not checked; a leading `_` marks a folder that is not a regular one, and
+ * the rest of the name is checked.
  */
 export function isLayoutName(segment: string): boolean {
     if (FIXED_NAMES.has(segment) || segment.startsWith(".")) {
@@ -90,7 +95,7 @@ function main(): void {
     const problems = layoutProblems(paths);
     if (problems.length > 0) {
         console.error(
-            `The repository leaves the source layout (guidelines: repository.md#source-layout):\n${problems.join("\n")}`,
+            `The repository leaves the source layout (AGENTS.md, "Source layout"):\n${problems.join("\n")}`,
         );
         process.exit(1);
     }
@@ -99,7 +104,7 @@ function main(): void {
     );
 }
 
-// only when run, not when a test imports it (`import.meta.main` holds through a symlinked path)
+// only when run, not when a test imports it
 if (import.meta.main) {
     main();
 }

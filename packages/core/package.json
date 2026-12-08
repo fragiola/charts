@@ -1,0 +1,27 @@
+{
+    "name": "@poc/chart",
+    "version": "0.0.0",
+    "private": true,
+    "license": "MIT",
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        ".": "./src/index.ts",
+        "./canvas": "./src/canvas.ts",
+        "./webgl": "./src/webgl.ts",
+        "./worker": "./src/worker.ts",
+        "./polar": "./src/polar.ts",
+        "./stats": "./src/stats.ts",
+        "./layout": "./src/layout.ts",
+        "./geo": "./src/geo.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc -p tsconfig.json"
+    },
+    "devDependencies": {
+        "@poc/datasets": "workspace:*",
+        "@types/node": "26.6.11",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2"
+    }
+}
