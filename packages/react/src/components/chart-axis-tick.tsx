@@ -1,4 +1,4 @@
-import type { Tick } from "@poc/chart";
+import type { Tick } from "@fragiola/charts";
 import * as React from "react";
 import type { ChartAxisState } from "../hooks/use-chart-axis.ts";
 import {
@@ -39,7 +39,7 @@ export function ChartAxisTick(props: ChartAxisTickProps): React.ReactElement {
         state: { tick, axis },
         props: {
             ...dataAttributes({
-                "chart-part": "axis-tick",
+                "charts-part": "axis-tick",
                 dimension: axis.dimension,
                 value: tick.value,
             }),

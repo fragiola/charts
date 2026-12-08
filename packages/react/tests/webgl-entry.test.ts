@@ -1,5 +1,5 @@
 // The adapter's WebGL entry is opt-in, like the canvas entry: neither the main entry nor the
-// canvas entry reaches `@poc/chart/webgl` or the adapter's webgl folder.
+// canvas entry reaches `@fragiola/charts/webgl` or the adapter's webgl folder.
 import { readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -37,7 +37,7 @@ describe("the adapter's WebGL entry", () => {
             expect(
                 [...files.entries()]
                     .filter(([, source]) =>
-                        source.includes('"@poc/chart/webgl"'),
+                        source.includes('"@fragiola/charts/webgl"'),
                     )
                     .map(([file]) => file),
             ).toEqual([]);
@@ -48,7 +48,7 @@ describe("the adapter's WebGL entry", () => {
         const files = reached(join(src, "webgl.ts"));
         expect(
             [...files.entries()].some(([, source]) =>
-                source.includes('"@poc/chart/webgl"'),
+                source.includes('"@fragiola/charts/webgl"'),
             ),
         ).toBe(true);
     });

@@ -26,7 +26,7 @@ export function ChartAxisLine(props: ChartAxisLineProps): React.ReactElement {
         state: axis,
         props: {
             ...dataAttributes({
-                "chart-part": "axis-line",
+                "charts-part": "axis-line",
                 dimension: axis.dimension,
             }),
             ...line,

@@ -9,12 +9,12 @@ import {
     type HoverTarget,
     type SeriesDescriptor,
     type Tick,
-} from "@poc/chart-react";
+} from "@fragiola/charts-react";
 import {
     type CanvasPainter,
     ChartCanvas,
     type PaintFunction,
-} from "@poc/chart-react/canvas";
+} from "@fragiola/charts-react/canvas";
 import { useRef, useState } from "react";
 import { dataset } from "../../kit/dataset/dataset.ts";
 import { format } from "../../kit/format/format.ts";
@@ -50,10 +50,10 @@ const DOCUMENT: ChartDocument = {
 
 /** The same look as `line-1m`'s SVG lines (`stroke-[1.25]`, the series colours), as tokens. */
 const CANVAS_TOKENS = [
-    "[--chart-series-walk-1-color:var(--palette-series-1)]",
-    "[--chart-series-walk-2-color:var(--palette-series-2)]",
-    "[--chart-series-walk-3-color:var(--palette-series-3)]",
-    "[--chart-line-width:1.25]",
+    "[--charts-series-walk-1-color:var(--palette-series-1)]",
+    "[--charts-series-walk-2-color:var(--palette-series-2)]",
+    "[--charts-series-walk-3-color:var(--palette-series-3)]",
+    "[--charts-line-width:1.25]",
 ].join(" ");
 
 /** Paint function mode: a wide, faint stroke under the line, then the line. */

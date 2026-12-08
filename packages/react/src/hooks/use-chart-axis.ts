@@ -4,7 +4,7 @@ import type {
     PlotRect,
     Tick,
     TimeInterval,
-} from "@poc/chart";
+} from "@fragiola/charts";
 import { dataAttributes } from "../utils/use-render.ts";
 import { useEngineValue } from "./internal.ts";
 

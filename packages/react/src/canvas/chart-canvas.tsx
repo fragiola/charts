@@ -1,10 +1,10 @@
-import type { SeriesKind } from "@poc/chart";
+import type { SeriesKind } from "@fragiola/charts";
 import {
     type CanvasHost,
     type CanvasPainter,
     createCanvasPainter,
     type PaintFunction,
-} from "@poc/chart/canvas";
+} from "@fragiola/charts/canvas";
 import * as React from "react";
 import { useChartContext } from "../hooks/internal.ts";
 import {
@@ -50,11 +50,11 @@ function setRef<T>(ref: React.Ref<T | null> | undefined, value: T | null) {
 }
 
 /**
- * `ChartCanvas` (`@poc/chart-react/canvas`, the opt-in entry): a `canvas` over the whole root
+ * `ChartCanvas` (`@fragiola/charts-react/canvas`, the opt-in entry): a `canvas` over the whole root
  * the core's painter draws the series on, under `Chart.Plot`. It takes no pointer input: the plot
  * over it takes the gestures, and the hovered, selected and focused points are drawn there, in
  * SVG. The look comes from CSS custom properties on the canvas (token mode: give it a class that
- * sets `--chart-series-<id>-color`, ...) or from `paint`. The painter draws on the engine's
+ * sets `--charts-series-<id>-color`, ...) or from `paint`. The painter draws on the engine's
  * changes itself, never through a React render.
  */
 export function ChartCanvas(props: ChartCanvasProps): React.ReactElement {
@@ -107,7 +107,7 @@ export function ChartCanvas(props: ChartCanvasProps): React.ReactElement {
         ref: attach as React.Ref<Element>,
         props: {
             ...dataAttributes({
-                "chart-part": "canvas",
+                "charts-part": "canvas",
                 mode: paint ? "paint" : "tokens",
             }),
             "aria-hidden": true,

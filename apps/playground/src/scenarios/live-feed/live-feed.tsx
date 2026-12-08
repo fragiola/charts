@@ -18,8 +18,8 @@ import {
     type PointRef,
     type Tick,
     useChart,
-} from "@poc/chart-react";
-import { randomWalk } from "@poc/datasets";
+} from "@fragiola/charts-react";
+import { randomWalk } from "charts-datasets";
 import { useEffect, useRef, useState } from "react";
 import { announce } from "../../kit/announce/announce.ts";
 import { format } from "../../kit/format/format.ts";

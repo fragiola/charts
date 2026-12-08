@@ -85,7 +85,7 @@ describe("ChartMarksCanvas and Chart.Marks hovered", () => {
             </Chart.Root>,
         );
         const canvas = container.querySelector("canvas") as HTMLCanvasElement;
-        expect(canvas.getAttribute("data-chart-part")).toBe("marks-canvas");
+        expect(canvas.getAttribute("data-charts-part")).toBe("marks-canvas");
         expect(canvas.width).toBe(2000);
         expect(new Set(fills)).toEqual(new Set(["teal"]));
         expect(painterRef.current?.stats()).toMatchObject({

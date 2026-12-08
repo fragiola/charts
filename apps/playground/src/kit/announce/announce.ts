@@ -5,7 +5,7 @@ import type {
     ChartAnnouncement,
     KeyAction,
     KeymapEntry,
-} from "@poc/chart-react";
+} from "@fragiola/charts-react";
 
 /** How a scenario names its series and says its values. */
 export interface AnnounceVoice {

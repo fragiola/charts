@@ -73,9 +73,9 @@ export function scatterPainter(
     engine.adapter.attach(element);
     const canvas = fakeCanvas({ pixels: true });
     const page = fakeCanvasHost({
-        "--chart-series-a-color": "#ff0000",
-        "--chart-series-b-color": "#0000ff",
-        "--chart-point-size": "1",
+        "--charts-series-a-color": "#ff0000",
+        "--charts-series-b-color": "#0000ff",
+        "--charts-point-size": "1",
     });
     let time = 0;
     const surfaces: ReturnType<typeof fakeCanvas>[] = [];

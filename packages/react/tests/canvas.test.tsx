@@ -67,8 +67,8 @@ function CanvasChart(props: {
             </Chart.Layer>
             <ChartCanvas
                 host={canvasHost({
-                    "--chart-series-a-color": "red",
-                    "--chart-series-b-color": "blue",
+                    "--charts-series-a-color": "red",
+                    "--charts-series-b-color": "blue",
                 })}
                 painterRef={props.painterRef}
                 paint={props.paint}
@@ -79,13 +79,13 @@ function CanvasChart(props: {
     );
 }
 
-describe("ChartCanvas (@poc/chart-react/canvas)", () => {
+describe("ChartCanvas (@fragiola/charts-react/canvas)", () => {
     it("renders a canvas under the plot that the core's painter draws, in token mode", () => {
         const strokes = stubContext();
         const painterRef = React.createRef<CanvasPainter>();
         const { container } = render(<CanvasChart painterRef={painterRef} />);
         const canvas = container.querySelector("canvas") as HTMLCanvasElement;
-        expect(canvas.getAttribute("data-chart-part")).toBe("canvas");
+        expect(canvas.getAttribute("data-charts-part")).toBe("canvas");
         expect(canvas.getAttribute("data-mode")).toBe("tokens");
         expect(canvas.getAttribute("aria-hidden")).toBe("true");
         expect(canvas.style.pointerEvents).toBe("none");
@@ -96,9 +96,9 @@ describe("ChartCanvas (@poc/chart-react/canvas)", () => {
         expect(strokes).toEqual(["red", "blue"]);
         expect(painterRef.current?.get("paint-stats").paints).toBe(1);
         // the plot is after it: stacked over it, taking the gestures
-        expect(canvas.nextElementSibling?.getAttribute("data-chart-part")).toBe(
-            "plot",
-        );
+        expect(
+            canvas.nextElementSibling?.getAttribute("data-charts-part"),
+        ).toBe("plot");
     });
 
     it("repaints on a zoom without re-rendering the canvas element", () => {
@@ -146,12 +146,12 @@ describe("Chart.Layer and Chart.SelectedPoints", () => {
         stubContext();
         const { container } = render(<CanvasChart />);
         const layer = container.querySelector(
-            '[data-chart-part="layer"]',
+            '[data-charts-part="layer"]',
         ) as SVGSVGElement;
         expect(layer.tagName).toBe("svg");
         expect(layer.style.pointerEvents).toBe("none");
         expect(
-            layer.querySelectorAll('[data-chart-part="gridline"]').length,
+            layer.querySelectorAll('[data-charts-part="gridline"]').length,
         ).toBeGreaterThan(1);
     });
 
@@ -165,7 +165,7 @@ describe("Chart.Layer and Chart.SelectedPoints", () => {
         );
         const marks = () =>
             container.querySelectorAll(
-                '[data-chart-part="selected-points"] [data-chart-part="point"]',
+                '[data-charts-part="selected-points"] [data-charts-part="point"]',
             );
         expect(marks()).toHaveLength(0);
         act(() => {

@@ -86,7 +86,7 @@ describe("Chart.Marks on mark buffers", () => {
     it("lists every mark, and makes only the hovered one for the hover layer", () => {
         const { container, into, view } = chart();
         const all = container.querySelectorAll(
-            '[data-layer="all"] [data-chart-part="mark"]',
+            '[data-layer="all"] [data-charts-part="mark"]',
         );
         expect(all).toHaveLength(10);
         const made = view().materialized();
@@ -100,7 +100,7 @@ describe("Chart.Marks on mark buffers", () => {
             });
         });
         const hovered = container.querySelectorAll(
-            '[data-layer="hovered"] [data-chart-part="mark"]',
+            '[data-layer="hovered"] [data-charts-part="mark"]',
         );
         expect(hovered).toHaveLength(1);
         expect(hovered[0]?.getAttribute("data-index")).toBe("4");
@@ -112,10 +112,10 @@ describe("Chart.Marks on mark buffers", () => {
         const { container, frames, into } = chart();
         const layer = () =>
             container.querySelector('[data-layer="all"]') as Element;
-        const first = layer().querySelector('[data-chart-part="mark"]');
+        const first = layer().querySelector('[data-charts-part="mark"]');
         const d = first?.getAttribute("d");
         const svg = container.querySelector(
-            '[data-chart-part="plot"]',
+            '[data-charts-part="plot"]',
         ) as Element;
         fireEvent.wheel(svg, { deltaY: -200, clientX: 500, clientY: 200 });
         act(() => {
@@ -126,11 +126,11 @@ describe("Chart.Marks on mark buffers", () => {
         // the marks are those drawn at rest
         expect(
             layer()
-                .querySelector('[data-chart-part="mark"]')
+                .querySelector('[data-charts-part="mark"]')
                 ?.getAttribute("d"),
         ).toBe(d);
         expect(
-            layer().querySelectorAll('[data-chart-part="mark"]'),
+            layer().querySelectorAll('[data-charts-part="mark"]'),
         ).toHaveLength(10);
     });
 
@@ -156,7 +156,7 @@ describe("Chart.Marks on mark buffers", () => {
             const layer = () =>
                 container.querySelector('[data-layer="all"]') as Element;
             const svg = container.querySelector(
-                '[data-chart-part="plot"]',
+                '[data-charts-part="plot"]',
             ) as Element;
             fireEvent.wheel(svg, { deltaY: -200, clientX: 500, clientY: 200 });
             act(() => {

@@ -10,10 +10,10 @@ test.describe("bars-composition", () => {
         await page.goto(`${PLAYGROUND}/bars-composition`);
         const grouped = page.getByTestId("bars-grouped");
         const stacked = page.getByTestId("bars-stacked");
-        await expect(grouped.locator('[data-chart-part="bar"]')).toHaveCount(
+        await expect(grouped.locator('[data-charts-part="bar"]')).toHaveCount(
             36,
         );
-        await expect(stacked.locator('[data-chart-part="bar"]')).toHaveCount(
+        await expect(stacked.locator('[data-charts-part="bar"]')).toHaveCount(
             36,
         );
         expect((await new AxeBuilder({ page }).analyze()).violations).toEqual(
@@ -31,7 +31,7 @@ test.describe("bars-composition", () => {
         await page.goto(`${PLAYGROUND}/bars-composition`);
         const bar = page
             .getByTestId("bars-grouped")
-            .locator('[data-chart-part="bar"]')
+            .locator('[data-charts-part="bar"]')
             .nth(4);
         await expect(bar).toBeAttached();
         const box = await bar.boundingBox();
@@ -51,7 +51,7 @@ test.describe("custom-render", () => {
         await page.goto(`${PLAYGROUND}/custom-render`);
         const root = page.getByTestId("chart");
         const forecast = root.locator(
-            '[data-series-id="walk-2"][data-chart-part="line"]',
+            '[data-series-id="walk-2"][data-charts-part="line"]',
         );
         await expect(forecast).toHaveAttribute("d", /^M/);
         expect(
@@ -61,17 +61,17 @@ test.describe("custom-render", () => {
         ).not.toBe("none");
         await expect(
             root
-                .locator('[data-month-start][data-chart-part="axis-tick"]')
+                .locator('[data-month-start][data-charts-part="axis-tick"]')
                 .first(),
         ).toBeAttached();
 
         const box = await root
-            .locator('[data-chart-part="plot"]')
+            .locator('[data-charts-part="plot"]')
             .boundingBox();
         if (!box) throw new Error("no plot box");
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await expect(
-            root.locator('aside[data-chart-part="tooltip"]'),
+            root.locator('aside[data-charts-part="tooltip"]'),
         ).toBeVisible();
         await expect(page.getByTestId("readout")).toContainText(
             /Measured|Forecast/,

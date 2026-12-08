@@ -2,7 +2,7 @@
 // walks of 1 M points (`echarts.connect`), a live feed of 1 M points that grows by 100 points
 // every 100 ms and keeps its window, and the 5 000-point walk of the hybrid alignment page.
 // Configured from ECharts' documented options; nothing here is copied into packages/*.
-import { randomWalk } from "@poc/datasets";
+import { randomWalk } from "charts-datasets";
 import * as echarts from "echarts";
 import { allFinished, chartFrame, galleryFrame } from "../kit/chart-frame.ts";
 import { probe } from "../kit/probe.ts";

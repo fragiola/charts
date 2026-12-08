@@ -6,9 +6,9 @@ async function open(page: Page, scenario: string) {
     await page.goto(`${PLAYGROUND}/${scenario}`);
     const root = page.getByTestId("chart");
     await expect(
-        root.locator('[data-chart-part="line"]').first(),
+        root.locator('[data-charts-part="line"]').first(),
     ).toHaveAttribute("d", /^M/);
-    return { root, plot: root.locator('[data-chart-part="plot"]') };
+    return { root, plot: root.locator('[data-charts-part="plot"]') };
 }
 
 async function centre(page: Page, scenario: string) {
@@ -23,10 +23,10 @@ test.describe("line-1m: 3 × 1 M points in SVG", () => {
         page,
     }) => {
         const { root } = await open(page, "line-1m");
-        await expect(root.locator('[data-chart-part="line"]')).toHaveCount(3);
+        await expect(root.locator('[data-charts-part="line"]')).toHaveCount(3);
         // min-max keeps at most 4 points per pixel column: a few thousand vertices, not a million
         const vertices = await root
-            .locator('[data-chart-part="line"]')
+            .locator('[data-charts-part="line"]')
             .first()
             .evaluate(
                 (path) => (path.getAttribute("d")?.match(/L/g) ?? []).length,
@@ -34,7 +34,7 @@ test.describe("line-1m: 3 × 1 M points in SVG", () => {
         expect(vertices).toBeGreaterThan(500);
         expect(vertices).toBeLessThan(5000);
         await expect(
-            root.locator('[data-chart-part="axis-tick"]').first(),
+            root.locator('[data-charts-part="axis-tick"]').first(),
         ).toBeAttached();
         const results = await new AxeBuilder({ page }).analyze();
         expect(results.violations).toEqual([]);
@@ -44,11 +44,11 @@ test.describe("line-1m: 3 × 1 M points in SVG", () => {
         page,
     }) => {
         const { root, plot, x, y } = await centre(page, "line-1m");
-        const line = root.locator('[data-chart-part="line"]').first();
+        const line = root.locator('[data-charts-part="line"]').first();
         const full = await line.getAttribute("d");
         const ticks = () =>
             root
-                .locator('[data-axis-id="time"] [data-chart-part="axis-tick"]')
+                .locator('[data-axis-id="time"] [data-charts-part="axis-tick"]')
                 .evaluateAll((nodes) =>
                     nodes.map((node) => node.getAttribute("data-value")).join(),
                 );
@@ -79,7 +79,7 @@ test.describe("line-1m: 3 × 1 M points in SVG", () => {
     }) => {
         const { root, x, y } = await centre(page, "line-1m");
         await page.mouse.move(x, y);
-        const crosshair = root.locator('[data-chart-part="crosshair-line"]');
+        const crosshair = root.locator('[data-charts-part="crosshair-line"]');
         await expect(crosshair).toBeAttached();
         // the crosshair follows the pointer (to the point under it)
         const at = Number(await crosshair.getAttribute("x1"));
@@ -91,9 +91,9 @@ test.describe("line-1m: 3 × 1 M points in SVG", () => {
         await expect(tooltip).toBeVisible();
         await expect(tooltip).toContainText(/Alpha|Beta|Gamma/);
         await page.mouse.move(5, 5);
-        await expect(root.locator('[data-chart-part="crosshair"]')).toHaveCount(
-            0,
-        );
+        await expect(
+            root.locator('[data-charts-part="crosshair"]'),
+        ).toHaveCount(0);
         await expect(tooltip).toHaveCount(0);
     });
 
@@ -104,9 +104,13 @@ test.describe("line-1m: 3 × 1 M points in SVG", () => {
         await beta.click();
         await expect(beta).toHaveAttribute("aria-pressed", "false");
         await expect(beta).toHaveAttribute("data-hidden", "");
-        await expect(root.locator('[data-chart-part="series"]')).toHaveCount(2);
+        await expect(root.locator('[data-charts-part="series"]')).toHaveCount(
+            2,
+        );
         await expect(
-            root.locator('[data-series-id="walk-2"][data-chart-part="series"]'),
+            root.locator(
+                '[data-series-id="walk-2"][data-charts-part="series"]',
+            ),
         ).toHaveCount(0);
     });
 
@@ -117,7 +121,7 @@ test.describe("line-1m: 3 × 1 M points in SVG", () => {
         const { root } = await open(page, "line-1m");
         const stroke = () =>
             root
-                .locator('[data-chart-part="line"]')
+                .locator('[data-charts-part="line"]')
                 .first()
                 .evaluate((path) => getComputedStyle(path).stroke);
         const light = await stroke();
@@ -130,10 +134,10 @@ test.describe("line-1m-area", () => {
     test("draws each area with its line on top", async ({ page }) => {
         await page.goto(`${PLAYGROUND}/line-1m-area`);
         const root = page.getByTestId("chart");
-        await expect(root.locator('[data-chart-part="area"]')).toHaveCount(3);
-        await expect(root.locator('[data-chart-part="line"]')).toHaveCount(3);
+        await expect(root.locator('[data-charts-part="area"]')).toHaveCount(3);
+        await expect(root.locator('[data-charts-part="line"]')).toHaveCount(3);
         await expect(
-            root.locator('[data-chart-part="area"]').first(),
+            root.locator('[data-charts-part="area"]').first(),
         ).toHaveAttribute("d", /Z$/);
     });
 });

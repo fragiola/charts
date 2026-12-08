@@ -1,5 +1,5 @@
 // The contract page for e2e (hidden): every part bare, no class, no children of the app's, so the
-// test can check that each rendered element carries `data-chart-part` and nothing else of style.
+// test can check that each rendered element carries `data-charts-part` and nothing else of style.
 // The second chart covers the parts the first does not draw: bars, points, the canvas, a layer
 // under it and the selected points.
 import {
@@ -8,8 +8,8 @@ import {
     type SeriesDescriptor,
     type SeriesView,
     type Tick,
-} from "@poc/chart-react";
-import { ChartCanvas } from "@poc/chart-react/canvas";
+} from "@fragiola/charts-react";
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
 import { dataset } from "../../kit/dataset/dataset.ts";
 
 const DOCUMENT: ChartDocument = {

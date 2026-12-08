@@ -7,8 +7,8 @@ import {
     type ChartDocument,
     type ChartPointDatum,
     type Tick,
-} from "@poc/chart-react";
-import { ChartCanvas } from "@poc/chart-react/canvas";
+} from "@fragiola/charts-react";
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
 import { useId } from "react";
 import { announce } from "../../kit/announce/announce.ts";
 import { DataTablePanel } from "../../kit/data-table-panel.tsx";
@@ -50,10 +50,10 @@ const DOCUMENT: ChartDocument = {
 const CANVAS_TOKENS = [
     ...dataset.clusterIds.map(
         (id, index) =>
-            `[--chart-series-${id}-color:var(--palette-series-${index + 1})]`,
+            `[--charts-series-${id}-color:var(--palette-series-${index + 1})]`,
     ),
-    "[--chart-point-size:2]",
-    "[--chart-unselected-opacity:0.25]",
+    "[--charts-point-size:2]",
+    "[--charts-unselected-opacity:0.25]",
 ].join(" ");
 
 const formatAnnouncement = announce.formatter({

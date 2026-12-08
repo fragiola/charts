@@ -30,7 +30,7 @@ export function ChartLayer(props: ChartLayerProps): React.ReactElement {
     return useRenderElement("svg", rest, {
         state: gesture,
         props: {
-            ...dataAttributes({ "chart-part": "layer" }),
+            ...dataAttributes({ "charts-part": "layer" }),
             "aria-hidden": true,
             children: (
                 <PlotClipContext.Provider value={clipId}>

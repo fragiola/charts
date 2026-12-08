@@ -17,8 +17,8 @@ import { createLinearScale } from "../packages/core/src/scale/create-linear-scal
 import { createTimeScale } from "../packages/core/src/scale/create-time-scale.ts";
 import { linearTicks } from "../packages/core/src/tick/linear-ticks.ts";
 import { timeTicks } from "../packages/core/src/tick/time-ticks.ts";
-import { clusteredScatter } from "../packages/datasets/src/scatter/clustered-scatter.ts";
-import { randomWalk } from "../packages/datasets/src/series/random-walk.ts";
+import { clusteredScatter } from "../fixtures/datasets/src/scatter/clustered-scatter.ts";
+import { randomWalk } from "../fixtures/datasets/src/series/random-walk.ts";
 
 const dataDir = join(import.meta.dirname, "..", "docs", "reports", "data");
 const WIDTH = 2000;

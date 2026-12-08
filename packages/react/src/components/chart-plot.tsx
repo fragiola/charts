@@ -1,4 +1,4 @@
-import type { PlotRect } from "@poc/chart";
+import type { PlotRect } from "@fragiola/charts";
 import * as React from "react";
 import {
     useChartContext,
@@ -41,10 +41,10 @@ export function PlotClip(props: { id: string }) {
         (engine) => engine.get("view").plot,
     );
     return (
-        <defs data-chart-part="defs">
-            <clipPath id={props.id} data-chart-part="plot-clip">
+        <defs data-charts-part="defs">
+            <clipPath id={props.id} data-charts-part="plot-clip">
                 <rect
-                    data-chart-part="plot-clip-rect"
+                    data-charts-part="plot-clip-rect"
                     x={plot.x}
                     y={plot.y}
                     width={Math.max(0, plot.width)}
@@ -94,7 +94,7 @@ export function ChartPlot(props: ChartPlotProps): React.ReactElement {
         ref: attach,
         props: {
             ...dataAttributes({
-                "chart-part": "plot",
+                "charts-part": "plot",
                 zoomed,
                 hovering,
                 focused,

@@ -1,4 +1,4 @@
-// @poc/datasets: seeded, deterministic synthetic data for the scenarios and the benches.
+// charts-datasets: seeded, deterministic synthetic data for the scenarios and the benches.
 export {
     type CategorySeriesOptions,
     type CategorySet,

@@ -1,5 +1,5 @@
 // The primitive contract (AGENTS.md rule 3) on the built playground: every element the adapter
-// renders carries `data-chart-part`, writes no text and no accessible name, and its inline style
+// renders carries `data-charts-part`, writes no text and no accessible name, and its inline style
 // holds only structural properties. The Q6 scenarios add no cosmetic inline style of their own.
 import { expect, type Locator, test } from "@playwright/test";
 import "../perf/page-globals.ts";
@@ -34,19 +34,19 @@ function inlineStyles(root: Locator) {
 }
 
 test.describe("the primitive contract", () => {
-    test("bare parts: data-chart-part everywhere, no text, no name, structural style only", async ({
+    test("bare parts: data-charts-part everywhere, no text, no name, structural style only", async ({
         page,
     }) => {
         await page.goto(`${PLAYGROUND}/contract-bare`);
         const root = page
             .getByTestId("contract")
-            .locator('[data-chart-part="root"]');
-        await expect(root.locator('[data-chart-part="line"]')).toHaveAttribute(
+            .locator('[data-charts-part="root"]');
+        await expect(root.locator('[data-charts-part="line"]')).toHaveAttribute(
             "d",
             /^M/,
         );
         const box = await root
-            .locator('[data-chart-part="plot"]')
+            .locator('[data-charts-part="plot"]')
             .boundingBox();
         if (!box) throw new Error("no plot box");
         // a shift-drag, so the brush renders too
@@ -58,19 +58,19 @@ test.describe("the primitive contract", () => {
         });
         await page.mouse.up();
         await page.keyboard.up("Shift");
-        await expect(root.locator('[data-chart-part="brush"]')).toBeAttached();
+        await expect(root.locator('[data-charts-part="brush"]')).toBeAttached();
         // hover, so the crosshair and the tooltip render too
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await expect(
-            root.locator('[data-chart-part="crosshair-marker"]'),
+            root.locator('[data-charts-part="crosshair-marker"]'),
         ).toBeAttached();
         await expect(
-            root.locator('[data-chart-part="tooltip"]'),
+            root.locator('[data-charts-part="tooltip"]'),
         ).toBeAttached();
 
         const unmarked = await root.evaluate((element) =>
             [element, ...element.querySelectorAll("*")]
-                .filter((node) => !node.hasAttribute("data-chart-part"))
+                .filter((node) => !node.hasAttribute("data-charts-part"))
                 .map((node) => node.outerHTML.slice(0, 80)),
         );
         expect(unmarked).toEqual([]);
@@ -91,9 +91,9 @@ test.describe("the primitive contract", () => {
         await page.goto(`${PLAYGROUND}/contract-bare`);
         const root = page
             .getByTestId("contract-small")
-            .locator('[data-chart-part="root"]');
-        await expect(root.locator('[data-chart-part="bar"]')).toHaveCount(12);
-        const point = root.locator('[data-chart-part="point"]').nth(4);
+            .locator('[data-charts-part="root"]');
+        await expect(root.locator('[data-charts-part="bar"]')).toHaveCount(12);
+        const point = root.locator('[data-charts-part="point"]').nth(4);
         await expect(point).toBeAttached();
         const box = await point.boundingBox();
         if (!box) throw new Error("no point box");
@@ -101,19 +101,21 @@ test.describe("the primitive contract", () => {
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await expect(
             root.locator(
-                '[data-chart-part="selected-points"] [data-chart-part="point"]',
+                '[data-charts-part="selected-points"] [data-charts-part="point"]',
             ),
         ).toHaveCount(1);
-        await expect(root.locator('[data-chart-part="canvas"]')).toBeAttached();
+        await expect(
+            root.locator('[data-charts-part="canvas"]'),
+        ).toBeAttached();
         await expect(
             root.locator(
-                '[data-chart-part="layer"] [data-chart-part="gridline"]',
+                '[data-charts-part="layer"] [data-charts-part="gridline"]',
             ),
         ).not.toHaveCount(0);
 
         const unmarked = await root.evaluate((element) =>
             [element, ...element.querySelectorAll("*")]
-                .filter((node) => !node.hasAttribute("data-chart-part"))
+                .filter((node) => !node.hasAttribute("data-charts-part"))
                 .map((node) => node.outerHTML.slice(0, 80)),
         );
         expect(unmarked).toEqual([]);
@@ -134,27 +136,27 @@ test.describe("the primitive contract", () => {
         await page.goto(`${PLAYGROUND}/contract-bare`);
         const root = page
             .getByTestId("contract-small")
-            .locator('[data-chart-part="root"]');
-        const plot = root.locator('[data-chart-part="plot"]');
+            .locator('[data-charts-part="root"]');
+        const plot = root.locator('[data-charts-part="plot"]');
         await plot.focus();
         await page.keyboard.press("ArrowRight");
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("Enter");
         await page.keyboard.press("+");
         await expect(
-            root.locator('[data-chart-part="focus-indicator"]'),
+            root.locator('[data-charts-part="focus-indicator"]'),
         ).toBeAttached();
-        const region = root.locator('[data-chart-part="live-region"]');
+        const region = root.locator('[data-charts-part="live-region"]');
         await expect(region).toHaveAttribute("aria-live", "polite");
         // every announcement went through the app's formatter, which says nothing here
         await expect(region).toHaveText("");
         await expect(
-            root.locator('[data-chart-part="data-table-row"]'),
+            root.locator('[data-charts-part="data-table-row"]'),
         ).toHaveCount(12);
 
         const unmarked = await root.evaluate((element) =>
             [element, ...element.querySelectorAll("*")]
-                .filter((node) => !node.hasAttribute("data-chart-part"))
+                .filter((node) => !node.hasAttribute("data-charts-part"))
                 .map((node) => node.outerHTML.slice(0, 80)),
         );
         expect(unmarked).toEqual([]);
@@ -182,9 +184,9 @@ test.describe("the primitive contract", () => {
             page,
         }) => {
             await page.goto(`${PLAYGROUND}/${scenario}`);
-            const roots = page.locator('[data-chart-part="root"]');
+            const roots = page.locator('[data-charts-part="root"]');
             await expect(
-                roots.first().locator('[data-chart-part="plot"]'),
+                roots.first().locator('[data-charts-part="plot"]'),
             ).toBeAttached();
             for (const root of await roots.all()) {
                 const styles = await inlineStyles(root);

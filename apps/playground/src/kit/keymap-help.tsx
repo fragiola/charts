@@ -1,6 +1,6 @@
 // The chart's keys, listed from the engine's own keymap (`engine.get("keymap")`) with the app's
 // words for each action: the help can never drift from what the keys do.
-import { useChart } from "@poc/chart-react";
+import { useChart } from "@fragiola/charts-react";
 import { announce } from "./announce/announce.ts";
 
 export function KeymapHelp() {

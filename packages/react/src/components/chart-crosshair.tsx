@@ -1,4 +1,4 @@
-import type { Hover, PlotRect } from "@poc/chart";
+import type { Hover, PlotRect } from "@fragiola/charts";
 import * as React from "react";
 import { useEngineValue } from "../hooks/internal.ts";
 import { useChartHover } from "../hooks/use-chart-hover.ts";
@@ -67,7 +67,7 @@ function CrosshairGroup(props: ChartCrosshairProps & { hover: Hover }) {
         state,
         props: {
             ...dataAttributes({
-                "chart-part": "crosshair",
+                "charts-part": "crosshair",
                 targeted: state.targeted,
             }),
             pointerEvents: "none",
@@ -105,7 +105,7 @@ export function ChartCrosshairLine(
     return useRenderElement("line", rest, {
         state,
         props: {
-            ...dataAttributes({ "chart-part": "crosshair-line", dimension }),
+            ...dataAttributes({ "charts-part": "crosshair-line", dimension }),
             ...line,
         },
     });
@@ -127,7 +127,7 @@ export function ChartCrosshairMarker(
         state,
         props: {
             ...dataAttributes({
-                "chart-part": "crosshair-marker",
+                "charts-part": "crosshair-marker",
                 "series-id": target?.seriesId,
             }),
             cx: target?.px ?? 0,

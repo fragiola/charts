@@ -1,10 +1,10 @@
-import type { Mark } from "@poc/chart";
+import type { Mark } from "@fragiola/charts";
 import {
     type CanvasHost,
     createMarksPainter,
     type MarkStyle,
     type MarksPainter,
-} from "@poc/chart/canvas";
+} from "@fragiola/charts/canvas";
 import * as React from "react";
 import { useChartContext } from "../hooks/internal.ts";
 import {
@@ -42,7 +42,7 @@ function setRef<T>(ref: React.Ref<T | null> | undefined, value: T | null) {
 }
 
 /**
- * `ChartMarksCanvas` (`@poc/chart-react/canvas`): a `canvas` over the whole root the core's
+ * `ChartMarksCanvas` (`@fragiola/charts-react/canvas`): a `canvas` over the whole root the core's
  * marks painter draws a layout's marks on (a large network, a dense heatmap), under `Chart.Plot`.
  * The hovered, selected and focused marks stay in SVG over it (`Chart.Marks hovered`,
  * `Chart.Marks selected`, `Chart.FocusIndicator`). The look is the app's `markStyle`.
@@ -90,7 +90,7 @@ export function ChartMarksCanvas(
         state: gesture,
         ref: attach as React.Ref<Element>,
         props: {
-            ...dataAttributes({ "chart-part": "marks-canvas" }),
+            ...dataAttributes({ "charts-part": "marks-canvas" }),
             "aria-hidden": true,
         },
         style: {

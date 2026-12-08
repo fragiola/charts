@@ -22,13 +22,13 @@ import {
     type Mark,
     useChartLayout,
     useChartView,
-} from "@poc/chart-react";
+} from "@fragiola/charts-react";
 import {
     ChartMarksCanvas,
     type MarkStyle,
     traceMark,
-} from "@poc/chart-react/canvas";
-import { ChartMarksWebgl } from "@poc/chart-react/webgl";
+} from "@fragiola/charts-react/canvas";
+import { ChartMarksWebgl } from "@fragiola/charts-react/webgl";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { FrameProbe } from "../../kit/frame-probe.tsx";
 import type { ProbedPainter } from "../../kit/probe.ts";
@@ -209,7 +209,7 @@ function DirectCanvas() {
         <canvas
             ref={canvas}
             aria-hidden
-            data-chart-part="marks-direct"
+            data-charts-part="marks-direct"
             className="pointer-events-none absolute inset-0 h-full w-full"
         />
     );

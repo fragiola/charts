@@ -4,7 +4,7 @@ import {
     type LayoutView,
     relativeTransform,
     sameLayoutSpace,
-} from "@poc/chart";
+} from "@fragiola/charts";
 import * as React from "react";
 import { useChartGesture } from "../hooks/use-chart-gesture.ts";
 import { useChartLayout } from "../hooks/use-chart-layout.ts";
@@ -61,7 +61,7 @@ export function ChartGuides(props: ChartGuidesProps): React.ReactElement {
     return useRenderElement("g", rest, {
         state: { count: guides.length },
         props: {
-            ...dataAttributes({ "chart-part": "guides" }),
+            ...dataAttributes({ "charts-part": "guides" }),
             ...(step
                 ? {
                       transform: `matrix(${step.x.k} 0 0 ${step.y.k} ${step.x.t} ${step.y.t})`,

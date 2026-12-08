@@ -1,4 +1,4 @@
-// @poc/chart: the renderer-agnostic, framework-free chart core (AGENTS.md rules 1 and 2).
+// @fragiola/charts: the renderer-agnostic, framework-free chart core (AGENTS.md rules 1 and 2).
 
 export { batch } from "./commands/batch.ts";
 export { brushClear, brushSet } from "./commands/brush.ts";

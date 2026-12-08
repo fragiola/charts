@@ -14,7 +14,7 @@ import {
     type Insets,
     type PointRef,
     type Viewport,
-} from "@poc/chart";
+} from "@fragiola/charts";
 import * as React from "react";
 import {
     ChartContext,
@@ -277,7 +277,7 @@ function RootElement(
         state,
         props: {
             ...dataAttributes({
-                "chart-part": "root",
+                "charts-part": "root",
                 zoomed,
                 panning: gesture.panning,
                 brushing: gesture.brushing,

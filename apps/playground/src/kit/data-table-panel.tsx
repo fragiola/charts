@@ -1,6 +1,10 @@
 // The data table alternative: a toggle, a series picker, and `Chart.DataTable` with the app's
 // column names and formatted values. Only the rows in view are rendered, whatever the size.
-import { Chart, type ChartData, type ChartDataRow } from "@poc/chart-react";
+import {
+    Chart,
+    type ChartData,
+    type ChartDataRow,
+} from "@fragiola/charts-react";
 import { useId, useState } from "react";
 
 export function DataTablePanel(props: {

@@ -1,4 +1,4 @@
-import type { SeriesKind, SeriesView } from "@poc/chart";
+import type { SeriesKind, SeriesView } from "@fragiola/charts";
 import * as React from "react";
 import { SeriesContext, useEngineValue } from "../hooks/internal.ts";
 import {
@@ -46,7 +46,7 @@ function SeriesItem(props: {
             state,
             props: {
                 ...own,
-                "data-chart-part": "series",
+                "data-charts-part": "series",
                 children: (
                     <SeriesContext.Provider value={props.series}>
                         <MemoCall render={props.draw} args={[props.series]} />
@@ -61,7 +61,7 @@ const MemoSeriesItem = React.memo(SeriesItem);
 
 /**
  * `Chart.Series`: the series layer (a `g` clipped to the plot), and a `g` per visible series
- * (`data-chart-part="series"`, `data-series-id`, `data-kind`, `data-selected`) around the app's
+ * (`data-charts-part="series"`, `data-series-id`, `data-kind`, `data-selected`) around the app's
  * children for it.
  */
 export function ChartSeries(props: ChartSeriesProps): React.ReactElement {
@@ -76,7 +76,7 @@ export function ChartSeries(props: ChartSeriesProps): React.ReactElement {
     return useRenderElement("g", rest, {
         state: { count: series.length },
         props: {
-            "data-chart-part": "series-layer",
+            "data-charts-part": "series-layer",
             clipPath: clipId ? `url(#${clipId})` : undefined,
             children: series.map((view) => (
                 <MemoSeriesItem

@@ -10,9 +10,9 @@
         "typecheck": "tsc -p tsconfig.json"
     },
     "dependencies": {
-        "@poc/chart": "workspace:*",
-        "@poc/chart-react": "workspace:*",
-        "@poc/datasets": "workspace:*",
+        "@fragiola/charts": "workspace:*",
+        "@fragiola/charts-react": "workspace:*",
+        "charts-datasets": "workspace:*",
         "react": "19.3.1",
         "react-dom": "19.3.1"
     },

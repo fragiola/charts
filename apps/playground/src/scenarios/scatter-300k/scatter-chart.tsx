@@ -12,10 +12,10 @@ import {
     type HoverTarget,
     type SeriesDescriptor,
     type Tick,
-} from "@poc/chart-react";
-import { ChartCanvas } from "@poc/chart-react/canvas";
-import { ChartWebgl } from "@poc/chart-react/webgl";
-import { ChartWorkerCanvas } from "@poc/chart-react/worker";
+} from "@fragiola/charts-react";
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import { ChartWebgl } from "@fragiola/charts-react/webgl";
+import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
 import { use, useRef } from "react";
 import { announce } from "../../kit/announce/announce.ts";
 import { dataset } from "../../kit/dataset/dataset.ts";
@@ -66,14 +66,14 @@ const DOCUMENT: ChartDocument = {
  * clusters with no selected point fade.
  */
 const CANVAS_TOKENS = [
-    "[--chart-series-cluster-1-color:var(--palette-series-1)]",
-    "[--chart-series-cluster-2-color:var(--palette-series-2)]",
-    "[--chart-series-cluster-3-color:var(--palette-series-3)]",
-    "[--chart-series-cluster-4-color:var(--palette-series-4)]",
-    "[--chart-series-cluster-5-color:var(--palette-series-5)]",
-    "[--chart-series-cluster-6-color:var(--palette-series-6)]",
-    "[--chart-point-size:2]",
-    "[--chart-unselected-opacity:0.25]",
+    "[--charts-series-cluster-1-color:var(--palette-series-1)]",
+    "[--charts-series-cluster-2-color:var(--palette-series-2)]",
+    "[--charts-series-cluster-3-color:var(--palette-series-3)]",
+    "[--charts-series-cluster-4-color:var(--palette-series-4)]",
+    "[--charts-series-cluster-5-color:var(--palette-series-5)]",
+    "[--charts-series-cluster-6-color:var(--palette-series-6)]",
+    "[--charts-point-size:2]",
+    "[--charts-unselected-opacity:0.25]",
 ].join(" ");
 
 const xTick = (tick: Tick) => (

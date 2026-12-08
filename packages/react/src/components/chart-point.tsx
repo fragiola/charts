@@ -51,7 +51,7 @@ export function ChartPoint(props: ChartPointProps): React.ReactElement {
         state: { point, selected, hovered },
         props: {
             ...dataAttributes({
-                "chart-part": "point",
+                "charts-part": "point",
                 "series-id": point.seriesId,
                 index: point.index,
                 selected,

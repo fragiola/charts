@@ -11,7 +11,7 @@ async function open(page: Page, scenario: string) {
     await page.goto(`${PLAYGROUND}/${scenario}`);
     await page.waitForFunction(() => window.__pocFirstRender !== undefined);
     const root = page.getByTestId("chart");
-    const plot = root.locator('[data-chart-part="plot"]');
+    const plot = root.locator('[data-charts-part="plot"]');
     const box = await plot.boundingBox();
     if (!box) throw new Error("no plot box");
     return { root, plot, box };
@@ -38,7 +38,7 @@ async function canvasPixel(page: Page, x: number, y: number) {
     return page.evaluate(
         ([cx, cy]) => {
             const canvas = document.querySelector(
-                '[data-chart-part="canvas"]',
+                '[data-charts-part="canvas"]',
             ) as HTMLCanvasElement;
             const scale = canvas.width / canvas.getBoundingClientRect().width;
             const context = canvas.getContext("2d") as CanvasRenderingContext2D;
@@ -59,7 +59,7 @@ test.describe("scatter-300k: a headless canvas", () => {
         page,
     }) => {
         const { root } = await open(page, "scatter-300k");
-        const canvas = root.locator('[data-chart-part="canvas"]');
+        const canvas = root.locator('[data-charts-part="canvas"]');
         await expect(canvas).toHaveAttribute("data-mode", "tokens");
         const stats = await page.evaluate(() =>
             window.__pocChart?.painter?.get("paint-stats"),
@@ -81,12 +81,12 @@ test.describe("scatter-300k: a headless canvas", () => {
         const { root, box } = await open(page, "scatter-300k");
         const first = await pointOf(page, 0, 10);
         await page.mouse.move(box.x + first.px, box.y + first.py);
-        const marker = root.locator('[data-chart-part="crosshair-marker"]');
+        const marker = root.locator('[data-charts-part="crosshair-marker"]');
         await expect(marker).toHaveAttribute("data-series-id", first.seriesId);
         await expect(page.getByTestId("tooltip")).toBeVisible();
         await page.mouse.click(box.x + first.px, box.y + first.py);
         const selected = root.locator(
-            '[data-chart-part="selected-points"] [data-chart-part="point"]',
+            '[data-charts-part="selected-points"] [data-charts-part="point"]',
         );
         await expect(selected).toHaveCount(1);
         await expect(selected).toHaveAttribute("data-selected", "");
@@ -157,7 +157,9 @@ test.describe("scatter-300k: a headless canvas", () => {
                 () => (window as unknown as { marker?: boolean }).marker,
             ),
         ).toBe(true);
-        await expect(root.locator('[data-chart-part="canvas"]')).toBeAttached();
+        await expect(
+            root.locator('[data-charts-part="canvas"]'),
+        ).toBeAttached();
     });
 });
 
@@ -167,10 +169,10 @@ test.describe("line-1m-canvas", () => {
     }) => {
         await page.emulateMedia({ colorScheme: "light" });
         const { root } = await open(page, "line-1m-canvas");
-        const canvas = root.locator('[data-chart-part="canvas"]');
+        const canvas = root.locator('[data-charts-part="canvas"]');
         await expect(canvas).toHaveAttribute("data-mode", "tokens");
         // no SVG path for the lines: they are on the canvas
-        await expect(root.locator('[data-chart-part="line"]')).toHaveCount(0);
+        await expect(root.locator('[data-charts-part="line"]')).toHaveCount(0);
         const inked = () =>
             canvas.evaluate((element) => {
                 const target = element as HTMLCanvasElement;

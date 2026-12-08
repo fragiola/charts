@@ -2,7 +2,12 @@
 // &select=<series>.<index>,...&camera=<yaw>~<pitch>~<distance>~<x>~<y>~<z>`. Written on each finished commit, read back on load and on
 // back/forward. The URL is untrusted input: it is parsed loosely, and the model's `dispatch`
 // validates what reaches it.
-import type { Camera, ChartState, PointRef, Viewport } from "@poc/chart-react";
+import type {
+    Camera,
+    ChartState,
+    PointRef,
+    Viewport,
+} from "@fragiola/charts-react";
 import type { Interaction } from "../interaction/interaction.ts";
 import { interaction } from "../interaction/interaction.ts";
 

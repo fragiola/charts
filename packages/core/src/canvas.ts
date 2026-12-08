@@ -1,4 +1,4 @@
-// @poc/chart/canvas: the canvas renderer, an opt-in entry (Fragiola core-and-adapters.md,
+// @fragiola/charts/canvas: the canvas renderer, an opt-in entry (Fragiola core-and-adapters.md,
 // "Optional features ship as opt-in subpath entries"). The main entry never imports it
 // (tests/canvas/entry.test.ts), so an app that draws only SVG never ships it.
 

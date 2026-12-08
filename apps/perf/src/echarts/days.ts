@@ -3,7 +3,7 @@
 // data zoom, an axis tooltip. The a11y-line, ai-driven, cross-filter, undo and url-state pages
 // draw this chart; their extras (the model API, the URL, the history) have no ECharts part.
 // Configured from ECharts' documented options; nothing here is copied into packages/*.
-import { randomWalk } from "@poc/datasets";
+import { randomWalk } from "charts-datasets";
 import * as echarts from "echarts";
 import { chartFrame } from "../kit/chart-frame.ts";
 import { probe } from "../kit/probe.ts";

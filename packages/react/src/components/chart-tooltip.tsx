@@ -1,4 +1,4 @@
-import type { Hover, HoverTarget, PlotRect } from "@poc/chart";
+import type { Hover, HoverTarget, PlotRect } from "@fragiola/charts";
 import type * as React from "react";
 import { useEngineValue } from "../hooks/internal.ts";
 import { useChartHover } from "../hooks/use-chart-hover.ts";
@@ -52,7 +52,7 @@ function TooltipElement(
         state,
         props: {
             ...dataAttributes({
-                "chart-part": "tooltip",
+                "charts-part": "tooltip",
                 "series-id": target.seriesId,
                 side,
             }),

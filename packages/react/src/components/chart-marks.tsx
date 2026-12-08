@@ -4,7 +4,7 @@ import {
     type Mark,
     relativeTransform,
     sameLayoutSpace,
-} from "@poc/chart";
+} from "@fragiola/charts";
 import * as React from "react";
 import { useEngineValue, useModelValue } from "../hooks/internal.ts";
 import { useChartGesture } from "../hooks/use-chart-gesture.ts";
@@ -100,7 +100,7 @@ export function ChartMarks(props: ChartMarksProps): React.ReactElement {
     return useRenderElement("g", rest, {
         state: { count: marks.length },
         props: {
-            ...dataAttributes({ "chart-part": "marks" }),
+            ...dataAttributes({ "charts-part": "marks" }),
             ...(step
                 ? {
                       transform: `matrix(${step.x.k} 0 0 ${step.y.k} ${step.x.t} ${step.y.t})`,

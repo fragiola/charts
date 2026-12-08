@@ -1,6 +1,6 @@
 // Hands the chart around it to the e2e and perf harness (`window.__pocChart`), and marks the
 // first render. Renders nothing.
-import { useChart } from "@poc/chart-react";
+import { useChart } from "@fragiola/charts-react";
 import { useEffect } from "react";
 import { type ProbedPainter, probe } from "./probe.ts";
 

@@ -1,4 +1,4 @@
-import { type Mark, markPath } from "@poc/chart";
+import { type Mark, markPath } from "@fragiola/charts";
 import type * as React from "react";
 import { useEngineValue, useModelValue } from "../hooks/internal.ts";
 import {
@@ -53,7 +53,7 @@ export function ChartMark(props: ChartMarkProps): React.ReactElement {
         state: { mark, selected, hovered, focused, exploded },
         props: {
             ...dataAttributes({
-                "chart-part": "mark",
+                "charts-part": "mark",
                 "series-id": mark.seriesId,
                 index: mark.index,
                 shape: mark.shape.type,

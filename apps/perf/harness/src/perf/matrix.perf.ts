@@ -14,7 +14,7 @@ import { writeReport } from "./report.ts";
 const plotIn =
     (testId: string) =>
     (page: Page): Locator =>
-        page.getByTestId(testId).locator('[data-chart-part="plot"]').first();
+        page.getByTestId(testId).locator('[data-charts-part="plot"]').first();
 const byTestId =
     (testId: string) =>
     (page: Page): Locator =>

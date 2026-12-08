@@ -22,7 +22,7 @@ const capture = (page: Page): Promise<Capture> =>
             new Promise<Capture>((resolve, reject) => {
                 requestAnimationFrame(() => {
                     const canvas = document.querySelector(
-                        '[data-testid="chart"] [data-chart-part="marks-canvas"]',
+                        '[data-testid="chart"] [data-charts-part="marks-canvas"]',
                     ) as HTMLCanvasElement | null;
                     const context = canvas?.getContext("2d");
                     if (!canvas || !context) {
@@ -111,7 +111,7 @@ test("pipeline gesture steps draw real marks at their true size", async ({
     await rest(page);
     const box = await page
         .getByTestId("chart")
-        .locator('[data-chart-part="plot"]')
+        .locator('[data-charts-part="plot"]')
         .boundingBox();
     if (!box) throw new Error("no plot box");
     const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

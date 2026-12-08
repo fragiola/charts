@@ -1,10 +1,10 @@
-import type { Mark } from "@poc/chart";
+import type { Mark } from "@fragiola/charts";
 import {
     createMarksWebglPainter,
     type MarkStyle,
     type MarksWebglPainter,
     type WebglHost,
-} from "@poc/chart/webgl";
+} from "@fragiola/charts/webgl";
 import * as React from "react";
 import { useChartContext } from "../hooks/internal.ts";
 import {
@@ -42,7 +42,7 @@ function setRef<T>(ref: React.Ref<T | null> | undefined, value: T | null) {
 }
 
 /**
- * `ChartMarksWebgl` (`@poc/chart-react/webgl`): a `canvas` over the whole root the core's WebGL
+ * `ChartMarksWebgl` (`@fragiola/charts-react/webgl`): a `canvas` over the whole root the core's WebGL
  * marks painter draws a layout's marks on (Epic G: any family, from its mark buffers; a viewport
  * step sets uniforms only), under `Chart.Plot`. The hovered, selected and focused marks stay in
  * SVG over it (`Chart.Marks hovered`, `Chart.Marks selected`, `Chart.FocusIndicator`). The look
@@ -91,7 +91,7 @@ export function ChartMarksWebgl(
         state: gesture,
         ref: attach as React.Ref<Element>,
         props: {
-            ...dataAttributes({ "chart-part": "marks-webgl" }),
+            ...dataAttributes({ "charts-part": "marks-webgl" }),
             "aria-hidden": true,
         },
         style: {

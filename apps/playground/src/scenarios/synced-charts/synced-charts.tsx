@@ -15,7 +15,7 @@ import {
     type Tick,
     useChart,
     type Viewport,
-} from "@poc/chart-react";
+} from "@fragiola/charts-react";
 import { useEffect, useRef, useState } from "react";
 import { dataset } from "../../kit/dataset/dataset.ts";
 import { format } from "../../kit/format/format.ts";

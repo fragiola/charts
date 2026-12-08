@@ -1,4 +1,4 @@
-import type { ChartEngine, ChartModel } from "@poc/chart-react";
+import type { ChartEngine, ChartModel } from "@fragiola/charts-react";
 
 // What the performance harness (e2e/src/perf) reads from a page: the first render's time, and
 // the per-frame split between the chart core and React's render and commit. Every scenario and

@@ -1,5 +1,5 @@
 // The adapter's canvas entry is opt-in, like the core's: nothing the main entry reaches imports
-// `@poc/chart/canvas` or the adapter's canvas folder.
+// `@fragiola/charts/canvas` or the adapter's canvas folder.
 import { readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -36,7 +36,9 @@ describe("the adapter's canvas entry", () => {
         ).toEqual([]);
         expect(
             [...files.entries()]
-                .filter(([, source]) => source.includes('"@poc/chart/canvas"'))
+                .filter(([, source]) =>
+                    source.includes('"@fragiola/charts/canvas"'),
+                )
                 .map(([file]) => file),
         ).toEqual([]);
     });

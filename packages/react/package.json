@@ -1,5 +1,5 @@
 {
-    "name": "@poc/chart-react",
+    "name": "@fragiola/charts-react",
     "version": "0.0.0",
     "private": true,
     "license": "MIT",
@@ -15,7 +15,7 @@
         "typecheck": "tsc -p tsconfig.json"
     },
     "dependencies": {
-        "@poc/chart": "workspace:*"
+        "@fragiola/charts": "workspace:*"
     },
     "peerDependencies": {
         "react": "^19.0.0",

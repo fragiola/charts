@@ -28,7 +28,7 @@ for (const deviceScaleFactor of [1, 2]) {
             const root = page.getByTestId("chart");
             await expect(root).toHaveAttribute("data-renderer", "webgl");
             await expect(
-                root.locator('[data-chart-part="line"]'),
+                root.locator('[data-charts-part="line"]'),
             ).toHaveAttribute("d", /^M/);
             await expect
                 .poll(() =>
@@ -40,7 +40,7 @@ for (const deviceScaleFactor of [1, 2]) {
                 )
                 .toBeGreaterThan(0);
             const box = await root
-                .locator('[data-chart-part="plot"]')
+                .locator('[data-charts-part="plot"]')
                 .boundingBox();
             if (!box) throw new Error("no plot box");
 

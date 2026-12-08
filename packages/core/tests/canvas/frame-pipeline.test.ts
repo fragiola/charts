@@ -14,9 +14,9 @@ import { createFakeHost, fakeElement, input } from "../fixtures/fake-host.ts";
 
 const INSETS = { top: 10, bottom: 30, start: 50, end: 10 };
 const STYLE = {
-    "--chart-series-a-color": "red",
-    "--chart-series-b-color": "green",
-    "--chart-series-c-color": "blue",
+    "--charts-series-a-color": "red",
+    "--charts-series-b-color": "green",
+    "--charts-series-c-color": "blue",
 };
 
 /** A canvas host that can make off-page canvases (the preview's copy), recording their calls. */
@@ -194,10 +194,10 @@ function dense(points: number, options: { levelOfDetail?: boolean } = {}) {
         model,
         canvas: canvas.canvas,
         host: fakeCanvasHost({
-            "--chart-series-a-color": "#ff0000",
-            "--chart-series-b-color": "#0000ff",
-            "--chart-point-size": "1",
-            "--chart-unselected-opacity": "0.25",
+            "--charts-series-a-color": "#ff0000",
+            "--charts-series-b-color": "#0000ff",
+            "--charts-point-size": "1",
+            "--charts-unselected-opacity": "0.25",
         }).host,
         ...options,
     });

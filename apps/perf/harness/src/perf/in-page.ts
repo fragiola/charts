@@ -58,7 +58,7 @@ export async function hitTest(page: Page, moves = 500): Promise<HitTestReport> {
         const chart = window.__pocChart;
         if (!chart) throw new Error("the scenario exposes no chart");
         const plot = document
-            .querySelector('[data-chart-part="plot"]')
+            .querySelector('[data-charts-part="plot"]')
             ?.getBoundingClientRect();
         if (!plot) throw new Error("no plot");
         let seed = 7;

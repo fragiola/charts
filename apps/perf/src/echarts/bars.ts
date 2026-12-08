@@ -1,7 +1,7 @@
 // Q6 baseline: the bars composition in ECharts 6 (canvas), on the playground's data (twelve
 // months × three products, seed 7): grouped bars and stacked bars, hover by item.
 // Configured from ECharts' documented options; nothing here is copied into packages/*.
-import { categorySeries } from "@poc/datasets";
+import { categorySeries } from "charts-datasets";
 import * as echarts from "echarts";
 import { allFinished, galleryFrame } from "../kit/chart-frame.ts";
 import { probe } from "../kit/probe.ts";

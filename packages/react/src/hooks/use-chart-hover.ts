@@ -1,4 +1,4 @@
-import type { Hover } from "@poc/chart";
+import type { Hover } from "@fragiola/charts";
 import { useEngineValue } from "./internal.ts";
 
 /** The pointer over the plot and the point under it (null when the pointer is elsewhere). */

@@ -46,11 +46,11 @@ function setup(options: { webgl?: boolean } = {}) {
     const gl = fakeGl();
     const host = fakeWebglHost(
         {
-            "--chart-series-l-color": "red",
-            "--chart-series-s-color": "blue",
-            "--chart-line-width": "2",
-            "--chart-point-size": "3",
-            "--chart-unselected-opacity": "0.25",
+            "--charts-series-l-color": "red",
+            "--charts-series-s-color": "blue",
+            "--charts-line-width": "2",
+            "--charts-point-size": "3",
+            "--charts-unselected-opacity": "0.25",
         },
         options.webgl === false ? null : gl.gl,
     );
@@ -140,7 +140,7 @@ describe("the WebGL painter", () => {
     it("repaints from the tokens after a theme switch, on the next frame", () => {
         const { gl, host, painter } = setup();
         gl.clear();
-        host.changeTheme({ "--chart-series-s-color": "green" });
+        host.changeTheme({ "--charts-series-s-color": "green" });
         expect(gl.named("drawArrays")).toHaveLength(0);
         host.frame();
         expect(painter.get("paint-stats").tokenReads).toBe(2);

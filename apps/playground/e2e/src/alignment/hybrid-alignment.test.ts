@@ -18,7 +18,7 @@ async function canvasOverPlot(page: Page): Promise<string> {
     return page.evaluate(async () => {
         const root = document.querySelector('[data-testid="chart"]');
         const canvas = root?.querySelector("canvas");
-        const plot = root?.querySelector('[data-chart-part="plot"]');
+        const plot = root?.querySelector('[data-charts-part="plot"]');
         if (!canvas || !plot) throw new Error("no canvas or plot");
         const from = canvas.getBoundingClientRect();
         const to = plot.getBoundingClientRect();
@@ -49,7 +49,7 @@ async function canvasOverPlot(page: Page): Promise<string> {
 async function previewOfWheelStep(page: Page) {
     const previewing = await page.evaluate(async () => {
         const plot = document.querySelector(
-            '[data-testid="chart"] [data-chart-part="plot"]',
+            '[data-testid="chart"] [data-charts-part="plot"]',
         );
         if (!plot) throw new Error("no plot");
         const box = plot.getBoundingClientRect();
@@ -88,7 +88,7 @@ for (const deviceScaleFactor of [1, 2]) {
             await page.goto(`${PLAYGROUND}/hybrid-alignment`);
             const root = page.getByTestId("chart");
             await expect(
-                root.locator('[data-chart-part="line"]'),
+                root.locator('[data-charts-part="line"]'),
             ).toHaveAttribute("d", /^M/);
             await expect(root.locator("canvas")).toHaveAttribute(
                 "width",
@@ -101,7 +101,7 @@ for (const deviceScaleFactor of [1, 2]) {
                 JSON.stringify(rest),
             );
             const box = await root
-                .locator('[data-chart-part="plot"]')
+                .locator('[data-charts-part="plot"]')
                 .boundingBox();
             if (!box) throw new Error("no plot box");
             // most columns hold the stroke in both layers
@@ -139,7 +139,7 @@ for (const deviceScaleFactor of [1, 2]) {
             expect(previewing).toBe(true);
             await page.getByTestId("show-svg").click();
             const svg = await screenshotOf(
-                root.locator('[data-chart-part="plot"]'),
+                root.locator('[data-charts-part="plot"]'),
             );
             const mid = await compareStrokes(page, preview, svg);
             console.log(

@@ -9,8 +9,8 @@ import {
     type ChartSeriesState,
     type HoverTarget,
     type Tick,
-} from "@poc/chart-react";
-import { type CanvasPainter, ChartCanvas } from "@poc/chart-react/canvas";
+} from "@fragiola/charts-react";
+import { type CanvasPainter, ChartCanvas } from "@fragiola/charts-react/canvas";
 import { useRef } from "react";
 import { dataset } from "../../kit/dataset/dataset.ts";
 import { format } from "../../kit/format/format.ts";
@@ -40,9 +40,9 @@ const DOCUMENT: ChartDocument = {
 const CANVAS_TOKENS = [
     ...dataset.wideWalkIds.map(
         (id) =>
-            `[--chart-series-${id}-color:var(--palette-series-${paletteIndex(id)})]`,
+            `[--charts-series-${id}-color:var(--palette-series-${paletteIndex(id)})]`,
     ),
-    "[--chart-line-width:1.25]",
+    "[--charts-line-width:1.25]",
 ].join(" ");
 
 const SERIES_COLORS = [

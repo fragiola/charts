@@ -25,7 +25,7 @@ export function useChartLegendItem(seriesId: string): {
         state: { seriesId, hidden },
         props: {
             ...dataAttributes({
-                "chart-part": "legend-item",
+                "charts-part": "legend-item",
                 "series-id": seriesId,
                 hidden,
             }),

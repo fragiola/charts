@@ -57,18 +57,18 @@ function RefPlot(props: {
 describe("Chart.Root, Chart.Plot, Chart.Series", () => {
     it("draws each visible series as a path from the engine's view", () => {
         const { container } = render(<LineChart />);
-        const root = container.querySelector('[data-chart-part="root"]');
+        const root = container.querySelector('[data-charts-part="root"]');
         expect(root).not.toBeNull();
-        const svg = container.querySelector('svg[data-chart-part="plot"]');
+        const svg = container.querySelector('svg[data-charts-part="plot"]');
         expect(svg).not.toBeNull();
         const groups = container.querySelectorAll(
-            'g[data-chart-part="series"]',
+            'g[data-charts-part="series"]',
         );
         expect(
             [...groups].map((g) => g.getAttribute("data-series-id")),
         ).toEqual(["a", "b"]);
         const paths = container.querySelectorAll(
-            'path[data-chart-part="line"]',
+            'path[data-charts-part="line"]',
         );
         expect(paths).toHaveLength(2);
         for (const path of paths) expect(path.getAttribute("d")).toMatch(/^M/);
@@ -77,12 +77,12 @@ describe("Chart.Root, Chart.Plot, Chart.Series", () => {
     it("clips the series to the plot", () => {
         const { container } = render(<LineChart />);
         const layer = container.querySelector(
-            '[data-chart-part="series-layer"]',
+            '[data-charts-part="series-layer"]',
         );
-        const clip = container.querySelector('[data-chart-part="plot-clip"]');
+        const clip = container.querySelector('[data-charts-part="plot-clip"]');
         expect(layer?.getAttribute("clip-path")).toBe(`url(#${clip?.id})`);
         const rect = container.querySelector(
-            '[data-chart-part="plot-clip-rect"]',
+            '[data-charts-part="plot-clip-rect"]',
         );
         expect(rect?.getAttribute("x")).toBe("40");
         expect(rect?.getAttribute("width")).toBe("960");
@@ -92,10 +92,10 @@ describe("Chart.Root, Chart.Plot, Chart.Series", () => {
     it("writes only structural inline style, and touch-action on the plot", () => {
         const { container } = render(<LineChart />);
         const root = container.querySelector<HTMLElement>(
-            '[data-chart-part="root"]',
+            '[data-charts-part="root"]',
         );
         const svg = container.querySelector<SVGElement>(
-            '[data-chart-part="plot"]',
+            '[data-charts-part="plot"]',
         );
         expect(root?.getAttribute("style")).toBe("position: relative;");
         expect(svg?.style.position).toBe("absolute");
@@ -106,7 +106,7 @@ describe("Chart.Root, Chart.Plot, Chart.Series", () => {
         const into = { current: null as ChartContextValue | null };
         const { container } = render(<LineChart into={into} />);
         const before = container
-            .querySelector('[data-chart-part="line"]')
+            .querySelector('[data-charts-part="line"]')
             ?.getAttribute("d");
         act(() => {
             into.current?.model.run("viewport.zoom", {
@@ -115,17 +115,17 @@ describe("Chart.Root, Chart.Plot, Chart.Series", () => {
             });
         });
         const after = container
-            .querySelector('[data-chart-part="line"]')
+            .querySelector('[data-charts-part="line"]')
             ?.getAttribute("d");
         expect(after).not.toBe(before);
         expect(
             container
-                .querySelector('[data-chart-part="root"]')
+                .querySelector('[data-charts-part="root"]')
                 ?.hasAttribute("data-zoomed"),
         ).toBe(true);
         expect(
             container
-                .querySelector('[data-chart-part="plot"]')
+                .querySelector('[data-charts-part="plot"]')
                 ?.hasAttribute("data-zoomed"),
         ).toBe(true);
     });
@@ -145,7 +145,7 @@ describe("Chart.Root, Chart.Plot, Chart.Series", () => {
             </Chart.Root>,
         );
         const svg = container.querySelector(
-            '[data-chart-part="plot"]',
+            '[data-charts-part="plot"]',
         ) as Element;
         fireEvent.wheel(svg, { deltaY: -200, clientX: 500, clientY: 200 });
         act(() => {
@@ -186,13 +186,13 @@ function Bare() {
 }
 
 describe("the primitive contract", () => {
-    it("marks every element it renders with data-chart-part, and renders no text or name", () => {
+    it("marks every element it renders with data-charts-part, and renders no text or name", () => {
         const { container } = render(<Bare />);
         const elements = [...container.querySelectorAll("*")];
         expect(elements.length).toBeGreaterThan(10);
         expect(
             elements.filter(
-                (element) => !element.hasAttribute("data-chart-part"),
+                (element) => !element.hasAttribute("data-charts-part"),
             ),
         ).toEqual([]);
         expect(container.textContent).toBe("");
@@ -205,7 +205,9 @@ describe("the primitive contract", () => {
 
     it("writes booleans as present or absent data attributes", () => {
         const { container } = render(<Bare />);
-        const item = container.querySelector('[data-chart-part="legend-item"]');
+        const item = container.querySelector(
+            '[data-charts-part="legend-item"]',
+        );
         expect(item?.hasAttribute("data-hidden")).toBe(false);
         expect(item?.getAttribute("aria-pressed")).toBe("true");
         fireEvent.click(item as Element);
@@ -239,14 +241,14 @@ describe("the primitive contract", () => {
             </Chart.Root>,
         );
         const root = container.querySelector<HTMLElement>(
-            '[data-chart-part="root"]',
+            '[data-charts-part="root"]',
         );
         expect(root?.className).toBe("chart");
         expect(root?.style.position).toBe("relative");
         expect(root?.style.color).toBe("red");
         expect(
             container
-                .querySelector('[data-chart-part="plot"]')
+                .querySelector('[data-charts-part="plot"]')
                 ?.getAttribute("class"),
         ).toBe("full");
         expect(
@@ -255,7 +257,7 @@ describe("the primitive contract", () => {
                 ?.getAttribute("class"),
         ).toBe("series-b");
         const path = container.querySelector<SVGPathElement>(
-            '[data-chart-part="line"]',
+            '[data-charts-part="line"]',
         );
         expect(path?.getAttribute("class")).toBe("line-line");
         expect(path?.style.opacity).toBe("0.5");
@@ -289,11 +291,11 @@ describe("the primitive contract", () => {
                 </Chart.Plot>
             </Chart.Root>,
         );
-        const root = container.querySelector('[data-chart-part="root"]');
+        const root = container.querySelector('[data-charts-part="root"]');
         expect(root?.tagName).toBe("SECTION");
         expect(root?.id).toBe("mine");
         const dashed = container.querySelectorAll(
-            '[data-chart-part="line"][data-dashed]',
+            '[data-charts-part="line"][data-dashed]',
         );
         expect(dashed).toHaveLength(1);
         expect(dashed[0]?.getAttribute("data-series-id")).toBe("b");
@@ -315,16 +317,16 @@ describe("the primitive contract", () => {
                 </Chart.Legend>
             </Chart.Root>,
         );
-        expect(ref.current?.getAttribute("data-chart-part")).toBe("plot");
+        expect(ref.current?.getAttribute("data-charts-part")).toBe("plot");
         fireEvent.click(
             container.querySelector(
-                '[data-chart-part="legend-item"]',
+                '[data-charts-part="legend-item"]',
             ) as Element,
         );
         expect(onClick).toHaveBeenCalledTimes(1);
         expect(
             container.querySelectorAll(
-                '[data-chart-part="line"], [data-chart-part="series"]',
+                '[data-charts-part="line"], [data-charts-part="series"]',
             ),
         ).toHaveLength(0);
     });
@@ -336,7 +338,7 @@ describe("the primitive contract", () => {
             <RefPlot refCallback={first} into={into} />,
         );
         const plot = first.mock.calls[0]?.[0] as Element;
-        expect(plot.getAttribute("data-chart-part")).toBe("plot");
+        expect(plot.getAttribute("data-charts-part")).toBe("plot");
         const adapter = into.current?.engine.adapter;
         if (!adapter) throw new Error("no engine");
         const attach = vi.spyOn(adapter, "attach");
@@ -440,13 +442,13 @@ describe("the other parts", () => {
             </LineChart>,
         );
         expect(
-            container.querySelector('[data-chart-part="crosshair"]'),
+            container.querySelector('[data-charts-part="crosshair"]'),
         ).toBeNull();
         act(() => {
             into.current?.engine.run("hover-at", { x: 500, y: 190 });
         });
         const marker = container.querySelector(
-            '[data-chart-part="crosshair-marker"]',
+            '[data-charts-part="crosshair-marker"]',
         );
         expect(marker).not.toBeNull();
         const target = into.current?.engine.get("hover")?.target;
@@ -455,7 +457,7 @@ describe("the other parts", () => {
             into.current?.engine.run("clear-hover");
         });
         expect(
-            container.querySelector('[data-chart-part="crosshair"]'),
+            container.querySelector('[data-charts-part="crosshair"]'),
         ).toBeNull();
     });
 
@@ -474,7 +476,7 @@ describe("the other parts", () => {
             into.current?.engine.run("hover-at", { x: 900, y: 200 });
         });
         const tooltip = container.querySelector<HTMLElement>(
-            '[data-chart-part="tooltip"]',
+            '[data-charts-part="tooltip"]',
         );
         const target = into.current?.engine.get("hover")?.target;
         expect(tooltip?.style.transform).toMatch(
@@ -497,7 +499,7 @@ describe("the other parts", () => {
                 <Capture into={into} />
             </Chart.Root>,
         );
-        const bars = container.querySelectorAll('rect[data-chart-part="bar"]');
+        const bars = container.querySelectorAll('rect[data-charts-part="bar"]');
         expect(bars).toHaveLength(6);
         act(() => {
             into.current?.model.run("selection.set", {
@@ -507,7 +509,7 @@ describe("the other parts", () => {
         const selected = container.querySelectorAll("[data-selected]");
         expect(
             [...selected].map((element) =>
-                element.getAttribute("data-chart-part"),
+                element.getAttribute("data-charts-part"),
             ),
         ).toEqual(["series", "bar"]);
     });
@@ -529,7 +531,7 @@ describe("the other parts", () => {
         );
         const first = () =>
             container
-                .querySelector('[data-chart-part="axis-tick"]')
+                .querySelector('[data-charts-part="axis-tick"]')
                 ?.getAttribute("transform");
         expect(first()).toMatch(/^translate\(40 /);
         rerender(
@@ -618,7 +620,7 @@ describe("the other parts", () => {
         );
         const pointsOf = (id: string) =>
             container.querySelectorAll(
-                `circle[data-chart-part="point"][data-series-id="${id}"]`,
+                `circle[data-charts-part="point"][data-series-id="${id}"]`,
             );
         expect(pointsOf("a")).toHaveLength(0);
         // b: 1 000 points, not downsampled: one circle each
@@ -670,7 +672,7 @@ describe("the other parts", () => {
             chart(["b"], [{ seriesId: "a", index: 2 }]),
         );
         expect(
-            container.querySelectorAll('[data-chart-part="series"]'),
+            container.querySelectorAll('[data-charts-part="series"]'),
         ).toHaveLength(1);
         expect(into.current?.model.get("selection")).toEqual([
             { seriesId: "a", index: 2 },
@@ -679,7 +681,7 @@ describe("the other parts", () => {
         expect(onHiddenSeriesChange).not.toHaveBeenCalled();
         rerender(chart([], []));
         expect(
-            container.querySelectorAll('[data-chart-part="series"]'),
+            container.querySelectorAll('[data-charts-part="series"]'),
         ).toHaveLength(2);
         expect(into.current?.model.get("selection")).toEqual([]);
         expect(onHiddenSeriesChange).toHaveBeenLastCalledWith(

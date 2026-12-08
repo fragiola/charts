@@ -3,10 +3,14 @@
 // fall, pixel by pixel, at rest, zoomed and mid-zoom (the canvas' preview), at DPR 1 and 2
 // (docs/plan.md, Q3). With `?renderer=webgl` the red layer is the WebGL painter's instead, for the
 // same test at rest and zoomed. Wheel zoom and drag pan as in every chart.
-import { Chart, type ChartDocument, createChartData } from "@poc/chart-react";
-import { ChartCanvas } from "@poc/chart-react/canvas";
-import { ChartWebgl } from "@poc/chart-react/webgl";
-import { randomWalk } from "@poc/datasets";
+import {
+    Chart,
+    type ChartDocument,
+    createChartData,
+} from "@fragiola/charts-react";
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import { ChartWebgl } from "@fragiola/charts-react/webgl";
+import { randomWalk } from "charts-datasets";
 import { useRef, useState } from "react";
 import { FrameProbe } from "../../kit/frame-probe.tsx";
 import type { ProbedPainter } from "../../kit/probe.ts";
@@ -51,7 +55,7 @@ export default function HybridAlignment() {
     };
     const webgl =
         new URLSearchParams(window.location.search).get("renderer") === "webgl";
-    const layerClassName = `[--chart-color:#ff0000] [--chart-line-width:2] ${
+    const layerClassName = `[--charts-color:#ff0000] [--charts-line-width:2] ${
         shown === "svg" ? "invisible" : ""
     }`;
     return (

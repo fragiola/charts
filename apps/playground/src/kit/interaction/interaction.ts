@@ -9,7 +9,7 @@ import type {
     CommandEnvelope,
     PointRef,
     Viewport,
-} from "@poc/chart-react";
+} from "@fragiola/charts-react";
 
 /** The part of a chart's state an app restores; an absent field is left as it is. */
 export interface Interaction {

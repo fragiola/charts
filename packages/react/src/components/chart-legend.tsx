@@ -1,4 +1,4 @@
-import type { SeriesDescriptor } from "@poc/chart";
+import type { SeriesDescriptor } from "@fragiola/charts";
 import type * as React from "react";
 import { useModelValue } from "../hooks/internal.ts";
 import { MemoCall } from "../utils/memo-call.tsx";
@@ -24,7 +24,7 @@ export function ChartLegend(props: ChartLegendProps): React.ReactElement {
     return useRenderElement("div", rest, {
         state: { series },
         props: {
-            "data-chart-part": "legend",
+            "data-charts-part": "legend",
             children: series.map((descriptor) => (
                 <MemoCall
                     key={descriptor.id}

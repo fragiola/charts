@@ -1,4 +1,4 @@
-import type { AnnounceFormatter } from "@poc/chart";
+import type { AnnounceFormatter } from "@fragiola/charts";
 import * as React from "react";
 import { useChartContext } from "../hooks/internal.ts";
 import {
@@ -70,7 +70,7 @@ export function ChartLiveRegion(
     return useRenderElement("div", rest, {
         state: { text },
         props: {
-            ...dataAttributes({ "chart-part": "live-region" }),
+            ...dataAttributes({ "charts-part": "live-region" }),
             role: "status",
             "aria-live": "polite",
             "aria-atomic": true,

@@ -61,7 +61,7 @@ function workers() {
     return { counts, worker };
 }
 
-describe("ChartWorkerCanvas (@poc/chart-react/worker)", () => {
+describe("ChartWorkerCanvas (@fragiola/charts-react/worker)", () => {
     it("keeps its painter across Strict Mode's re-attach, and stops the worker on unmount", () => {
         vi.useFakeTimers();
         const { counts, worker } = workers();

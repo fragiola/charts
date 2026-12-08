@@ -3,7 +3,7 @@ import {
     type WorkerPainter,
     type WorkerPainterHost,
     type WorkerPort,
-} from "@poc/chart/worker";
+} from "@fragiola/charts/worker";
 import * as React from "react";
 import { useChartContext } from "../hooks/internal.ts";
 import {
@@ -44,7 +44,7 @@ function setRef<T>(ref: React.Ref<T | null> | undefined, value: T | null) {
 }
 
 /**
- * `ChartWorkerCanvas` (`@poc/chart-react/worker`, the opt-in entry): a `canvas` over the whole root
+ * `ChartWorkerCanvas` (`@fragiola/charts-react/worker`, the opt-in entry): a `canvas` over the whole root
  * handed to a worker that paints the scatter series (the core's worker painter), so the main
  * thread keeps only the engine, the DOM marks and one small message per frame. Like
  * `ChartCanvas` it takes no input and has no accessible content. Styled by the canvas' token mode.
@@ -110,7 +110,7 @@ export function ChartWorkerCanvas(
         state: gesture,
         ref: attach as React.Ref<Element>,
         props: {
-            ...dataAttributes({ "chart-part": "worker-canvas" }),
+            ...dataAttributes({ "charts-part": "worker-canvas" }),
             "aria-hidden": true,
         },
         style: {

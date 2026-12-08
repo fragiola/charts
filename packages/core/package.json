@@ -1,5 +1,5 @@
 {
-    "name": "@poc/chart",
+    "name": "@fragiola/charts",
     "version": "0.0.0",
     "private": true,
     "license": "MIT",
@@ -15,7 +15,7 @@
         "typecheck": "tsc -p tsconfig.json"
     },
     "devDependencies": {
-        "@poc/datasets": "workspace:*",
+        "charts-datasets": "workspace:*",
         "@types/node": "26.6.11",
         "typescript": "7.0.2",
         "vitest": "5.1.2"

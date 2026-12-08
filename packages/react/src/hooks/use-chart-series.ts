@@ -1,4 +1,4 @@
-import type { SeriesView } from "@poc/chart";
+import type { SeriesView } from "@fragiola/charts";
 import { dataAttributes } from "../utils/use-render.ts";
 import { useModelValue, useSeriesView } from "./internal.ts";
 

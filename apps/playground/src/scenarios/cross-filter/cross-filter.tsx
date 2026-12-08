@@ -11,7 +11,7 @@ import {
     createChartModel,
     dataExtentOf,
     type Tick,
-} from "@poc/chart-react";
+} from "@fragiola/charts-react";
 import { useEffect, useState } from "react";
 import { dataset } from "../../kit/dataset/dataset.ts";
 import { DaysChart } from "../../kit/days-chart.tsx";

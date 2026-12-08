@@ -1,6 +1,6 @@
 // A sequential colour scale: a value's place in a domain as one of `steps` tones (0 to steps-1),
 // for a heatmap's cells or a choropleth's regions. The colours themselves are the app's: a list
-// of CSS custom properties (`--chart-sequential-1` ... `-9`), read by the renderer; the scale
+// of CSS custom properties (`--charts-sequential-1` ... `-9`), read by the renderer; the scale
 // only says which. Linear, or square-root / log for skewed values.
 
 export interface SequentialScale {

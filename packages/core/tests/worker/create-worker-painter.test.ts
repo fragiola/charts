@@ -19,10 +19,10 @@ import { fakeCanvas, fakeCanvasHost } from "../fixtures/fake-canvas.ts";
 import { createFakeHost, fakeElement, input } from "../fixtures/fake-host.ts";
 
 const STYLE = {
-    "--chart-series-a-color": "#ff0000",
-    "--chart-series-b-color": "#0000ff",
-    "--chart-point-size": "1",
-    "--chart-unselected-opacity": "0.25",
+    "--charts-series-a-color": "#ff0000",
+    "--charts-series-b-color": "#0000ff",
+    "--charts-point-size": "1",
+    "--charts-unselected-opacity": "0.25",
 };
 
 type Listener = (event: { readonly data?: unknown }) => void;

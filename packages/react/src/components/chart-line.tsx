@@ -1,4 +1,4 @@
-import type { SeriesView } from "@poc/chart";
+import type { SeriesView } from "@fragiola/charts";
 import type * as React from "react";
 import {
     type ChartSeriesState,
@@ -21,6 +21,6 @@ export function ChartLine(props: ChartLineProps): React.ReactElement {
     const { state, props: own } = useChartSeries(series);
     return useRenderElement("path", rest, {
         state,
-        props: { ...own, "data-chart-part": "line", d: state.series.line },
+        props: { ...own, "data-charts-part": "line", d: state.series.line },
     });
 }

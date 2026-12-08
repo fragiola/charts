@@ -1,6 +1,6 @@
 // Tick renderers the Q8 cartesian galleries share: a bottom axis (a tick mark and a label under
 // it) and a left one (a label before it), with the app's formatting.
-import { Chart, type Tick } from "@poc/chart-react";
+import { Chart, type Tick } from "@fragiola/charts-react";
 
 export const bottomTick =
     (label: (value: number) => string) => (tick: Tick) => (

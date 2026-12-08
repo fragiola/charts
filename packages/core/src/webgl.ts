@@ -1,4 +1,4 @@
-// @poc/chart/webgl: the WebGL renderer, an opt-in entry like `@poc/chart/canvas` (decision 18).
+// @fragiola/charts/webgl: the WebGL renderer, an opt-in entry like `@fragiola/charts/canvas` (decision 18).
 // The main entry never imports it (tests/webgl/entry.test.ts), so an app that draws SVG or canvas
 // never ships it.
 

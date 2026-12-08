@@ -1,4 +1,4 @@
-import { clusteredScatter, random } from "@poc/datasets";
+import { clusteredScatter, random } from "charts-datasets";
 import { describe, expect, it } from "vitest";
 import { createSpatialIndex } from "../../src/hit/create-spatial-index.ts";
 import { nearestByX } from "../../src/hit/nearest-by-x.ts";

@@ -1,4 +1,4 @@
-import type { PointRef } from "@poc/chart";
+import type { PointRef } from "@fragiola/charts";
 import * as React from "react";
 import { useChartContext, useModelValue } from "../hooks/internal.ts";
 import { useChartView } from "../hooks/use-chart-view.ts";
@@ -48,7 +48,7 @@ export function ChartSelectedPoints(
     return useRenderElement("g", rest, {
         state: { count: points.length },
         props: {
-            ...dataAttributes({ "chart-part": "selected-points" }),
+            ...dataAttributes({ "charts-part": "selected-points" }),
             clipPath: clipId ? `url(#${clipId})` : undefined,
             children: points.map((point) => (
                 <MemoCall

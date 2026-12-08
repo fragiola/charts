@@ -10,7 +10,7 @@ import {
     type HoverTarget,
     type SeriesDescriptor,
     type Tick,
-} from "@poc/chart-react";
+} from "@fragiola/charts-react";
 import type { ReactNode } from "react";
 import { format } from "./format/format.ts";
 import { FrameProbe } from "./frame-probe.tsx";

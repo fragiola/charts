@@ -152,7 +152,7 @@ export async function compareStrokes(
  * (`margin`: device pixel columns left out at each side).
  */
 export async function alignment(page: Page, margin = 0): Promise<Alignment> {
-    const plot = page.getByTestId("chart").locator('[data-chart-part="plot"]');
+    const plot = page.getByTestId("chart").locator('[data-charts-part="plot"]');
     await page.mouse.move(0, 0);
     await page.getByTestId("show-canvas").click();
     const canvas = await screenshotOf(plot);

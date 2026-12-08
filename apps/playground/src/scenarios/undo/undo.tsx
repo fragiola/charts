@@ -1,6 +1,6 @@
 // Q5: undo and redo of the viewport, the brush and the selection, from the model's commit stream
 // (kit/undo/undo.ts). A whole gesture is one step; Ctrl+Z / Ctrl+Shift+Z or the buttons.
-import { createChartModel, dataExtentOf } from "@poc/chart-react";
+import { createChartModel, dataExtentOf } from "@fragiola/charts-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { dataset } from "../../kit/dataset/dataset.ts";
 import { DaysChart } from "../../kit/days-chart.tsx";

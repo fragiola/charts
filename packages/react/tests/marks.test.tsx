@@ -57,7 +57,7 @@ describe("Chart.Marks and Chart.Mark", () => {
     it("renders a path per mark with its shape, part and point as data-*", () => {
         const into = { current: null as ChartContextValue | null };
         const { container } = render(<Bars into={into} />);
-        const marks = container.querySelectorAll('[data-chart-part="mark"]');
+        const marks = container.querySelectorAll('[data-charts-part="mark"]');
         expect(marks).toHaveLength(6);
         expect(marks[0]?.getAttribute("data-shape")).toBe("rect");
         expect(marks[0]?.getAttribute("data-series-id")).toBe("share");
@@ -126,7 +126,7 @@ describe("Chart.Marks and Chart.Mark", () => {
         });
         const mark = (index: number) =>
             container.querySelector(
-                `[data-chart-part="mark"][data-index="${index}"]:not([data-part])`,
+                `[data-charts-part="mark"][data-index="${index}"]:not([data-part])`,
             );
         expect(mark(1)?.hasAttribute("data-selected")).toBe(true);
         expect(mark(1)?.hasAttribute("data-hovered")).toBe(true);
@@ -172,7 +172,7 @@ describe("Chart.Guides", () => {
         );
         expect(
             container.querySelectorAll(
-                '[data-testid="baselines"] [data-chart-part="guide"]',
+                '[data-testid="baselines"] [data-charts-part="guide"]',
             ),
         ).toHaveLength(1);
         expect(

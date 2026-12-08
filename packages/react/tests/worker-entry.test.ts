@@ -1,5 +1,5 @@
 // The adapter's worker entry is opt-in, like the canvas and WebGL entries: neither the main,
-// canvas nor WebGL entry reaches `@poc/chart/worker` or the adapter's worker folder.
+// canvas nor WebGL entry reaches `@fragiola/charts/worker` or the adapter's worker folder.
 import { readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -38,7 +38,7 @@ describe("the adapter's worker entry", () => {
             expect(
                 [...files.entries()]
                     .filter(([, source]) =>
-                        source.includes('"@poc/chart/worker"'),
+                        source.includes('"@fragiola/charts/worker"'),
                     )
                     .map(([file]) => file),
             ).toEqual([]);
@@ -49,7 +49,7 @@ describe("the adapter's worker entry", () => {
         const files = reached(join(src, "worker.ts"));
         expect(
             [...files.entries()].some(([, source]) =>
-                source.includes('"@poc/chart/worker"'),
+                source.includes('"@fragiola/charts/worker"'),
             ),
         ).toBe(true);
     });

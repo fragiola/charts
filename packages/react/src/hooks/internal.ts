@@ -9,7 +9,7 @@ import type {
     ChartState,
     EngineChange,
     SeriesView,
-} from "@poc/chart";
+} from "@fragiola/charts";
 import * as React from "react";
 
 /** What every part of a chart reaches: the model, the engine, the data. */

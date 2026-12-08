@@ -5,7 +5,7 @@ import {
     type ChartData,
     type ChartDocument,
     createChartData,
-} from "@poc/chart-react";
+} from "@fragiola/charts-react";
 import {
     categorySeries,
     clusteredScatter,
@@ -13,7 +13,7 @@ import {
     requestScatter,
     type ScatterSeries,
     scatterSeries,
-} from "@poc/datasets";
+} from "charts-datasets";
 
 /** 1 M points per series, one a minute from 2025-01-01 (about 694 days). */
 const WALK_POINTS = 1_000_000;

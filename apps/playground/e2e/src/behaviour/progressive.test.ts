@@ -71,7 +71,7 @@ test.describe("scatter-1m: the canvas' progressive path", () => {
             .toBe(true);
         const plot = page
             .getByTestId("chart")
-            .locator('[data-chart-part="plot"]');
+            .locator('[data-charts-part="plot"]');
         const box = await plot.boundingBox();
         if (!box) throw new Error("no plot box");
         await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
@@ -136,7 +136,7 @@ test.describe("scatter-1m: the hit index after the first frame", () => {
         await page.waitForFunction(() => window.__pocFirstRender !== undefined);
         const root = page.getByTestId("chart");
         const box = await root
-            .locator('[data-chart-part="plot"]')
+            .locator('[data-charts-part="plot"]')
             .boundingBox();
         if (!box) throw new Error("no plot box");
         expect(
@@ -155,14 +155,14 @@ test.describe("scatter-1m: the hit index after the first frame", () => {
         await page.mouse.move(box.x + point.px, box.y + point.py);
         await page.mouse.move(box.x + point.px + 1, box.y + point.py);
         await page.waitForTimeout(300);
-        const marker = root.locator('[data-chart-part="crosshair-marker"]');
+        const marker = root.locator('[data-charts-part="crosshair-marker"]');
         await expect(marker).toHaveCount(0);
         await expect(page.getByTestId("tooltip")).toBeHidden();
         // a click before the index is ready selects nothing
         await page.mouse.click(box.x + point.px + 1, box.y + point.py);
         await expect(
             root.locator(
-                '[data-chart-part="selected-points"] [data-chart-part="point"]',
+                '[data-charts-part="selected-points"] [data-charts-part="point"]',
             ),
         ).toHaveCount(0);
         // the idle time comes: the index is built, and the pointer's hover with it

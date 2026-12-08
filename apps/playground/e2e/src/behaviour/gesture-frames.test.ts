@@ -33,7 +33,7 @@ const capture = (page: Page, withImage = false): Promise<Capture> =>
             new Promise<Capture>((resolve, reject) => {
                 requestAnimationFrame(() => {
                     const canvas = document.querySelector(
-                        '[data-testid="chart"] [data-chart-part="canvas"]',
+                        '[data-testid="chart"] [data-charts-part="canvas"]',
                     ) as HTMLCanvasElement;
                     const context = canvas?.getContext("2d");
                     if (!context) {
@@ -117,7 +117,7 @@ function compare(step: Capture, exact: Capture) {
 async function plotBox(page: Page) {
     const box = await page
         .getByTestId("chart")
-        .locator('[data-chart-part="plot"]')
+        .locator('[data-charts-part="plot"]')
         .boundingBox();
     if (!box) throw new Error("no plot box");
     return box;
@@ -225,7 +225,7 @@ async function sparseSpot(page: Page): Promise<{ x: number; y: number }> {
     if (!best) throw new Error("no lit pixel");
     const canvasBox = await page
         .getByTestId("chart")
-        .locator('[data-chart-part="canvas"]')
+        .locator('[data-charts-part="canvas"]')
         .boundingBox();
     if (!canvasBox) throw new Error("no canvas box");
     const scale = frame.width / canvasBox.width;

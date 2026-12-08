@@ -1,4 +1,4 @@
-import { type Guide, markPath } from "@poc/chart";
+import { type Guide, markPath } from "@fragiola/charts";
 import type * as React from "react";
 import {
     dataAttributes,
@@ -29,7 +29,7 @@ export function ChartGuide(props: ChartGuideProps): React.ReactElement {
         state: { guide },
         props: {
             ...dataAttributes({
-                "chart-part": "guide",
+                "charts-part": "guide",
                 kind: guide.kind,
                 index: guide.index,
                 "series-id": guide.seriesId,

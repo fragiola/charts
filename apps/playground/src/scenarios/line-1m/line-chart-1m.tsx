@@ -9,7 +9,7 @@ import {
     type HoverTarget,
     type SeriesDescriptor,
     type Tick,
-} from "@poc/chart-react";
+} from "@fragiola/charts-react";
 import { useMemo } from "react";
 import { announce } from "../../kit/announce/announce.ts";
 import { DataTablePanel } from "../../kit/data-table-panel.tsx";

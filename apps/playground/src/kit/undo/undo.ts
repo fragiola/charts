@@ -5,7 +5,7 @@
 // is one step, and a commit that moves none of the three (a hover, a focus, a hidden series) is
 // none. Each step keeps the state it goes back to; undo and redo restore it with one `batch`
 // through `dispatch`, tagged so it is not recorded again.
-import type { ChartModel, ChartState } from "@poc/chart-react";
+import type { ChartModel, ChartState } from "@fragiola/charts-react";
 import { type Interaction, interaction } from "../interaction/interaction.ts";
 
 /** The meta of the commands undo and redo run. */

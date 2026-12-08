@@ -1,4 +1,4 @@
-import type { SeriesView } from "@poc/chart";
+import type { SeriesView } from "@fragiola/charts";
 import * as React from "react";
 import { useChartContext, useSeriesView } from "../hooks/internal.ts";
 import { MemoCall } from "../utils/memo-call.tsx";

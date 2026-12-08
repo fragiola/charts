@@ -1,4 +1,4 @@
-import type { Brush, PlotRect } from "@poc/chart";
+import type { Brush, PlotRect } from "@fragiola/charts";
 import type * as React from "react";
 import { useChartContext, useEngineValue } from "../hooks/internal.ts";
 import {
@@ -77,7 +77,7 @@ function BrushElement(
         state: { brush: rect.brush, plot, brushing },
         props: {
             ...dataAttributes({
-                "chart-part": "brush",
+                "charts-part": "brush",
                 "axis-id": rect.brush.axisId,
                 brushing,
             }),

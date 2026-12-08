@@ -1,7 +1,7 @@
-// @poc/chart-react: the React adapter (AGENTS.md rule 3). The `Chart.*` parts render SVG over the
+// @fragiola/charts-react: the React adapter (AGENTS.md rule 3). The `Chart.*` parts render SVG over the
 // core's view; the hooks give the same state to the app's own elements. The core is re-exported,
 // so an app imports one package.
-export * from "@poc/chart";
+export * from "@fragiola/charts";
 export type { ChartAreaProps } from "./components/chart-area.tsx";
 export type { ChartAxisProps } from "./components/chart-axis.tsx";
 export type { ChartAxisLineProps } from "./components/chart-axis-line.tsx";

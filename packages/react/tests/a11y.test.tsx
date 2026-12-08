@@ -46,9 +46,9 @@ function A11yChart(props: {
 }
 
 const plotOf = (container: HTMLElement) =>
-    container.querySelector('[data-chart-part="plot"]') as SVGSVGElement;
+    container.querySelector('[data-charts-part="plot"]') as SVGSVGElement;
 const regionOf = (container: HTMLElement) =>
-    container.querySelector('[data-chart-part="live-region"]') as HTMLElement;
+    container.querySelector('[data-charts-part="live-region"]') as HTMLElement;
 
 describe("Chart.Plot with the keyboard", () => {
     it("is one tab stop, a group named by the app", () => {
@@ -69,7 +69,7 @@ describe("Chart.Plot with the keyboard", () => {
         });
         expect(plot.hasAttribute("data-focus-visible")).toBe(true);
         const indicator = container.querySelector(
-            '[data-chart-part="focus-indicator"]',
+            '[data-charts-part="focus-indicator"]',
         );
         expect(indicator?.getAttribute("data-series-id")).toBe("a");
         expect(indicator?.getAttribute("class")).toBe("ring");
@@ -78,12 +78,12 @@ describe("Chart.Plot with the keyboard", () => {
         });
         expect(
             container
-                .querySelector('[data-chart-part="focus-indicator"]')
+                .querySelector('[data-charts-part="focus-indicator"]')
                 ?.getAttribute("data-index"),
         ).toBe("1");
         act(() => plot.blur());
         expect(
-            container.querySelector('[data-chart-part="focus-indicator"]'),
+            container.querySelector('[data-charts-part="focus-indicator"]'),
         ).toBeNull();
     });
 });
@@ -178,7 +178,7 @@ describe("Chart.DataTable", () => {
             </Chart.DataTable>,
         );
         expect(
-            container.querySelector('[data-chart-part="data-table-row"] td')
+            container.querySelector('[data-charts-part="data-table-row"] td')
                 ?.textContent,
         ).toBe("0");
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -195,14 +195,14 @@ describe("Chart.DataTable", () => {
     it("renders the rows in view only, with the real count and places", () => {
         const { container } = render(<Table />);
         const scroller = container.querySelector(
-            '[data-chart-part="data-table"]',
+            '[data-charts-part="data-table"]',
         ) as HTMLDivElement;
         expect(scroller.style.overflow).toBe("auto");
         const table = container.querySelector("table");
         expect(table?.getAttribute("aria-rowcount")).toBe("1001");
         // jsdom has no layout: a zero-height view renders the overscan and one row
         const rows = container.querySelectorAll(
-            '[data-chart-part="data-table-row"]',
+            '[data-charts-part="data-table-row"]',
         );
         expect(rows.length).toBe(3);
         expect(rows[0]?.getAttribute("aria-rowindex")).toBe("2");
@@ -213,13 +213,13 @@ describe("Chart.DataTable", () => {
             fireEvent.scroll(scroller);
         });
         const after = container.querySelectorAll(
-            '[data-chart-part="data-table-row"]',
+            '[data-charts-part="data-table-row"]',
         );
         expect(after[0]?.getAttribute("data-index")).toBe("98");
         expect(after[0]?.getAttribute("aria-rowindex")).toBe("100");
         expect(after.length).toBe(2 + 6 + 2);
         const spacers = container.querySelectorAll(
-            '[data-chart-part="data-table-spacer"]',
+            '[data-charts-part="data-table-spacer"]',
         );
         expect((spacers[0] as HTMLElement).style.height).toBe("1960px");
         expect((spacers[1] as HTMLElement).style.height).toBe(

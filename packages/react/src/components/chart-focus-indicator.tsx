@@ -1,4 +1,4 @@
-import type { FocusTarget, PlotRect } from "@poc/chart";
+import type { FocusTarget, PlotRect } from "@fragiola/charts";
 import type * as React from "react";
 import { useEngineValue } from "../hooks/internal.ts";
 import {
@@ -44,7 +44,7 @@ function FocusCircle(props: ChartFocusIndicatorProps & { focus: FocusTarget }) {
         state: { target, plot },
         props: {
             ...dataAttributes({
-                "chart-part": "focus-indicator",
+                "charts-part": "focus-indicator",
                 focused: true,
                 "series-id": target.seriesId,
                 index: target.index,

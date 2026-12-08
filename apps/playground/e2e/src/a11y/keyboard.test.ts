@@ -9,7 +9,7 @@ import { PLAYGROUND } from "../ports.ts";
 async function open(page: Page, scenario: string) {
     await page.goto(`${PLAYGROUND}/${scenario}`);
     const chart = page.getByTestId("chart");
-    const plot = chart.locator('[data-chart-part="plot"]');
+    const plot = chart.locator('[data-charts-part="plot"]');
     await expect(plot).toBeAttached();
     const region = page.getByTestId("live-region");
     return { chart, plot, region };
@@ -56,7 +56,7 @@ test.describe("a11y-line: the keyboard on SVG", () => {
         await expect(region).toHaveText(/^Selected Lisbon, .*\. 1 selected\.$/);
         await expect(
             chart.locator(
-                '[data-chart-part="selected-points"] [data-chart-part="point"]',
+                '[data-charts-part="selected-points"] [data-charts-part="point"]',
             ),
         ).toHaveCount(1);
         await page.keyboard.press("Shift+Enter");
@@ -120,7 +120,7 @@ test.describe("a11y-line: the keyboard on SVG", () => {
         await expect(
             table.getByRole("columnheader", { name: "Day" }),
         ).toBeVisible();
-        const rows = table.locator('[data-chart-part="data-table-row"]');
+        const rows = table.locator('[data-charts-part="data-table-row"]');
         expect(await rows.count()).toBeLessThan(40);
         await expect(rows.first()).toHaveAttribute("aria-rowindex", "2");
         await table.evaluate((element) => {
@@ -164,7 +164,7 @@ test.describe("a11y-scatter: the keyboard on canvas", () => {
     }) => {
         const { chart, plot, region } = await open(page, "a11y-scatter");
         await expect(
-            chart.locator('[data-chart-part="canvas"]'),
+            chart.locator('[data-charts-part="canvas"]'),
         ).toBeAttached();
         await plot.focus();
         const xs: number[] = [];
@@ -185,7 +185,7 @@ test.describe("a11y-scatter: the keyboard on canvas", () => {
         await page.keyboard.press("Enter");
         await expect(
             chart.locator(
-                '[data-chart-part="selected-points"] [data-chart-part="point"]',
+                '[data-charts-part="selected-points"] [data-charts-part="point"]',
             ),
         ).toHaveCount(1);
     });
@@ -213,7 +213,7 @@ test.describe("a11y-scatter: the keyboard on canvas", () => {
         );
         expect(count).toBeGreaterThan(10_000);
         expect(
-            await table.locator('[data-chart-part="data-table-row"]').count(),
+            await table.locator('[data-charts-part="data-table-row"]').count(),
         ).toBeLessThan(40);
         const results = await new AxeBuilder({ page }).analyze();
         expect(results.violations).toEqual([]);
@@ -225,17 +225,17 @@ test("line-1m: the keyboard on 3 × 1 M points, and a million-row table", async 
 }) => {
     await page.goto(`${PLAYGROUND}/line-1m`);
     const chart = page.getByTestId("chart");
-    const plot = chart.locator('[data-chart-part="plot"]');
+    const plot = chart.locator('[data-charts-part="plot"]');
     await expect(
-        chart.locator('[data-chart-part="line"]').first(),
+        chart.locator('[data-charts-part="line"]').first(),
     ).toHaveAttribute("d", /^M/);
     await plot.focus();
     await page.keyboard.press("ArrowRight");
-    await expect(chart.locator('[data-chart-part="live-region"]')).toHaveText(
+    await expect(chart.locator('[data-charts-part="live-region"]')).toHaveText(
         /^Alpha, .*Point 1 of 1,000,000\.$/,
     );
     await page.keyboard.press("End");
-    await expect(chart.locator('[data-chart-part="live-region"]')).toHaveText(
+    await expect(chart.locator('[data-charts-part="live-region"]')).toHaveText(
         /Point 1,000,000 of 1,000,000\.$/,
     );
     await page.getByTestId("toggle-table").click();
@@ -245,12 +245,12 @@ test("line-1m: the keyboard on 3 × 1 M points, and a million-row table", async 
         "1000001",
     );
     expect(
-        await table.locator('[data-chart-part="data-table-row"]').count(),
+        await table.locator('[data-charts-part="data-table-row"]').count(),
     ).toBeLessThan(40);
     await table.evaluate((element) => {
         element.scrollTop = element.scrollHeight;
     });
     await expect(
-        table.locator('[data-chart-part="data-table-row"]').last(),
+        table.locator('[data-charts-part="data-table-row"]').last(),
     ).toHaveAttribute("aria-rowindex", "1000001");
 });

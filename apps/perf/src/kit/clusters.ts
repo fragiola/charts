@@ -1,6 +1,10 @@
 // The Q2 and Q7 data, the same as the playground's: clustered points (300 k to 10 M), seed 3, six
 // clusters, split into one series per cluster; the 5 M and 10 M sets are made in a worker.
-import { clusteredScatter, requestScatter, scatterSeries } from "@poc/datasets";
+import {
+    clusteredScatter,
+    requestScatter,
+    scatterSeries,
+} from "charts-datasets";
 
 export interface Cluster {
     readonly x: Float64Array;

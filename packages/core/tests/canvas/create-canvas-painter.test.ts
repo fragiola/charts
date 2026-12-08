@@ -14,9 +14,9 @@ import { createFakeHost, fakeElement, input } from "../fixtures/fake-host.ts";
 
 const INSETS = { top: 10, bottom: 30, start: 50, end: 10 };
 const STYLE = {
-    "--chart-series-a-color": "red",
-    "--chart-series-b-color": "green",
-    "--chart-series-c-color": "blue",
+    "--charts-series-a-color": "red",
+    "--charts-series-b-color": "green",
+    "--charts-series-c-color": "blue",
 };
 
 /** The fixture's engine (1000 × 400, attached) and a painter over a fake canvas. */
@@ -127,7 +127,7 @@ describe("the canvas painter", () => {
         model.run("viewport.pan", { axisId: "x", by: 1000 });
         expect(canvasHost.reads()).toBe(1);
         canvas.clear();
-        canvasHost.changeTheme({ "--chart-series-a-color": "orange" });
+        canvasHost.changeTheme({ "--charts-series-a-color": "orange" });
         expect(canvas.named("stroke")).toHaveLength(0);
         canvasHost.frame();
         expect(canvasHost.reads()).toBe(2);
@@ -150,7 +150,7 @@ describe("the canvas painter", () => {
 
     it("dims the series with no selected point while a selection exists", () => {
         const { model, canvas, canvasHost } = setup();
-        canvasHost.changeTheme({ "--chart-unselected-opacity": "0.25" });
+        canvasHost.changeTheme({ "--charts-unselected-opacity": "0.25" });
         canvasHost.frame();
         canvas.clear();
         model.run("selection.set", { points: [{ seriesId: "b", index: 3 }] });
@@ -201,8 +201,8 @@ describe("the canvas painter", () => {
         const engine = createChartEngine({ model, data, host: fake.host });
         engine.adapter.attach(fakeElement());
         const canvasHost = fakeCanvasHost({
-            "--chart-point-size": "4",
-            "--chart-series-t-point-shape": "circle",
+            "--charts-point-size": "4",
+            "--charts-series-t-point-shape": "circle",
         });
         const canvas = fakeCanvas();
         createCanvasPainter({
@@ -250,8 +250,8 @@ describe("the canvas painter", () => {
         engine.adapter.setLayout({ insets: INSETS });
         engine.adapter.attach(fakeElement());
         const canvasHost = fakeCanvasHost({
-            "--chart-color": "#ff0000",
-            "--chart-series-c-point-shape": "circle",
+            "--charts-color": "#ff0000",
+            "--charts-series-c-point-shape": "circle",
         });
         canvasHost.setRatio(2);
         const canvas = fakeCanvas({ pixels: true });

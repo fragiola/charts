@@ -10,11 +10,11 @@ describe("readChartTokens", () => {
         const tokens = readChartTokens(
             fakeStyle({
                 color: "rgb(1, 2, 3)",
-                "--chart-line-width": "2",
-                "--chart-series-a-color": " #ff0000 ",
-                "--chart-series-a-point-size": "4",
-                "--chart-series-b-point-shape": "circle",
-                "--chart-unselected-opacity": "0.3",
+                "--charts-line-width": "2",
+                "--charts-series-a-color": " #ff0000 ",
+                "--charts-series-a-point-size": "4",
+                "--charts-series-b-point-shape": "circle",
+                "--charts-unselected-opacity": "0.3",
             }),
             ["a", "b"],
         );
@@ -39,8 +39,8 @@ describe("readChartTokens", () => {
     it("ignores values that are not numbers, and clamps the unselected opacity", () => {
         const tokens = readChartTokens(
             fakeStyle({
-                "--chart-line-width": "thick",
-                "--chart-unselected-opacity": "3",
+                "--charts-line-width": "thick",
+                "--charts-unselected-opacity": "3",
             }),
             ["a"],
         );
@@ -51,10 +51,10 @@ describe("readChartTokens", () => {
 
     it("names a series' property after its id, with characters a name cannot hold as _", () => {
         expect(TOKEN_NAMES.series("walk-1", "color")).toBe(
-            "--chart-series-walk-1-color",
+            "--charts-series-walk-1-color",
         );
         expect(TOKEN_NAMES.series("a b.c", "color")).toBe(
-            "--chart-series-a_b_c-color",
+            "--charts-series-a_b_c-color",
         );
     });
 });

@@ -1,4 +1,4 @@
-import { randomWalk } from "@poc/datasets";
+import { randomWalk } from "charts-datasets";
 import { describe, expect, it } from "vitest";
 import type { SeriesData } from "../../src/data/series-data.ts";
 import { downsampleLttb } from "../../src/downsample/downsample-lttb.ts";

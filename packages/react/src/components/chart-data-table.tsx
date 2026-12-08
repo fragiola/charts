@@ -1,4 +1,4 @@
-import type { ChartData } from "@poc/chart";
+import type { ChartData } from "@fragiola/charts";
 import * as React from "react";
 import { ChartContext } from "../hooks/internal.ts";
 import {
@@ -113,7 +113,7 @@ export function ChartDataTable(props: ChartDataTableProps): React.ReactElement {
             rows.push(
                 <tr
                     key={index}
-                    data-chart-part="data-table-row"
+                    data-charts-part="data-table-row"
                     data-index={index}
                     aria-rowindex={index + 1 + headerRows}
                     style={{ height: rowHeight }}
@@ -134,34 +134,34 @@ export function ChartDataTable(props: ChartDataTableProps): React.ReactElement {
         ref: observe,
         props: {
             ...dataAttributes({
-                "chart-part": "data-table",
+                "charts-part": "data-table",
                 "series-id": seriesId,
             }),
             children: (
                 <table
-                    data-chart-part="data-table-table"
+                    data-charts-part="data-table-table"
                     aria-rowcount={rowCount + headerRows}
                 >
                     {header ? (
-                        <thead data-chart-part="data-table-head">
+                        <thead data-charts-part="data-table-head">
                             <tr
-                                data-chart-part="data-table-header-row"
+                                data-charts-part="data-table-header-row"
                                 aria-rowindex={1}
                             >
                                 {header}
                             </tr>
                         </thead>
                     ) : null}
-                    <tbody data-chart-part="data-table-body">
+                    <tbody data-charts-part="data-table-body">
                         <tr
                             aria-hidden
-                            data-chart-part="data-table-spacer"
+                            data-charts-part="data-table-spacer"
                             style={{ height: start * rowHeight }}
                         />
                         {rows}
                         <tr
                             aria-hidden
-                            data-chart-part="data-table-spacer"
+                            data-charts-part="data-table-spacer"
                             style={{ height: (rowCount - end) * rowHeight }}
                         />
                     </tbody>

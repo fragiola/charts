@@ -1,4 +1,4 @@
-import type { LayoutView } from "@poc/chart";
+import type { LayoutView } from "@fragiola/charts";
 import { useEngineValue } from "./internal.ts";
 
 /**

@@ -10,7 +10,7 @@ async function open(page: Page, path: string) {
     await page.goto(`${PLAYGROUND}/${path}`);
     await page.waitForFunction(() => window.__pocFirstRender !== undefined);
     const root = page.getByTestId("chart");
-    const plot = root.locator('[data-chart-part="plot"]');
+    const plot = root.locator('[data-charts-part="plot"]');
     const box = await plot.boundingBox();
     if (!box) throw new Error("no plot box");
     return { root, plot, box };
@@ -48,7 +48,7 @@ test.describe("scatter with WebGL", () => {
         await page.emulateMedia({ colorScheme: "light" });
         const { root } = await open(page, "scatter-300k?renderer=webgl");
         await expect(root).toHaveAttribute("data-renderer", "webgl");
-        await expect(root.locator('[data-chart-part="webgl"]')).toBeAttached();
+        await expect(root.locator('[data-charts-part="webgl"]')).toBeAttached();
         await page.evaluate(() => {
             (window as unknown as { marker: boolean }).marker = true;
         });
@@ -108,7 +108,7 @@ test.describe("scatter in a worker", () => {
         // the canvas is the worker's: the page cannot draw on it any more
         expect(
             await root
-                .locator('[data-chart-part="worker-canvas"]')
+                .locator('[data-charts-part="worker-canvas"]')
                 .evaluate((canvas) => {
                     try {
                         (canvas as HTMLCanvasElement).getContext("2d");

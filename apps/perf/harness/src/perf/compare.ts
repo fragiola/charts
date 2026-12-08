@@ -23,7 +23,7 @@ export const ALL_INTERACTIONS: readonly Interaction[] = [
 
 /** A Fragiola chart's plot (the element that takes the input). */
 export const plotOf = (page: Page): Locator =>
-    page.getByTestId("chart").locator('[data-chart-part="plot"]');
+    page.getByTestId("chart").locator('[data-charts-part="plot"]');
 
 /** A baseline's chart container. */
 export const chartOf = (page: Page): Locator => page.getByTestId("chart");

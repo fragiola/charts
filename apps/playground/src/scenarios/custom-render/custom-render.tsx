@@ -13,7 +13,7 @@ import {
     type Tick,
     useChartHover,
     useChartLegendItem,
-} from "@poc/chart-react";
+} from "@fragiola/charts-react";
 import { dataset } from "../../kit/dataset/dataset.ts";
 import { format } from "../../kit/format/format.ts";
 import { FrameProbe } from "../../kit/frame-probe.tsx";

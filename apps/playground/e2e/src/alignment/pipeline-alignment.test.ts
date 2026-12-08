@@ -63,7 +63,7 @@ async function settle(page: Page, renderer: string): Promise<string> {
 async function zoom(page: Page) {
     const box = await page
         .getByTestId("chart")
-        .locator('[data-chart-part="plot"]')
+        .locator('[data-charts-part="plot"]')
         .boundingBox();
     if (!box) throw new Error("no plot box");
     await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.45);

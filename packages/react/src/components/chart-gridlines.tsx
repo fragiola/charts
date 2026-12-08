@@ -1,4 +1,4 @@
-import type { Tick } from "@poc/chart";
+import type { Tick } from "@fragiola/charts";
 import type * as React from "react";
 import { type ChartAxisState, useChartAxis } from "../hooks/use-chart-axis.ts";
 import {
@@ -49,7 +49,7 @@ function Gridline(props: {
             state: { tick, axis },
             props: {
                 ...dataAttributes({
-                    "chart-part": "gridline",
+                    "charts-part": "gridline",
                     dimension: axis.dimension,
                 }),
                 ...line,
@@ -66,7 +66,7 @@ export function ChartGridlines(props: ChartGridlinesProps): React.ReactElement {
         state,
         props: {
             ...own,
-            "data-chart-part": "gridlines",
+            "data-charts-part": "gridlines",
             children: state.ticks.map((tick) => (
                 <Gridline
                     key={tick.value}

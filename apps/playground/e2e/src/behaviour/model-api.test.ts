@@ -6,9 +6,9 @@ import { PLAYGROUND } from "../ports.ts";
 
 async function ready(chart: Locator) {
     await expect(
-        chart.locator('[data-chart-part="line"]').first(),
+        chart.locator('[data-charts-part="line"]').first(),
     ).toHaveAttribute("d", /^M/);
-    const plot = chart.locator('[data-chart-part="plot"]');
+    const plot = chart.locator('[data-charts-part="plot"]');
     const box = await plot.boundingBox();
     if (!box) throw new Error("no plot box");
     return { plot, x: box.x + box.width / 2, y: box.y + box.height / 2, box };
@@ -47,7 +47,7 @@ test.describe("synced-charts", () => {
         await wheelZoom(page, first.x, first.y);
         for (const chart of charts) {
             await expect(
-                chart.locator('[data-chart-part="plot"]'),
+                chart.locator('[data-charts-part="plot"]'),
             ).toHaveAttribute("data-zoomed", "");
         }
         const commits = page.getByTestId("commits-2");
@@ -60,7 +60,7 @@ test.describe("synced-charts", () => {
         // the same time domain on all three
         const ticks = (chart: Locator) =>
             chart
-                .locator('[data-axis-id="time"] [data-chart-part="axis-tick"]')
+                .locator('[data-axis-id="time"] [data-charts-part="axis-tick"]')
                 .evaluateAll((nodes) =>
                     nodes.map((node) => node.getAttribute("data-value")).join(),
                 );
@@ -70,10 +70,10 @@ test.describe("synced-charts", () => {
 
         await page.mouse.move(first.x + 40, first.y);
         await expect(
-            (charts[1] as Locator).locator('[data-chart-part="crosshair"]'),
+            (charts[1] as Locator).locator('[data-charts-part="crosshair"]'),
         ).toBeAttached();
         await expect(
-            (charts[2] as Locator).locator('[data-chart-part="crosshair"]'),
+            (charts[2] as Locator).locator('[data-charts-part="crosshair"]'),
         ).toBeAttached();
     });
 
@@ -87,7 +87,7 @@ test.describe("synced-charts", () => {
         await wheelZoom(page, second.x, second.y);
         for (const chart of charts) {
             await expect(
-                chart.locator('[data-chart-part="plot"]'),
+                chart.locator('[data-charts-part="plot"]'),
             ).toHaveAttribute("data-zoomed", "");
         }
     });
@@ -101,7 +101,7 @@ test.describe("url-state", () => {
         const chart = page.getByTestId("chart");
         const { plot, x, y } = await ready(chart);
         await chart
-            .locator('[data-chart-part="legend-item"][data-series-id="day-2"]')
+            .locator('[data-charts-part="legend-item"][data-series-id="day-2"]')
             .click();
         await expect(page).toHaveURL(/hidden=day-2/);
         await wheelZoom(page, x, y);
@@ -118,14 +118,14 @@ test.describe("url-state", () => {
             page
                 .getByTestId("chart")
                 .locator(
-                    '[data-chart-part="legend-item"][data-series-id="day-2"]',
+                    '[data-charts-part="legend-item"][data-series-id="day-2"]',
                 ),
         ).toHaveAttribute("data-hidden", "");
         await expect(
             page
                 .getByTestId("chart")
                 .locator(
-                    '[data-chart-part="selected-points"] [data-chart-part="point"]',
+                    '[data-charts-part="selected-points"] [data-charts-part="point"]',
                 ),
         ).toHaveCount(1);
 
@@ -135,7 +135,7 @@ test.describe("url-state", () => {
             page
                 .getByTestId("chart")
                 .locator(
-                    '[data-chart-part="selected-points"] [data-chart-part="point"]',
+                    '[data-charts-part="selected-points"] [data-charts-part="point"]',
                 ),
         ).toHaveCount(0);
         await page.goForward();
@@ -143,7 +143,7 @@ test.describe("url-state", () => {
             page
                 .getByTestId("chart")
                 .locator(
-                    '[data-chart-part="selected-points"] [data-chart-part="point"]',
+                    '[data-charts-part="selected-points"] [data-charts-part="point"]',
                 ),
         ).toHaveCount(1);
     });
@@ -171,13 +171,15 @@ test.describe("undo", () => {
         await expect(plot).toHaveAttribute("data-zoomed", "");
         await expect(steps).toHaveText("1 steps");
         await brush(page, box, 0.3, 0.5);
-        await expect(chart.locator('[data-chart-part="brush"]')).toBeAttached();
+        await expect(
+            chart.locator('[data-charts-part="brush"]'),
+        ).toBeAttached();
         await expect(steps).toHaveText("2 steps");
         await plot.focus();
         await page.keyboard.press("ArrowRight");
         await page.keyboard.press("Enter");
         const selected = chart.locator(
-            '[data-chart-part="selected-points"] [data-chart-part="point"]',
+            '[data-charts-part="selected-points"] [data-charts-part="point"]',
         );
         await expect(selected).toHaveCount(1);
         await expect(steps).toHaveText("3 steps");
@@ -185,7 +187,9 @@ test.describe("undo", () => {
         await page.getByTestId("undo").click();
         await expect(selected).toHaveCount(0);
         await page.keyboard.press("Control+z");
-        await expect(chart.locator('[data-chart-part="brush"]')).toHaveCount(0);
+        await expect(chart.locator('[data-charts-part="brush"]')).toHaveCount(
+            0,
+        );
         await page.getByTestId("undo").click();
         await expect(plot).not.toHaveAttribute("data-zoomed");
         await expect(page.getByTestId("undo")).toBeDisabled();
@@ -193,7 +197,9 @@ test.describe("undo", () => {
         await page.getByTestId("redo").click();
         await expect(plot).toHaveAttribute("data-zoomed", "");
         await page.keyboard.press("Control+Shift+z");
-        await expect(chart.locator('[data-chart-part="brush"]')).toBeAttached();
+        await expect(
+            chart.locator('[data-charts-part="brush"]'),
+        ).toBeAttached();
     });
 });
 
@@ -225,7 +231,7 @@ test.describe("ai-driven", () => {
         await expect(await send(page, hide("day-1"))).toHaveText(
             /vetoed at \/seriesId/,
         );
-        await expect(chart.locator('[data-chart-part="line"]')).toHaveCount(1);
+        await expect(chart.locator('[data-charts-part="line"]')).toHaveCount(1);
         await expect(
             await send(
                 page,
@@ -261,7 +267,7 @@ test.describe("cross-filter", () => {
         await expect(rows).toHaveCount(12);
         const bars = page
             .getByTestId("bar-chart")
-            .locator('[data-chart-part="bar"]');
+            .locator('[data-charts-part="bar"]');
         const heights = () =>
             bars.evaluateAll((nodes) =>
                 nodes.map((node) => Number(node.getAttribute("height"))),
@@ -302,7 +308,7 @@ test.describe("live-feed", () => {
         await page.keyboard.press("ArrowLeft");
         await page.keyboard.press("Enter");
         const selected = chart.locator(
-            '[data-chart-part="selected-points"] [data-chart-part="point"]',
+            '[data-charts-part="selected-points"] [data-charts-part="point"]',
         );
         await expect(selected).toHaveCount(1);
         const indicator = page.getByTestId("focus-indicator");

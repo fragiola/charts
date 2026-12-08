@@ -57,8 +57,8 @@ function setup(points: number, reads?: { count: number }) {
     const gl = fakeGl();
     const host = fakeWebglHost(
         {
-            "--chart-series-s-color": "blue",
-            "--chart-point-size": "2",
+            "--charts-series-s-color": "blue",
+            "--charts-point-size": "2",
         },
         gl.gl,
     );

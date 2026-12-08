@@ -1,4 +1,4 @@
-// @poc/chart/worker: the worker painter, an opt-in entry like `@poc/chart/canvas` (decision 18).
+// @fragiola/charts/worker: the worker painter, an opt-in entry like `@fragiola/charts/canvas` (decision 18).
 // The page side (`createWorkerPainter`) and the worker side (`serveWorkerPainter`, called by the
 // app's worker script with its `self`). The main entry never imports it (tests/worker/entry.test.ts).
 export {

@@ -1,9 +1,9 @@
-import type { SeriesKind } from "@poc/chart";
+import type { SeriesKind } from "@fragiola/charts";
 import {
     createWebglPainter,
     type WebglHost,
     type WebglPainter,
-} from "@poc/chart/webgl";
+} from "@fragiola/charts/webgl";
 import * as React from "react";
 import { useChartContext } from "../hooks/internal.ts";
 import {
@@ -37,7 +37,7 @@ function setRef<T>(ref: React.Ref<T | null> | undefined, value: T | null) {
 }
 
 /**
- * `ChartWebgl` (`@poc/chart-react/webgl`, the opt-in entry): a `canvas` over the whole root that
+ * `ChartWebgl` (`@fragiola/charts-react/webgl`, the opt-in entry): a `canvas` over the whole root that
  * the core's WebGL painter draws the scatter and line series on, from the chart's data uploaded
  * once and zoomed by uniforms. Like `ChartCanvas` it takes no input and has no accessible
  * content: `Chart.Plot` over it takes the gestures and draws the hovered, selected and focused
@@ -79,7 +79,7 @@ export function ChartWebgl(props: ChartWebglProps): React.ReactElement {
         state: gesture,
         ref: attach as React.Ref<Element>,
         props: {
-            ...dataAttributes({ "chart-part": "webgl" }),
+            ...dataAttributes({ "charts-part": "webgl" }),
             "aria-hidden": true,
         },
         style: {

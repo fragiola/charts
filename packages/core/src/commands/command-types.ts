@@ -75,23 +75,23 @@ export interface CommandMap {
     };
     // The families' commands: typed here (types cost nothing), shipped by each family's entry and
     // installed through `createChartModel(document, { commands })` (decision 41).
-    /** polar (`@poc/chart/polar`) */
+    /** polar (`@fragiola/charts/polar`) */
     "slice.explode": {
         payload: PointRef & { readonly exploded?: boolean };
         result: { readonly points: readonly PointRef[] };
     };
-    /** hierarchy (`@poc/chart/layout`): the node to show as the root, or null for the whole tree */
+    /** hierarchy (`@fragiola/charts/layout`): the node to show as the root, or null for the whole tree */
     "hierarchy.drill": {
         payload: { readonly point: PointRef | null };
         result: { readonly point: PointRef | null };
     };
-    /** network (`@poc/chart/layout`) */
+    /** network (`@fragiola/charts/layout`) */
     "node.pin": { payload: PinnedNode; result: PinnedNode };
     "node.unpin": {
         payload: Partial<PointRef>;
         result: { readonly pinned: readonly PinnedNode[] };
     };
-    /** 3D (`@poc/chart/webgl`) */
+    /** 3D (`@fragiola/charts/webgl`) */
     "camera.set": { payload: Camera; result: Camera };
     "camera.orbit": {
         payload: { readonly yaw?: number; readonly pitch?: number };

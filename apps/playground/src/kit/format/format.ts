@@ -1,6 +1,6 @@
 // The scenarios' text: tick labels and tooltip values. The chart renders no text of its own, so
 // every label here is the app's (AGENTS.md rule 3).
-import type { TimeInterval } from "@poc/chart-react";
+import type { TimeInterval } from "@fragiola/charts-react";
 
 const NUMBER = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 const COMPACT = new Intl.NumberFormat("en", {

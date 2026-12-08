@@ -1,4 +1,4 @@
-import type { BarRect } from "@poc/chart";
+import type { BarRect } from "@fragiola/charts";
 import type * as React from "react";
 import { useEngineValue, useModelValue } from "../hooks/internal.ts";
 import {
@@ -40,7 +40,7 @@ export function ChartBar(props: ChartBarProps): React.ReactElement {
         state: { bar, selected, hovered },
         props: {
             ...dataAttributes({
-                "chart-part": "bar",
+                "charts-part": "bar",
                 "series-id": bar.seriesId,
                 index: bar.index,
                 selected,
