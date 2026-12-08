@@ -1,0 +1,590 @@
+// Fails when a package cannot be published as it is. Run by `pnpm check:package`, after the
+// packages built. From Pivot Table (fragiola/pivot-table, scripts/check-package.ts), itself from
+// Query Builder (fragiola/query-builder), Calendar (fragiola/calendar) and Dockable
+// (fragiola/dockable), same author and licence.
+// Each package is packed with pnpm, which applies `publishConfig` as the publish does, then:
+//
+// - its packed `exports` (from `publishConfig.exports`) are the repo's `exports` without the source
+//   condition, and use only the `types`, `import` and `default` conditions, with targets in `dist`
+//   that the tarball holds;
+// - publint (strict) and attw (`esm-only` profile) pass on the tarball;
+// - every package is the core or an adapter of `ADAPTERS` (React), and each adapter depends on
+//   the core at its exact version and passes its smoke test: a scratch app outside the workspace
+//   that installs the adapter's tarball only (the core tarball comes as its dependency),
+//   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
+//   React package's own devDependencies). The app draws a chart from every entry (`/canvas`,
+//   `/webgl`, `/worker`) and starts its own worker script, which serves the worker painter: the
+//   build must emit that worker as a chunk of its own.
+//
+// The scratch directories live under `~/.cache/fragiola-charts` (`CHECK_PACKAGE_DIR` moves them):
+// an install is too large for a small tmpfs `/tmp`.
+import { execFileSync, spawn } from "node:child_process";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { SOURCE_CONDITION } from "./source-condition.ts";
+
+const root = join(import.meta.dirname, "..");
+
+/** Where the tarballs and the smoke apps go: outside the workspace, and never in `/tmp`. */
+export function scratchRoot(
+    env: { readonly CHECK_PACKAGE_DIR?: string } = process.env,
+    home = homedir(),
+): string {
+    return (
+        env.CHECK_PACKAGE_DIR ??
+        join(home, ".cache", "fragiola-charts", "check-package")
+    );
+}
+
+/** The only conditions a published `exports` may use: ESM, with its types. */
+const PUBLISHED_CONDITIONS = ["types", "import", "default"];
+
+/**
+ * What is wrong with published `exports`: a condition other than `types`, `import` and `default`,
+ * or a target outside `dist` or missing from the tarball (`files`, when given).
+ */
+export function exportProblems(
+    exports: unknown,
+    files?: ReadonlySet<string>,
+    path = "exports",
+): string[] {
+    if (typeof exports === "string") {
+        if (exports === "./package.json") return [];
+        if (!exports.startsWith("./dist/")) {
+            return [`${path}: "${exports}" is not in dist`];
+        }
+        return files && !files.has(exports)
+            ? [`${path}: "${exports}" is not in the tarball`]
+            : [];
+    }
+    if (exports === null || typeof exports !== "object") {
+        return [`${path}: not a string or an object`];
+    }
+    return Object.entries(exports).flatMap(([key, value]) => [
+        ...(key.startsWith(".") || PUBLISHED_CONDITIONS.includes(key)
+            ? []
+            : [`${path}: the "${key}" condition is published`]),
+        ...exportProblems(value, files, `${path}["${key}"]`),
+    ]);
+}
+
+/** `exports` without the source condition, at any depth (key order kept: it is the priority). */
+export function withoutSource(exports: unknown): unknown {
+    if (exports === null || typeof exports !== "object") return exports;
+    return Object.fromEntries(
+        Object.entries(exports)
+            .filter(([key]) => key !== SOURCE_CONDITION)
+            .map(([key, value]) => [key, withoutSource(value)]),
+    );
+}
+
+/** Whether the published `exports` are the repo's `exports` without the source condition. */
+export function publishedExportsProblems(
+    exports: unknown,
+    published: unknown,
+): string[] {
+    const expected = JSON.stringify(withoutSource(exports));
+    const actual = JSON.stringify(published);
+    return expected === actual
+        ? []
+        : [`published exports ${actual} are not the exports ${expected}`];
+}
+
+function run(command: string, args: string[], cwd = root): void {
+    execFileSync(command, args, { cwd, stdio: "inherit" });
+}
+
+/** `pnpm pack` of `packages/<name>` into `dir`; returns the tarball's path. */
+function pack(name: string, dir: string): string {
+    const output = execFileSync(
+        "pnpm",
+        ["pack", "--pack-destination", dir, "--json"],
+        { cwd: join(root, "packages", name), encoding: "utf8" },
+    );
+    return (JSON.parse(output) as { filename: string }).filename;
+}
+
+function lint(name: string, tarball: string): string[] {
+    const manifest = JSON.parse(
+        execFileSync("tar", ["-xOzf", tarball, "package/package.json"], {
+            encoding: "utf8",
+        }),
+    ) as { name: string; exports?: unknown };
+    const repo = JSON.parse(
+        readFileSync(join(root, "packages", name, "package.json"), "utf8"),
+    ) as { exports?: unknown };
+    const files = new Set(
+        execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" })
+            .split("\n")
+            .filter((line) => line.startsWith("package/"))
+            .map((line) => `./${line.slice("package/".length)}`),
+    );
+    run("pnpm", ["exec", "publint", tarball, "--strict"]);
+    run("pnpm", ["exec", "attw", tarball, "--profile", "esm-only"]);
+    return [
+        ...exportProblems(manifest.exports, files),
+        ...publishedExportsProblems(repo.exports, manifest.exports),
+    ].map((problem) => `${manifest.name}: ${problem}`);
+}
+
+/** The frameworks an adapter is written for. */
+export type Framework = "react";
+
+/** What `check:package` checks of an adapter, besides what every package gets. */
+export interface AdapterCheck {
+    /** its directory, `packages/<dir>` */
+    dir: string;
+    framework: Framework;
+    /**
+     * Its smoke test, in an empty scratch directory outside the workspace: an app that installs
+     * the adapter's tarball only (the core tarball comes as its dependency), typechecks, builds and
+     * loads its dev server. Throws on any failure.
+     */
+    smoke: (
+        app: string,
+        tarballs: { core: string; adapter: string },
+    ) => Promise<void>;
+}
+
+/**
+ * The version the smoke app installs of `name`: the pin of `dir` (`packages/react`: the adapter's
+ * devDependencies, what its tests run on). A pin missing from it fails.
+ */
+function smokeVersion(dir: string, name: string): string {
+    const manifest = JSON.parse(
+        readFileSync(join(root, dir, "package.json"), "utf8"),
+    ) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+    };
+    const version =
+        manifest.devDependencies?.[name] ?? manifest.dependencies?.[name];
+    if (version === undefined) {
+        throw new Error(`${dir} does not pin ${name}`);
+    }
+    return version;
+}
+
+// Everything from the React package, the core included: a React app installs that one only. A
+// line chart in SVG with its axes, tooltip, legend and keyboard parts, the same data on a canvas,
+// with WebGL and in a worker, from the three opt-in entries. The worker is the app's own script
+// (src/paint-worker.ts), started the way a bundler understands.
+const REACT_SMOKE_MAIN = `import {
+    Chart,
+    type ChartDocument,
+    createChartData,
+    createChartModel,
+    type SeriesDescriptor,
+    type SeriesView,
+    type Tick,
+    useChartHover,
+    useChartLegendItem,
+} from "@fragiola/charts-react";
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import { ChartWebgl } from "@fragiola/charts-react/webgl";
+import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
+import { createRoot } from "react-dom/client";
+
+const DOCUMENT: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "x", dimension: "x", scale: "linear" },
+        { id: "y", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "a", kind: "line", xAxisId: "x", yAxisId: "y" },
+        { id: "b", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+    ],
+};
+const data = createChartData();
+const x = Float64Array.from({ length: 200 }, (_, index) => index);
+data.set("a", { x, y: x.map((value) => Math.sin(value / 10)) });
+data.set("b", { x, y: x.map((value) => Math.cos(value / 10)) }, { sorted: false });
+const model = createChartModel(DOCUMENT);
+
+const startWorker = () =>
+    new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
+const tick = (each: Tick) => <Chart.AxisTick tick={each}><text>{each.value}</text></Chart.AxisTick>;
+const line = (series: SeriesView) => (series.kind === "line" ? <Chart.Line className="line" /> : <Chart.Points />);
+const legendItem = (series: SeriesDescriptor) => <LegendItem seriesId={series.id} />;
+
+function LegendItem(props: { seriesId: string }) {
+    const { state, props: item } = useChartLegendItem(props.seriesId);
+    return <button type="button" {...item}>{state.hidden ? "show" : "hide"} {props.seriesId}</button>;
+}
+function Readout() {
+    const hover = useChartHover();
+    return <output>{hover?.target ? hover.target.index : ""}</output>;
+}
+function App() {
+    return (
+        <>
+            <Chart.Root model={model} data={data} insets={{ start: 40, bottom: 24 }} style={{ height: 240 }}>
+                <ChartCanvas kind="scatter" />
+                <Chart.Plot aria-label="Two series">
+                    <Chart.Gridlines axisId="y" />
+                    <Chart.Series>{line}</Chart.Series>
+                    <Chart.Axis axisId="x">{tick}</Chart.Axis>
+                    <Chart.Crosshair />
+                    <Chart.FocusIndicator />
+                </Chart.Plot>
+                <Chart.Tooltip>{(target) => String(target.index)}</Chart.Tooltip>
+                <Chart.Legend>{legendItem}</Chart.Legend>
+                <Chart.LiveRegion format={(announcement) => announcement.kind} />
+                <Readout />
+            </Chart.Root>
+            <Chart.Root document={DOCUMENT} data={data} style={{ height: 240 }}>
+                <ChartWebgl />
+                <Chart.Plot aria-label="WebGL" />
+            </Chart.Root>
+            <Chart.Root document={DOCUMENT} data={data} style={{ height: 240 }}>
+                <ChartWorkerCanvas worker={startWorker} />
+                <Chart.Plot aria-label="Worker" />
+            </Chart.Root>
+            <button type="button" onClick={() => model.run("viewport.reset", {})}>Reset</button>
+        </>
+    );
+}
+const root = document.getElementById("root");
+if (root) createRoot(root).render(<App />);
+`;
+
+// The app's worker script: the worker side of the worker painter, from the one package the app
+// installs. In a build it is a chunk of its own, with no React in it.
+const REACT_SMOKE_WORKER = `import { serveWorkerPainter } from "@fragiola/charts-react/worker";
+
+serveWorkerPainter(self as unknown as Parameters<typeof serveWorkerPainter>[0], {
+    now: () => performance.now(),
+});
+`;
+
+/**
+ * A scratch Vite + React app in `dir` that depends on the React tarball only: the core tarball is
+ * installed as its dependency, never declared by the app. Its versions are the React package's
+ * pins; Vite compiles the JSX itself.
+ */
+function writeReactSmokeApp(dir: string, core: string, react: string): void {
+    const version = (name: string) => smokeVersion("packages/react", name);
+    const manifest = {
+        name: "charts-smoke",
+        private: true,
+        type: "module",
+        dependencies: {
+            "@fragiola/charts-react": `file:${react}`,
+            react: version("react"),
+            "react-dom": version("react-dom"),
+        },
+        devDependencies: {
+            "@types/react": version("@types/react"),
+            "@types/react-dom": version("@types/react-dom"),
+            typescript: version("typescript"),
+            vite: version("vite"),
+        },
+    };
+    writeFileSync(
+        join(dir, "package.json"),
+        `${JSON.stringify(manifest, null, 4)}\n`,
+    );
+    // The React tarball depends on the core at its own version, which the registry does not have:
+    // the packed core stands in for it. A file of its own also keeps the app out of any workspace.
+    writeFileSync(
+        join(dir, "pnpm-workspace.yaml"),
+        `overrides:\n  "@fragiola/charts": "file:${core}"\n`,
+    );
+    writeFileSync(
+        join(dir, "index.html"),
+        `<!doctype html>\n<html lang="en">\n<body>\n<div id="root"></div>\n<script type="module" src="/src/main.tsx"></script>\n</body>\n</html>\n`,
+    );
+    // strict, with the published declarations checked too (no skipLibCheck)
+    const tsconfig = {
+        compilerOptions: {
+            target: "ES2022",
+            lib: ["ES2022", "DOM", "DOM.Iterable"],
+            module: "ESNext",
+            moduleResolution: "bundler",
+            jsx: "react-jsx",
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            verbatimModuleSyntax: true,
+            noEmit: true,
+            types: [],
+        },
+        include: ["src"],
+    };
+    writeFileSync(
+        join(dir, "tsconfig.json"),
+        `${JSON.stringify(tsconfig, null, 4)}\n`,
+    );
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src/main.tsx"), REACT_SMOKE_MAIN);
+    writeFileSync(join(dir, "src/paint-worker.ts"), REACT_SMOKE_WORKER);
+}
+
+function freePort(): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const server = createServer();
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", () => {
+            const address = server.address();
+            const port =
+                typeof address === "object" && address ? address.port : 0;
+            server.close(() => resolve(port));
+        });
+    });
+}
+
+async function fetchOk(url: string): Promise<string> {
+    const response = await fetch(url);
+    const body = await response.text();
+    if (!response.ok) {
+        throw new Error(`${url}: ${response.status}\n${body.slice(0, 2000)}`);
+    }
+    return body;
+}
+
+/** The absolute imports of a module served by Vite (`/node_modules/.vite/deps/…`, `/@id/…`). */
+export function servedImports(code: string): string[] {
+    return [...code.matchAll(/(?:from|import)\s*["'](\/[^"']+)["']/g)].flatMap(
+        ([, path]) => (path === undefined ? [] : [path]),
+    );
+}
+
+/** Starts the app's dev server, loads its entry and every module it imports, then stops it. */
+async function loadThroughDevServer(
+    dir: string,
+    entryPath: string,
+): Promise<void> {
+    const port = await freePort();
+    const base = `http://127.0.0.1:${port}`;
+    const server = spawn(
+        process.execPath,
+        [
+            join(dir, "node_modules/vite/bin/vite.js"),
+            "--host",
+            "127.0.0.1",
+            "--port",
+            String(port),
+            "--strictPort",
+        ],
+        { cwd: dir, stdio: "inherit" },
+    );
+    const exited = new Promise<void>((resolve) => {
+        server.once("exit", () => resolve());
+    });
+    try {
+        const deadline = Date.now() + 30_000;
+        for (;;) {
+            try {
+                await fetchOk(`${base}/`);
+                break;
+            } catch (error) {
+                if (Date.now() > deadline) throw error;
+                await new Promise((resolve) => setTimeout(resolve, 250));
+            }
+        }
+        // the entry and the app's own modules it reaches (`/src/app.vue`), each import loaded
+        const seen = new Set<string>([entryPath]);
+        const queue = [entryPath];
+        const imports: string[] = [];
+        for (
+            let path = queue.shift();
+            path !== undefined;
+            path = queue.shift()
+        ) {
+            const code = await fetchOk(`${base}${path}`);
+            for (const imported of servedImports(code)) {
+                if (seen.has(imported)) continue;
+                seen.add(imported);
+                imports.push(imported);
+                if (imported.startsWith("/src/")) queue.push(imported);
+                else await fetchOk(`${base}${imported}`);
+            }
+        }
+        if (!imports.some((path) => path.includes("@fragiola"))) {
+            throw new Error(
+                `the dev server's entry imports no package (${entryPath}): ${imports.join(", ")}`,
+            );
+        }
+        console.log(
+            `check-package: the dev server loads the entry (${imports.length} imports)`,
+        );
+    } finally {
+        // the app's directory is removed next: the server must be gone first
+        server.kill();
+        await exited;
+    }
+}
+
+/**
+ * What is wrong with the app's built worker: the build emits the worker script as a chunk of its
+ * own (`new Worker(new URL(...))` resolved by the bundler), which serves the painter and carries
+ * no React (the adapter's worker entry re-exports the core's, tree-shaken to it).
+ */
+export function builtWorkerProblems(
+    assets: readonly { readonly name: string; readonly code: string }[],
+): string[] {
+    const workers = assets.filter((asset) =>
+        /^paint-worker-.*\.js$/.test(asset.name),
+    );
+    if (workers.length !== 1) {
+        return [
+            `the build has ${workers.length} worker chunks (paint-worker-*.js), not 1`,
+        ];
+    }
+    const [worker] = workers as [{ name: string; code: string }];
+    return [
+        ...(worker.code.includes("addEventListener")
+            ? []
+            : [`${worker.name}: the worker listens to no message`]),
+        ...(/react/i.test(worker.code)
+            ? [`${worker.name}: the worker chunk carries React`]
+            : []),
+    ];
+}
+
+/**
+ * The React smoke test: the scratch Vite + React app installs the React tarball, typechecks,
+ * builds (its worker a chunk of its own) and loads its dev server.
+ */
+async function reactSmoke(
+    app: string,
+    tarballs: { core: string; adapter: string },
+): Promise<void> {
+    writeReactSmokeApp(app, tarballs.core, tarballs.adapter);
+    run("pnpm", ["install", "--no-frozen-lockfile"], app);
+    run("pnpm", ["exec", "tsc", "--noEmit"], app);
+    run("pnpm", ["exec", "vite", "build"], app);
+    const assets = join(app, "dist", "assets");
+    const problems = builtWorkerProblems(
+        readdirSync(assets).map((name) => ({
+            name,
+            code: name.endsWith(".js")
+                ? readFileSync(join(assets, name), "utf8")
+                : "",
+        })),
+    );
+    if (problems.length > 0) throw new Error(problems.join("\n"));
+    console.log("check-package: the build emits the worker as its own chunk");
+    await loadThroughDevServer(app, "/src/main.tsx");
+}
+
+/** Every adapter, one per package under packages/ but the core (`unlistedPackages` checks it). */
+export const ADAPTERS: readonly AdapterCheck[] = [
+    { dir: "react", framework: "react", smoke: reactSmoke },
+];
+
+/** The packages/ directories that are neither the core nor an adapter of `adapters`. */
+export function unlistedPackages(
+    dirs: readonly string[],
+    adapters: readonly Pick<AdapterCheck, "dir">[] = ADAPTERS,
+): string[] {
+    return dirs.filter(
+        (dir) =>
+            dir !== "core" && !adapters.some((adapter) => adapter.dir === dir),
+    );
+}
+
+/**
+ * Why an adapter's packed manifest does not pin the core at its exact version, or nothing: one
+ * core per page, whatever the adapters a page loads.
+ */
+export function corePinProblem(
+    adapter: { name: string; dependencies?: Record<string, string> },
+    coreVersion: string,
+): string | undefined {
+    const pinned = adapter.dependencies?.["@fragiola/charts"];
+    return pinned === coreVersion
+        ? undefined
+        : `${adapter.name} depends on the core at "${pinned}", not at ${coreVersion}`;
+}
+
+/** A tarball's `package.json`. */
+function packedManifest(tarball: string): {
+    name: string;
+    version: string;
+    dependencies?: Record<string, string>;
+} {
+    return JSON.parse(
+        execFileSync("tar", ["-xOzf", tarball, "package/package.json"], {
+            encoding: "utf8",
+        }),
+    );
+}
+
+/** Whether `packages/<name>` is a private workspace. */
+function isPrivate(name: string): boolean {
+    const manifest = JSON.parse(
+        readFileSync(join(root, "packages", name, "package.json"), "utf8"),
+    ) as { private?: boolean };
+    return manifest.private === true;
+}
+
+async function main(): Promise<void> {
+    const scratch = scratchRoot();
+    mkdirSync(scratch, { recursive: true });
+    const packs = mkdtempSync(join(scratch, "pack-"));
+    const apps: string[] = [];
+    try {
+        const names = readdirSync(join(root, "packages"), {
+            withFileTypes: true,
+        })
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name)
+            // a private workspace is never published: nothing to check
+            .filter((name) => !isPrivate(name));
+        const unlisted = unlistedPackages(names);
+        if (unlisted.length > 0) {
+            throw new Error(
+                `packages/${unlisted.join(", packages/")}: not the core and not in ADAPTERS (scripts/check-package.ts)`,
+            );
+        }
+        const tarballs = new Map(
+            names.map((name) => [name, pack(name, packs)]),
+        );
+        const problems = [...tarballs].flatMap(([name, tarball]) =>
+            lint(name, tarball),
+        );
+        if (problems.length > 0) {
+            throw new Error(
+                `The packed exports are wrong:\n${problems.join("\n")}`,
+            );
+        }
+        const core = tarballs.get("core");
+        if (core === undefined) throw new Error("packages/core is expected");
+        const coreVersion = packedManifest(core).version;
+        for (const adapter of ADAPTERS) {
+            const tarball = tarballs.get(adapter.dir);
+            if (tarball === undefined) {
+                throw new Error(`packages/${adapter.dir} is expected`);
+            }
+            const problem = corePinProblem(
+                packedManifest(tarball),
+                coreVersion,
+            );
+            if (problem) throw new Error(problem);
+            const app = mkdtempSync(join(scratch, `smoke-${adapter.dir}-`));
+            apps.push(app);
+            await adapter.smoke(app, { core, adapter: tarball });
+            console.log(`check-package: ${adapter.dir}: the smoke app passes`);
+        }
+        console.log("check-package: every package can be published");
+    } finally {
+        for (const dir of [packs, ...apps]) {
+            rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+        }
+    }
+}
+
+// only when run, not when a test imports it
+if (import.meta.main) {
+    await main();
+}

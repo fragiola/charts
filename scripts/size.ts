@@ -1,10 +1,11 @@
-// `pnpm size`: the built size of the POC's entries beside the charting libraries it is compared
-// with, each bundled the same way (Vite's library build, minified, ES module, React and React DOM
-// left external), then gzipped. A report only (docs/reports/data/size.json): nothing here is a
-// budget or a limit, nothing is asserted (AGENTS.md rule 8; Fragiola architecture/size-and-performance.md).
+// `pnpm size`: the built size of the packages' entries (from their sources) beside the charting
+// libraries they are compared with, each bundled the same way (Vite's library build, minified, ES
+// module, React and React DOM left external), then gzipped. A report only
+// (docs/reports/data/size.json): nothing here is a budget or a limit, nothing is asserted
+// (Fragiola architecture/size-and-performance.md).
 //
-// The comparison libraries are the baseline's (`baseline/package.json`): they are resolved from
-// there, and so is Vite.
+// The comparison libraries are the perf app's (`apps/perf/package.json`): they are resolved from
+// there, and so is Vite. A library the perf app does not install is left out of the report.
 import {
     mkdirSync,
     mkdtempSync,
@@ -17,9 +18,10 @@ import { cpus, platform, release } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
+import { withSourceCondition } from "./source-condition.ts";
 
 const root = join(import.meta.dirname, "..");
-const baseline = join(root, "baseline");
+const baseline = join(root, "apps", "perf");
 const dataDir = join(root, "docs", "reports", "data");
 const fromBaseline = createRequire(join(baseline, "package.json"));
 
@@ -32,6 +34,8 @@ interface Subject {
     readonly source: string;
     /** where the entry file is written (its imports resolve from there) */
     readonly dir: string;
+    /** the comparison libraries it needs: skipped when one is not installed */
+    readonly needs?: readonly string[];
 }
 
 const core = (path: string) => JSON.stringify(join(root, "packages", path));
@@ -110,6 +114,7 @@ const SUBJECTS: readonly Subject[] = [
         what: '`import * as echarts from "echarts"`',
         source: `import * as echarts from "echarts"; globalThis.keep = echarts;`,
         dir: baseline,
+        needs: ["echarts"],
     },
     {
         name: "echarts (tree-shaken line chart)",
@@ -122,6 +127,7 @@ const SUBJECTS: readonly Subject[] = [
             echarts.use([LineChart, ScatterChart, GridComponent, TooltipComponent, DataZoomComponent, DatasetComponent, CanvasRenderer]);
             globalThis.keep = echarts;`,
         dir: baseline,
+        needs: ["echarts"],
     },
     {
         name: "echarts + echarts-gl (scatterGL)",
@@ -134,24 +140,28 @@ const SUBJECTS: readonly Subject[] = [
             echarts.use([ScatterGLChart, GridComponent, TooltipComponent, DataZoomComponent, CanvasRenderer]);
             globalThis.keep = echarts;`,
         dir: baseline,
+        needs: ["echarts", "echarts-gl"],
     },
     {
         name: "echarts-gl (full)",
         what: '`import "echarts-gl"` on top of `import * as echarts from "echarts"`',
         source: `import * as echarts from "echarts"; import "echarts-gl"; globalThis.keep = echarts;`,
         dir: baseline,
+        needs: ["echarts", "echarts-gl"],
     },
     {
         name: "uplot",
         what: "the whole library (it has no subpaths)",
         source: `import uPlot from "uplot"; globalThis.keep = uPlot;`,
         dir: baseline,
+        needs: ["uplot"],
     },
     {
         name: "recharts (line chart)",
         what: "LineChart, Line, axes, grid, tooltip, Brush, ResponsiveContainer",
         source: `import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Brush, ResponsiveContainer } from "recharts"; globalThis.keep = { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Brush, ResponsiveContainer };`,
         dir: baseline,
+        needs: ["recharts"],
     },
 ];
 
@@ -171,9 +181,19 @@ async function main() {
         pathToFileURL(fromBaseline.resolve("vite")).href
     )) as {
         build(config: Record<string, unknown>): Promise<unknown>;
+        defaultClientConditions: readonly string[];
     };
     const results = [];
     for (const subject of SUBJECTS) {
+        const missing = (subject.needs ?? []).filter(
+            (name) => versionOf(name) === undefined,
+        );
+        if (missing.length > 0) {
+            console.log(
+                `${subject.name.padEnd(36)} skipped (${missing.join(", ")} not installed)`,
+            );
+            continue;
+        }
         // the entry sits in a hidden folder of `dir`, so its bare imports resolve from there
         const workDir = mkdtempSync(join(subject.dir, ".size-"));
         try {
@@ -183,6 +203,12 @@ async function main() {
                 configFile: false,
                 logLevel: "silent",
                 root: workDir,
+                // the adapter's import of the core from its sources: no package built first
+                resolve: {
+                    conditions: withSourceCondition(
+                        vite.defaultClientConditions,
+                    ),
+                },
                 build: {
                     outDir: join(workDir, "dist"),
                     write: false,
