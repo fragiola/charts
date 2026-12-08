@@ -5,6 +5,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { cpus, platform, release } from "node:os";
 import { join } from "node:path";
+import { clusteredScatter } from "../fixtures/datasets/src/scatter/clustered-scatter.ts";
+import { randomWalk } from "../fixtures/datasets/src/series/random-walk.ts";
 import { downsampleLttb } from "../packages/core/src/downsample/downsample-lttb.ts";
 import { downsampleMinMax } from "../packages/core/src/downsample/downsample-min-max.ts";
 import type { Downsampled } from "../packages/core/src/downsample/downsampled.ts";
@@ -17,8 +19,6 @@ import { createLinearScale } from "../packages/core/src/scale/create-linear-scal
 import { createTimeScale } from "../packages/core/src/scale/create-time-scale.ts";
 import { linearTicks } from "../packages/core/src/tick/linear-ticks.ts";
 import { timeTicks } from "../packages/core/src/tick/time-ticks.ts";
-import { clusteredScatter } from "../fixtures/datasets/src/scatter/clustered-scatter.ts";
-import { randomWalk } from "../fixtures/datasets/src/series/random-walk.ts";
 
 const dataDir = join(import.meta.dirname, "..", "docs", "reports", "data");
 const WIDTH = 2000;

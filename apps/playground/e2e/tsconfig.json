@@ -1,5 +1,6 @@
+// TODO(#3): not typechecked yet (the specs still import the perf harness's page globals); Issue #3 finishes the suite.
 {
-    "extends": "../tsconfig.base.json",
+    "extends": "../../../tsconfig.base.json",
     "compilerOptions": {
         "types": ["node"]
     },

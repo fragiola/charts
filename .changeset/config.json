@@ -6,7 +6,7 @@
     "changelog": [
         "@changesets/changelog-github",
         {
-            "repo": "fragiola/pivot-table"
+            "repo": "fragiola/charts"
         }
     ],
     "commit": false,
@@ -20,13 +20,6 @@
         "README.md",
         "LICENSE",
         "tsdown.config.ts",
-        "tsconfig*.json",
-        "ng-package.json",
-        "internal/**",
-        "aggregators/**",
-        "derive/**",
-        "export/**",
-        "drag-and-drop/**",
-        "virtualization/**"
+        "tsconfig*.json"
     ]
 }

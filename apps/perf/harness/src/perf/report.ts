@@ -16,6 +16,8 @@ export const DATA_DIR = join(
     "..",
     "..",
     "..",
+    "..",
+    "..",
     "docs",
     "reports",
     "data",

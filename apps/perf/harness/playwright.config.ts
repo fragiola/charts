@@ -6,8 +6,8 @@ import {
 } from "@playwright/test";
 import { PORTS } from "./src/ports.ts";
 
-const root = join(import.meta.dirname, "..");
-const perf = process.argv.some((arg) => arg.startsWith("perf"));
+// the repository's root: the apps are built and served from there
+const root = join(import.meta.dirname, "..", "..", "..");
 // `pnpm perf:profile`: builds that keep their names, so a CPU profile reads (profile.perf.ts)
 const buildMode = process.env.PERF_PROFILE ? " --mode profile" : "";
 
@@ -39,9 +39,9 @@ const realGpu: Partial<PlaywrightWorkerOptions> = {
  */
 const perfUse = { trace: "off", screenshot: "off", video: "off" } as const;
 
-// Two projects: `e2e` (behaviour and contract, in CI) and `perf` (the harness, local only: its
-// numbers are reports, never a gate). Both run against production builds: a dev build's React
-// is far slower and would distort every number.
+// The performance harness (`pnpm perf`, `perf:gpu`, `perf:profile`), local only: its numbers are
+// reports, never a gate. It runs against production builds: a dev build's React is far slower and
+// would distort every number. The behaviour suites are apart, in apps/playground/e2e (`pnpm e2e`).
 export default defineConfig({
     testDir: "src",
     forbidOnly: !!process.env.CI,
@@ -52,16 +52,6 @@ export default defineConfig({
         trace: "retain-on-failure",
     },
     projects: [
-        {
-            name: "e2e",
-            testMatch: [
-                "behaviour/**/*.test.ts",
-                "contract/**/*.test.ts",
-                "alignment/**/*.test.ts",
-                "a11y/**/*.test.ts",
-            ],
-            fullyParallel: true,
-        },
         {
             name: "perf",
             testMatch: ["perf/**/*.perf.ts"],
@@ -86,7 +76,8 @@ export default defineConfig({
             use: { ...realGpu, ...perfUse },
         },
     ],
-    workers: perf ? 1 : undefined,
+    // one page at a time: parallel pages would share the CPU and skew the numbers
+    workers: 1,
     webServer: [
         {
             command: `pnpm --filter playground exec vite build${buildMode} && pnpm --filter playground preview --port ${PORTS.playground} --strictPort`,
@@ -96,7 +87,7 @@ export default defineConfig({
             timeout: 180_000,
         },
         {
-            command: `pnpm --filter baseline exec vite build${buildMode} && pnpm --filter baseline preview --port ${PORTS.baseline} --strictPort`,
+            command: `pnpm --filter perf exec vite build${buildMode} && pnpm --filter perf preview --port ${PORTS.baseline} --strictPort`,
             cwd: root,
             url: `http://localhost:${PORTS.baseline}`,
             reuseExistingServer: !process.env.CI,

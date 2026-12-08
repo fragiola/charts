@@ -1,5 +1,5 @@
 {
-    "name": "baseline",
+    "name": "perf",
     "version": "0.0.0",
     "private": true,
     "type": "module",
@@ -7,9 +7,14 @@
         "dev": "vite --port 5320",
         "build": "vite build",
         "preview": "vite preview",
-        "typecheck": "tsc -p tsconfig.json"
+        "typecheck": "tsc -p tsconfig.json && tsc -p harness/tsconfig.json",
+        "perf": "playwright test -c harness/playwright.config.ts --project perf",
+        "perf:gpu": "playwright test -c harness/playwright.config.ts --project perf-gpu",
+        "perf:profile": "PERF_PROFILE=1 playwright test -c harness/playwright.config.ts profile.perf.ts --project perf"
     },
     "devDependencies": {
+        "@playwright/test": "1.65.1",
+        "@types/node": "26.6.11",
         "charts-datasets": "workspace:*",
         "echarts": "6.1.0",
         "echarts-gl": "2.1.0",

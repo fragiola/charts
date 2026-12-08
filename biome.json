@@ -1,5 +1,5 @@
 {
-    "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
+    "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
     "vcs": {
         "enabled": true,
         "clientKind": "git",
@@ -14,7 +14,8 @@
             "**/*.json",
             "**/*.jsonc",
             "**/*.css",
-            "**/*.vue"
+            "!docs/reports/data",
+            "!tests/fixtures"
         ]
     },
     "formatter": {
@@ -47,33 +48,5 @@
         "parser": {
             "tailwindDirectives": true
         }
-    },
-    "overrides": [
-        {
-            "includes": ["**/*.vue"],
-            "linter": {
-                "rules": {
-                    "correctness": {
-                        "noUnusedImports": "off",
-                        "noUnusedVariables": "off"
-                    },
-                    "style": {
-                        "useVueMultiWordComponentNames": "off",
-                        "useConst": "off",
-                        "useImportType": "off"
-                    }
-                }
-            }
-        },
-        {
-            "includes": ["packages/vue/**", "examples/vue/**"],
-            "linter": {
-                "rules": {
-                    "correctness": {
-                        "useHookAtTopLevel": "off"
-                    }
-                }
-            }
-        }
-    ]
+    }
 }
