@@ -39,7 +39,7 @@ guidelines was edited; the proposals are at the end.
   [accessibility.md](accessibility.md) (Q4), [model-api.md](model-api.md) (Q5),
   [performance.md](performance.md) (Q7), [catalogue.md](catalogue.md) (Q8), [zero-deps.md](zero-deps.md),
   [production-scope.md](production-scope.md).
-- Still open: [screen-readers.md](screen-readers.md) (pending, needs a person).
+- Still open: [screen-reader-pass.md](../screen-reader-pass.md) (pending, needs a person).
 - Data: [`data/`](data/). All numbers are reports from one machine (Intel i7-10700F, Chromium
   159 headless); they compare only with each other.
 
@@ -50,7 +50,7 @@ guidelines was edited; the proposals are at the end.
 | Q1 | Large data in SVG through downsampling | **yes** | `line-1m` (3 × 1 M points): frame p95 16.7–16.8 ms during zoom and pan, unthrottled and at 4× CPU; ECharts and uPlot reach a p95 of 50–100 ms at 4× | [svg.md](svg.md) |
 | Q2 | A headless canvas (300 k points, tokens, theme, hit-testing) | **yes, with one gap** | drag pan p95 16.7 ms at 1× and 4× (ECharts 117 ms at 4×); wheel zoom p95 33 ms at 1× (ECharts 16.8) and 50 ms at 4× (ECharts 150, uPlot 3 s); hover 0.2 ms p95 per move; a theme switch repaints in 2 frames with no reload | [canvas.md](canvas.md) |
 | Q3 | Hybrid layers aligned | **yes** | ink distance between the canvas and SVG strokes: 0 px at DPR 1 and 2, at rest and zoomed; the canvas paints in the SVG overlay's frame | [canvas.md](canvas.md#q3-the-hybrid-layers) |
-| Q4 | Accessibility (keyboard, screen readers, canvas too) | **yes, provisional** | every key on SVG and canvas in e2e (a million-point line and 300 k unsorted points included); axe: 0 violations; the library writes no announcement text (contract test); **the screen reader pass is pending a person** | [accessibility.md](accessibility.md), [screen-readers.md](screen-readers.md) |
+| Q4 | Accessibility (keyboard, screen readers, canvas too) | **yes, provisional** | every key on SVG and canvas in e2e (a million-point line and 300 k unsorted points included); axe: 0 violations; the library writes no announcement text (contract test); **the screen reader pass is pending a person** | [accessibility.md](accessibility.md), [screen-reader-pass.md](../screen-reader-pass.md) |
 | Q5 | Interaction state through the model API | **yes** | six app scenarios over `run` / `subscribe` / `dispatch` / middleware; ~0.02 ms per gesture step (0.1 ms at 4×) against a 16.7 ms frame | [model-api.md](model-api.md) |
 | Q6 | A pleasant headless API | **yes** | every scenario styled by `className`, `data-*`, children functions and `render` only (contract test on all 15 scenarios); 7 awkward points, all API changes | [svg.md](svg.md#q6-the-headless-api) |
 | Q7 | Match or beat ECharts, ECharts GL and uPlot from 300 k to 10 M points | **partly** | better or equal in 44 of 48 cases after Epic E: `scatter-1m` zoom 4× 36.8 fps (ECharts 26.4), `line-10m` zoom 1× 53.6 (uPlot 25.8), `scatter-10m` pan 4× 50.3 (ECharts 31.3); the 11 cases at 5 M and 10 M that were worse (zoom, pan, hover) are better or equal on the CPU paths since Epic E; worse in four small cases (A, D, E); WebGL against ECharts GL on a real GPU still unmeasured (software only on this machine until a reboot) | [performance.md](performance.md#epic-e-5-m-and-10-m-points-load-zoom-and-pan-the-new-verdict) |
@@ -225,7 +225,7 @@ catalogue's three open needs, each small and none touching a rule:
 ## What a person must still check
 
 - The screen reader pass: NVDA with Firefox and Chrome, VoiceOver with Safari, on `a11y-line`
-  and `a11y-scatter` ([screen-readers.md](screen-readers.md)). Q4 stays provisional until then.
+  and `a11y-scatter` ([screen-reader-pass.md](../screen-reader-pass.md)). Q4 stays provisional until then.
 - Real devices: pinch zoom and pan on a phone and a tablet; a low-end phone for the 300 k scatter
   and the million-point line.
 

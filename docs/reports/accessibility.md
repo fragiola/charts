@@ -3,7 +3,7 @@
 > **Q4: yes, provisional.** Every keyboard path works on SVG and on canvas, axe finds no
 > violation on the a11y scenarios, and every sentence a screen reader hears is the app's (a
 > contract test). What no automated test can say is how NVDA and VoiceOver actually voice it: the
-> manual pass (`docs/reports/screen-readers.md`) is pending a person, and the verdict stays
+> manual pass (`docs/screen-reader-pass.md`) is pending a person, and the verdict stays
 > provisional until it is done. Its one open risk is NVDA's browse mode on a `group` plot
 > (below).
 

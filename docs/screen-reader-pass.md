@@ -8,11 +8,12 @@
 
 ## Setup
 
-1. `pnpm install`, then `pnpm playground` (Vite on its dev port), or a production build:
+1. `pnpm install`, then `pnpm dev` (the playground, Vite on its dev port), or a production build:
    `pnpm --filter playground build && pnpm --filter playground preview --port 5310`.
 2. One of:
    - **Windows**: NVDA (latest) with Firefox, then with Chrome.
    - **macOS**: VoiceOver (Cmd+F5) with Safari.
+   - **Android**: TalkBack with Chrome (the touch steps below; an external keyboard for the key steps).
 3. Open `/a11y-line` (SVG) and `/a11y-scatter` (canvas). Run the whole list on both: the DOM the
    screen reader reads is the same, the marks under it are not.
 4. Record the screen reader, browser and versions in the results table, then one row per step:
@@ -75,6 +76,15 @@ the sentence from the live region, not the exact words around them.
 17. Steps 4–12 again. Expected: the same kind of sentences. Nothing is read from the canvas
     itself (it is `aria-hidden`); everything comes from the plot, the live region and the table.
 
+### Touch screen readers (TalkBack, and VoiceOver on iOS)
+
+18. Explore by touch over the chart. Expected: the chart's name, role description and summary;
+    nothing from the canvas.
+19. With an external keyboard, steps 4–12 again. Without one, note what reaches the chart: the
+    data table (step 15) is the reading path on touch, and it must be reachable by swiping.
+20. Swipe through the legend's toggle buttons and the "Show data table" button. Expected: each
+    with its name and state.
+
 ## Results
 
 | screen reader | browser | version | step | result |
@@ -82,3 +92,5 @@ the sentence from the live region, not the exact words around them.
 | NVDA | Firefox | | | pending |
 | NVDA | Chrome | | | pending |
 | VoiceOver | Safari | | | pending |
+| TalkBack | Chrome (Android) | | | pending |
+| VoiceOver | Safari (iOS) | | | pending |

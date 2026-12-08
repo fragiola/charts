@@ -103,7 +103,7 @@ The references below are used only for the reports' verdicts.
   2, and the canvas paints in the same frame as the SVG overlays.
 - **Q4 yes** when every keyboard path works on SVG and on canvas (e2e), axe finds no violation,
   every announcement is the app's text (contract test), and the manual screen reader pass
-  (`docs/reports/screen-readers.md`) hears what the checklist expects. Until that pass is done the
+  (`docs/screen-reader-pass.md`) hears what the checklist expects. Until that pass is done the
   verdict is **provisional**.
 - **Q7** compares, for each scenario, interaction and throttling, **the best Fragiola renderer
   with the best baseline**, by presented fps for zoom and pan, and by dropped frames for hover
@@ -151,7 +151,7 @@ Epic B's report weighs it.
 | #3 | core model and engine: data store, model API, gestures, view | done |
 | #4 | React adapter (SVG), Q1 and Q6 scenarios, baseline, `docs/reports/svg.md` | done |
 | #6 | canvas renderer (token and paint modes), hybrid layers, Q2 and Q3, `docs/reports/canvas.md` | done |
-| #7 | keyboard, announcements, live region, focus indicator, data table, Q4, `docs/reports/accessibility.md`, `docs/reports/screen-readers.md` | done (manual screen reader pass pending a person) |
+| #7 | keyboard, announcements, live region, focus indicator, data table, Q4, `docs/reports/accessibility.md`, `docs/screen-reader-pass.md` | done (manual screen reader pass pending a person) |
 | #8 | model API scenarios, overhead, data outside the model, Q5, `docs/reports/model-api.md` | done |
 | #9 | `pnpm size`, `docs/reports/final.md`, `docs/reports/production-scope.md`, close-out | done |
 | #13 | harness on presented frames from a Chromium trace, the causes of the canvas' lost frames, `scatter-1m` and `line-10m` | done |
