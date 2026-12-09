@@ -1,6 +1,8 @@
 // The Q1 chart: 3 series × 1 M points on a time axis, wheel zoom, drag pan, crosshair and tooltip,
 // every part styled with Tailwind classes and `data-*` (docs/plan.md, "Scenarios"). Shared by
-// `line-1m` (lines) and `line-1m-area` (areas).
+// `line-1m` (lines) and `line-1m-area` (areas). With `?renderer=canvas|webgl|worker` the series
+// are drawn by that painter instead of in SVG (the perf harness' `gpu-marks`); the axes, the
+// crosshair, the tooltip and the keyboard stay the DOM's.
 import {
     Chart,
     type ChartAxisState,
@@ -10,12 +12,16 @@ import {
     type SeriesDescriptor,
     type Tick,
 } from "@fragiola/charts-react";
-import { useMemo } from "react";
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import { ChartWebgl } from "@fragiola/charts-react/webgl";
+import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
+import { useMemo, useRef } from "react";
 import { announce } from "../../kit/announce/announce.ts";
 import { DataTablePanel } from "../../kit/data-table-panel.tsx";
 import { dataset } from "../../kit/dataset/dataset.ts";
 import { format } from "../../kit/format/format.ts";
 import { FrameProbe } from "../../kit/frame-probe.tsx";
+import type { ProbedPainter } from "../../kit/probe.ts";
 
 const NAMES: Record<string, string> = {
     "walk-1": "Alpha",
@@ -28,6 +34,23 @@ const COLORS: Record<string, string> = {
     "walk-2": "text-series-2",
     "walk-3": "text-series-3",
 };
+
+/** The painters' tokens: the SVG parts' colours, width and fill. */
+const PAINTER_TOKENS = [
+    "[--charts-series-walk-1-color:var(--palette-series-1)]",
+    "[--charts-series-walk-2-color:var(--palette-series-2)]",
+    "[--charts-series-walk-3-color:var(--palette-series-3)]",
+    "[--charts-line-width:1.25]",
+    "[--charts-area-opacity:0.12]",
+].join(" ");
+
+type Renderer = "svg" | "canvas" | "webgl" | "worker";
+
+/** The worker of the worker painter, started by the app (the library never starts one). */
+const startWorker = () =>
+    new Worker(new URL("../../kit/paint-worker.ts", import.meta.url), {
+        type: "module",
+    });
 
 const nameOf = (seriesId: string) => NAMES[seriesId] ?? seriesId;
 
@@ -116,6 +139,15 @@ const legendItem = (series: SeriesDescriptor) => (
 export function LineChart1m(props: { kind: "line" | "area" }) {
     const data = dataset.walks();
     const document = useMemo(() => chartDocument(props.kind), [props.kind]);
+    const asked = new URLSearchParams(window.location.search).get("renderer");
+    const renderer: Renderer =
+        asked === "canvas" || asked === "webgl" || asked === "worker"
+            ? asked
+            : "svg";
+    const painter = useRef<ProbedPainter | null>(null);
+    const keep = (value: ProbedPainter | null) => {
+        painter.current = value;
+    };
     return (
         <div className="flex flex-col gap-3">
             <p className="text-sm text-muted">
@@ -128,8 +160,20 @@ export function LineChart1m(props: { kind: "line" | "area" }) {
                 data={data}
                 insets={INSETS}
                 data-testid="chart"
+                data-renderer={renderer}
                 className="h-[420px] w-full select-none rounded-lg border border-line bg-base"
             >
+                {renderer === "webgl" ? (
+                    <ChartWebgl className={PAINTER_TOKENS} painterRef={keep} />
+                ) : renderer === "worker" ? (
+                    <ChartWorkerCanvas
+                        className={PAINTER_TOKENS}
+                        painterRef={keep}
+                        worker={startWorker}
+                    />
+                ) : renderer === "canvas" ? (
+                    <ChartCanvas className={PAINTER_TOKENS} painterRef={keep} />
+                ) : null}
                 <Chart.Plot
                     aria-label="Three random walks, one value a minute"
                     aria-roledescription="line chart"
@@ -139,9 +183,11 @@ export function LineChart1m(props: { kind: "line" | "area" }) {
                         axisId="value"
                         lineClassName="stroke-line"
                     />
-                    <Chart.Series itemClassName={seriesColor}>
-                        {props.kind === "line" ? drawLine : drawArea}
-                    </Chart.Series>
+                    {renderer === "svg" ? (
+                        <Chart.Series itemClassName={seriesColor}>
+                            {props.kind === "line" ? drawLine : drawArea}
+                        </Chart.Series>
+                    ) : null}
                     <Chart.Brush className="fill-accent/10 stroke-accent" />
                     <Chart.Axis axisId="time">{timeTick}</Chart.Axis>
                     <Chart.Axis axisId="value">{valueTick}</Chart.Axis>
@@ -170,7 +216,7 @@ export function LineChart1m(props: { kind: "line" | "area" }) {
                     className="sr-only"
                     format={formatAnnouncement}
                 />
-                <FrameProbe />
+                <FrameProbe painter={painter} />
             </Chart.Root>
             <DataTablePanel
                 data={data}

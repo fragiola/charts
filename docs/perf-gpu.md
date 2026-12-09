@@ -6,7 +6,9 @@
 Every WebGL number in [`reports/performance.md`](reports/performance.md) was measured on a
 software GPU (SwiftShader). Whether the WebGL painter is the right choice for scatter from 2 M
 points on a hardware GPU is still to be measured
-([which renderer when](reports/performance.md#which-renderer-when)).
+([which renderer when](reports/performance.md#which-renderer-when)), and so is what its line,
+area and bar programs cost: on SwiftShader a frame of 3 × 1 M line segments takes over ten
+seconds, so the software run leaves them out ([`gpu-marks`](#the-line-and-area-programs)).
 
 ## Before
 
@@ -22,11 +24,35 @@ points on a hardware GPU is still to be measured
 pnpm install
 pnpm perf:gpu                      # every scenario, 1× and 4× CPU
 pnpm perf:gpu scatter-5m scatter-10m      # or only the ones that decide the WebGL guidance
+pnpm perf:gpu gpu-marks                   # the line and area programs (below)
 ```
 
 A probe runs first and stops the run on a software renderer (llvmpipe, SwiftShader);
 `PERF_GPU_ALLOW_SOFTWARE=1` overrides it. `PERF_REPEATS`, `PERF_THROTTLING`, `PERF_RENDERERS` and
 `PERF_INTERACTIONS` narrow a run.
+
+## The line and area programs
+
+`pnpm perf:gpu gpu-marks` loads, zooms, pans and hovers the `line-1m` and `line-1m-area` charts
+(3 series × 1 M points) with their series drawn by each painter, unthrottled and at 4× CPU:
+
+| Renderer in the report | Page |
+| --- | --- |
+| `line-svg`, `line-canvas`, `line-webgl`, `line-worker` | `/line-1m?renderer=svg\|canvas\|webgl\|worker` |
+| `area-svg`, `area-canvas`, `area-webgl`, `area-worker` | `/line-1m-area?renderer=…` |
+
+What to read in `docs/reports/data/gpu/gpu-marks.json`:
+
+- `line-webgl` against `line-canvas`: WebGL draws every segment as a capsule each frame (3 M
+  instances, no values uploaded on zoom or pan), the canvas draws the view's downsampled points.
+  This decides from which size, if any, WebGL is the painter for lines.
+- `area-webgl` against `line-webgl`: the fill's cost (one piece per device pixel when the
+  vertices are denser than that).
+- the load: the upload of 3 M values in chunks, and whether the first frames hold the page.
+
+`PERF_RENDERERS=line-webgl,line-canvas pnpm perf:gpu gpu-marks` narrows it (the report then goes
+to `gpu-marks.partial.json`). Bars have no scenario at volume yet: the alignment page
+(`/geometry-alignment?renderer=webgl`) only shows them drawn.
 
 ## After
 
