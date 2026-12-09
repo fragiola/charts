@@ -217,8 +217,12 @@ export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT];
 
 export default function PipelineShapes() {
     const painter = useRef<{
-        stats(): { paints: number; paintMs: number; pending?: boolean };
-        repaint(): void;
+        get(key: "paint-stats"): {
+            paints: number;
+            paintMs: number;
+            pending?: boolean;
+        };
+        run(action: "repaint"): unknown;
     } | null>(null);
     const keep = useCallback((value: typeof painter.current) => {
         painter.current = value;
@@ -230,8 +234,8 @@ export default function PipelineShapes() {
                 const current = painter.current;
                 return current
                     ? {
-                          get: () => current.stats(),
-                          run: () => current.repaint(),
+                          get: () => current.get("paint-stats"),
+                          run: () => current.run("repaint"),
                       }
                     : null;
             },

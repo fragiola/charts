@@ -88,7 +88,7 @@ describe("ChartMarksCanvas and Chart.Marks hovered", () => {
         expect(canvas.getAttribute("data-charts-part")).toBe("marks-canvas");
         expect(canvas.width).toBe(2000);
         expect(new Set(fills)).toEqual(new Set(["teal"]));
-        expect(painterRef.current?.stats()).toMatchObject({
+        expect(painterRef.current?.get("paint-stats")).toMatchObject({
             // a bar and a dot per point
             marks: 6,
             batches: 1,

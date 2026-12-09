@@ -278,7 +278,7 @@ if (root) createRoot(root).render(<App />);
 // installs. In a build it is a chunk of its own, with no React in it.
 const REACT_SMOKE_WORKER = `import { serveWorkerPainter } from "@fragiola/charts-react/worker";
 
-serveWorkerPainter(self as unknown as Parameters<typeof serveWorkerPainter>[0], {
+serveWorkerPainter(self, {
     now: () => performance.now(),
 });
 `;

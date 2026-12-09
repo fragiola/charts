@@ -82,7 +82,7 @@ export function ChartMarksWebgl(
 
     React.useEffect(() => {
         void markStyle;
-        painterHolder.current?.repaint();
+        painterHolder.current?.run("repaint");
     }, [markStyle]);
 
     const gesture = useChartGesture();

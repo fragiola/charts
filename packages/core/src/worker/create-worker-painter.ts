@@ -269,7 +269,10 @@ export function createWorkerPainter(
     /** the canvas' size in device pixels, as the browser laid it out (where it tells) */
     let device: DeviceSize | undefined;
     const post = (message: ToWorker, transferList?: Transferable[]) =>
-        port.postMessage(message, transferList);
+        port.postMessage(
+            message,
+            transferList ? { transfer: transferList } : undefined,
+        );
     post({ type: "canvas", canvas: offscreen }, [
         offscreen as unknown as Transferable,
     ]);

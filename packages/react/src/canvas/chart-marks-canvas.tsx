@@ -81,7 +81,7 @@ export function ChartMarksCanvas(
 
     React.useEffect(() => {
         void markStyle;
-        painterHolder.current?.repaint();
+        painterHolder.current?.run("repaint");
     }, [markStyle]);
 
     const gesture = useChartGesture();

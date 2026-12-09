@@ -5,6 +5,9 @@
 export {
     createMarksWebglPainter,
     type MarksWebglPainter,
+    type MarksWebglPainterAction,
+    type MarksWebglPainterActionMap,
+    type MarksWebglPainterGetMap,
     type MarksWebglPainterOptions,
     type MarksWebglPaintStats,
 } from "./webgl/create-marks-webgl-painter.ts";

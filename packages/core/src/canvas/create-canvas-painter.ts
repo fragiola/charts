@@ -224,10 +224,17 @@ export interface CanvasPainterOptions {
     readonly stepPoints?: number;
 }
 
+const NONE_UNSUPPORTED: readonly never[] = [];
+
 /** Every `painter.get` key and its value. */
 export interface PainterGetMap {
     tokens: ChartTokens;
     "paint-stats": PaintStats;
+    /**
+     * the series it cannot draw: always empty (it draws every series of its kinds whole). Here so
+     * the three series painters answer the same keys
+     */
+    unsupported: readonly never[];
 }
 
 /**
@@ -1855,6 +1862,8 @@ export function createCanvasPainter(
                     );
                 case "paint-stats":
                     return stats;
+                case "unsupported":
+                    return NONE_UNSUPPORTED;
                 default:
                     return undefined;
             }

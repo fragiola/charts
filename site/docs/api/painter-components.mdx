@@ -231,7 +231,7 @@ attributes of a `canvas`.
 | --- | --- | --- | --- |
 | `markStyle` | `(mark: Mark) => MarkStyle \| null` | required | a mark's look (`{ fill?, stroke?, lineWidth?, opacity? }`), or `null` to skip it. A new function repaints, a stable one never does |
 | `host` | `CanvasHost` | the canvas' window | frames and pixel ratio. Read on mount |
-| `painterRef` | `Ref<MarksPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.stats()` reports what the last paints did |
+| `painterRef` | `Ref<MarksPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.get("paint-stats")` reports what the last paints did |
 
 ### State
 
@@ -409,7 +409,7 @@ of a `canvas`.
 | --- | --- | --- | --- |
 | `markStyle` | `(mark: Mark) => MarkStyle \| null` | required | a mark's look, or `null` to skip it. A new function repaints, a stable one never does |
 | `host` | `WebglHost` | the canvas' window | frames, pixel ratio and the WebGL context. Read on mount |
-| `painterRef` | `Ref<MarksWebglPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.stats()` reports what the last paints did |
+| `painterRef` | `Ref<MarksWebglPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.get("paint-stats")` reports what the last paints did |
 
 ### State
 
@@ -433,10 +433,10 @@ The worker is your script: a module that calls `serveWorkerPainter` with its own
 `/worker` entry is a plain module, so the worker's bundle holds the painter and nothing of React.
 
 ```ts title="paint-worker.ts"
-import { serveWorkerPainter, type WorkerPort } from "@fragiola/charts-react/worker";
+import { serveWorkerPainter } from "@fragiola/charts-react/worker";
 
 // the worker's global scope is the port the page posts to
-serveWorkerPainter(self as unknown as WorkerPort, {
+serveWorkerPainter(self, {
     now: () => performance.now(),
 });
 ```

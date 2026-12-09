@@ -25,6 +25,8 @@ export {
 } from "./canvas/create-canvas-painter.ts";
 export {
     type CrosshairPainter,
+    type CrosshairPainterAction,
+    type CrosshairPainterActionMap,
     type CrosshairPainterGetMap,
     type CrosshairPainterOptions,
     type CrosshairPaintFunction,
@@ -36,6 +38,9 @@ export {
 export {
     createMarksPainter,
     type MarksPainter,
+    type MarksPainterAction,
+    type MarksPainterActionMap,
+    type MarksPainterGetMap,
     type MarksPainterOptions,
     type MarksPaintStats,
     type OverlayReason,

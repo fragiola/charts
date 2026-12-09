@@ -28,7 +28,7 @@ describe("the marks painter", () => {
             1000, 400,
         ]);
         // points 0 and 1 share a look: one path for their bars and dots; point 2 another
-        expect(painter.stats()).toMatchObject({
+        expect(painter.get("paint-stats")).toMatchObject({
             paints: 1,
             marks: 6,
             batches: 2,
@@ -41,10 +41,10 @@ describe("the marks painter", () => {
         // a data change repaints; a hover does not
         canvas.clear();
         data.set("share", values(1, 3));
-        expect(painter.stats().paints).toBe(2);
+        expect(painter.get("paint-stats").paints).toBe(2);
         painter.destroy();
         data.set("share", values(1));
-        expect(painter.stats().paints).toBe(2);
+        expect(painter.get("paint-stats").paints).toBe(2);
     });
 
     it("skips the marks the style returns null for", () => {
@@ -58,7 +58,7 @@ describe("the marks painter", () => {
             style: (mark) => (mark.index === 0 ? red : null),
         });
         // the first point's bar and dot, one look: one path
-        expect(painter.stats().batches).toBe(1);
+        expect(painter.get("paint-stats").batches).toBe(1);
         expect(canvas.named("rect")).toHaveLength(1);
         expect(canvas.named("arc")).toHaveLength(1);
     });

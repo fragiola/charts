@@ -16,6 +16,9 @@ The API cleanup before v1: what writing the documentation showed. Nothing was pu
 
 **Painters**
 
+- The mark painters speak `get` / `run` as the series painters do: `MarksPainter` and `MarksWebglPainter` have `get("paint-stats")` (was `stats()`), `run("repaint")` (was `repaint()`) and `run("set-style", { style })` (was `setStyle(style)`), typed by `MarksPainterGetMap` / `MarksPainterActionMap` and their WebGL counterparts.
+- `CanvasPainter.get("unsupported")` answers an empty list, so the three series painters answer the same keys; `CrosshairPainter.run` is typed by `CrosshairPainterActionMap`.
+- `WorkerPort.postMessage` takes its transfer list as options (`postMessage(message, { transfer })`), the form a `Worker`, a `MessagePort` and a worker's own scope share: `serveWorkerPainter(self)` needs no cast. A hand-written port reads `options?.transfer`.
 - `ChartWorkerCanvas` follows a new engine of its root (another document, model or data): it renders a new canvas for a new worker and stops the old one. It kept the old engine's painter; no `key` is needed now.
 
 **Engine and root**

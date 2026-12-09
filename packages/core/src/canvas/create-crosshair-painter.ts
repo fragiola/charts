@@ -82,12 +82,19 @@ export interface CrosshairPainterGetMap {
     "paint-stats": CrosshairPaintStats;
 }
 
+/** Every `painter.run` action: paint now, or read the tokens again first. */
+export interface CrosshairPainterActionMap {
+    repaint: undefined;
+    "refresh-tokens": undefined;
+}
+
+export type CrosshairPainterAction = keyof CrosshairPainterActionMap;
+
 export interface CrosshairPainter {
     get<K extends keyof CrosshairPainterGetMap>(
         key: K,
     ): CrosshairPainterGetMap[K];
-    /** paints now, or reads the tokens again first */
-    run(action: "repaint" | "refresh-tokens"): CommandResult<null>;
+    run(action: CrosshairPainterAction): CommandResult<null>;
     /** stops listening and clears the canvas */
     destroy(): void;
 }

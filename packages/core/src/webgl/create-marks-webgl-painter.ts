@@ -6,6 +6,7 @@
 // `style` function, as `createMarksPainter`'s; the hovered, focused and selected marks stay in
 // the SVG overlay (`Chart.Marks hovered`, `selected`).
 
+import type { CommandResult } from "../commands/command-types.ts";
 import {
     hasLogSpace,
     identityTransform,
@@ -75,10 +76,31 @@ export interface MarksWebglPaintStats {
     readonly supported: boolean;
 }
 
+/** Every `painter.get` key and its value. */
+export interface MarksWebglPainterGetMap {
+    "paint-stats": MarksWebglPaintStats;
+}
+
+/**
+ * Every `painter.run` action and its payload: paint now, reading the style function again (its
+ * looks may have changed), or take another style function and paint with it.
+ */
+export interface MarksWebglPainterActionMap {
+    repaint: undefined;
+    "set-style": { readonly style: MarksWebglPainterOptions["style"] };
+}
+
+export type MarksWebglPainterAction = keyof MarksWebglPainterActionMap;
+
 export interface MarksWebglPainter {
-    repaint(): void;
-    setStyle(style: MarksWebglPainterOptions["style"]): void;
-    stats(): MarksWebglPaintStats;
+    get<K extends keyof MarksWebglPainterGetMap>(
+        key: K,
+    ): MarksWebglPainterGetMap[K];
+    run<A extends MarksWebglPainterAction>(
+        ...args: MarksWebglPainterActionMap[A] extends undefined
+            ? [action: A, payload?: undefined]
+            : [action: A, payload: MarksWebglPainterActionMap[A]]
+    ): CommandResult<null>;
     destroy(): void;
 }
 
@@ -708,16 +730,29 @@ export function createMarksWebglPainter(
     paint(true);
 
     return {
-        repaint: () => {
-            // the app's style read again (an adapter's stable wrapper over a new function)
-            looks = undefined;
+        get: ((key: keyof MarksWebglPainterGetMap) =>
+            key === "paint-stats"
+                ? stats
+                : undefined) as MarksWebglPainter["get"],
+        run: ((action: MarksWebglPainterAction, payload?: unknown) => {
+            if (action === "set-style") {
+                style = (payload as MarksWebglPainterActionMap["set-style"])
+                    .style;
+            } else if (action === "repaint") {
+                // the app's style read again (an adapter's stable wrapper over a new function)
+                looks = undefined;
+            } else {
+                return {
+                    ok: false,
+                    error: {
+                        code: "unknown_command",
+                        message: `No painter action "${action as string}"`,
+                    },
+                };
+            }
             paint(true);
-        },
-        setStyle(next) {
-            style = next;
-            paint(true);
-        },
-        stats: () => stats,
+            return { ok: true, value: null };
+        }) as MarksWebglPainter["run"],
         destroy() {
             stopEngine();
             stopRatio();

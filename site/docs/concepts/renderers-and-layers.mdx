@@ -205,13 +205,10 @@ script is yours. You write two small things.
 The worker's script serves the canvas the page hands it:
 
 ```ts title="paint-worker.ts"
-import {
-    serveWorkerPainter,
-    type WorkerPort,
-} from "@fragiola/charts-react/worker";
+import { serveWorkerPainter } from "@fragiola/charts-react/worker";
 
-// TypeScript types `self` as a window unless the file is compiled with the `webworker` library
-serveWorkerPainter(self as unknown as WorkerPort);
+// the worker's own scope is the port the page posts to
+serveWorkerPainter(self);
 ```
 
 And a factory starts it. `ChartWorkerCanvas` calls the factory once, on mount, and terminates the

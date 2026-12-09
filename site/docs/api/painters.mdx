@@ -103,6 +103,7 @@ A `CanvasPainter` has `get`, `run` and `destroy`. `PainterGetMap` types the keys
 | --- | --- | --- |
 | `"tokens"` | `ChartTokens` | the tokens as the painter read them last, for every series of the document |
 | `"paint-stats"` | `PaintStats` | what the last paints cost: a report for a performance harness |
+| `"unsupported"` | `readonly never[]` | always empty: the canvas painter draws every series of its kinds whole. The key the WebGL and worker painters answer, so code over any of the three reads the same one |
 
 `PainterActionMap` types the actions (`PainterAction` is the union of their names). Each returns
 a `CommandResult<null>`; an unknown action is answered with `unknown_command`, never thrown.
@@ -191,8 +192,9 @@ and the whole canvas is cleared before each call. Its `CrosshairPaintState` hold
 engine's `Hover`), `plot`, `tokens` and `pixelRatio`. Token mode clips its lines to the plot and
 not its marker, so the ring of a point on the plot's edge is whole.
 
-A `CrosshairPainter` has `get` (typed by `CrosshairPainterGetMap`), `run("repaint")`,
-`run("refresh-tokens")` and `destroy()`, which stops listening and clears the canvas.
+A `CrosshairPainter` has `get` (typed by `CrosshairPainterGetMap`), `run("repaint")` and
+`run("refresh-tokens")` (typed by `CrosshairPainterActionMap`, whose names are
+`CrosshairPainterAction`) and `destroy()`, which stops listening and clears the canvas.
 
 | key | returns | reads |
 | --- | --- | --- |
@@ -231,8 +233,11 @@ A `MarkStyle` is a mark's look; an absent fill or stroke is not filled or not st
 | `lineWidth` | `number` | the stroke's width in CSS pixels |
 | `opacity` | `number` | the mark's opacity, 0 to 1 |
 
-A `MarksPainter` has four methods: `repaint()`, `setStyle(style)` for a new style function,
-`stats()` and `destroy()`. `MarksPaintStats` counts `paints`, the last frame's `marks` and
+A `MarksPainter` has `get`, `run` and `destroy`, as the series painters have.
+`get("paint-stats")` (the one key of `MarksPainterGetMap`) returns a `MarksPaintStats`.
+`MarksPainterActionMap` types the actions (`MarksPainterAction` is the union of their names):
+`run("repaint")` paints now and reads the style function again, and
+`run("set-style", { style })` takes another style function. `MarksPaintStats` counts `paints`, the last frame's `marks` and
 `batches`, `paintMs`, gesture steps (`exactSteps`, `sampledSteps`, `stepMarks`, `stepMarksTotal`,
 `stepLevel`, `stepBudget`), `progressiveFrames` and their `chunks`, `blends`, `overlayPaints` and
 whether an exact frame is still `pending`.
@@ -387,7 +392,9 @@ paints a layout's marks on WebGL2: the mark buffers are tessellated once per buf
 in chunks, and every frame after that sets only the view transform. Its options are `engine`,
 `canvas` (a `WebglCanvas`), `style` (as the canvas marks painter's) and `host` (a `WebglHost`).
 The hovered, focused and selected marks stay in the SVG overlay. A `MarksWebglPainter` has
-`repaint()`, `setStyle(style)`, `stats()` and `destroy()`; `MarksWebglPaintStats` counts
+`get("paint-stats")` (`MarksWebglPainterGetMap`), `run("repaint")` and
+`run("set-style", { style })` (`MarksWebglPainterActionMap`, whose names are
+`MarksWebglPainterAction`) and `destroy()`; `MarksWebglPaintStats` counts
 `paints`, `paintMs`, `tessellations` and `tessellateMs`, `uploads` and `pending`, the last
 paint's `batches` and `drawCalls`, `uniformSteps` (frames that only set the transform),
 `contextLosses` and `supported`. The React component is
@@ -409,10 +416,10 @@ The library never starts a worker: the app's bundler builds the worker script, a
 function starts it.
 
 ```ts title="paint-worker.ts"
-import { type WorkerPort, serveWorkerPainter } from "@fragiola/charts/worker";
+import { serveWorkerPainter } from "@fragiola/charts/worker";
 
 // the worker's own scope is the port: it receives the canvas, the values and the frames
-serveWorkerPainter(self as unknown as WorkerPort, { now: () => performance.now() });
+serveWorkerPainter(self, { now: () => performance.now() });
 ```
 
 ```ts title="worker-painter.ts"
@@ -490,7 +497,7 @@ The protocol between the two sides is typed, for a test or a worker of your own:
 
 | type | what it is |
 | --- | --- |
-| `WorkerPort` | the end of a message channel, a `Worker` on the page or the worker's own scope: `postMessage(message, transfer?)`, `addEventListener` and `removeEventListener` for `"message"`, `"error"` and `"messageerror"`, and an optional `terminate()` |
+| `WorkerPort` | the end of a message channel, a `Worker` on the page or the worker's own scope: `postMessage(message, { transfer }?)`, `addEventListener` and `removeEventListener` for `"message"`, `"error"` and `"messageerror"`, and an optional `terminate()` |
 | `ToWorker` | a message to the worker, by `type`: `"canvas"` (the canvas, once), `"series"` (a scatter series' `x`, `y` and `length`), `"tail"` (an append: the values from slot `at` on, and the slot the series starts at now), `"drop"` (a series left) and `"frame"` |
 | `WorkerFrame` | one paint: its `id`, the backing store (`width`, `height`, `scaleX`, `scaleY`), the `plot` in CSS pixels, `levelOfDetail`, the scatter `layers` and the line and area `paths` |
 | `WorkerLayer` | one scatter series in a frame: `seriesId`, its axes' lines `x` and `y` (each an `AxisLine`: pixel = `p0 + a × (value − d0)`), `color` (an `Rgba`), `opacity`, `size` and `shape` |
