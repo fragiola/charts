@@ -1,22 +1,9 @@
-import type { AxisView, HoverTarget, SeriesView } from "@fragiola/charts";
+import { type AxisView, type HoverTarget, pointValues } from "@fragiola/charts";
 import type * as React from "react";
 import { useEngineValue, useModelValue } from "../hooks/internal.ts";
 import { type ChartFormat, useChartFormat } from "../hooks/use-chart-format.ts";
 import { dataAttributes } from "../utils/use-render.ts";
 import type { ChartTooltipState } from "./chart-tooltip.tsx";
-
-/** A point's values as its series reads them: along the axis it is laid on, and measured. */
-function valuesOf(point: HoverTarget, series: SeriesView | undefined) {
-    const horizontal =
-        series?.kind === "bar" && series.orientation === "horizontal";
-    return {
-        alongId: horizontal ? series?.yAxisId : series?.xAxisId,
-        // a bar is its category's: the band of its index
-        along: series?.kind === "bar" ? point.index : point.x,
-        measuredId: horizontal ? series?.xAxisId : series?.yAxisId,
-        measured: horizontal ? point.x : point.y,
-    };
-}
 
 /**
  * @internal The content of a `Chart.Tooltip` with no children: structure, the series' ids and
@@ -44,17 +31,17 @@ export function ChartTooltipValues(props: {
     };
     const seriesOf = (point: HoverTarget) =>
         view.series.find((entry) => entry.seriesId === point.seriesId);
-    const place = valuesOf(target, seriesOf(target));
+    const place = pointValues(target, seriesOf(target));
     return (
         <>
             {format ? (
                 <div data-charts-part="tooltip-title">
-                    {write(place.alongId, place.along, format)}
+                    {write(place.alongAxisId, place.along, format)}
                 </div>
             ) : null}
             {points.map((point) => {
                 const series = seriesOf(point);
-                const values = valuesOf(point, series);
+                const values = pointValues(point, series);
                 return (
                     <div
                         key={point.seriesId}
@@ -76,8 +63,8 @@ export function ChartTooltipValues(props: {
                         {format ? (
                             <span data-charts-part="tooltip-value">
                                 {write(
-                                    values.measuredId,
-                                    values.measured,
+                                    values.valueAxisId,
+                                    values.value,
                                     format,
                                 )}
                             </span>

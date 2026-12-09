@@ -1,0 +1,81 @@
+// The points a series draws as elements, for the points parts of every adapter (Epic #43: moved
+// from packages/react's `Chart.Points` and `Chart.SelectedPoints`).
+import type { ChartData } from "../data/create-chart-data.ts";
+import type { ChartView, SeriesView } from "../engine/engine-types.ts";
+import { pointPixels } from "../engine/point-pixels.ts";
+import type { ChartTypes, PointRef } from "../model/chart-types.ts";
+
+/** A drawn point: its series, its index in the series' data, its values and its pixels. */
+export interface ChartPointDatum<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
+    readonly index: number;
+    readonly x: number;
+    readonly y: number;
+    readonly px: number;
+    readonly py: number;
+}
+
+/**
+ * A series' drawn points, one each: none while the series is downsampled (more points than
+ * pixels) or draws more than `max` points (a mark per point would be the DOM the downsampling
+ * avoids: a canvas' job). A missing value (`NaN`) has no place and draws no point.
+ */
+export function drawnPoints<T extends ChartTypes = ChartTypes>(
+    view: SeriesView<T>,
+    data: ChartData<T>,
+    max: number,
+): ChartPointDatum<T>[] {
+    const stored = data.get(view.seriesId);
+    if (!stored || view.downsampled || view.length > max) return [];
+    const list: ChartPointDatum<T>[] = [];
+    for (let i = 0; i < view.length; i++) {
+        const index = view.start + i;
+        const px = view.points[i * 2] as number;
+        const py = view.points[i * 2 + 1] as number;
+        if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+        list.push({
+            seriesId: view.seriesId,
+            index,
+            x: stored.x[index] as number,
+            y: stored.y[index] as number,
+            px,
+            py,
+        });
+    }
+    return list;
+}
+
+/**
+ * The selected points' values and pixels, from the view's scales, wherever their series is drawn;
+ * a point of a hidden series, or past its data's end, is left out.
+ */
+export function selectedPoints<T extends ChartTypes = ChartTypes>(
+    selection: readonly PointRef<T>[],
+    view: ChartView<T>,
+    data: ChartData<T>,
+): ChartPointDatum<T>[] {
+    const list: ChartPointDatum<T>[] = [];
+    for (const ref of selection) {
+        const series = view.series.find(
+            (entry) => entry.seriesId === ref.seriesId,
+        );
+        const stored = data.get(ref.seriesId);
+        if (!series || !stored || ref.index >= stored.length) continue;
+        const pixels = pointPixels(
+            view as unknown as ChartView,
+            { id: series.seriesId, ...series },
+            stored,
+            ref.index,
+        );
+        if (!pixels) continue;
+        list.push({
+            seriesId: ref.seriesId,
+            index: ref.index,
+            x: stored.x[ref.index] as number,
+            y: stored.y[ref.index] as number,
+            px: pixels.px,
+            py: pixels.py,
+        });
+    }
+    return list;
+}

@@ -1,4 +1,8 @@
-import { type ChartTypes, type PointRef, pointPixels } from "@fragiola/charts";
+import {
+    type ChartPointDatum,
+    type ChartTypes,
+    selectedPoints,
+} from "@fragiola/charts";
 import * as React from "react";
 import { useChartContext, useModelValue } from "../hooks/internal.ts";
 import { useChartView } from "../hooks/use-chart-view.ts";
@@ -9,7 +13,7 @@ import {
     useRenderElement,
 } from "../utils/use-render.ts";
 import { PlotClipContext } from "./chart-plot.tsx";
-import { ChartPoint, type ChartPointDatum } from "./chart-point.tsx";
+import { ChartPoint } from "./chart-point.tsx";
 
 /** The selected points' layer state. */
 export interface ChartSelectedPointsState {
@@ -42,7 +46,7 @@ export function ChartSelectedPoints<T extends ChartTypes = ChartTypes>(
     const selection = useModelValue((state) => state.selection);
     const view = useChartView();
     const points = React.useMemo(
-        () => datumsOf(selection, view, data),
+        () => selectedPoints(selection, view, data),
         [selection, view, data],
     );
     const render = children ?? defaultPoint;
@@ -60,32 +64,4 @@ export function ChartSelectedPoints<T extends ChartTypes = ChartTypes>(
             )),
         },
     });
-}
-
-/** The selected points' values and pixels, from the view's scales. */
-function datumsOf(
-    selection: readonly PointRef[],
-    view: ReturnType<typeof useChartView>,
-    data: ReturnType<typeof useChartContext>["data"],
-): ChartPointDatum[] {
-    const list: ChartPointDatum[] = [];
-    for (const ref of selection) {
-        const series = view.series.find(
-            (entry) => entry.seriesId === ref.seriesId,
-        );
-        const stored = data.get(ref.seriesId);
-        if (!series || !stored || ref.index >= stored.length) continue;
-        const pixels = pointPixels(
-            view,
-            { id: series.seriesId, ...series },
-            stored,
-            ref.index,
-        );
-        if (!pixels) continue;
-        const x = stored.x[ref.index] as number;
-        const y = stored.y[ref.index] as number;
-        const { px, py } = pixels;
-        list.push({ seriesId: ref.seriesId, index: ref.index, x, y, px, py });
-    }
-    return list;
 }

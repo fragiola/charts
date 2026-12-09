@@ -96,7 +96,6 @@ export type {
     ChartPlotState,
 } from "./components/chart-plot.tsx";
 export type {
-    ChartPointDatum,
     ChartPointProps,
     ChartPointState,
 } from "./components/chart-point.tsx";
@@ -120,15 +119,10 @@ export type {
 export type { ChartContextValue } from "./hooks/internal.ts";
 export { useChart } from "./hooks/use-chart.ts";
 export {
-    type AxisEdge,
     type ChartAxisState,
     useChartAxis,
 } from "./hooks/use-chart-axis.ts";
-export {
-    type ChartBrushRange,
-    type ChartBrushView,
-    useChartBrush,
-} from "./hooks/use-chart-brush.ts";
+export { useChartBrush } from "./hooks/use-chart-brush.ts";
 export { useChartEmpty } from "./hooks/use-chart-empty.ts";
 export {
     type ChartFormat,

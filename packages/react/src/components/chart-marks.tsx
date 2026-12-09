@@ -2,9 +2,8 @@ import {
     type ChartTypes,
     isBufferView,
     type LayoutView,
+    layoutStep,
     type Mark,
-    relativeTransform,
-    sameLayoutSpace,
 } from "@fragiola/charts";
 import * as React from "react";
 import { useEngineValue, useModelValue } from "../hooks/internal.ts";
@@ -55,20 +54,16 @@ export function ChartMarks<T extends ChartTypes = ChartTypes>(
     // and one transform on the layer follows the viewport; the marks are drawn again at rest
     const rest$ = React.useRef<LayoutView | undefined>(undefined);
     const atRest = rest$.current;
-    // one straight transform from the rest to the step (a curved axis has none: drawn again)
-    const step =
+    // one straight transform from the rest to the step (a curved axis has none: drawn again);
+    // the hovered or selected marks alone are drawn again
+    const step = layoutStep(
+        atRest,
+        current,
         (gesture.zooming || gesture.panning || gesture.pressing) &&
-        hovered === undefined &&
-        selected === undefined &&
-        current !== undefined &&
-        isBufferView(current) &&
-        atRest !== undefined &&
-        isBufferView(atRest) &&
-        sameLayoutSpace(atRest, current) &&
-        // a run in pixels along y (a volume pane) does not follow one transform: drawn again
-        !current.buffers.runs.some((run) => run.yInPixels)
-            ? relativeTransform(atRest.transform, current.transform)
-            : undefined;
+            hovered === undefined &&
+            selected === undefined,
+        true,
+    );
     if (!step) rest$.current = current;
     const layout = step ? atRest : current;
     const hover = useEngineValue(["hover"], (engine) =>

@@ -1,4 +1,4 @@
-import type { ChartTypes } from "@fragiola/charts";
+import { axisOutward, type ChartTypes } from "@fragiola/charts";
 import type * as React from "react";
 import {
     dataAttributes,
@@ -31,7 +31,7 @@ export function ChartAxisTickMark<T extends ChartTypes = ChartTypes>(
     const { length = 6, ...rest } = props as unknown as ChartAxisTickMarkProps;
     const state = useAxisTickContext("AxisTickMark");
     const { axis } = state;
-    const [x, y] = outward(axis.edge, axis.direction);
+    const [x, y] = axisOutward(axis.edge, axis.direction);
     return useRenderElement("line", rest, {
         state,
         props: {
@@ -46,21 +46,4 @@ export function ChartAxisTickMark<T extends ChartTypes = ChartTypes>(
             y2: y * length,
         },
     });
-}
-
-/** @internal The unit vector pointing away from the plot on an edge. */
-export function outward(
-    edge: ChartAxisTickState["axis"]["edge"],
-    direction: ChartAxisTickState["axis"]["direction"],
-): readonly [number, number] {
-    switch (edge) {
-        case "top":
-            return [0, -1];
-        case "bottom":
-            return [0, 1];
-        case "start":
-            return [direction === "rtl" ? 1 : -1, 0];
-        case "end":
-            return [direction === "rtl" ? -1 : 1, 0];
-    }
 }

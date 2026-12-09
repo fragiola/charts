@@ -1,10 +1,6 @@
-import type { ChartTypes } from "@fragiola/charts";
+import type { AxisEdge, ChartTypes } from "@fragiola/charts";
 import * as React from "react";
-import {
-    type AxisEdge,
-    type ChartAxisState,
-    useChartAxis,
-} from "../hooks/use-chart-axis.ts";
+import { type ChartAxisState, useChartAxis } from "../hooks/use-chart-axis.ts";
 import { useChartFormat } from "../hooks/use-chart-format.ts";
 import { type SvgPartProps, useRenderElement } from "../utils/use-render.ts";
 import { ChartAxisLine } from "./chart-axis-line.tsx";

@@ -1,11 +1,12 @@
-import type { ChartTypes } from "@fragiola/charts";
-import * as React from "react";
-import { useChartContext, useEngineValue } from "../hooks/internal.ts";
 import {
+    brushHandlePlace,
     type ChartBrushRange,
     type ChartBrushView,
-    useChartBrush,
-} from "../hooks/use-chart-brush.ts";
+    type ChartTypes,
+} from "@fragiola/charts";
+import * as React from "react";
+import { useChartContext, useEngineValue } from "../hooks/internal.ts";
+import { useChartBrush } from "../hooks/use-chart-brush.ts";
 import {
     dataAttributes,
     type SvgPartProps,
@@ -120,27 +121,8 @@ function HandleElement(
                 : undefined,
         [engine, axisId, edge],
     );
-    const pixel = edge === "start" ? range.start : range.end;
-    const value = range.range[edge === "start" ? 0 : 1];
-    // an end outside a zoomed view is drawn at the plot's edge: its tab stop stays on the plot
-    const low = dimension === "x" ? plot.x : plot.y;
-    const high = low + (dimension === "x" ? plot.width : plot.height);
-    const position = Math.min(high, Math.max(low, pixel));
-    const outside = position !== pixel;
-    const rect =
-        dimension === "x"
-            ? {
-                  x: position - size / 2,
-                  y: view.y,
-                  width: size,
-                  height: view.height,
-              }
-            : {
-                  x: view.x,
-                  y: position - size / 2,
-                  width: view.width,
-                  height: size,
-              };
+    const place = brushHandlePlace({ view, range, edge, plot, size, extent });
+    const { value, position, outside } = place;
     const state: ChartBrushHandleState = {
         axisId,
         dimension,
@@ -166,11 +148,14 @@ function HandleElement(
             role: "slider",
             tabIndex: 0,
             "aria-orientation": dimension === "x" ? "horizontal" : "vertical",
-            "aria-valuemin": extent && Math.min(extent[0], value),
-            "aria-valuemax": extent && Math.max(extent[1], value),
+            "aria-valuemin": place.min,
+            "aria-valuemax": place.max,
             "aria-valuenow": value,
             ...(valueText ? { "aria-valuetext": valueText(state) } : {}),
-            ...rect,
+            x: place.x,
+            y: place.y,
+            width: place.width,
+            height: place.height,
             // a transparent handle still takes the pointer
             pointerEvents: "all",
         },

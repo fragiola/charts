@@ -1,17 +1,16 @@
-import type {
-    AxisView,
-    ChartTypes,
-    Direction,
-    PlotRect,
-    Tick,
-    TimeInterval,
+import {
+    type AxisEdge,
+    type AxisView,
+    axisEdgePosition,
+    type ChartTypes,
+    type Direction,
+    type PlotRect,
+    type Tick,
+    type TimeInterval,
 } from "@fragiola/charts";
 import * as React from "react";
 import { dataAttributes } from "../utils/use-render.ts";
 import { useEngineValue } from "./internal.ts";
-
-/** The plot edge an axis is drawn on: logical for y (`start`, `end`), physical for x. */
-export type AxisEdge = "top" | "bottom" | "start" | "end";
 
 /** An axis part's state. */
 export interface ChartAxisState<T extends ChartTypes = ChartTypes> {
@@ -32,23 +31,6 @@ export interface ChartAxisState<T extends ChartTypes = ChartTypes> {
 }
 
 const NO_TICKS: readonly Tick[] = Object.freeze([]);
-
-function edgePositionOf(
-    plot: PlotRect,
-    edge: AxisEdge,
-    direction: Direction,
-): number {
-    switch (edge) {
-        case "top":
-            return plot.y;
-        case "bottom":
-            return plot.y + plot.height;
-        case "start":
-            return direction === "rtl" ? plot.x + plot.width : plot.x;
-        case "end":
-            return direction === "rtl" ? plot.x : plot.x + plot.width;
-    }
-}
 
 /**
  * An axis' state and props; re-renders only when the axis or the plot changes. `edge` defaults to
@@ -84,7 +66,7 @@ export function useChartAxis<T extends ChartTypes = ChartTypes>(
                 plot,
                 edge: resolvedEdge,
                 direction,
-                edgePosition: edgePositionOf(plot, resolvedEdge, direction),
+                edgePosition: axisEdgePosition(plot, resolvedEdge, direction),
                 interval: axis?.interval,
                 axis,
             },
