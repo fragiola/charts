@@ -72,7 +72,7 @@ an implementation detail. The decisions behind them are in [`docs/decisions.md`]
    transform, hits come from one spatial index, and a gesture step reads no values. Tests count
    this; they are behaviour, not budgets.
 8. **Opt-in is a subpath entry**, never a feature registry: the painters (`/canvas`, `/webgl`,
-   `/worker`, `/format`), later the families. The main entry never imports one (an
+   `/worker`) and `/format`, later the families. The main entry never imports one (an
    import-graph test). The keyboard, the announcements and the data table stay in the main
    entry: accessibility is not optional.
 9. **Layers stack in document order** (`Chart.Layer`, a canvas, `Chart.Plot`): no `z-index` API.
