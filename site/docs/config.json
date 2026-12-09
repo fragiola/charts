@@ -18,6 +18,15 @@
             ]
         },
         {
+            "label": "API",
+            "pages": [
+                {
+                    "label": "Commands",
+                    "path": "api/commands"
+                }
+            ]
+        },
+        {
             "label": "More",
             "pages": [
                 {

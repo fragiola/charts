@@ -71,6 +71,9 @@ const drawSmall = (series: SeriesView) =>
 const silent = () => "";
 const noCells = () => null;
 
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT, SMALL];
+
 export default function ContractBare() {
     return (
         <>

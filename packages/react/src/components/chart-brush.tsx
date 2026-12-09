@@ -23,10 +23,17 @@ export type ChartBrushProps = SvgPartProps<
 interface BrushRect {
     readonly brush: Brush;
     readonly x: number;
+    readonly y: number;
     readonly width: number;
+    readonly height: number;
 }
 
-/** `Chart.Brush`: the brushed range's `rect`, across the plot (shift-drag draws it). */
+/**
+ * `Chart.Brush`: the brushed region's `rect` (shift-drag draws it). A range on an x axis alone
+ * is a band across the plot's height, one on a y axis alone a band across its width, both a
+ * rectangle; of several ranges on one dimension the first is drawn. `data-axis-id` is the first
+ * range's axis.
+ */
 export function ChartBrush(props: ChartBrushProps): React.ReactElement | null {
     const { model } = useChartContext();
     // the engine emits "view" after every commit, so the brush is re-read with the view
@@ -36,11 +43,26 @@ export function ChartBrush(props: ChartBrushProps): React.ReactElement | null {
             const view = engine.get("view");
             const brush = model.get("brush");
             if (!brush) return null;
-            const axis = view.axisBy[brush.axisId];
-            if (!axis || axis.scale.kind === "band") return null;
-            const a = axis.scale.map(brush.range[0]);
-            const b = axis.scale.map(brush.range[1]);
-            return { brush, x: Math.min(a, b), width: Math.abs(b - a) };
+            let { x, y, width, height } = view.plot;
+            let drawn = 0;
+            const done = { x: false, y: false };
+            for (const { axisId, range } of brush.ranges) {
+                const axis = view.axisBy[axisId];
+                if (!axis || axis.scale.kind === "band" || done[axis.dimension])
+                    continue;
+                done[axis.dimension] = true;
+                drawn += 1;
+                const a = axis.scale.map(range[0]);
+                const b = axis.scale.map(range[1]);
+                if (axis.dimension === "x") {
+                    x = Math.min(a, b);
+                    width = Math.abs(b - a);
+                } else {
+                    y = Math.min(a, b);
+                    height = Math.abs(b - a);
+                }
+            }
+            return drawn > 0 ? { brush, x, y, width, height } : null;
         },
         sameRect,
     );
@@ -61,7 +83,9 @@ function sameRect(a: BrushRect | null, b: BrushRect | null): boolean {
             b !== null &&
             a.brush === b.brush &&
             a.x === b.x &&
-            a.width === b.width)
+            a.y === b.y &&
+            a.width === b.width &&
+            a.height === b.height)
     );
 }
 
@@ -78,13 +102,13 @@ function BrushElement(
         props: {
             ...dataAttributes({
                 "charts-part": "brush",
-                "axis-id": rect.brush.axisId,
+                "axis-id": rect.brush.ranges[0]?.axisId,
                 brushing,
             }),
             x: rect.x,
-            y: plot.y,
+            y: rect.y,
             width: rect.width,
-            height: plot.height,
+            height: rect.height,
             pointerEvents: "none",
         },
     });

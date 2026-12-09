@@ -32,21 +32,6 @@ const ACTIONS: Record<KeyAction, string> = {
     select: "Select the focused point",
     "add-to-selection": "Add the focused point to the selection",
     clear: "Clear the brush, then the focus",
-    child: "Into the children (or the outgoing links)",
-    parent: "Up to the parent (or the link's source)",
-    "next-neighbour": "On to a neighbour",
-    back: "Back to the node before",
-    "pan-up": "Pan up",
-    "pan-down": "Pan down",
-    "orbit-left": "Turn the camera left",
-    "orbit-right": "Turn the camera right",
-    "orbit-up": "Tilt the camera up",
-    "orbit-down": "Tilt the camera down",
-    "go-north": "To the nearest place north",
-    "go-south": "To the nearest place south",
-    "go-east": "To the nearest place east",
-    "go-west": "To the nearest place west",
-    "reset-view": "Back to the whole view",
 };
 
 const KEYS: Record<string, string> = {
@@ -80,10 +65,6 @@ function sentence(
             return announcement.what === "brush"
                 ? "Brush cleared."
                 : "Left the points.";
-        case "drill":
-            return announcement.point
-                ? `Showing ${voice.seriesName(announcement.point.seriesId)} ${announcement.point.index}.`
-                : "Showing everything.";
         case "data":
             // the newest state of a stream, said at most once per the engine's interval
             return announcement.series
@@ -93,8 +74,6 @@ function sentence(
                         : `${voice.seriesName(series.seriesId)}: ${COUNT.format(series.appended)} new points, now ${voice.y(series.y)} at ${voice.x(series.x as number)}.`,
                 )
                 .join(" ");
-        case "camera":
-            return `Camera at ${Math.round((announcement.yaw * 180) / Math.PI)}°, tilted ${Math.round((announcement.pitch * 180) / Math.PI)}°.`;
     }
 }
 

@@ -1,6 +1,6 @@
-// The JSON Schemas of the chart document and of the pieces commands reuse. The document stays
-// whole: the fields of every family (exploded slices, the drilled node, pinned nodes, the camera)
-// are described here, while their commands ship with the family's entry.
+// The JSON Schemas of the chart document and of the pieces commands reuse. Each is held equal to
+// its TypeScript type by tests/schema/schemas.test.ts; the descriptions are read by assistants
+// (`get("commands")`, `@fragiola/charts/schema/*.json`), never shown to a chart's user.
 
 export const rangeSchema = {
     type: "array",
@@ -34,8 +34,9 @@ export const followSchema = {
     items: { type: "string", minLength: 1 },
 } as const;
 
-export const brushSchema = {
+export const axisRangeSchema = {
     type: "object",
+    description: "a range on an axis",
     properties: {
         axisId: { type: "string", minLength: 1 },
         range: rangeSchema,
@@ -44,143 +45,216 @@ export const brushSchema = {
     additionalProperties: false,
 } as const;
 
+export const brushSchema = {
+    type: "object",
+    description:
+        "the brush: a range on one axis (a band across the plot) or on several (a rectangle); one range per axis",
+    properties: {
+        ranges: { type: "array", items: axisRangeSchema, minItems: 1 },
+    },
+    required: ["ranges"],
+    additionalProperties: false,
+} as const;
+
+/** An axis' fields but its id and its dimension: the document's, and what `axis.set` patches. */
+export const axisOptionSchemas = {
+    extent: {
+        ...rangeSchema,
+        description:
+            "the full domain [start, end]; absent: the extent of the data on this axis",
+    },
+    minSpan: {
+        type: "number",
+        exclusiveMinimum: 0,
+        description:
+            "the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band)",
+    },
+    nice: {
+        type: "boolean",
+        description: "widen the unzoomed domain to round tick values",
+    },
+    timeZone: {
+        type: "string",
+        minLength: 1,
+        description:
+            'a time axis\' own zone when it is not the chart\'s: an IANA name, "UTC" or "local"',
+    },
+    tickCount: {
+        type: "integer",
+        minimum: 1,
+        description:
+            "about how many ticks to show (default: from the plot's size)",
+    },
+    categories: {
+        type: "array",
+        items: { type: "string" },
+        description: "a band axis' categories, in order",
+    },
+    barMode: {
+        enum: ["grouped", "stacked"],
+        description:
+            "a band axis' bars: side by side (default) or piled in one stack",
+    },
+    bandPadding: {
+        type: "number",
+        minimum: 0,
+        maximum: 1,
+        description:
+            "a band axis: the share of a step left empty between two bands (default 0.2)",
+    },
+    bandPaddingOuter: {
+        type: "number",
+        minimum: 0,
+        description:
+            "a band axis: the space before the first band and after the last, in steps (default 0.1)",
+    },
+    bandAlign: {
+        type: "number",
+        minimum: 0,
+        maximum: 1,
+        description:
+            "a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5",
+    },
+    barGap: {
+        type: "number",
+        minimum: 0,
+        maximum: 1,
+        description:
+            "a band axis: the share of a bar's slot left empty between bars side by side (default 0)",
+    },
+    stackOffset: {
+        enum: ["none", "expand", "diverging"],
+        description:
+            'a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %',
+    },
+    stackOrder: {
+        enum: ["series", "reverse"],
+        description:
+            'a value axis: its stacks\' bottom series, the first ("series", default) or the last ("reverse")',
+    },
+} as const;
+
+const axisIdSchema = { type: "string", minLength: 1 } as const;
+
+const axisDimensionSchema = {
+    enum: ["x", "y"],
+    description: "x runs along the inline direction, y up",
+} as const;
+
+export const axisScaleSchema = {
+    enum: ["linear", "time", "band", "log"],
+    description:
+        "how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm",
+} as const;
+
+/** An axis as a document writes it (its id may be left to the model). */
 export const axisSchema = {
     type: "object",
     properties: {
-        id: { type: "string", minLength: 1 },
-        dimension: { enum: ["x", "y"] },
-        scale: { enum: ["linear", "time", "band", "log"] },
-        extent: rangeSchema,
-        minSpan: { type: "number", exclusiveMinimum: 0 },
-        nice: { type: "boolean" },
-        timeZone: { type: "string", minLength: 1 },
-        tickCount: { type: "integer", minimum: 1 },
-        categories: { type: "array", items: { type: "string" } },
-        barMode: { enum: ["grouped", "stacked"] },
-        bandPadding: { type: "number", minimum: 0, maximum: 1 },
-        bandPaddingOuter: { type: "number", minimum: 0 },
-        bandAlign: { type: "number", minimum: 0, maximum: 1 },
-        barGap: { type: "number", minimum: 0, maximum: 1 },
-        stackOffset: { enum: ["none", "expand", "diverging"] },
-        stackOrder: { enum: ["series", "reverse"] },
+        id: axisIdSchema,
+        dimension: axisDimensionSchema,
+        scale: axisScaleSchema,
+        ...axisOptionSchemas,
     },
     required: ["dimension", "scale"],
     additionalProperties: false,
 } as const;
 
+/** An axis as the model holds it: with its id. */
+export const axisDescriptorSchema = {
+    ...axisSchema,
+    required: ["id", "dimension", "scale"],
+} as const;
+
+export const seriesKindSchema = {
+    enum: ["line", "area", "scatter", "bar", "layout"],
+    description:
+        'the marks the series draws; "layout" is a series the engine\'s own layout places, without axes',
+} as const;
+
+/** A series' options: the document's, and what `series.set` patches. */
+export const seriesOptionSchemas = {
+    stack: {
+        type: "string",
+        description:
+            "the stack a line, area or bar series piles in, with the series of the same name on the same axes",
+    },
+    curve: {
+        enum: [
+            "linear",
+            "step-before",
+            "step-after",
+            "step-middle",
+            "monotone",
+        ],
+        description:
+            'how a line or an area joins its points (default "linear")',
+    },
+    connectGaps: {
+        type: "boolean",
+        description:
+            "a line or an area runs over its missing values instead of breaking (default false)",
+    },
+    orientation: {
+        enum: ["vertical", "horizontal"],
+        description:
+            'which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not',
+    },
+} as const;
+
+const seriesAxisIdSchema = {
+    type: "string",
+    minLength: 1,
+    description: "required for a cartesian kind",
+} as const;
+
+/** A series as a document writes it (its id and its hidden flag may be left out). */
 export const seriesSchema = {
     type: "object",
     properties: {
         id: { type: "string", minLength: 1 },
-        kind: {
-            enum: [
-                "line",
-                "area",
-                "scatter",
-                "bar",
-                "histogram",
-                "box",
-                "violin",
-                "candlestick",
-                "ohlc",
-                "heatmap",
-                "pie",
-                "radar",
-                "gauge",
-                "polar-bar",
-                "treemap",
-                "sunburst",
-                "icicle",
-                "node",
-                "link",
-                "calendar",
-                "region",
-                "geo-point",
-                "scatter-3d",
-                "surface",
-            ],
-        },
-        xAxisId: {
-            type: "string",
-            minLength: 1,
-            description: "required for a cartesian kind",
-        },
-        yAxisId: {
-            type: "string",
-            minLength: 1,
-            description: "required for a cartesian kind",
-        },
+        kind: seriesKindSchema,
+        xAxisId: seriesAxisIdSchema,
+        yAxisId: seriesAxisIdSchema,
         hidden: { type: "boolean" },
-        stack: {
-            type: "string",
-            description:
-                "the stack a line, area or bar series piles in, with the series of the same name on the same axes",
-        },
-        curve: {
-            enum: [
-                "linear",
-                "step-before",
-                "step-after",
-                "step-middle",
-                "monotone",
-            ],
-        },
-        connectGaps: { type: "boolean" },
-        orientation: { enum: ["vertical", "horizontal"] },
+        ...seriesOptionSchemas,
     },
     required: ["kind"],
     additionalProperties: false,
 } as const;
 
-export const pinnedNodeSchema = {
+/** A series as the model holds it: its id, its axes (empty for a `"layout"` series), its flag. */
+export const seriesDescriptorSchema = {
     type: "object",
-    description: "a node pinned at a position in the layout's space",
     properties: {
-        seriesId: { type: "string", minLength: 1 },
-        index: { type: "integer", minimum: 0 },
-        x: { type: "number" },
-        y: { type: "number" },
+        id: { type: "string", minLength: 1 },
+        kind: seriesKindSchema,
+        xAxisId: { type: "string" },
+        yAxisId: { type: "string" },
+        hidden: { type: "boolean" },
+        ...seriesOptionSchemas,
     },
-    required: ["seriesId", "index", "x", "y"],
+    required: ["id", "kind", "xAxisId", "yAxisId", "hidden"],
     additionalProperties: false,
 } as const;
 
-export const cameraSchema = {
-    type: "object",
+export const timeZoneSchema = {
+    type: "string",
+    minLength: 1,
     description:
-        "an orbit camera: yaw and pitch in radians, distance from the target, the target point",
-    properties: {
-        yaw: { type: "number" },
-        pitch: { type: "number", minimum: -1.5, maximum: 1.5 },
-        distance: { type: "number", exclusiveMinimum: 0 },
-        target: {
-            type: "array",
-            prefixItems: [
-                { type: "number" },
-                { type: "number" },
-                { type: "number" },
-            ],
-            items: false,
-            minItems: 3,
-        },
-    },
-    required: ["yaw", "pitch", "distance", "target"],
-    additionalProperties: false,
+        'an IANA time zone name, "UTC" or "local"; absent: the host\'s zone',
 } as const;
 
 /** The chart document, version 1. */
 export const chartSchema = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     title: "Chart document",
+    description:
+        "A chart's descriptors (axes, series) and interaction state (viewport, brush, selection, focus). Its series' values are not here: the app keeps them beside it.",
     type: "object",
     properties: {
         version: { const: 1 },
-        timeZone: {
-            type: "string",
-            minLength: 1,
-            description:
-                'an IANA time zone name, "UTC" or "local"; absent: the host\'s zone',
-        },
+        timeZone: timeZoneSchema,
         axes: { type: "array", items: axisSchema },
         series: { type: "array", items: seriesSchema },
         viewport: viewportSchema,
@@ -188,10 +262,6 @@ export const chartSchema = {
         brush: { oneOf: [brushSchema, { type: "null" }] },
         selection: { type: "array", items: pointRefSchema },
         focusedPoint: { oneOf: [pointRefSchema, { type: "null" }] },
-        exploded: { type: "array", items: pointRefSchema },
-        drill: { oneOf: [pointRefSchema, { type: "null" }] },
-        pinned: { type: "array", items: pinnedNodeSchema },
-        camera: cameraSchema,
     },
     required: ["version", "axes", "series"],
     additionalProperties: false,

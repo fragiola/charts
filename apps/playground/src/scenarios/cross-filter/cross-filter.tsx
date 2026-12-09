@@ -42,7 +42,7 @@ function monthlyMeans(
     const counts = new Float64Array(12);
     const stored = data.get("day-1");
     if (!stored) return { sums, counts };
-    const [start, end] = brush?.range ?? [
+    const [start, end] = brush?.ranges[0]?.range ?? [
         Number.NEGATIVE_INFINITY,
         Number.POSITIVE_INFINITY,
     ];
@@ -80,6 +80,12 @@ const drawBar = (bar: BarRect) => (
     <Chart.Bar bar={bar} className="fill-current" />
 );
 const drawBars = () => <Chart.Bars>{drawBar}</Chart.Bars>;
+
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [
+    dataset.daysDocument,
+    BAR_DOCUMENT,
+];
 
 export default function CrossFilter() {
     const [data] = useState(() => dataset.days());

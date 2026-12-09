@@ -1,11 +1,11 @@
-import type { SeriesView } from "@fragiola/charts";
+import type { ChartTypes, SeriesView } from "@fragiola/charts";
 import { dataAttributes } from "../utils/use-render.ts";
 import { useModelValue, useSeriesView } from "./internal.ts";
 
 /** A series part's state: the series as drawn, and whether a point of it is selected. */
-export interface ChartSeriesState {
-    readonly series: SeriesView;
-    readonly seriesId: string;
+export interface ChartSeriesState<T extends ChartTypes = ChartTypes> {
+    readonly series: SeriesView<T>;
+    readonly seriesId: T["seriesId"];
     /** its place among the document's series, from 1 (`data-series-index`) */
     readonly seriesIndex: number;
     readonly kind: SeriesView["kind"];
@@ -14,11 +14,13 @@ export interface ChartSeriesState {
 }
 
 /** The state of a series (the enclosing `Chart.Series` call's, or the one given) and its props. */
-export function useChartSeries(series?: SeriesView): {
-    state: ChartSeriesState;
+export function useChartSeries<T extends ChartTypes = ChartTypes>(
+    series?: SeriesView<T>,
+): {
+    state: ChartSeriesState<T>;
     props: Record<string, string>;
 } {
-    const view = useSeriesView(series);
+    const view = useSeriesView(series) as SeriesView<T>;
     const selected = useModelValue((state) =>
         state.selection.some((point) => point.seriesId === view.seriesId),
     );

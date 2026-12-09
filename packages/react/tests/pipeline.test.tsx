@@ -24,7 +24,7 @@ const DOCUMENT: ChartDocument = {
         { id: "x", dimension: "x", scale: "linear" },
         { id: "y", dimension: "y", scale: "linear" },
     ],
-    series: [{ id: "s", kind: "box", xAxisId: "x", yAxisId: "y" }],
+    series: [{ id: "s", kind: "layout", xAxisId: "x", yAxisId: "y" }],
 };
 
 /** ten squares along a diagonal, in data space 0..100 */

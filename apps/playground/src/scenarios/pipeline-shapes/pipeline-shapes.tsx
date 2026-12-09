@@ -100,7 +100,7 @@ const DOCUMENT: ChartDocument = {
         { id: "x", dimension: "x", scale: "linear" },
         { id: "y", dimension: "y", scale: "linear" },
     ],
-    series: [{ id: "shapes", kind: "box", xAxisId: "x", yAxisId: "y" }],
+    series: [{ id: "shapes", kind: "layout", xAxisId: "x", yAxisId: "y" }],
 };
 
 const data = createChartData();
@@ -214,6 +214,9 @@ function DirectCanvas() {
         />
     );
 }
+
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT];
 
 export default function PipelineShapes() {
     const painter = useRef<{

@@ -114,7 +114,9 @@ describe("the canvas painter", () => {
     it("does not repaint for a hover, nor for a commit that changes nothing drawn", () => {
         const { engine, model, painter } = setup();
         engine.run("hover-at", { x: 400, y: 200 });
-        model.run("brush.set", { axisId: "x", range: [1000, 5000] });
+        model.run("brush.set", {
+            ranges: [{ axisId: "x", range: [1000, 5000] }],
+        });
         expect(painter.get("paint-stats").paints).toBe(1);
     });
 

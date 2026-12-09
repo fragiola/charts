@@ -19,7 +19,7 @@ const BARS: ChartDocument = {
     version: 1,
     axes: [],
     // a kind that names no axes: the layout places the series (decision 41)
-    series: [{ id: "share", kind: "calendar" }],
+    series: [{ id: "share", kind: "layout" }],
 };
 
 function barsData() {
@@ -97,18 +97,9 @@ describe("Chart.Marks and Chart.Mark", () => {
         expect(rects[0]?.getAttribute("fill-rule")).toBeNull();
     });
 
-    it("shows selection, hover, focus and explosion as data-* from the model and engine", () => {
+    it("shows selection, hover and focus as data-* from the model and engine", () => {
         const into = { current: null as ChartContextValue | null };
-        // the explosion comes with the document: its command belongs to a family (not in v1)
-        const { container } = render(
-            <Bars
-                into={into}
-                document={{
-                    ...BARS,
-                    exploded: [{ seriesId: "share", index: 2 }],
-                }}
-            />,
-        );
+        const { container } = render(<Bars into={into} document={BARS} />);
         const chart = into.current as ChartContextValue;
         const second = chart.engine
             .get("view")
@@ -130,7 +121,6 @@ describe("Chart.Marks and Chart.Mark", () => {
             );
         expect(mark(1)?.hasAttribute("data-selected")).toBe(true);
         expect(mark(1)?.hasAttribute("data-hovered")).toBe(true);
-        expect(mark(2)?.hasAttribute("data-exploded")).toBe(true);
         expect(mark(0)?.hasAttribute("data-focused")).toBe(true);
         expect(mark(0)?.hasAttribute("data-selected")).toBe(false);
     });

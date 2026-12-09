@@ -15,8 +15,6 @@ export interface ChartMarkState {
     readonly hovered: boolean;
     /** it is the keyboard's focused point */
     readonly focused: boolean;
-    /** a pie slice pulled out (`slice.explode`) */
-    readonly exploded: boolean;
 }
 
 export type ChartMarkProps = SvgPartProps<
@@ -43,14 +41,11 @@ export function ChartMark(props: ChartMarkProps): React.ReactElement {
         state.selection.some((point) => same(point, mark)),
     );
     const focused = useModelValue((state) => same(state.focusedPoint, mark));
-    const exploded = useModelValue(
-        (state) => state.exploded?.some((point) => same(point, mark)) ?? false,
-    );
     const hovered = useEngineValue(["hover"], (engine) =>
         same(engine.get("hover")?.target, mark),
     );
     return useRenderElement("path", rest, {
-        state: { mark, selected, hovered, focused, exploded },
+        state: { mark, selected, hovered, focused },
         props: {
             ...dataAttributes({
                 "charts-part": "mark",
@@ -62,7 +57,6 @@ export function ChartMark(props: ChartMarkProps): React.ReactElement {
                 selected,
                 hovered,
                 focused,
-                exploded,
             }),
             d: markPath(mark.shape),
             // a polygon's holes, as the canvas and WebGL fill them (a class can still override it)

@@ -2,6 +2,7 @@
 // are the model's own catalogue (`get("commands")`: names, descriptions, JSON Schemas); every
 // envelope goes through `dispatch`, and a refusal comes back as data (code, path), never a
 // throw. A middleware, the permission boundary, vetoes hiding the last visible series.
+import type { ChartDocument } from "@fragiola/charts-react";
 import {
     type ChartModel,
     type CommandResult,
@@ -134,6 +135,9 @@ function runToolCall(model: ChartModel, input: string): LogEntry["result"] {
     }
     return model.dispatch(envelope, { meta: ASSISTANT_META });
 }
+
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [dataset.daysDocument];
 
 export default function AiDriven() {
     const [data] = useState(() => dataset.days());

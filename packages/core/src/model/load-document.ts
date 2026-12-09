@@ -4,6 +4,7 @@ import type {
     ChartState,
     SeriesDescriptor,
 } from "./chart-types.ts";
+import { freeId } from "./free-id.ts";
 import { ChartValidationError, validateChart } from "./validate-chart.ts";
 
 /** Freezes a JSON value deeply (the model's state is never mutated). */
@@ -21,27 +22,15 @@ export function deepFreeze<T>(value: T): T {
     return value;
 }
 
-/**
- * A chart document as the model's state: validated (a `ChartValidationError` when not valid),
- * copied, normalized (ids generated where missing, defaults filled) and frozen.
- */
-export function loadDocument(
-    json: unknown,
-    createId: (kind: "axis" | "series") => string,
-): ChartState {
-    const issues = validateChart(json);
-    if (issues.length > 0) {
-        throw new ChartValidationError(issues);
-    }
-    const input = structuredClone(json) as ChartDocument;
-    const axes: AxisDescriptor[] = input.axes.map((axis) => ({
-        ...axis,
-        id: axis.id ?? createId("axis"),
-    }));
-    const series: SeriesDescriptor[] = input.series.map((entry) => ({
-        id: entry.id ?? createId("series"),
+/** A document's series as the model holds it: its id, its axes (empty when it names none), its flag. */
+export function seriesOf(
+    entry: ChartDocument["series"][number],
+    id: string,
+): SeriesDescriptor {
+    return {
+        id,
         kind: entry.kind,
-        // a layout's series names no axes: empty ids (decision 41)
+        // a layout's series names no axes: empty ids
         xAxisId: entry.xAxisId ?? "",
         yAxisId: entry.yAxisId ?? "",
         hidden: entry.hidden ?? false,
@@ -54,7 +43,51 @@ export function loadDocument(
         ...(entry.orientation !== undefined
             ? { orientation: entry.orientation }
             : {}),
+    };
+}
+
+/**
+ * A chart document as the model's state: validated (a `ChartValidationError` when not valid),
+ * copied, normalized (ids generated where missing, never one the document already uses;
+ * defaults filled) and frozen.
+ */
+export function loadDocument(
+    json: unknown,
+    createId?: (kind: "axis" | "series") => string,
+): ChartState {
+    const issues = validateChart(json);
+    if (issues.length > 0) {
+        throw new ChartValidationError(issues);
+    }
+    const input = structuredClone(json) as ChartDocument;
+    const ids = (
+        kind: "axis" | "series",
+        entries: readonly { id?: string }[],
+    ) => {
+        const taken = new Set(entries.map((entry) => entry.id));
+        return (given: string | undefined): string => {
+            const id = given ?? freeId(kind, taken, createId);
+            if (id === undefined) {
+                throw new ChartValidationError([
+                    {
+                        path: kind === "axis" ? "/axes" : "/series",
+                        message: "createId gave no id that is not taken",
+                    },
+                ]);
+            }
+            taken.add(id);
+            return id;
+        };
+    };
+    const axisId = ids("axis", input.axes);
+    const seriesId = ids("series", input.series);
+    const axes: AxisDescriptor[] = input.axes.map((axis) => ({
+        ...axis,
+        id: axisId(axis.id),
     }));
+    const series: SeriesDescriptor[] = input.series.map((entry) =>
+        seriesOf(entry, seriesId(entry.id)),
+    );
     return deepFreeze({
         version: 1,
         // absent means the host's zone, and stays absent: a round trip writes nothing new
@@ -73,10 +106,5 @@ export function loadDocument(
         brush: input.brush ?? null,
         selection: input.selection ?? [],
         focusedPoint: input.focusedPoint ?? null,
-        // the families' fields are present only when the document has them
-        ...(input.exploded ? { exploded: input.exploded } : {}),
-        ...(input.drill !== undefined ? { drill: input.drill } : {}),
-        ...(input.pinned ? { pinned: input.pinned } : {}),
-        ...(input.camera ? { camera: input.camera } : {}),
     });
 }

@@ -13,7 +13,10 @@ import {
     type SeriesDescriptor,
     type Tick,
 } from "@fragiola/charts-react";
-import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import {
+    ChartCanvas,
+    ChartCrosshairCanvas,
+} from "@fragiola/charts-react/canvas";
 import { ChartWebgl } from "@fragiola/charts-react/webgl";
 import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
 import { use, useRef } from "react";
@@ -46,7 +49,8 @@ const formatAnnouncement = announce.formatter({
 
 const INSETS = { top: 40, bottom: 28, start: 48, end: 16 };
 
-const DOCUMENT: ChartDocument = {
+/** The document of the clusters, whatever their number of points. */
+export const DOCUMENT: ChartDocument = {
     version: 1,
     axes: [
         { id: "x", dimension: "x", scale: "linear", nice: true },
@@ -156,6 +160,22 @@ function rendererOf(search: string): Renderer | undefined {
 }
 
 /**
+ * `?crosshair=canvas` in the URL: the hovered point's ring painted on a canvas of its own
+ * (`ChartCrosshairCanvas`) instead of the SVG part, for the perf harness' hover comparison
+ * (docs/reports/performance.md, cause A).
+ */
+function canvasCrosshair(search: string): boolean {
+    return new URLSearchParams(search).get("crosshair") === "canvas";
+}
+
+/** The canvas crosshair's look, from the palette roles: the ring the SVG marker draws. */
+const CROSSHAIR_TOKENS = [
+    "[--charts-crosshair-marker-color:var(--palette-contrast)]",
+    "[--charts-crosshair-marker-size:10]",
+    "[--charts-crosshair-marker-width:2]",
+].join(" ");
+
+/**
  * `?progressive=<points>|off` in the URL: from how many points the canvas paints progressively
  * (its default otherwise), so a test reaches that path on a small page.
  */
@@ -184,6 +204,7 @@ export function ScatterChart(props: {
         props.points >= BIG_POINTS
             ? use(dataset.loadScatter(props.points))
             : dataset.scatter(props.points);
+    const paintedCrosshair = canvasCrosshair(window.location.search);
     const painter = useRef<ProbedPainter | null>(null);
     const keep = (value: ProbedPainter | null) => {
         painter.current = value;
@@ -232,17 +253,25 @@ export function ScatterChart(props: {
                     <Chart.Axis axisId="x">{xTick}</Chart.Axis>
                     <Chart.Axis axisId="y">{yTick}</Chart.Axis>
                     <Chart.SelectedPoints>{selectedPoint}</Chart.SelectedPoints>
-                    <Chart.Crosshair>
-                        <Chart.CrosshairMarker
-                            r={5}
-                            className="fill-none stroke-contrast stroke-2"
-                        />
-                    </Chart.Crosshair>
+                    {paintedCrosshair ? null : (
+                        <Chart.Crosshair>
+                            <Chart.CrosshairMarker
+                                r={5}
+                                className="fill-none stroke-contrast stroke-2"
+                            />
+                        </Chart.Crosshair>
+                    )}
                     <Chart.FocusIndicator
                         r={6}
                         className="fill-none stroke-contrast stroke-2"
                     />
                 </Chart.Plot>
+                {paintedCrosshair ? (
+                    <ChartCrosshairCanvas
+                        lines="none"
+                        className={CROSSHAIR_TOKENS}
+                    />
+                ) : null}
                 <Chart.Tooltip
                     data-testid="tooltip"
                     className={(state) =>

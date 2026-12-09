@@ -164,6 +164,93 @@ test.describe("scatter-300k: a headless canvas", () => {
     });
 });
 
+test.describe("scatter-300k: the crosshair on a canvas of its own", () => {
+    test("paints the hovered point's ring, changes no DOM node per move, and keeps the tooltip", async ({
+        page,
+    }) => {
+        const { root, box } = await open(page, "scatter-300k?crosshair=canvas");
+        const overlay = root.locator('[data-charts-part="crosshair-canvas"]');
+        await expect(overlay).toHaveAttribute("aria-hidden", "true");
+        // over the plot, and it takes no pointer: the plot keeps the gestures
+        expect(
+            await overlay.evaluate(
+                (node) =>
+                    node.previousElementSibling?.getAttribute(
+                        "data-charts-part",
+                    ) === "plot" && getComputedStyle(node).pointerEvents,
+            ),
+        ).toBe("none");
+        /** how many of the overlay's pixels are painted, and where their middle is */
+        const painted = () =>
+            overlay.evaluate((node) => {
+                const canvas = node as HTMLCanvasElement;
+                const context = canvas.getContext(
+                    "2d",
+                ) as CanvasRenderingContext2D;
+                const { data, width } = context.getImageData(
+                    0,
+                    0,
+                    canvas.width,
+                    canvas.height,
+                );
+                const scale =
+                    canvas.width / canvas.getBoundingClientRect().width;
+                let count = 0;
+                let sumX = 0;
+                let sumY = 0;
+                for (let i = 3; i < data.length; i += 4) {
+                    if (data[i] === 0) continue;
+                    const pixel = (i - 3) / 4;
+                    count += 1;
+                    sumX += pixel % width;
+                    sumY += Math.floor(pixel / width);
+                }
+                return {
+                    count,
+                    x: count ? sumX / count / scale : 0,
+                    y: count ? sumY / count / scale : 0,
+                };
+            });
+        expect((await painted()).count).toBe(0);
+
+        const point = await pointOf(page, 0, 0);
+        await page.mouse.move(box.x + point.px, box.y + point.py);
+        await expect(root.getByTestId("tooltip")).toBeVisible();
+        // no SVG crosshair: the ring is on the canvas, around the hovered point
+        await expect(
+            root.locator('[data-charts-part="crosshair"]'),
+        ).toHaveCount(0);
+        const target = await page.evaluate(
+            () => window.__chartsChart?.engine.get("hover")?.target,
+        );
+        if (!target) throw new Error("no hover target");
+        const ring = await painted();
+        expect(ring.count).toBeGreaterThan(20);
+        expect(Math.abs(ring.x - target.px)).toBeLessThan(1.5);
+        expect(Math.abs(ring.y - target.py)).toBeLessThan(1.5);
+
+        // a move changes the canvas and the tooltip, and no node of the plot
+        const plotHtml = () =>
+            root
+                .locator('[data-charts-part="plot"]')
+                .evaluate((node) => node.outerHTML);
+        const before = await plotHtml();
+        const other = await pointOf(page, 1, 0);
+        await page.mouse.move(box.x + other.px, box.y + other.py);
+        await expect
+            .poll(async () => {
+                const next = await painted();
+                return Math.abs(next.x - ring.x) + Math.abs(next.y - ring.y);
+            })
+            .toBeGreaterThan(1);
+        expect(await plotHtml()).toBe(before);
+
+        // the pointer leaves: the canvas is empty again
+        await page.mouse.move(2, 2);
+        await expect.poll(async () => (await painted()).count).toBe(0);
+    });
+});
+
 test.describe("line-1m-canvas", () => {
     test("draws the lines in token mode, and in the app's paint function on request", async ({
         page,

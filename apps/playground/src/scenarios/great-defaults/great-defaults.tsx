@@ -8,6 +8,7 @@ import {
     type AxisView,
     Chart,
     type ChartAxisState,
+    type ChartDocument,
     type ChartSpec,
     createChartData,
     createDataTable,
@@ -198,6 +199,16 @@ const BARS: ChartSpec = {
 const SCATTER: ChartSpec = {
     series: [{ kind: "scatter", x: "hours", y: "score" }],
 };
+
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+const CHARTS: readonly (readonly [readonly object[], ChartSpec])[] = [
+    [DAILY, LINES],
+    [TEAMS, BARS],
+    [SESSIONS, SCATTER],
+];
+export const DOCUMENTS: readonly ChartDocument[] = CHARTS.map(([rows, spec]) =>
+    inferChart(spec, createDataTable(rows)),
+);
 
 export default function GreatDefaults() {
     return (

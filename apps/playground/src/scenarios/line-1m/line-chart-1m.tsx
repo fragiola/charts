@@ -39,7 +39,8 @@ const formatAnnouncement = announce.formatter({
 
 const INSETS = { top: 40, bottom: 28, start: 56, end: 16 };
 
-function chartDocument(kind: "line" | "area"): ChartDocument {
+/** The document of the three walks, drawn as lines or as areas. */
+export function chartDocument(kind: "line" | "area"): ChartDocument {
     return {
         version: 1,
         axes: [

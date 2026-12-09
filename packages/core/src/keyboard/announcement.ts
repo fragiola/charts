@@ -2,23 +2,24 @@
 // stream appended, becomes a record the app turns into a sentence with its own formatter (Intl
 // for numbers and dates). The library writes no text (AGENTS.md rule 4).
 import type { ChartData } from "../data/create-chart-data.ts";
-import type { PointRef } from "../model/chart-types.ts";
+import type { ChartTypes, PointRef } from "../model/chart-types.ts";
 import type { CommandEvent } from "../model/create-chart-model.ts";
 import type { Range } from "../scale/range.ts";
 import { seriesOrder } from "./series-order.ts";
 
 /** What changed, for the app to say. */
-export type ChartAnnouncement = AnnouncedChange & {
-    /** the commit's meta: who made the change (`{ source: "keyboard" }`, or the app's own tag) */
-    readonly meta: Readonly<Record<string, unknown>>;
-};
+export type ChartAnnouncement<T extends ChartTypes = ChartTypes> =
+    AnnouncedChange<T> & {
+        /** the commit's meta: who made the change (`{ source: "keyboard" }`, or the app's own tag) */
+        readonly meta: Readonly<Record<string, unknown>>;
+    };
 
 /** The change itself, by kind. */
-export type AnnouncedChange =
+export type AnnouncedChange<T extends ChartTypes = ChartTypes> =
     | {
           /** a point got the keyboard focus */
           readonly kind: "focus";
-          readonly seriesId: string;
+          readonly seriesId: T["seriesId"];
           readonly index: number;
           /** its values */
           readonly x: number;
@@ -29,8 +30,6 @@ export type AnnouncedChange =
           readonly selected: boolean;
           /** a layout's mark's other values (`{ share }`, `{ open, high, low, close }`) */
           readonly fields?: { readonly [name: string]: number };
-          /** a hierarchy: the indexes of the point's ancestors, from the top */
-          readonly path?: readonly number[];
       }
     | {
           /** the selection changed */
@@ -38,7 +37,7 @@ export type AnnouncedChange =
           /** how many points are selected now */
           readonly size: number;
           /** the point that was added last, with its values, if one was */
-          readonly added?: PointRef & {
+          readonly added?: PointRef<T> & {
               readonly x: number;
               readonly y: number;
               readonly fields?: { readonly [name: string]: number };
@@ -47,7 +46,7 @@ export type AnnouncedChange =
     | {
           /** the keyboard zoomed or panned an axis */
           readonly kind: "viewport";
-          readonly axisId: string;
+          readonly axisId: T["axisId"];
           /** the shown domain; null when the whole extent is shown */
           readonly domain: Range | null;
       }
@@ -58,31 +57,17 @@ export type AnnouncedChange =
            * `announceData`): the newest replaces the one that waits
            */
           readonly kind: "data";
-          readonly series: readonly AnnouncedSeriesData[];
+          readonly series: readonly AnnouncedSeriesData<T>[];
       }
     | {
           /** the keyboard cleared something: the brush, or the focus */
           readonly kind: "clear";
           readonly what: "brush" | "focus";
-      }
-    | {
-          /** a hierarchy was drilled into a node, or back to the whole tree (`point` null) */
-          readonly kind: "drill";
-          readonly point: PointRef | null;
-          /** the node's ancestors' indexes, from the top */
-          readonly path: readonly number[];
-      }
-    | {
-          /** the keyboard turned, moved or zoomed the 3D camera */
-          readonly kind: "camera";
-          readonly yaw: number;
-          readonly pitch: number;
-          readonly distance: number;
       };
 
 /** What a stream did to one series since the last data announcement. */
-export interface AnnouncedSeriesData {
-    readonly seriesId: string;
+export interface AnnouncedSeriesData<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
     /** the points appended */
     readonly appended: number;
     /** the points dropped from the head (the series' `maxLength`) */
@@ -95,7 +80,9 @@ export interface AnnouncedSeriesData {
 }
 
 /** Turns an announcement into the app's text (the app's formatter, `Intl` and all). */
-export type AnnounceFormatter = (announcement: ChartAnnouncement) => string;
+export type AnnounceFormatter<T extends ChartTypes = ChartTypes> = (
+    announcement: ChartAnnouncement<T>,
+) => string;
 
 /** The meta a keyboard command carries, so its commit is announced. */
 export const KEYBOARD_META = Object.freeze({ source: "keyboard" });

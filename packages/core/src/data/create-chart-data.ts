@@ -8,6 +8,7 @@
 // values. The extremes of a series that loses points (a dropped head, an updated last point)
 // come from a sliding window (`extent-window.ts`), made on the first loss.
 import type { CommandResult } from "../commands/command-types.ts";
+import type { ChartTypes } from "../model/chart-types.ts";
 import type { Range } from "../scale/range.ts";
 import { createExtentWindow, type ExtentWindow } from "./extent-window.ts";
 import { type ColumnInput, floatColumn } from "./float-column.ts";
@@ -70,8 +71,8 @@ export interface ChartDataOptions {
 }
 
 /** What an `append` did. */
-export interface AppendResult {
-    readonly seriesId: string;
+export interface AppendResult<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
     readonly revision: number;
     /** the points appended */
     readonly appended: number;
@@ -90,13 +91,16 @@ export interface DataChange {
     readonly dropped: number;
 }
 
-export interface ChartData {
+export interface ChartData<T extends ChartTypes = ChartTypes> {
     /** stores a series' values; refused (never thrown) when they are not valid */
     set(
-        seriesId: string,
+        seriesId: T["seriesId"],
         values: SeriesInput,
         options?: SetOptions,
-    ): CommandResult<{ readonly seriesId: string; readonly revision: number }>;
+    ): CommandResult<{
+        readonly seriesId: T["seriesId"];
+        readonly revision: number;
+    }>;
     /**
      * Adds points to the end of a series (a series not stored yet is created), at a cost in
      * proportion to the points appended. Refused, never thrown, and nothing is appended: values
@@ -104,21 +108,27 @@ export interface ChartData {
      * the series has (`invalid_payload`), or, for a sorted series, an x older than the one
      * before it (`refused`, with the index in `path`).
      */
-    append(seriesId: string, values: SeriesInput): CommandResult<AppendResult>;
+    append(
+        seriesId: T["seriesId"],
+        values: SeriesInput,
+    ): CommandResult<AppendResult<T>>;
     /**
      * Replaces values of a series' last point (a bar still forming). Refused when the series
      * is empty or unknown (`not_found`), or when the x would be older than the point before.
      */
     update(
-        seriesId: string,
+        seriesId: T["seriesId"],
         point: PointInput,
-    ): CommandResult<{ readonly seriesId: string; readonly revision: number }>;
-    get(seriesId: string): StoredSeries | undefined;
-    delete(seriesId: string): boolean;
+    ): CommandResult<{
+        readonly seriesId: T["seriesId"];
+        readonly revision: number;
+    }>;
+    get(seriesId: T["seriesId"]): StoredSeries | undefined;
+    delete(seriesId: T["seriesId"]): boolean;
     /** a series' revision (0 when it has none); the store's own when no id is given */
-    revision(seriesId?: string): number;
+    revision(seriesId?: T["seriesId"]): number;
     subscribe(
-        listener: (seriesId: string, change: DataChange) => void,
+        listener: (seriesId: T["seriesId"], change: DataChange) => void,
     ): () => void;
 }
 
@@ -300,7 +310,9 @@ function windowExtent(slot: Slot) {
 }
 
 /** Creates an empty data store. */
-export function createChartData(options: ChartDataOptions = {}): ChartData {
+export function createChartData<T extends ChartTypes = ChartTypes>(
+    options: ChartDataOptions = {},
+): ChartData<T> {
     const slots = new Map<string, Slot>();
     const listeners = new Set<(seriesId: string, change: DataChange) => void>();
     let revision = 0;

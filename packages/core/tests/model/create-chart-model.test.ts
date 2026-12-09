@@ -104,8 +104,8 @@ describe("createChartModel", () => {
         expect(model.is("viewport-zoomed")).toBe(false);
         model.run("viewport.zoom", { axisId: "x", domain: [10, 20] });
         expect(model.is("viewport-zoomed")).toBe(true);
-        expect(model.is("viewport-zoomed", { axisId: "x" })).toBe(true);
-        expect(model.is("viewport-zoomed", { axisId: "y" })).toBe(false);
+        expect(model.is("axis-zoomed", { axisId: "x" })).toBe(true);
+        expect(model.is("axis-zoomed", { axisId: "y" })).toBe(false);
         expect(model.get("viewport")).toEqual({ x: [10, 20] });
         expect(model.get("focused-point")).toBeNull();
         expect(model.get("brush")).toBeNull();
@@ -113,26 +113,33 @@ describe("createChartModel", () => {
 
     it("lists every command with its description and schemas", () => {
         const commands = createChartModel(DOCUMENT).get("commands");
-        expect(commands.map((command) => command.name).sort()).toEqual(
-            [
-                "batch",
-                "brush.clear",
-                "brush.set",
-                "point.blur",
-                "point.focus",
-                "points.shift",
-                "selection.add",
-                "selection.clear",
-                "selection.set",
-                "series.hide",
-                "series.show",
-                "series.toggle",
-                "viewport.follow",
-                "viewport.pan",
-                "viewport.reset",
-                "viewport.zoom",
-            ].sort(),
-        );
+        expect(commands.map((command) => command.name)).toEqual([
+            "chart.set",
+            "axis.add",
+            "axis.set",
+            "axis.remove",
+            "series.add",
+            "series.set",
+            "series.move",
+            "series.remove",
+            "series.hide",
+            "series.show",
+            "series.toggle",
+            "viewport.zoom",
+            "viewport.pan",
+            "viewport.fit",
+            "viewport.reset",
+            "viewport.follow",
+            "brush.set",
+            "brush.clear",
+            "selection.set",
+            "selection.add",
+            "selection.clear",
+            "point.focus",
+            "point.blur",
+            "points.shift",
+            "batch",
+        ]);
         for (const command of commands) {
             expect(command.description.length).toBeGreaterThan(10);
             expect(command.payloadSchema).toBeTypeOf("object");
@@ -140,10 +147,50 @@ describe("createChartModel", () => {
         }
     });
 
+    it("exposes exactly the verbs, dispatch, use and subscribe, frozen", () => {
+        const model = createChartModel(DOCUMENT);
+        expect(Object.keys(model).sort()).toEqual(
+            [
+                "can",
+                "check",
+                "dispatch",
+                "get",
+                "is",
+                "run",
+                "subscribe",
+                "use",
+            ].sort(),
+        );
+        expect(Object.isFrozen(model)).toBe(true);
+        // a new read is a new key, never a new method
+        for (const value of Object.values(model)) {
+            expect(value).toBeTypeOf("function");
+        }
+    });
+
+    it("answers a key it does not have with undefined or false, never a throw", () => {
+        const model = createChartModel(DOCUMENT);
+        expect(model.get("camera" as never)).toBeUndefined();
+        expect((model.is as (key: string) => boolean)("series-visible")).toBe(
+            false,
+        );
+        expect(model.get("series-by", null as never)).toBeUndefined();
+        expect(model.is("axis-zoomed", { axisId: "__proto__" })).toBe(false);
+    });
+
     it("binds nothing to `this`: verbs work destructured", () => {
-        const { run, get, can } = createChartModel(DOCUMENT);
+        const { run, get, can, check, is, dispatch, use, subscribe } =
+            createChartModel(DOCUMENT);
+        const events: string[] = [];
+        const remove = use((_context, next) => next());
+        subscribe((event) => events.push(event.command));
         expect(run("series.hide", { seriesId: "a" }).ok).toBe(true);
         expect(can("series.show", { seriesId: "a" })).toBe(true);
+        expect(check("series.show", { seriesId: "z" }).ok).toBe(false);
+        expect(is("series-hidden", { seriesId: "a" })).toBe(true);
+        expect(dispatch({ command: "brush.clear" }).ok).toBe(true);
+        remove();
+        expect(events).toEqual(["series.hide", "brush.clear"]);
         expect(get("series-by", { id: "a" })?.hidden).toBe(true);
     });
 });

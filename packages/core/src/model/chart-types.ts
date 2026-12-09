@@ -3,55 +3,44 @@ import type { Range } from "../scale/range.ts";
 import type { StackOffset, StackOrder } from "../stack/stack-series.ts";
 import type { BarOrientation } from "./bar-orientation.ts";
 
+/**
+ * What an app declares about its chart: the ids of its series and of its axes, so a typo in a
+ * command, a key or a part's prop fails to compile.
+ *
+ * ```ts
+ * type Types = { seriesId: "revenue" | "cost"; axisId: "time" | "amount" };
+ * const model = createChartModel<Types>(document);
+ * model.run("series.hide", { seriesId: "revenue" });
+ * ```
+ *
+ * Without one, every id is a `string`.
+ */
+export interface ChartTypes {
+    readonly seriesId: string;
+    readonly axisId: string;
+}
+
 /** The marks of a series drawn on two cartesian axes (it names both). */
-export type CartesianSeriesKind =
-    | "line"
-    | "area"
-    | "scatter"
-    | "bar"
-    | "histogram"
-    | "box"
-    | "violin"
-    | "candlestick"
-    | "ohlc"
-    | "heatmap";
+export type CartesianSeriesKind = "line" | "area" | "scatter" | "bar";
 
 /**
- * The marks of a series a layout places (a coordinate system other than two axes, or an
- * algorithm over the data): polar, hierarchy, flow and network, calendar, geographic and 3D.
- * Such a series names no axes.
+ * The marks a series draws. A `"layout"` series is placed by the engine's own `ChartLayout`
+ * (`createChartEngine({ layout })`) instead of two axes: it names none.
  */
-export type LayoutSeriesKind =
-    | "pie"
-    | "radar"
-    | "gauge"
-    | "polar-bar"
-    | "treemap"
-    | "sunburst"
-    | "icicle"
-    | "node"
-    | "link"
-    | "calendar"
-    | "region"
-    | "geo-point"
-    | "scatter-3d"
-    | "surface";
-
-/** The marks a series draws. */
-export type SeriesKind = CartesianSeriesKind | LayoutSeriesKind;
+export type SeriesKind = CartesianSeriesKind | "layout";
 
 /** How an axis maps its values. */
 export type ScaleKind = "linear" | "time" | "band" | "log";
 
 /**
  * A series: what it is and which axes it uses. Its values live in the data store, not here. A
- * series a layout places (`LayoutSeriesKind`) has no axes: its axis ids are empty.
+ * series a layout places (kind `"layout"`) has no axes: its axis ids are empty.
  */
-export interface SeriesDescriptor {
-    readonly id: string;
+export interface SeriesDescriptor<T extends ChartTypes = ChartTypes> {
+    readonly id: T["seriesId"];
     readonly kind: SeriesKind;
-    readonly xAxisId: string;
-    readonly yAxisId: string;
+    readonly xAxisId: T["axisId"];
+    readonly yAxisId: T["axisId"];
     readonly hidden: boolean;
     /**
      * the stack a line, area or bar series piles in: the series with the same name on the same
@@ -71,8 +60,8 @@ export interface SeriesDescriptor {
 }
 
 /** An axis: its dimension, its scale and the bounds zooming and panning stay within. */
-export interface AxisDescriptor {
-    readonly id: string;
+export interface AxisDescriptor<T extends ChartTypes = ChartTypes> {
+    readonly id: T["axisId"];
     readonly dimension: "x" | "y";
     readonly scale: ScaleKind;
     /** the full domain; when absent, the data's extent on this axis */
@@ -114,41 +103,35 @@ export interface AxisDescriptor {
 }
 
 /** A point of a series: its index in the series' data. */
-export interface PointRef {
-    readonly seriesId: string;
+export interface PointRef<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
     readonly index: number;
 }
 
-/** The zoomed domains, by axis id; an axis that is not zoomed is absent. */
+/**
+ * The zoomed domains, by axis id; an axis that is not zoomed is absent. Its keys are not typed
+ * by the registry: read it with a typed id (`viewport[axisId]`).
+ */
 export interface Viewport {
     readonly [axisId: string]: Range;
 }
 
-/** A brushed range on an axis. */
-export interface Brush {
-    readonly axisId: string;
+/** A range on an axis, in the axis' units. */
+export interface AxisRange<T extends ChartTypes = ChartTypes> {
+    readonly axisId: T["axisId"];
     readonly range: Range;
 }
 
-/** A graph node the app pinned (or is dragging): its position in the layout's own space. */
-export interface PinnedNode extends PointRef {
-    readonly x: number;
-    readonly y: number;
-}
-
 /**
- * An orbit camera around a target (3D): angles in radians, `yaw` around the vertical axis,
- * `pitch` above the horizon, `distance` from the target in the scene's units.
+ * The brush: a range on one axis (a band across the plot), or on several (a rectangle: an x and
+ * a y axis, and every other axis the app measures the same rectangle on). One range per axis.
  */
-export interface Camera {
-    readonly yaw: number;
-    readonly pitch: number;
-    readonly distance: number;
-    readonly target: readonly [number, number, number];
+export interface Brush<T extends ChartTypes = ChartTypes> {
+    readonly ranges: readonly AxisRange<T>[];
 }
 
 /** The model's state: plain, frozen, JSON-shaped. */
-export interface ChartState {
+export interface ChartState<T extends ChartTypes = ChartTypes> {
     readonly version: 1;
     /**
      * the chart's time zone: where its time axes put midnight, and what `@fragiola/charts/format`
@@ -156,8 +139,8 @@ export interface ChartState {
      * (`get("time-zone")` resolves it)
      */
     readonly timeZone?: string;
-    readonly axes: readonly AxisDescriptor[];
-    readonly series: readonly SeriesDescriptor[];
+    readonly axes: readonly AxisDescriptor<T>[];
+    readonly series: readonly SeriesDescriptor<T>[];
     readonly viewport: Viewport;
     /**
      * the zoomed axes whose domain follows the end of their extent as it grows (a stream): a
@@ -165,46 +148,43 @@ export interface ChartState {
      * moves it away removes it, and `viewport.follow` sets it. Absent: none. An axis that is not
      * zoomed shows its whole extent, so it follows without being listed
      */
-    readonly follow?: readonly string[];
-    readonly brush: Brush | null;
-    readonly selection: readonly PointRef[];
-    readonly focusedPoint: PointRef | null;
-    /** polar: the slices pulled out of their pie (`slice.explode`); absent: none */
-    readonly exploded?: readonly PointRef[];
-    /** hierarchy: the node shown as the root (`hierarchy.drill`); absent or null: the whole tree */
-    readonly drill?: PointRef | null;
-    /** network: the nodes pinned to a position (`node.pin`); absent: none */
-    readonly pinned?: readonly PinnedNode[];
-    /** 3D: the orbit camera (`camera.*`); absent: the layout's default view */
-    readonly camera?: Camera;
+    readonly follow?: readonly T["axisId"][];
+    readonly brush: Brush<T> | null;
+    readonly selection: readonly PointRef<T>[];
+    readonly focusedPoint: PointRef<T> | null;
 }
 
+/** An axis as a document writes it: its id may be left to the model. */
+export type AxisJson<T extends ChartTypes = ChartTypes> = Omit<
+    AxisDescriptor<T>,
+    "id"
+> & {
+    readonly id?: T["axisId"];
+};
+
+/** A series as a document writes it: its id and its hidden flag may be left out. */
+export type SeriesJson<T extends ChartTypes = ChartTypes> = Omit<
+    SeriesDescriptor<T>,
+    "id" | "hidden" | "xAxisId" | "yAxisId"
+> & {
+    readonly id?: T["seriesId"];
+    readonly hidden?: boolean;
+    /** required for a cartesian kind; a `"layout"` series names none */
+    readonly xAxisId?: T["axisId"];
+    readonly yAxisId?: T["axisId"];
+};
+
 /** The document a model loads (`version: 1`); every field but the axes and series is optional. */
-export interface ChartDocument {
+export interface ChartDocument<T extends ChartTypes = ChartTypes> {
     readonly version: 1;
     /** the chart's time zone (an IANA name, `"UTC"` or `"local"`); absent: the host's zone */
     readonly timeZone?: string;
-    readonly axes: readonly (Omit<AxisDescriptor, "id"> & {
-        readonly id?: string;
-    })[];
-    readonly series: readonly (Omit<
-        SeriesDescriptor,
-        "id" | "hidden" | "xAxisId" | "yAxisId"
-    > & {
-        readonly id?: string;
-        readonly hidden?: boolean;
-        /** required for a cartesian kind; a layout's kind names none */
-        readonly xAxisId?: string;
-        readonly yAxisId?: string;
-    })[];
+    readonly axes: readonly AxisJson<T>[];
+    readonly series: readonly SeriesJson<T>[];
     readonly viewport?: Viewport;
     /** the zoomed axes whose domain follows the end of their extent (`ChartState.follow`) */
-    readonly follow?: readonly string[];
-    readonly brush?: Brush | null;
-    readonly selection?: readonly PointRef[];
-    readonly focusedPoint?: PointRef | null;
-    readonly exploded?: readonly PointRef[];
-    readonly drill?: PointRef | null;
-    readonly pinned?: readonly PinnedNode[];
-    readonly camera?: Camera;
+    readonly follow?: readonly T["axisId"][];
+    readonly brush?: Brush<T> | null;
+    readonly selection?: readonly PointRef<T>[];
+    readonly focusedPoint?: PointRef<T> | null;
 }

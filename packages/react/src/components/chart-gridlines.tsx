@@ -1,4 +1,4 @@
-import type { Tick } from "@fragiola/charts";
+import type { ChartTypes, Tick } from "@fragiola/charts";
 import type * as React from "react";
 import { type ChartAxisState, useChartAxis } from "../hooks/use-chart-axis.ts";
 import {
@@ -8,18 +8,19 @@ import {
 } from "../utils/use-render.ts";
 
 /** A gridline's state. */
-export interface ChartGridlineState {
+export interface ChartGridlineState<T extends ChartTypes = ChartTypes> {
     readonly tick: Tick;
-    readonly axis: ChartAxisState;
+    readonly axis: ChartAxisState<T>;
 }
 
-export type ChartGridlinesProps = SvgPartProps<ChartAxisState, SVGGElement> & {
-    axisId: string;
-    /** each gridline's class name, or a function of its state */
-    lineClassName?:
-        | string
-        | ((state: ChartGridlineState) => string | undefined);
-};
+export type ChartGridlinesProps<T extends ChartTypes = ChartTypes> =
+    SvgPartProps<ChartAxisState<T>, SVGGElement> & {
+        axisId: T["axisId"];
+        /** each gridline's class name, or a function of its state */
+        lineClassName?:
+            | string
+            | ((state: ChartGridlineState<T>) => string | undefined);
+    };
 
 function Gridline(props: {
     tick: Tick;
@@ -59,9 +60,11 @@ function Gridline(props: {
 }
 
 /** `Chart.Gridlines`: a `line` across the plot at each tick of an axis. */
-export function ChartGridlines(props: ChartGridlinesProps): React.ReactElement {
+export function ChartGridlines<T extends ChartTypes = ChartTypes>(
+    props: ChartGridlinesProps<T>,
+): React.ReactElement {
     const { axisId, lineClassName, ...rest } = props;
-    const { state, props: own } = useChartAxis(axisId);
+    const { state, props: own } = useChartAxis<T>(axisId);
     return useRenderElement("g", rest, {
         state,
         props: {
@@ -71,8 +74,10 @@ export function ChartGridlines(props: ChartGridlinesProps): React.ReactElement {
                 <Gridline
                     key={tick.value}
                     tick={tick}
-                    axis={state}
-                    className={lineClassName}
+                    axis={state as ChartAxisState}
+                    className={
+                        lineClassName as ChartGridlinesProps["lineClassName"]
+                    }
                 />
             )),
         },

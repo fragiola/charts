@@ -1,6 +1,14 @@
 // The scenario manifest: every scenario folder (`./<id>/<id>.tsx`) is listed here, and nothing
 // else (tests/playground-manifest.test.ts). A scenario is served at `/<id>`.
+import type { ChartDocument } from "@fragiola/charts-react";
 import type { ComponentType } from "react";
+
+/** What a scenario's module exports: its page, and the documents the page mounts. */
+export interface ScenarioModule {
+    readonly default: ComponentType;
+    /** every chart document the page mounts, in any of its states; none for a harness page */
+    readonly DOCUMENTS: readonly ChartDocument[];
+}
 
 export interface Scenario {
     /** the folder and the route: `/<id>` */
@@ -10,7 +18,7 @@ export interface Scenario {
     readonly question?: string;
     /** a harness page: served, never listed in the sidebar */
     readonly hidden?: boolean;
-    readonly load: () => Promise<{ default: ComponentType }>;
+    readonly load: () => Promise<ScenarioModule>;
 }
 
 export const SCENARIOS: readonly Scenario[] = [

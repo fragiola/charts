@@ -137,14 +137,14 @@ function ViewCost(props: { stats: FeedStats }) {
 
 /**
  * Whether the time axis shows the data's end as it grows, and a way back to it: the model's
- * `viewport-following` and `viewport.follow`.
+ * `axis-following` and `viewport.follow`.
  */
 function FollowControl(props: { model: ChartModel }) {
     const { model } = props;
     const state = useSyncExternalStore(model.subscribe, () =>
         model.get("chart-state"),
     );
-    const following = model.is("viewport-following", { axisId: "time" });
+    const following = model.is("axis-following", { axisId: "time" });
     const domain = state.viewport.time;
     return (
         <>
@@ -169,6 +169,9 @@ function FollowControl(props: { model: ChartModel }) {
         </>
     );
 }
+
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT];
 
 export default function LiveFeed() {
     const [feed] = useState(createFeed);

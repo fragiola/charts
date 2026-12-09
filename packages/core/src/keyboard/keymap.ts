@@ -20,30 +20,7 @@ export type KeyAction =
     | "pan-back"
     | "select"
     | "add-to-selection"
-    | "clear"
-    /** a tree or a flow: into the focused item's children (or its outgoing links) */
-    | "child"
-    /** a tree or a flow: up to the parent (or a link's source) */
-    | "parent"
-    /** a graph: on to a neighbour of the focused node */
-    | "next-neighbour"
-    /** a graph: back to the node focused before */
-    | "back"
-    /** a map or a 3D scene: pan up or down */
-    | "pan-up"
-    | "pan-down"
-    /** a 3D scene: turn the camera */
-    | "orbit-left"
-    | "orbit-right"
-    | "orbit-up"
-    | "orbit-down"
-    /** a map: on to the nearest region or point in a compass direction (maps never mirror) */
-    | "go-north"
-    | "go-south"
-    | "go-east"
-    | "go-west"
-    /** a map or a 3D scene: back to the whole view (the viewport's extent, the camera's home) */
-    | "reset-view";
+    | "clear";
 
 /** One key of the keymap: `KeyboardEvent.key`, with or without Shift (absent: either). */
 export interface KeymapEntry {

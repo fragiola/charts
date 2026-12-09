@@ -54,7 +54,7 @@ describe("validateSchema", () => {
         );
         expect(validateSchema(schema, null)[0]?.path).toBe("/");
         expect(validateSchema(schema, "text")[0]?.message).toBe(
-            "must be a object",
+            "must be an object",
         );
     });
 

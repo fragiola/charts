@@ -98,6 +98,9 @@ function rendererOf(search: string): "svg" | "canvas" {
         : "svg";
 }
 
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT];
+
 export default function Line10m() {
     const data = dataset.wideWalks();
     const painter = useRef<CanvasPainter | null>(null);

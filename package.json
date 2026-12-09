@@ -15,8 +15,12 @@
     },
     "scripts": {
         "dev": "pnpm --filter playground dev",
-        "check": "biome check && pnpm check:layout",
+        "check": "biome check && pnpm check:layout && pnpm check:schemas && pnpm check:commands",
         "check:layout": "node scripts/check-layout.ts",
+        "check:schemas": "node scripts/generate-schemas.ts --check",
+        "check:commands": "node scripts/generate-command-docs.ts --check",
+        "generate:schemas": "node scripts/generate-schemas.ts",
+        "generate:commands": "node scripts/generate-command-docs.ts",
         "check:fix": "biome check --write",
         "typecheck": "tsc -p tsconfig.json && pnpm -r --if-present typecheck",
         "test": "vitest run",

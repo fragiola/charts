@@ -47,7 +47,7 @@ export function shapesChart(options: { yScale?: "linear" | "log" } = {}) {
                 { id: "x", dimension: "x", scale: "linear" },
                 { id: "y", dimension: "y", scale: yScale },
             ],
-            series: [{ id: "s", kind: "box", xAxisId: "x", yAxisId: "y" }],
+            series: [{ id: "s", kind: "layout", xAxisId: "x", yAxisId: "y" }],
         },
         { extentOf: (axisId, state) => layout.extent?.(axisId, state, data) },
     );

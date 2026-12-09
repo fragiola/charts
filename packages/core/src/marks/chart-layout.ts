@@ -5,7 +5,6 @@
 // where a key moves the focus, what a gesture does). Without one, the engine is the cartesian
 // engine of Epics A to C, unchanged.
 import type { CommandResult } from "../commands/command-types.ts";
-import type { CommandDefinition } from "../commands/define-command.ts";
 import type { ViewTransform } from "../coord/view-transform.ts";
 import type { ChartData } from "../data/create-chart-data.ts";
 import type { AxisView, PlotRect } from "../engine/engine-types.ts";
@@ -65,8 +64,6 @@ export type BufferLayout = Omit<BufferViewOptions, "transform">;
 export interface ChartLayout {
     /** the family, for the app and the reports (`"polar"`, `"hierarchy"`, ...) */
     readonly family: string;
-    /** the commands the family adds to the model (the root passes them to `createChartModel`) */
-    readonly commands?: readonly CommandDefinition[];
     /**
      * The render pipeline (Epic G, #38; every family since Epic H): the marks as buffers in the
      * layout's own space. Called again only when the data, the series, the axes' descriptors, the

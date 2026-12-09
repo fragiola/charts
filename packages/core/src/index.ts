@@ -1,9 +1,13 @@
 // @fragiola/charts: the renderer-agnostic, framework-free chart core (AGENTS.md rules 1 and 2).
 
+export { axisAdd, axisRemove, axisSet } from "./commands/axis.ts";
 export { batch } from "./commands/batch.ts";
 export { brushClear, brushSet } from "./commands/brush.ts";
 export { COMMANDS } from "./commands/catalogue.ts";
+export { chartSet } from "./commands/chart.ts";
 export type {
+    AxisPatch,
+    BatchEntry,
     CommandEnvelope,
     CommandError,
     CommandErrorCode,
@@ -15,6 +19,7 @@ export type {
     ResultOf,
     SelectionPayload,
     SelectionResult,
+    SeriesPatch,
     ViewportResult,
     ViewportZoomPayload,
 } from "./commands/command-types.ts";
@@ -22,12 +27,25 @@ export type { CommandDefinition } from "./commands/define-command.ts";
 export { pointBlur, pointFocus } from "./commands/point.ts";
 export { pointsShift } from "./commands/points.ts";
 export {
+    type ChartInteraction,
+    restoreCommands,
+} from "./commands/restore-commands.ts";
+export {
     selectionAdd,
     selectionClear,
     selectionSet,
 } from "./commands/selection.ts";
-export { seriesHide, seriesShow, seriesToggle } from "./commands/series.ts";
 export {
+    seriesAdd,
+    seriesHide,
+    seriesMove,
+    seriesRemove,
+    seriesSet,
+    seriesShow,
+    seriesToggle,
+} from "./commands/series.ts";
+export {
+    viewportFit,
     viewportFollow,
     viewportPan,
     viewportReset,
@@ -109,6 +127,7 @@ export {
     type EngineAdapter,
     type EngineGetMap,
     type EngineIsKey,
+    type HoverValues,
 } from "./engine/chart-engine.ts";
 export { type ChartHost, hostOf, type Size } from "./engine/chart-host.ts";
 export type {
@@ -126,6 +145,7 @@ export type {
     ViewStats,
 } from "./engine/engine-types.ts";
 export { pointPixels } from "./engine/point-pixels.ts";
+export type { TouchAction } from "./engine/structural-style.ts";
 export { areaPath } from "./geometry/area-path.ts";
 export {
     type BandLayout,
@@ -156,6 +176,10 @@ export {
 } from "./hit/create-spatial-index.ts";
 export type { Hit } from "./hit/hit.ts";
 export { nearestByX } from "./hit/nearest-by-x.ts";
+export {
+    type PointsInBrushOptions,
+    pointsInBrush,
+} from "./hit/points-in-brush.ts";
 export {
     type AnnouncedChange,
     type AnnouncedSeriesData,
@@ -246,24 +270,28 @@ export type {
 } from "./model/chart-queries.ts";
 export type {
     AxisDescriptor,
+    AxisJson,
+    AxisRange,
     Brush,
-    Camera,
     CartesianSeriesKind,
     ChartDocument,
     ChartState,
-    LayoutSeriesKind,
-    PinnedNode,
+    ChartTypes,
     PointRef,
     ScaleKind,
     SeriesDescriptor,
+    SeriesJson,
     SeriesKind,
     Viewport,
 } from "./model/chart-types.ts";
 export {
+    type BatchStep,
     type ChartModel,
     type ChartModelOptions,
     type CommandContext,
+    type CommandContextBase,
     type CommandEvent,
+    type CommandEventBase,
     createChartModel,
     type Middleware,
     type RunOptions,
@@ -272,7 +300,6 @@ export {
 export {
     CARTESIAN_SERIES_KINDS,
     isCartesianKind,
-    LAYOUT_SERIES_KINDS,
 } from "./model/series-kinds.ts";
 export { ChartValidationError, validateChart } from "./model/validate-chart.ts";
 export {
@@ -304,14 +331,15 @@ export {
 export type { Range } from "./scale/range.ts";
 export { widenDomain } from "./scale/widen-domain.ts";
 export {
+    axisDescriptorSchema,
+    axisRangeSchema,
     axisSchema,
     brushSchema,
-    cameraSchema,
     chartSchema,
     followSchema,
-    pinnedNodeSchema,
     pointRefSchema,
     rangeSchema,
+    seriesDescriptorSchema,
     seriesSchema,
     viewportSchema,
 } from "./schema/chart-schema.ts";

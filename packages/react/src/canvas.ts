@@ -8,6 +8,11 @@ export {
     type ChartCanvasState,
 } from "./canvas/chart-canvas.tsx";
 export {
+    ChartCrosshairCanvas,
+    type ChartCrosshairCanvasProps,
+    type ChartCrosshairCanvasState,
+} from "./canvas/chart-crosshair-canvas.tsx";
+export {
     ChartMarksCanvas,
     type ChartMarksCanvasProps,
     type ChartMarksCanvasState,

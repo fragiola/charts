@@ -34,6 +34,17 @@ export interface ExposedEngine {
         /** layouts run (Epic G): a viewport step on a buffer layout runs none */
         readonly layoutRuns?: number;
     };
+    /** the pointer over the plot and the point under it, in the plot's pixels */
+    get(key: "hover"): {
+        readonly x: number;
+        readonly y: number;
+        readonly target: {
+            readonly seriesId: string;
+            readonly index: number;
+            readonly px: number;
+            readonly py: number;
+        } | null;
+    } | null;
     run(action: "hover-at", payload: { x: number; y: number }): unknown;
     run(action: "clear-hover"): unknown;
     is(key: "hit-ready" | "zooming" | "panning"): boolean;
@@ -55,16 +66,10 @@ export interface ExposedModel {
         options?: { transient?: boolean },
     ): { ok: boolean; error?: { code: string } };
     get(key: "viewport"): Readonly<Record<string, readonly [number, number]>>;
-    /** the whole state: a 3D scene's or a globe's camera (Q8) */
+    /** the whole state */
     get(key: "chart-state"): {
-        readonly camera?: {
-            readonly yaw: number;
-            readonly pitch: number;
-            readonly distance: number;
-        };
         readonly selection: readonly unknown[];
     };
-    get(key: "pinned"): readonly unknown[];
     use(
         middleware: (context: unknown, next: () => unknown) => unknown,
     ): () => void;

@@ -1,5 +1,6 @@
 import type {
     AxisView,
+    ChartTypes,
     Direction,
     PlotRect,
     Tick,
@@ -12,8 +13,8 @@ import { useEngineValue } from "./internal.ts";
 export type AxisEdge = "top" | "bottom" | "start" | "end";
 
 /** An axis part's state. */
-export interface ChartAxisState {
-    readonly axisId: string;
+export interface ChartAxisState<T extends ChartTypes = ChartTypes> {
+    readonly axisId: T["axisId"];
     readonly dimension: "x" | "y";
     readonly ticks: readonly Tick[];
     readonly zoomed: boolean;
@@ -26,7 +27,7 @@ export interface ChartAxisState {
     /** a time axis' tick interval, to pick a format */
     readonly interval: TimeInterval | undefined;
     /** the axis as the engine drew it */
-    readonly axis: AxisView | undefined;
+    readonly axis: AxisView<T> | undefined;
 }
 
 function edgePositionOf(
@@ -50,17 +51,17 @@ function edgePositionOf(
  * An axis' state and props; re-renders only when the axis or the plot changes. `edge` defaults to
  * `bottom` for an x axis and `start` for a y axis.
  */
-export function useChartAxis(
-    axisId: string,
+export function useChartAxis<T extends ChartTypes = ChartTypes>(
+    axisId: T["axisId"],
     edge?: AxisEdge,
 ): {
-    state: ChartAxisState;
+    state: ChartAxisState<T>;
     props: Record<string, string>;
 } {
     const axis = useEngineValue(
         ["view"],
         (engine) => engine.get("view").axisBy[axisId],
-    );
+    ) as AxisView<T> | undefined;
     const plot = useEngineValue(["view"], (engine) => engine.get("view").plot);
     const direction = useEngineValue(
         ["view"],

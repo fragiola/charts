@@ -1,4 +1,5 @@
 import {
+    type ChartTypes,
     isBufferView,
     type LayoutView,
     type Mark,
@@ -22,9 +23,12 @@ export interface ChartMarksState {
     readonly count: number;
 }
 
-export type ChartMarksProps = SvgPartProps<ChartMarksState, SVGGElement> & {
+export type ChartMarksProps<T extends ChartTypes = ChartTypes> = SvgPartProps<
+    ChartMarksState,
+    SVGGElement
+> & {
     /** only this series' marks */
-    seriesId?: string;
+    seriesId?: T["seriesId"];
     /** only the marks of this part (`"volume"`, `"outlier"`); `null`: only those of none */
     part?: string | null;
     /** only the selected marks: a canvas-drawn layout's selection in the DOM */
@@ -41,7 +45,9 @@ const defaultMark = (mark: Mark) => <ChartMark mark={mark} />;
  * `Chart.Marks`: a `g` with one `Chart.Mark` (or the app's children) per mark of the chart's
  * layout, in drawing order.
  */
-export function ChartMarks(props: ChartMarksProps): React.ReactElement {
+export function ChartMarks<T extends ChartTypes = ChartTypes>(
+    props: ChartMarksProps<T>,
+): React.ReactElement {
     const { seriesId, part, selected, hovered, children, ...rest } = props;
     const current = useChartLayout();
     const gesture = useChartGesture();

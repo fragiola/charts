@@ -4,7 +4,7 @@
 // only by running commands. Gesture and host injection after Flow's and Calendar's engines
 // (fragiola/flow and fragiola/calendar, packages/core/src/engine/), written fresh.
 
-import type { CommandResult } from "../commands/command-types.ts";
+import type { CommandError, CommandResult } from "../commands/command-types.ts";
 import type { ChartData, DataChange } from "../data/create-chart-data.ts";
 import { dataExtentOf } from "../data/data-extent-of.ts";
 import type { Direction } from "../geometry/inline-range.ts";
@@ -34,8 +34,10 @@ import type {
 } from "../marks/chart-layout.ts";
 import { isBufferView } from "../marks/create-buffer-view.ts";
 import type { Mark } from "../marks/mark.ts";
-import type { ChartState, PointRef } from "../model/chart-types.ts";
+import type { ChartState, ChartTypes, PointRef } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
+import type { JsonSchema } from "../schema/json-schema.ts";
+import { validateSchema } from "../schema/validate-schema.ts";
 import { type ChartHost, hostOf, type Size } from "./chart-host.ts";
 import type {
     AxisView,
@@ -51,7 +53,11 @@ import type {
 import { hoverAt, pendingIndexes } from "./hover-at.ts";
 import { pointPixels } from "./point-pixels.ts";
 import { runWhenIdle } from "./run-when-idle.ts";
-import { clearTouchAction, writeTouchAction } from "./structural-style.ts";
+import {
+    clearTouchAction,
+    type TouchAction,
+    writeTouchAction,
+} from "./structural-style.ts";
 import { createViewComputer, type ViewLayout } from "./view.ts";
 
 /** A wheel notch of 100 (pixels) zooms by e^(100 × this): about 16 %. */
@@ -82,17 +88,27 @@ const NO_INSETS: Insets = Object.freeze({
 });
 
 /** Every `engine.get` key and its value. */
-export interface EngineGetMap {
-    view: ChartView;
-    hover: Hover | null;
+export interface EngineGetMap<T extends ChartTypes = ChartTypes> {
+    view: ChartView<T>;
+    hover: Hover<T> | null;
     "plot-rect": PlotRect;
     "view-stats": ViewStats;
     /** the keys the plot answers, for the page's direction (the app documents them) */
     keymap: readonly KeymapEntry[];
     /** the point with the keyboard focus, on a visible series, with its pixels */
-    "focused-point": FocusTarget | null;
+    "focused-point": FocusTarget<T> | null;
     /** the last announcement (a record: the app's formatter turns it into text) */
-    announcement: ChartAnnouncement | null;
+    announcement: ChartAnnouncement<T> | null;
+    /**
+     * the pointer's value on every axis (a band axis: its band place), or null while nothing is
+     * hovered: what another chart takes in `hover-at-value` to show the same place
+     */
+    "hover-values": HoverValues | null;
+}
+
+/** A value per axis id, in each axis' units. */
+export interface HoverValues {
+    readonly [axisId: string]: number;
 }
 
 /**
@@ -117,6 +133,13 @@ export type EngineIsKey =
 export interface EngineActionMap {
     measure: Size;
     "hover-at": { readonly x: number; readonly y: number };
+    /**
+     * the hover at a place given in values, one per axis id (the first x axis and the first y
+     * axis named count): the crosshair of another chart, whatever each chart's size and zoom. A
+     * dimension with no value is taken at the plot's middle; a place outside the plot clears
+     * the hover
+     */
+    "hover-at-value": { readonly values: HoverValues };
     "clear-hover": undefined;
     /** a key press on the plot, as the keyboard would send it (`KeyboardEvent.key`) */
     key: { readonly key: string; readonly shift?: boolean };
@@ -135,21 +158,37 @@ export interface EngineAdapter {
     destroy(): void;
 }
 
-export interface ChartEngine {
+/** An engine verb's arguments: an action and its payload (none for an action that takes none). */
+type ActionArgs<A extends keyof EngineActionMap> =
+    EngineActionMap[A] extends undefined
+        ? [action: A, payload?: undefined]
+        : [action: A, payload: EngineActionMap[A]];
+
+/**
+ * The chart on screen: the same verbs as the model (`run`, `can`, `check`, `get`, `is`) for what
+ * depends on pixels, plus `subscribe`; what only an adapter calls is under `adapter`. `T` types
+ * the series and axis ids of what it returns.
+ */
+export interface ChartEngine<T extends ChartTypes = ChartTypes> {
+    /** performs a screen action; it changes the model only by running commands */
     run<A extends keyof EngineActionMap>(
-        ...args: EngineActionMap[A] extends undefined
-            ? [action: A, payload?: undefined]
-            : [action: A, payload: EngineActionMap[A]]
+        ...args: ActionArgs<A>
     ): CommandResult<null>;
-    get<K extends keyof EngineGetMap>(key: K): EngineGetMap[K];
+    /** whether `run` would act */
+    can<A extends keyof EngineActionMap>(...args: ActionArgs<A>): boolean;
+    /** what `run` would return, with the reason when it would not act; nothing is done */
+    check<A extends keyof EngineActionMap>(
+        ...args: ActionArgs<A>
+    ): CommandResult<null>;
+    get<K extends keyof EngineGetMap>(key: K): EngineGetMap<T>[K];
     is(key: EngineIsKey): boolean;
     subscribe(listener: (change: EngineChange) => void): () => void;
     readonly adapter: EngineAdapter;
 }
 
-export interface ChartEngineOptions {
-    readonly model: ChartModel;
-    readonly data: ChartData;
+export interface ChartEngineOptions<T extends ChartTypes = ChartTypes> {
+    readonly model: ChartModel<T>;
+    readonly data: ChartData<T>;
     /** frames, timers, clock and size; default: the attached element's window */
     readonly host?: ChartHost;
     /**
@@ -157,7 +196,25 @@ export interface ChartEngineOptions {
      * the first x axis (a band axis zooms and pans over its bands). A y axis follows the
      * pointer's y
      */
-    readonly zoomAxisId?: string;
+    readonly zoomAxisId?: T["axisId"];
+    /**
+     * the axes a brush drag ranges over: one, or an x axis and a y axis for a rectangle;
+     * default: the zoom axis alone. The brush only marks the region: zooming to it
+     * (`viewport.fit` with `to: "brush"`) or selecting what it holds (`pointsInBrush`) is the
+     * app's choice
+     */
+    readonly brushAxisIds?: readonly T["axisId"][];
+    /**
+     * what a plain drag does: `"pan"` (default) or `"brush"`; a drag with Shift held does the
+     * other
+     */
+    readonly dragAction?: "pan" | "brush";
+    /**
+     * the plot's `touch-action` while attached: `"none"` (default) keeps every touch for the
+     * chart; `"pan-y"` (or `"pan-x"`) leaves the page's scroll in that direction to the browser,
+     * which then cancels the chart's drag when a touch turns into a scroll
+     */
+    readonly touchAction?: TouchAction;
     /**
      * The family's layout (polar, hierarchy, ...): it places the marks and answers hover, keys
      * and gestures for them. Without one, the chart is cartesian.
@@ -176,8 +233,12 @@ interface Drag {
     readonly mode: "pan" | "brush" | "layout";
     readonly startX: number;
     readonly startY: number;
-    readonly startValue: number;
     readonly additive: boolean;
+    /**
+     * the end of the zoom axis' domain when the drag began on an axis that follows its data's
+     * end: a pan that never takes it back keeps it following
+     */
+    readonly followEnd?: number;
     /** a press the layout took */
     readonly press?: LayoutPress;
     y: number;
@@ -185,15 +246,55 @@ interface Drag {
     lastX: number;
     lastY: number;
     x: number;
-    /** the zoom axis runs along y: a move along y makes the press a drag, as one along x does */
+    /** a move along y makes the press a drag, as one along x does (a y zoom axis, a brush on y) */
     readonly vertical: boolean;
     moved: boolean;
 }
 
 /** Creates the engine of one chart. */
-export function createChartEngine(options: ChartEngineOptions): ChartEngine {
-    const { model, data } = options;
+/** The payload of each engine action, as a schema: bad input is answered, never thrown. */
+const ACTION_SCHEMAS: { readonly [action: string]: JsonSchema | null } = {
+    measure: {
+        type: "object",
+        properties: {
+            width: { type: "number", minimum: 0 },
+            height: { type: "number", minimum: 0 },
+        },
+        required: ["width", "height"],
+    },
+    "hover-at": {
+        type: "object",
+        properties: { x: { type: "number" }, y: { type: "number" } },
+        required: ["x", "y"],
+    },
+    "hover-at-value": {
+        type: "object",
+        properties: {
+            values: {
+                type: "object",
+                additionalProperties: { type: "number" },
+            },
+        },
+        required: ["values"],
+    },
+    "clear-hover": null,
+    key: {
+        type: "object",
+        properties: {
+            key: { type: "string", minLength: 1 },
+            shift: { type: "boolean" },
+        },
+        required: ["key"],
+    },
+};
+
+export function createChartEngine<T extends ChartTypes = ChartTypes>(
+    options: ChartEngineOptions<T>,
+): ChartEngine<T> {
+    // inside, ids are strings: the registry types only what the app sees
+    const { model, data } = options as unknown as ChartEngineOptions;
     const chartLayout = options.layout;
+    const dragAction = options.dragAction ?? "pan";
     let host = options.host;
     const listeners = new Set<(change: EngineChange) => void>();
     const extentOf = dataExtentOf(data);
@@ -313,6 +414,8 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
     /** The hover at a pixel: the layout's mark under it, or the cartesian series' point. */
     const hoverOf = (x: number, y: number): Hover | null => {
         const current = view();
+        // a plot with no area (a hidden or collapsed container) has nothing under any pixel
+        if (current.plot.width <= 0 || current.plot.height <= 0) return null;
         if (!current.layout) {
             const ready = hitReady();
             if (!ready) warmIndexes();
@@ -361,6 +464,96 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
     const valueAt = (axis: AxisView, x: number, y: number) =>
         axis.scale.invert(axis.dimension === "y" ? y : x);
 
+    /** the pixel of an axis' value (a band axis: of a band place), the inverse of `valueAt` */
+    const pixelAt = (axis: AxisView, value: number) => {
+        const { scale } = axis;
+        if (scale.kind !== "band") return scale.map(value);
+        // a band's position is its lower coordinate: its far side on a mirrored axis
+        return (
+            scale.position(value) +
+            (scale.range[1] < scale.range[0] ? scale.bandwidth : 0)
+        );
+    };
+
+    /** the hover's values, kept while the hover and the view are the same */
+    let valuesCache:
+        | { hover: Hover; view: ChartView; values: HoverValues }
+        | undefined;
+    const hoverValues = (): HoverValues | null => {
+        if (!hover) return null;
+        const current = view();
+        if (valuesCache?.hover !== hover || valuesCache.view !== current) {
+            const values: { [axisId: string]: number } = {};
+            for (const axis of current.axes) {
+                values[axis.axisId] = valueAt(axis, hover.x, hover.y);
+            }
+            valuesCache = {
+                hover,
+                view: current,
+                values: Object.freeze(values),
+            };
+        }
+        return valuesCache.values;
+    };
+
+    /**
+     * The pixel of a place given in values: the first x axis and the first y axis named, a
+     * dimension with no value at the plot's middle; null when a value has no pixel (a log
+     * axis' zero).
+     */
+    const pixelOf = (values: HoverValues): { x: number; y: number } | null => {
+        const { plot, axisBy } = view();
+        const at = {
+            x: plot.x + plot.width / 2,
+            y: plot.y + plot.height / 2,
+        };
+        const given = { x: false, y: false };
+        for (const axisId of Object.keys(values)) {
+            const axis = Object.hasOwn(axisBy, axisId)
+                ? axisBy[axisId]
+                : undefined;
+            if (!axis || given[axis.dimension]) continue;
+            given[axis.dimension] = true;
+            at[axis.dimension] = pixelAt(axis, values[axisId] as number);
+        }
+        return Number.isFinite(at.x) && Number.isFinite(at.y) ? at : null;
+    };
+
+    /** The axes a brush drag ranges over (`brushAxisIds`, else the zoom axis). */
+    const brushAxes = (): AxisView[] => {
+        if (!options.brushAxisIds) {
+            const axis = zoomAxis();
+            return axis ? [axis] : [];
+        }
+        const { axisBy } = view();
+        const axes: AxisView[] = [];
+        for (const axisId of options.brushAxisIds) {
+            const axis = axisBy[axisId];
+            if (axis) axes.push(axis);
+        }
+        return axes;
+    };
+
+    /**
+     * The brush a drag has drawn so far: a range per brush axis between the press and the
+     * pointer, both kept inside the plot (a captured pointer may be anywhere on the page).
+     */
+    const brushOf = (from: Drag) => {
+        const { plot } = view();
+        const inX = (x: number) =>
+            Math.min(plot.x + plot.width, Math.max(plot.x, x));
+        const inY = (y: number) =>
+            Math.min(plot.y + plot.height, Math.max(plot.y, y));
+        const ranges = brushAxes().map((axis) => ({
+            axisId: axis.axisId,
+            range: [
+                valueAt(axis, inX(from.startX), inY(from.startY)),
+                valueAt(axis, inX(from.x), inY(from.y)),
+            ] as const,
+        }));
+        return ranges.length > 0 ? { ranges } : undefined;
+    };
+
     /** Applies the input gathered since the last frame. */
     const flush = () => {
         frame = undefined;
@@ -400,37 +593,28 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             );
             wheelDelta = 0;
         }
-        if (axis && drag?.moved) {
+        if (drag?.moved && drag.mode === "brush") {
+            const brush = brushOf(drag);
+            if (brush) model.run("brush.set", brush, { transient: true });
+        } else if (
+            axis &&
+            drag?.moved &&
+            drag.mode === "pan" &&
+            (drag.x !== drag.lastX || drag.y !== drag.lastY)
+        ) {
             const current = zoomAxis() ?? axis;
-            if (
-                drag.mode === "pan" &&
-                (drag.x !== drag.lastX || drag.y !== drag.lastY)
-            ) {
-                model.run(
-                    "viewport.pan",
-                    {
-                        axisId: current.axisId,
-                        by:
-                            valueAt(current, drag.lastX, drag.lastY) -
-                            valueAt(current, drag.x, drag.y),
-                    },
-                    { transient: true },
-                );
-                drag.lastX = drag.x;
-                drag.lastY = drag.y;
-            } else if (drag.mode === "brush") {
-                model.run(
-                    "brush.set",
-                    {
-                        axisId: current.axisId,
-                        range: [
-                            drag.startValue,
-                            valueAt(current, drag.x, drag.y),
-                        ],
-                    },
-                    { transient: true },
-                );
-            }
+            model.run(
+                "viewport.pan",
+                {
+                    axisId: current.axisId,
+                    by:
+                        valueAt(current, drag.lastX, drag.lastY) -
+                        valueAt(current, drag.x, drag.y),
+                },
+                { transient: true },
+            );
+            drag.lastX = drag.x;
+            drag.lastY = drag.y;
         }
         // no hit test during a zoom: a step would query the points under the pointer for a
         // crosshair nobody reads mid-gesture (at 10 M points, tens of ms a step); it comes back
@@ -659,6 +843,18 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         users += 1;
         if (users === 1) {
             const stopModel = model.subscribe((event) => {
+                // the hover never names a series that left the chart or was hidden: the point
+                // under the resting pointer is found again among the series as they are now
+                const hovered = hover?.target?.seriesId;
+                if (
+                    hovered !== undefined &&
+                    event.before.series !== event.after.series &&
+                    !event.after.series.some(
+                        (series) => series.id === hovered && !series.hidden,
+                    )
+                ) {
+                    setHover(pointer ? hoverOf(pointer.x, pointer.y) : null);
+                }
                 onSourceChange();
                 const own = chartLayout?.announce?.(event, data);
                 const next =
@@ -842,14 +1038,18 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     return;
                 }
                 const target = point ? focusTarget() : null;
-                // around the focused point when it is in the plot (a band axis: its band's middle)
-                const around = !target?.inPlot
-                    ? (d0 + d1) / 2
-                    : axis.scale.kind === "band"
-                      ? target.index + 0.5
-                      : axis.dimension === "y"
-                        ? target.y
-                        : target.x;
+                // an axis that follows its data's end zooms around that end, as the wheel does,
+                // so a live chart stays live; else around the focused point when it is in the
+                // plot (a band axis: its band's middle), else the middle
+                const around = model.get("follow").includes(axis.axisId)
+                    ? (model.get("viewport")[axis.axisId]?.[1] ?? d1)
+                    : !target?.inPlot
+                      ? (d0 + d1) / 2
+                      : axis.scale.kind === "band"
+                        ? target.index + 0.5
+                        : axis.dimension === "y"
+                          ? target.y
+                          : target.x;
                 model.run(
                     "viewport.zoom",
                     {
@@ -913,7 +1113,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         const stopObserving = activeHost.observeSize(element, (size) => {
             engine.run("measure", size);
         });
-        writeTouchAction(element);
+        writeTouchAction(element, options.touchAction);
         startStepping();
         warmIndexes();
 
@@ -935,29 +1135,120 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             wheelTimer = activeHost.setTimer(endWheel, WHEEL_IDLE_MS);
             schedule();
         };
+        // Every pointer the chart follows is captured: its moves and its release come here
+        // wherever it goes (a touch is captured by its target already; a mouse is not).
+        const capture = (pointerId: number) => {
+            try {
+                (element as HTMLElement).setPointerCapture?.(pointerId);
+            } catch {
+                // a pointer that is no longer active cannot be captured: its events still come
+            }
+        };
+        const uncapture = (pointerId: number) => {
+            try {
+                (element as HTMLElement).releasePointerCapture?.(pointerId);
+            } catch {
+                // released already
+            }
+        };
+        /** the two touches of a pinch: the first two down, whatever else touches the plot */
+        const pinchPair = () => {
+            const [a, b] = [...touches.values()];
+            return a && b ? ([a, b] as const) : undefined;
+        };
+        /**
+         * Ends the drag under way: its one non-transient commit when it moved, a click at `at`
+         * when it did not (none for a press that was cancelled or became a pinch).
+         */
+        const endDrag = (
+            at: { x: number; y: number } | null,
+            cancelled: boolean,
+        ) => {
+            const current = drag;
+            if (!current) return;
+            if (frame !== undefined) {
+                activeHost.cancelFrame(frame);
+                frame = undefined;
+            }
+            const axis = zoomAxis();
+            if (current.moved && current.press) {
+                if (cancelled && current.press.cancel) current.press.cancel();
+                else current.press.end(current.x, current.y);
+            } else if (current.moved && current.mode === "brush") {
+                const brush = brushOf(current);
+                if (brush) model.run("brush.set", brush);
+            } else if (current.moved && axis && current.mode === "pan") {
+                // the gesture's one non-transient commit
+                model.run("viewport.pan", {
+                    axisId: axis.axisId,
+                    by:
+                        valueAt(axis, current.lastX, current.lastY) -
+                        valueAt(axis, current.x, current.y),
+                });
+                const domain = model.get("viewport")[axis.axisId];
+                if (
+                    current.followEnd !== undefined &&
+                    domain &&
+                    domain[1] >= current.followEnd &&
+                    !model.get("follow").includes(axis.axisId)
+                ) {
+                    // the drag began at the data's end and never went back from it: data that
+                    // came in meanwhile left the domain short of the new end, not the hand
+                    model.run(
+                        "viewport.follow",
+                        { axisId: axis.axisId },
+                        { meta: DATA_META },
+                    );
+                }
+            } else if (!current.moved && at && !cancelled && hitReady()) {
+                // a click before the hit test is ready selects nothing and keeps the selection
+                const target = hoverOf(current.x, at.y)?.target ?? null;
+                if (target) {
+                    const point = {
+                        seriesId: target.seriesId,
+                        index: target.index,
+                    };
+                    model.run(
+                        current.additive ? "selection.add" : "selection.set",
+                        {
+                            points: [point],
+                        },
+                    );
+                } else if (model.get("selection").length > 0) {
+                    model.run("selection.clear", {});
+                }
+            }
+            setGesture(() => {
+                drag = null;
+            });
+        };
         const onPointerDown = (event: PointerEvent) => {
             const at = local(element, event);
             if (event.pointerType === "touch") {
                 touches.set(event.pointerId, at);
-                if (touches.size === 2) {
-                    const [a, b] = [...touches.values()] as [
-                        typeof at,
-                        typeof at,
-                    ];
-                    pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
-                    drag = null;
+                capture(event.pointerId);
+                const pair = touches.size === 2 ? pinchPair() : undefined;
+                if (pair) {
+                    // the second finger: the first one's drag ends where it is (a press that
+                    // had not moved is not a tap), and the two zoom
+                    endDrag(null, true);
+                    pinchDistance = Math.hypot(
+                        pair[0].x - pair[1].x,
+                        pair[0].y - pair[1].y,
+                    );
                     // no hit test while the zoom runs (decision 58), as for the wheel
                     setHover(null);
                     if (!zooming) wheelFollows = undefined;
                     setGesture(() => {
                         zooming = true;
                     });
-                    return;
                 }
+                // a third finger and more change nothing: the first two pinch
+                if (touches.size > 1) return;
             }
             if (event.button !== 0 || drag) return;
             const axis = zoomAxis();
-            (element as HTMLElement).setPointerCapture?.(event.pointerId);
+            capture(event.pointerId);
             const context = chartLayout?.press ? gestureContext() : undefined;
             const press = context
                 ? (chartLayout?.press?.(
@@ -967,33 +1258,44 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                       context.view.hit(at.x, at.y),
                   ) ?? undefined)
                 : undefined;
+            const mode = press
+                ? "layout"
+                : (dragAction === "brush") !== event.shiftKey
+                  ? "brush"
+                  : "pan";
+            const followEnd =
+                mode === "pan" &&
+                axis &&
+                model.get("follow").includes(axis.axisId)
+                    ? model.get("viewport")[axis.axisId]?.[1]
+                    : undefined;
             drag = {
                 pointerId: event.pointerId,
-                mode: press ? "layout" : event.shiftKey ? "brush" : "pan",
+                mode,
                 ...(press ? { press } : {}),
+                ...(followEnd !== undefined ? { followEnd } : {}),
                 y: at.y,
                 startX: at.x,
                 startY: at.y,
-                startValue: axis ? valueAt(axis, at.x, at.y) : Number.NaN,
                 // a Shift press that does not move adds, as Ctrl and Cmd do
                 additive: event.ctrlKey || event.metaKey || event.shiftKey,
                 lastX: at.x,
                 lastY: at.y,
                 x: at.x,
-                vertical: axis?.dimension === "y",
+                vertical:
+                    mode === "brush"
+                        ? brushAxes().some((entry) => entry.dimension === "y")
+                        : axis?.dimension === "y",
                 moved: false,
             };
         };
         const onPointerMove = (event: PointerEvent) => {
             const at = local(element, event);
             if (touches.has(event.pointerId)) {
-                const before = touches.get(event.pointerId);
                 touches.set(event.pointerId, at);
-                if (touches.size === 2 && before) {
-                    const [a, b] = [...touches.values()] as [
-                        typeof at,
-                        typeof at,
-                    ];
+                const pair = touches.size > 1 ? pinchPair() : undefined;
+                if (pair) {
+                    const [a, b] = pair;
                     const distance = Math.hypot(a.x - b.x, a.y - b.y);
                     if (pinchDistance > 0 && distance > 0) {
                         // a pinch: spreading the fingers zooms in (a negative wheel delta)
@@ -1026,70 +1328,31 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             schedule();
         };
         const onPointerUp = (event: PointerEvent, cancelled = false) => {
-            if (
-                touches.delete(event.pointerId) &&
-                touches.size === 1 &&
-                zooming
-            ) {
-                pinchDistance = 0;
-                endWheel();
-                return;
-            }
-            const current = drag;
-            if (!current || current.pointerId !== event.pointerId) return;
-            (element as HTMLElement).releasePointerCapture?.(event.pointerId);
-            if (frame !== undefined) {
-                activeHost.cancelFrame(frame);
-                frame = undefined;
-            }
-            const axis = zoomAxis();
-            if (current.moved && current.press) {
-                if (cancelled && current.press.cancel) current.press.cancel();
-                else current.press.end(current.x, current.y);
-            } else if (current.moved && axis && current.mode !== "layout") {
-                // the gesture's one non-transient commit
-                if (current.mode === "pan") {
-                    model.run("viewport.pan", {
-                        axisId: axis.axisId,
-                        by:
-                            valueAt(axis, current.lastX, current.lastY) -
-                            valueAt(axis, current.x, current.y),
-                    });
-                } else {
-                    model.run("brush.set", {
-                        axisId: axis.axisId,
-                        range: [
-                            current.startValue,
-                            valueAt(axis, current.x, current.y),
-                        ],
-                    });
+            uncapture(event.pointerId);
+            if (touches.delete(event.pointerId)) {
+                if (touches.size >= 2) {
+                    // one of three fingers left: the pair may have changed, so the next move
+                    // measures its distance anew instead of zooming by the difference
+                    pinchDistance = 0;
+                    return;
                 }
-            } else if (!current.moved && hitReady()) {
-                // a click before the hit test is ready selects nothing and keeps the selection
-                const target =
-                    hoverOf(current.x, local(element, event).y)?.target ?? null;
-                if (target) {
-                    const point = {
-                        seriesId: target.seriesId,
-                        index: target.index,
-                    };
-                    model.run(
-                        current.additive ? "selection.add" : "selection.set",
-                        {
-                            points: [point],
-                        },
-                    );
-                } else if (model.get("selection").length > 0) {
-                    model.run("selection.clear", {});
+                if (touches.size === 1 && zooming) {
+                    // the pinch ends with its second-to-last finger; the one left does not
+                    // pan: it would start from wherever the pinch left it
+                    pinchDistance = 0;
+                    endWheel();
+                    return;
                 }
             }
-            setGesture(() => {
-                drag = null;
-            });
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            endDrag(local(element, event), cancelled);
             settleViewport();
             schedule();
         };
-        const onPointerLeave = () => {
+        const onPointerLeave = (event: PointerEvent) => {
+            // a finger that lifts "leaves" too: what it tapped stays hovered (the crosshair and
+            // the tooltip of a tap), until the next touch or the app's `clear-hover`
+            if (event.pointerType === "touch") return;
             pointer = null;
             if (!drag) setHover(null);
         };
@@ -1145,7 +1408,21 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             "pointercancel",
             onPointerCancel as EventListener,
         );
-        element.addEventListener("pointerleave", onPointerLeave);
+        // The capture went away with no release (another element took the pointer): its
+        // `pointerup` will not come here, so the gesture ends now, as a cancelled one. After a
+        // release the pointer is followed no more and this does nothing. Only the plot's own
+        // capture counts: a child's, replaced by the plot's on a touch, bubbles here too.
+        const onLostCapture = (event: PointerEvent) => {
+            if (event.target === element) onPointerUp(event, true);
+        };
+        element.addEventListener(
+            "lostpointercapture",
+            onLostCapture as EventListener,
+        );
+        element.addEventListener(
+            "pointerleave",
+            onPointerLeave as EventListener,
+        );
         element.addEventListener("dblclick", onDoubleClick as EventListener);
         element.addEventListener("keydown", onKeyDown as EventListener);
         element.addEventListener("focus", onFocus);
@@ -1184,7 +1461,16 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 "pointercancel",
                 onPointerCancel as EventListener,
             );
-            element.removeEventListener("pointerleave", onPointerLeave);
+            element.removeEventListener(
+                "lostpointercapture",
+                onLostCapture as EventListener,
+            );
+            element.removeEventListener(
+                "pointerleave",
+                onPointerLeave as EventListener,
+            );
+            touches.clear();
+            pinchDistance = 0;
             element.removeEventListener(
                 "dblclick",
                 onDoubleClick as EventListener,
@@ -1196,8 +1482,65 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         };
     };
 
+    /** Why an action would not run: unknown, a payload that is not its shape, or a key not in the keymap. */
+    const refusalOf = (
+        action: string,
+        payload: unknown,
+    ): CommandError | null => {
+        if (!Object.hasOwn(ACTION_SCHEMAS, action)) {
+            return {
+                code: "unknown_command",
+                message: `No engine action "${action}"`,
+            };
+        }
+        const schema = ACTION_SCHEMAS[action];
+        const [issue] = schema ? validateSchema(schema, payload) : [];
+        if (issue) {
+            return {
+                code: "invalid_payload",
+                message: `${issue.path} ${issue.message}`,
+                ...(issue.path === "/" ? {} : { path: issue.path }),
+            };
+        }
+        if (action === "hover-at-value") {
+            const { axisBy } = view();
+            for (const axisId of Object.keys(
+                (payload as { values: HoverValues }).values,
+            )) {
+                // own keys only: `constructor` names no axis
+                if (!Object.hasOwn(axisBy, axisId)) {
+                    return {
+                        code: "not_found",
+                        message: `No axis "${axisId}"`,
+                        path: `/values/${axisId}`,
+                    };
+                }
+            }
+        }
+        if (action === "key") {
+            const press = payload as { key: string; shift?: boolean };
+            if (!actionFor(keymap(), press.key, press.shift ?? false)) {
+                return {
+                    code: "not_found",
+                    message: `No key "${press.key}" in the keymap`,
+                    path: "/key",
+                };
+            }
+        }
+        return null;
+    };
+    const check = (action: string, payload?: unknown): CommandResult<null> => {
+        const error = refusalOf(action, payload);
+        return error ? { ok: false, error } : { ok: true, value: null };
+    };
+
     const engine: ChartEngine = {
+        check: check as ChartEngine["check"],
+        can: ((action: string, payload?: unknown) =>
+            refusalOf(action, payload) === null) as ChartEngine["can"],
         run: ((action: string, payload?: unknown): CommandResult<null> => {
+            const error = refusalOf(action, payload);
+            if (error) return { ok: false, error };
             switch (action) {
                 case "measure": {
                     const size = payload as Size;
@@ -1224,6 +1567,14 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     setHover(hoverOf(at.x, at.y));
                     return { ok: true, value: null };
                 }
+                case "hover-at-value": {
+                    const at = pixelOf(
+                        (payload as { values: HoverValues }).values,
+                    );
+                    pointer = at;
+                    setHover(at && hoverOf(at.x, at.y));
+                    return { ok: true, value: null };
+                }
                 case "clear-hover":
                     pointer = null;
                     setHover(null);
@@ -1235,27 +1586,11 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                         press.key,
                         press.shift ?? false,
                     );
-                    if (!action) {
-                        return {
-                            ok: false,
-                            error: {
-                                code: "not_found",
-                                message: `No key "${press.key}" in the keymap`,
-                                path: "/key",
-                            },
-                        };
-                    }
-                    runKey(action);
+                    if (action) runKey(action);
                     return { ok: true, value: null };
                 }
                 default:
-                    return {
-                        ok: false,
-                        error: {
-                            code: "unknown_command",
-                            message: `No engine action "${action}"`,
-                        },
-                    };
+                    return { ok: true, value: null };
             }
         }) as ChartEngine["run"],
         get: ((key: keyof EngineGetMap) => {
@@ -1274,6 +1609,8 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     return focusTarget();
                 case "announcement":
                     return announcement;
+                case "hover-values":
+                    return hoverValues();
                 default:
                     return undefined;
             }
@@ -1341,5 +1678,5 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             },
         },
     };
-    return engine;
+    return Object.freeze(engine) as unknown as ChartEngine<T>;
 }

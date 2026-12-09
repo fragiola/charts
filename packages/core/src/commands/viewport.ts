@@ -1,6 +1,6 @@
 import type { ChartState, Viewport } from "../model/chart-types.ts";
 import type { Range } from "../scale/range.ts";
-import { rangeSchema } from "../schema/chart-schema.ts";
+import { axisRangeSchema, rangeSchema } from "../schema/chart-schema.ts";
 import type { ViewportResult } from "./command-types.ts";
 import {
     applied,
@@ -287,6 +287,81 @@ export const viewportPan = defineCommand({
                 true,
             ),
         );
+    },
+});
+
+export const viewportFit = defineCommand({
+    name: "viewport.fit",
+    description:
+        "Zoom several axes at once, as one step: to the given ranges (one per axis, [start, end] in the axis' units, in either order), or to the brush with `to: \"brush\"` (refused when nothing is brushed; the brush stays, clear it with `brush.clear`). Each range follows the rules of `viewport.zoom`: kept inside the axis' extent and above its minimum span. All apply or none does.",
+    payloadSchema: {
+        oneOf: [
+            {
+                type: "object",
+                properties: {
+                    ranges: {
+                        type: "array",
+                        items: axisRangeSchema,
+                        minItems: 1,
+                    },
+                },
+                required: ["ranges"],
+                additionalProperties: false,
+            },
+            {
+                type: "object",
+                properties: { to: { const: "brush" } },
+                required: ["to"],
+                additionalProperties: false,
+            },
+        ],
+    },
+    resultSchema: {
+        type: "object",
+        properties: { axes: { type: "array", items: resultSchema } },
+        required: ["axes"],
+        additionalProperties: false,
+    },
+    reduce: (state, payload, context) => {
+        const toBrush = "to" in payload;
+        if (toBrush && !state.brush) {
+            return fail("refused", "There is no brush to fit", "/to");
+        }
+        const ranges = toBrush ? (state.brush?.ranges ?? []) : payload.ranges;
+        const seen = new Set<string>();
+        const axes: ViewportResult[] = [];
+        let working = state;
+        for (let i = 0; i < ranges.length; i++) {
+            const { axisId, range } = ranges[i] as (typeof ranges)[number];
+            const at = (field: string) =>
+                toBrush ? "/to" : `/ranges/${i}/${field}`;
+            if (seen.has(axisId)) {
+                return fail(
+                    "refused",
+                    `Axis "${axisId}" has a range already`,
+                    at("axisId"),
+                );
+            }
+            seen.add(axisId);
+            const outcome = plain(
+                applyDomain(
+                    working,
+                    axisId,
+                    [Math.min(...range), Math.max(...range)],
+                    context,
+                ),
+            );
+            if (!outcome.ok) {
+                return fail(
+                    outcome.error.code,
+                    outcome.error.message,
+                    at(outcome.error.path === "/axisId" ? "axisId" : "range"),
+                );
+            }
+            working = outcome.state;
+            axes.push(outcome.value);
+        }
+        return applied({ axes }, working);
     },
 });
 

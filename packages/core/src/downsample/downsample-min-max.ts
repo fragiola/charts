@@ -21,7 +21,13 @@ export function downsampleMinMax(
     const { x, y } = data;
     const { from, to } = options;
     const buckets = Math.max(1, Math.floor(options.buckets));
-    const [start, end] = visibleRange(x, from, to);
+    const [start, end] = visibleRange(
+        x,
+        from,
+        to,
+        options.margin,
+        options.connectGaps ? y : undefined,
+    );
     const count = end - start;
     if (count <= buckets * 4) {
         return {

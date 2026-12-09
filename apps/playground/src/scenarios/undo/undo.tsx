@@ -1,10 +1,14 @@
 // Q5: undo and redo of the viewport, the brush and the selection, from the model's commit stream
 // (kit/undo/undo.ts). A whole gesture is one step; Ctrl+Z / Ctrl+Shift+Z or the buttons.
+import type { ChartDocument } from "@fragiola/charts-react";
 import { createChartModel, dataExtentOf } from "@fragiola/charts-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { dataset } from "../../kit/dataset/dataset.ts";
 import { DaysChart } from "../../kit/days-chart.tsx";
 import { createUndo } from "../../kit/undo/undo.ts";
+
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [dataset.daysDocument];
 
 export default function UndoScenario() {
     const [data] = useState(() => dataset.days());

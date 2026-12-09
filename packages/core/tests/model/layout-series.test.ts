@@ -1,4 +1,4 @@
-// A layout's series names no axes (decision 41); the families' state fields load, read and save.
+// A series a layout places names no axes.
 import { describe, expect, it } from "vitest";
 import { createChartModel } from "../../src/model/create-chart-model.ts";
 import { validateChart } from "../../src/model/validate-chart.ts";
@@ -9,18 +9,18 @@ describe("series a layout places", () => {
             validateChart({
                 version: 1,
                 axes: [],
-                series: [{ id: "p", kind: "pie" }],
+                series: [{ id: "p", kind: "layout" }],
             }),
         ).toEqual([]);
         expect(
             validateChart({
                 version: 1,
                 axes: [],
-                series: [{ id: "l", kind: "candlestick" }],
+                series: [{ id: "l", kind: "line" }],
             }).map((issue) => [issue.path, issue.message]),
         ).toEqual([
-            ["/series/0/xAxisId", "is required for a candlestick series"],
-            ["/series/0/yAxisId", "is required for a candlestick series"],
+            ["/series/0/xAxisId", "is required for a line series"],
+            ["/series/0/yAxisId", "is required for a line series"],
         ]);
     });
 
@@ -28,8 +28,7 @@ describe("series a layout places", () => {
         const model = createChartModel({
             version: 1,
             axes: [],
-            series: [{ id: "p", kind: "pie" }],
-            exploded: [{ seriesId: "p", index: 1 }],
+            series: [{ id: "p", kind: "layout" }],
         });
         expect(model.get("series-by", { id: "p" })).toMatchObject({
             xAxisId: "",
@@ -38,26 +37,29 @@ describe("series a layout places", () => {
         const saved = model.get("chart-json");
         expect(saved.series[0]).toEqual({
             id: "p",
-            kind: "pie",
+            kind: "layout",
             hidden: false,
         });
-        expect(saved.exploded).toEqual([{ seriesId: "p", index: 1 }]);
         expect(() => createChartModel(saved)).not.toThrow();
     });
 
-    it("load the families' fields only when present, and validate them", () => {
-        const plain = createChartModel({ version: 1, axes: [], series: [] });
-        expect("camera" in plain.get("chart-state")).toBe(false);
-        expect(plain.get("camera")).toBeNull();
-        expect(plain.get("drill")).toBeNull();
-        expect(plain.get("pinned")).toEqual([]);
+    it("the kinds and fields of the families v1 does not ship are not in the document", () => {
+        for (const kind of ["pie", "candlestick", "treemap"]) {
+            expect(
+                validateChart({
+                    version: 1,
+                    axes: [],
+                    series: [{ id: "s", kind }],
+                }).map((issue) => issue.path),
+            ).toEqual(["/series/0/kind"]);
+        }
         expect(
             validateChart({
                 version: 1,
                 axes: [],
                 series: [],
-                camera: { yaw: 0, pitch: 2, distance: 0, target: [0, 0] },
+                camera: { yaw: 0, pitch: 0, distance: 1, target: [0, 0, 0] },
             }).map((issue) => issue.path),
-        ).toEqual(["/camera/pitch", "/camera/distance", "/camera/target"]);
+        ).toEqual(["/camera"]);
     });
 });

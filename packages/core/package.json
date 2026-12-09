@@ -59,10 +59,13 @@
             "import": "./dist/format.js",
             "default": "./dist/format.js"
         },
+        "./schema/chart.json": "./schema/chart.json",
+        "./schema/commands.json": "./schema/commands.json",
         "./package.json": "./package.json"
     },
     "files": [
         "dist",
+        "schema",
         "README.md",
         "CHANGELOG.md",
         "LICENSE"
@@ -94,6 +97,8 @@
                 "import": "./dist/format.js",
                 "default": "./dist/format.js"
             },
+            "./schema/chart.json": "./schema/chart.json",
+            "./schema/commands.json": "./schema/commands.json",
             "./package.json": "./package.json"
         }
     },
