@@ -9,6 +9,7 @@ import {
 import { PORTS } from "../../../scripts/ports.ts";
 import { FRAMEWORKS, type Framework } from "../src/framework.ts";
 import { embedBase } from "./available.ts";
+import { screenshotsDir } from "./visual-examples.ts";
 
 const CI = Boolean(process.env.CI);
 
@@ -40,6 +41,18 @@ export function examplesE2eConfig(framework: Framework): PlaywrightTestConfig {
         // in CI this suite has its own job, in parallel with the playground's
         workers: CI ? 2 : 4,
         reporter: CI ? [["line"], ["html", { open: "never" }]] : "line",
+        // the visual layer (visual.spec.ts): one golden set per framework, with no platform in
+        // the name, since it is made and compared in one image only
+        snapshotPathTemplate: join(screenshotsDir(framework), "{arg}{ext}"),
+        expect: {
+            // a few pixels of slack for a rasteriser that rounds an edge the other way on
+            // another CPU; a changed look moves thousands
+            toHaveScreenshot: {
+                animations: "disabled",
+                caret: "hide",
+                maxDiffPixels: 64,
+            },
+        },
         use: {
             baseURL: `http://localhost:${port}${base}`,
             trace: "on-first-retry",
