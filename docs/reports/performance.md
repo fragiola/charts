@@ -13,6 +13,8 @@ Every family on that pipeline, and every playground scenario measured once again
 [Epic H's section](#epic-h-every-family-on-the-render-pipeline-measured-once-against-echarts).
 Streaming (`data.append`) beside uPlot's `setData` and lightweight-charts' `update()`:
 [the streaming section](#streaming-dataappend-beside-uplot-lightweight-charts-and-echarts).
+Hover at 300 k and 1 M with the crosshair in SVG and painted on a canvas of its own (cause A):
+[the hover section](#hover-at-300-k-and-1-m-the-crosshair-in-svg-and-on-a-canvas-of-its-own-cause-a).
 
 - **Q7 — partly** (Epic C; Epic E turned its 11 worse cases at 5 M and 10 M to better or equal on
   the CPU paths, leaving A, D and E, and WebGL on a GPU open). Up to 1 M points Fragiola's best renderer is **better or equal** than the best
@@ -33,6 +35,59 @@ Streaming (`data.append`) beside uPlot's `setData` and lightweight-charts' `upda
   so every WebGL number here is SwiftShader, a software rasterizer: 0.4–17 fps for Fragiola's
   WebGL painter, 0.1–3.1 fps for ECharts GL. On a real GPU a WebGL frame costs the CPU next to
   nothing (it is uniforms), so the WebGL rows say nothing about WebGL on users' machines.
+
+## Hover at 300 k and 1 M: the crosshair in SVG and on a canvas of its own (cause A)
+
+Epic #12, Issue #11. Cause A was "hover at 300 k and 1 M drops a few compositor frames
+unthrottled", put down to the crosshair being DOM over a canvas. Issue #11 added a crosshair
+painter on a canvas of its own (`createCrosshairPainter`, `ChartCrosshairCanvas` in React: it
+paints in the engine's listener and clears only the boxes it drew), and the playground's scatter
+pages take `?crosshair=canvas` to use it for the hovered point's ring instead of `Chart.Crosshair`.
+
+`pnpm perf hover-crosshair` on 9 December 2026 (working tree on `f8a0f0d`;
+[hover-crosshair-300k.json](data/hover-crosshair-300k.json),
+[hover-crosshair-1m.json](data/hover-crosshair-1m.json)): the pointer sweep only, 3 runs, 1× and
+4× CPU. **A narrowed run on the software GPU** (headless Chromium on SwiftShader): only this
+spec ran, the full matrix was not rerun, and `pnpm perf:gpu` was not run. A report, never a
+gate: nothing asserts these numbers.
+
+Dropped frames in the sweep, median (min–max) of 3 runs:
+
+| scenario | renderer | crosshair | 1× | 4× |
+| --- | --- | --- | --- | --- |
+| `scatter-300k` | canvas | SVG | 34 (34–35) | 35 (34–37) |
+| `scatter-300k` | canvas | painted | 37 (35–37) | 35 (34–36) |
+| `scatter-300k` | WebGL | SVG | 0 (0–0) | 0 (0–0) |
+| `scatter-300k` | WebGL | painted | 34 (34–35) | 35 (35–36) |
+| `scatter-300k` | ECharts | its own | 5 (3–6) | 3 (0–5) |
+| `scatter-1m` | canvas | SVG | 0 (0–0) | 0 (0–0) |
+| `scatter-1m` | canvas | painted | 0 (0–0) | 0 (0–0) |
+| `scatter-1m` | WebGL | SVG | 0 (0–0) | 0 (0–0) |
+| `scatter-1m` | WebGL | painted | 0 (0–0) | 0 (0–0) |
+| `scatter-1m` | ECharts | its own | 3 (0–4) | 2 (2–3) |
+
+The same sweep before Issue #11's changes, the same day, unthrottled, SVG crosshair only (not
+kept in the repository): `scatter-300k` canvas 35, 35, 35, WebGL 0, 0, 0, ECharts 5, 0, 0;
+`scatter-1m` canvas 29, 0, 0, WebGL 0, 0, 0, ECharts 3, 2, 0.
+
+What the numbers say, plainly:
+
+- **The painted crosshair did not remove the dropped frames here.** On the canvas painter at
+  300 k the count is the same with either crosshair (34–37), and on WebGL at 300 k painting the
+  crosshair went from 0 to 34–36. At 1 M every Fragiola row dropped none, with either crosshair.
+- **Cause A as it was recorded did not reproduce.** The earlier runs had the best Fragiola
+  renderer a few frames behind ECharts; in these runs WebGL with the SVG crosshair dropped none
+  in all 12 runs at 300 k and 1 M, and ECharts dropped 0–6.
+- **The drops come in two modes, not by degrees**: a run drops none or about 35 (29 once at 1 M
+  before the changes), and script time does not tell them apart (p95 3–5 ms a frame in every
+  row). The canvas painter does not repaint on a hover, so at 300 k the frames are lost with no
+  canvas of the chart written. With the painted crosshair the GPU share of a frame rises on
+  this software GPU (p95 6–13 ms unthrottled against about 1 ms), which a hardware GPU may not
+  show. No cause was found for the mode, and why 300 k lands in it and 1 M does not was not
+  found either.
+- **Open:** the same spec on a hardware GPU. Until then nothing here shows the painted crosshair
+  to be faster than the SVG one; it stays an opt-in part for apps that want the hover drawn
+  without the DOM.
 
 ## Streaming: `data.append` beside uPlot, lightweight-charts and ECharts
 
