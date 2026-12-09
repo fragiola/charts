@@ -16,25 +16,24 @@ import {
 } from "../dev-proxy.ts";
 
 // `site:dev` serves every framework's embed on one port: a proxy in front of one dev server per
-// framework, routing by `<base>/embed/<framework>/`, hot-reload WebSockets included. Charts has
-// one framework; the proxy is tested with two upstreams, as it routes any number.
+// framework, routing by `<base>/embed/<framework>/`, hot-reload WebSockets included.
 
 const upstreams = [
     { prefix: "/charts/embed/react/", port: 1 },
-    { prefix: "/charts/embed/other/", port: 2 },
+    { prefix: "/charts/embed/vue/", port: 2 },
 ];
 
 describe("the dev proxy's routes", () => {
     it("send each embed's paths to its own dev server", () => {
         expect(routeOf("/charts/embed/react/", upstreams)?.port).toBe(1);
-        expect(
-            routeOf("/charts/embed/other/src/main.ts", upstreams)?.port,
-        ).toBe(2);
+        expect(routeOf("/charts/embed/vue/src/main.ts", upstreams)?.port).toBe(
+            2,
+        );
         expect(
             routeOf("/charts/embed/react/manifest.json", upstreams)?.port,
         ).toBe(1);
         // without its slash, the dev server redirects it
-        expect(routeOf("/charts/embed/other", upstreams)?.port).toBe(2);
+        expect(routeOf("/charts/embed/vue", upstreams)?.port).toBe(2);
     });
 
     it("send nothing else anywhere", () => {
@@ -85,10 +84,10 @@ describe("the dev proxy", () => {
 
     async function proxy(): Promise<number> {
         const react = await upstream("react");
-        const second = await upstream("other");
+        const second = await upstream("vue");
         const server = createDevProxy([
             { prefix: "/charts/embed/react/", port: react },
-            { prefix: "/charts/embed/other/", port: second },
+            { prefix: "/charts/embed/vue/", port: second },
         ]);
         const port = await freePort();
         await new Promise<void>((resolve) =>
@@ -105,12 +104,10 @@ describe("the dev proxy", () => {
         );
         expect(react.headers.get("x-upstream")).toBe("react");
         expect(await react.text()).toBe("react /charts/embed/react/?id=basic");
-        const other = await fetch(
-            `http://localhost:${port}/charts/embed/other/manifest.json`,
+        const vue = await fetch(
+            `http://localhost:${port}/charts/embed/vue/manifest.json`,
         );
-        expect(await other.text()).toBe(
-            "other /charts/embed/other/manifest.json",
-        );
+        expect(await vue.text()).toBe("vue /charts/embed/vue/manifest.json");
         const elsewhere = await fetch(`http://localhost:${port}/elsewhere`);
         expect(elsewhere.status).toBe(404);
     });
@@ -120,7 +117,7 @@ describe("the dev proxy", () => {
         const reply = await new Promise<string>((resolve, reject) => {
             const socket = connect(port, "localhost", () => {
                 socket.write(
-                    "GET /charts/embed/other/ HTTP/1.1\r\nHost: localhost\r\nUpgrade: echo\r\nConnection: Upgrade\r\n\r\n",
+                    "GET /charts/embed/vue/ HTTP/1.1\r\nHost: localhost\r\nUpgrade: echo\r\nConnection: Upgrade\r\n\r\n",
                 );
             });
             let received = "";
@@ -128,11 +125,11 @@ describe("the dev proxy", () => {
                 received += data;
                 if (
                     received.includes("\r\n\r\n") &&
-                    !received.includes("other:")
+                    !received.includes("vue:")
                 ) {
                     socket.write("ping");
                 }
-                if (received.includes("other:ping")) {
+                if (received.includes("vue:ping")) {
                     socket.end();
                     resolve(received);
                 }
@@ -140,7 +137,7 @@ describe("the dev proxy", () => {
             socket.on("error", reject);
         });
         expect(reply).toMatch(/^HTTP\/1\.1 101 Switching Protocols/);
-        expect(reply).toContain("other:ping");
+        expect(reply).toContain("vue:ping");
     });
 });
 
@@ -164,7 +161,7 @@ describe("site:dev", () => {
     });
 
     it("runs each framework's app dev server, which serves the packages' sources", () => {
-        for (const framework of ["react"]) {
+        for (const framework of ["react", "vue"]) {
             const app = join(import.meta.dirname, "../../examples", framework);
             const manifest = JSON.parse(
                 readFileSync(join(app, "package.json"), "utf8"),

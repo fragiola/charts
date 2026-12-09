@@ -1,7 +1,8 @@
-// The pages' code is compiled and run, never trusted: every titled `ts` / `tsx` block is written
-// out as the file its title names and type-checked against the packages' sources, and every
-// titled core module runs in Node against the real model (site/snippets.ts has the rules). The
-// AI and automation guide is held to the strictest one: all of its TypeScript runs.
+// The pages' code is compiled and run, never trusted: every titled `ts` / `tsx` / `vue` block is
+// written out as the file its title names and type-checked against the packages' sources (React's
+// and the core's by `tsc`, Vue's by `vue-tsc`), every titled core module runs in Node against the
+// real model, and the React and Vue components render once on the server (site/snippets.ts has
+// the rules). The AI and automation guide is held to the strictest one: all of its TypeScript runs.
 
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -11,13 +12,15 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readPages } from "../contract.ts";
 import {
     fileOf,
+    filesOf,
     importsOf,
-    isFile,
     isModule,
     isRunnable,
+    isVueModule,
     removeSnippets,
     SNIPPETS_DIR,
     type Snippet,
+    type SnippetFramework,
     snippetsOf,
     writeSnippets,
 } from "../snippets.ts";
@@ -42,8 +45,8 @@ for (const snippet of all) {
 const where = (snippet: Snippet) =>
     `${snippet.page}.mdx:${snippet.line}${snippet.title ? ` (${snippet.title})` : ""}`;
 
-/** What a module may import: the packages, React, and the files of its own page. */
-const PACKAGES = new Set([
+/** The core's entries: what a module of any framework may import. */
+const CORE = [
     "@fragiola/charts",
     "@fragiola/charts/canvas",
     "@fragiola/charts/webgl",
@@ -51,6 +54,30 @@ const PACKAGES = new Set([
     "@fragiola/charts/format",
     "@fragiola/charts/schema/chart.json",
     "@fragiola/charts/schema/commands.json",
+];
+
+/** What a Vue module may import: the core, the Vue package, Vue, and the files of its page. */
+const VUE_PACKAGES = new Set([
+    ...CORE,
+    "@fragiola/charts-vue",
+    "@fragiola/charts-vue/canvas",
+    "@fragiola/charts-vue/webgl",
+    "@fragiola/charts-vue/worker",
+    "@fragiola/charts-vue/format",
+    "vue",
+    "vue/server-renderer",
+]);
+
+/** The adapters: a block that imports one is that framework's code. */
+const ADAPTER =
+    /^@fragiola\/charts-(react|vue)(\/|$)|^(react|react-dom|vue)(\/|$)/;
+
+/** The pages about one adapter, whose blocks need no `<Framework>`. */
+const ONE_ADAPTER_PAGES = new Set(["api/vue"]);
+
+/** What a module may import: the packages, React, and the files of its own page. */
+const PACKAGES = new Set([
+    ...CORE,
     "@fragiola/charts-react",
     "@fragiola/charts-react/canvas",
     "@fragiola/charts-react/webgl",
@@ -62,11 +89,45 @@ const PACKAGES = new Set([
     "react-dom/server",
 ]);
 
+/** The compilers: TypeScript 7 for React and the core, vue-tsc (on TypeScript 6) for Vue. */
+const TSC = join(SITE, "node_modules/.bin/tsc");
+const VUE_TSC = join(SITE, "../packages/vue/node_modules/.bin/vue-tsc");
+
+/** A framework's project's type errors, each naming its page and its title ("" when none). */
+function typeErrors(compiler: string, framework: SnippetFramework): string {
+    const project = join(SNIPPETS_DIR, framework);
+    // a narrowed run (SNIPPET_PAGES) may have no file for this framework
+    if (filesOf(framework, all).length === 0) return "";
+    try {
+        execFileSync(compiler, ["-p", join(project, "tsconfig.json")], {
+            cwd: project,
+            encoding: "utf-8",
+            stdio: "pipe",
+        });
+        return "";
+    } catch (error) {
+        const failed = error as { stdout?: string; stderr?: string };
+        return `${failed.stdout ?? ""}${failed.stderr ?? ""}`.replaceAll(
+            `${project}/`,
+            "",
+        );
+    }
+}
+
+// a module that keeps the chart in the browser's storage reads it while rendering (React's and
+// Vue's): one storage for the whole file, removed after it
+const stored = new Map<string, string>();
 beforeAll(() => {
     writeSnippets(pages);
+    vi.stubGlobal("localStorage", {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => stored.delete(key),
+    });
 });
 afterAll(() => {
     removeSnippets();
+    vi.unstubAllGlobals();
 });
 
 describe("the pages' code blocks", () => {
@@ -75,52 +136,96 @@ describe("the pages' code blocks", () => {
         expect(all.filter(isModule).length).toBeGreaterThan(60);
     });
 
-    it("give every file a title that is unique on its page", () => {
+    it.skipIf(only.length > 0)("show Vue wherever they show React", () => {
+        expect(all.filter(isVueModule).length).toBeGreaterThan(60);
         for (const [page, snippets] of byPage) {
-            const titles = snippets.filter(isFile).map(({ title }) => title);
-            expect(
-                titles.filter(
-                    (title, index) => titles.indexOf(title) !== index,
-                ),
-                `${page}.mdx: a title names one file`,
-            ).toEqual([]);
-        }
-    });
-
-    it("import only the packages, React and the files of their own page", () => {
-        for (const snippet of all.filter(isModule)) {
-            const siblings = (byPage.get(snippet.page) ?? []).filter(isFile);
-            for (const specifier of importsOf(snippet.code)) {
-                const local =
-                    specifier.startsWith("./") &&
-                    siblings.some(
-                        ({ title = "" }) =>
-                            title === specifier.slice(2) ||
-                            title.replace(/\.tsx?$/, "") === specifier.slice(2),
-                    );
+            const react = snippets.filter(
+                (snippet) => snippet.framework === "react",
+            ).length;
+            const vue = snippets.filter(
+                (snippet) => snippet.framework === "vue",
+            ).length;
+            if (react > 0) {
                 expect(
-                    PACKAGES.has(specifier) || local,
-                    `${where(snippet)}: import "${specifier}"`,
-                ).toBe(true);
+                    vue,
+                    `${page}.mdx: React code and no Vue code`,
+                ).toBeGreaterThan(0);
             }
         }
     });
 
-    it("type-check against the packages' sources", () => {
-        let output = "";
-        try {
-            execFileSync(
-                "pnpm",
-                ["exec", "tsc", "-p", join(SNIPPETS_DIR, "tsconfig.json")],
-                { cwd: SITE, encoding: "utf-8", stdio: "pipe" },
-            );
-        } catch (error) {
-            const failed = error as { stdout?: string; stderr?: string };
-            output = `${failed.stdout ?? ""}${failed.stderr ?? ""}`;
+    it("hold an adapter's code inside its <Framework>, outside one only the core's", () => {
+        for (const snippet of all) {
+            if (snippet.framework !== undefined) continue;
+            if (ONE_ADAPTER_PAGES.has(snippet.page)) continue;
+            if (snippet.lang === "tsx" && snippet.title !== undefined) {
+                expect.fail(
+                    `${where(snippet)}: a React module outside <Framework name="react">`,
+                );
+            }
+            for (const specifier of importsOf(snippet.code)) {
+                expect(
+                    ADAPTER.test(specifier),
+                    `${where(snippet)}: imports "${specifier}" outside a <Framework>`,
+                ).toBe(false);
+            }
         }
-        // only the snippets' own errors: each one names its page and its title
-        expect(output.replaceAll(`${SNIPPETS_DIR}/`, "")).toBe("");
+    });
+
+    it("give every file a title that is unique on its page, in each framework", () => {
+        for (const [page, snippets] of byPage) {
+            for (const framework of ["react", "vue"] as const) {
+                const titles = filesOf(framework, snippets).map(
+                    ({ title }) => title,
+                );
+                expect(
+                    titles.filter(
+                        (title, index) => titles.indexOf(title) !== index,
+                    ),
+                    `${page}.mdx (${framework}): a title names one file`,
+                ).toEqual([]);
+            }
+        }
+    });
+
+    it("import only the packages, their framework and the files of their own page", () => {
+        const check = (
+            framework: SnippetFramework,
+            modules: Snippet[],
+            allowed: Set<string>,
+        ) => {
+            for (const snippet of modules) {
+                const siblings = filesOf(
+                    framework,
+                    byPage.get(snippet.page) ?? [],
+                );
+                for (const specifier of importsOf(snippet.code)) {
+                    const local =
+                        specifier.startsWith("./") &&
+                        siblings.some(
+                            ({ title = "" }) =>
+                                title === specifier.slice(2) ||
+                                title.replace(/\.tsx?$/, "") ===
+                                    specifier.slice(2),
+                        );
+                    expect(
+                        allowed.has(specifier) || local,
+                        `${where(snippet)}: import "${specifier}"`,
+                    ).toBe(true);
+                }
+            }
+        };
+        check("react", all.filter(isModule), PACKAGES);
+        check("vue", all.filter(isVueModule), VUE_PACKAGES);
+    });
+
+    it("type-check against the packages' sources (React's and the core's with tsc)", () => {
+        expect(typeErrors(TSC, "react")).toBe("");
     }, 180_000);
+
+    it("type-check against the packages' sources (Vue's with vue-tsc)", () => {
+        expect(typeErrors(VUE_TSC, "vue")).toBe("");
+    }, 300_000);
 
     it("parse as JSON where they say json, and validate where they are a chart document", async () => {
         const core = (await import(
@@ -197,17 +302,7 @@ describe("the React modules that render", () => {
             componentsOf(snippet.code).length > 0,
     );
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    // a module that keeps the chart in the browser's storage reads it while rendering
-    const stored = new Map<string, string>();
-    vi.stubGlobal("localStorage", {
-        getItem: (key: string) => stored.get(key) ?? null,
-        setItem: (key: string, value: string) => stored.set(key, value),
-        removeItem: (key: string) => stored.delete(key),
-    });
-    afterAll(() => {
-        error.mockRestore();
-        vi.unstubAllGlobals();
-    });
+    afterAll(() => error.mockRestore());
 
     it.skipIf(only.length > 0)("are found", () => {
         expect(modules.length).toBeGreaterThan(60);
@@ -271,6 +366,79 @@ describe("the React modules that render", () => {
                 }
                 expect(html, `${where(snippet)}: ${name}`).not.toBe("");
             }
+        });
+    }
+});
+
+// A Vue module is compiled above; this renders it once, on the server (Vue's `renderToString`, no
+// DOM needed): each single-file component that takes no props (no `defineProps`), alone, or
+// inside a chart when it is a part of one (it throws outside a root). A module with a `declare`
+// (the page's data, shown elsewhere) is compiled only.
+describe("the Vue modules that render", () => {
+    const modules = all.filter(
+        (snippet) =>
+            isVueModule(snippet) &&
+            snippet.lang === "vue" &&
+            !/\bdeclare\s/.test(snippet.code) &&
+            !/\bdefineProps\b/.test(snippet.code),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    afterAll(() => warn.mockRestore());
+
+    it.skipIf(only.length > 0)("are found", () => {
+        expect(modules.length).toBeGreaterThan(40);
+    });
+
+    for (const snippet of modules) {
+        it(`${where(snippet)} renders`, async () => {
+            const { createSSRApp, h } = await import("vue");
+            const { renderToString } = await import("vue/server-renderer");
+            const { Chart } = await import("@fragiola/charts-vue");
+            const module = (await import(
+                pathToFileURL(fileOf(snippet, "vue")).href
+            )) as { default: import("vue").Component };
+            const component = module.default;
+            // a part of a chart throws outside its parents: render it in a chart, inside the part
+            // it names (a crosshair, a series)
+            const inChart = (part: () => import("vue").VNode) => () =>
+                h(
+                    Chart.Root,
+                    {
+                        rows: [
+                            { x: 1, y: 2 },
+                            { x: 2, y: 3 },
+                        ],
+                        series: [{ kind: "line", x: "x", y: "y" }],
+                        width: 400,
+                        height: 200,
+                    },
+                    { default: () => h(Chart.Plot, null, { default: part }) },
+                );
+            const alone = () => h(component);
+            const tries = [
+                alone,
+                inChart(alone),
+                inChart(() => h(Chart.Crosshair, null, { default: alone })),
+                inChart(() => h(Chart.Series, null, { default: alone })),
+            ];
+            let html = "";
+            for (const [index, tried] of tries.entries()) {
+                try {
+                    const app = createSSRApp({ render: tried });
+                    app.config.errorHandler = (error) => {
+                        throw error;
+                    };
+                    html = await renderToString(app);
+                    break;
+                } catch (thrown) {
+                    const outside =
+                        /must be inside <Chart\.|must be inside the|inside <Chart\.Root>/.test(
+                            String(thrown),
+                        );
+                    if (!outside || index === tries.length - 1) throw thrown;
+                }
+            }
+            expect(html, where(snippet)).not.toBe("");
         });
     }
 });

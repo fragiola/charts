@@ -218,10 +218,13 @@ describe("what the pages name", () => {
 
     it("every command is in the core's catalogue", () => {
         // a quoted name is a command a snippet runs or a page tells the reader to run; a file
-        // title (`"chart.tsx"`) is not one
+        // title (`"chart.tsx"`, `"series.vue"`) is not one, nor a template's binding
+        // (`:series-id="series.id"`: an attribute's value)
         const commands = named(
-            /"((?:chart|axis|series|viewport|brush|selection|point|points|focus)\.[a-z]+)"/g,
-        ).filter(({ name }) => !/\.(tsx?|css|json|mdx?|html|js)$/.test(name));
+            /(?<!=)"((?:chart|axis|series|viewport|brush|selection|point|points|focus)\.[a-z]+)"/g,
+        ).filter(
+            ({ name }) => !/\.(tsx?|vue|css|json|mdx?|html|js)$/.test(name),
+        );
         expect(commands.length).toBeGreaterThan(20);
         for (const { path, name } of commands) {
             expect(COMMANDS.has(name), `${path}: ${name}`).toBe(true);
