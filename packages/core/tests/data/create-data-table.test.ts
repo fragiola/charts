@@ -118,6 +118,26 @@ describe("createDataTable from rows", () => {
             "/amount/1",
         ]);
     });
+
+    it("takes a date that is no instant as a gap, whatever the column's type", () => {
+        // found in review: a column read as categories threw a RangeError on it
+        const rows = [
+            { at: new Date(Number.NaN), value: 1 },
+            { at: new Date(Date.UTC(2026, 0, 2)), value: 2 },
+        ];
+        const table = createDataTable(rows);
+        expect(table.columns.at?.type).toBe("time");
+        expect([...(table.columns.at?.values ?? [])]).toEqual([
+            Number.NaN,
+            Date.UTC(2026, 0, 2),
+        ]);
+        const labels = createDataTable(rows, { types: { at: "category" } });
+        expect(labels.columns.at?.categories).toEqual([
+            "2026-01-02T00:00:00.000Z",
+        ]);
+        expect([...(labels.columns.at?.values ?? [])]).toEqual([Number.NaN, 0]);
+        expect(labels.issues).toEqual([]);
+    });
 });
 
 describe("createDataTable from columns", () => {

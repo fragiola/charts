@@ -59,7 +59,9 @@ function isGap(value: unknown): boolean {
     return (
         value === null ||
         value === undefined ||
-        (typeof value === "number" && Number.isNaN(value))
+        (typeof value === "number" && Number.isNaN(value)) ||
+        // a date that is no instant, as a number that is none
+        (value instanceof Date && Number.isNaN(value.getTime()))
     );
 }
 
