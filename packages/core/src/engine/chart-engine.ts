@@ -1151,10 +1151,20 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 chartLayout?.keymap?.(layout.direction) ??
                 keymapFor(layout.direction);
             const remap = (options as unknown as ChartEngineOptions).keymap;
+            // the app's function is not trusted to return entries: what is not a list is the
+            // defaults, and what is not an entry (an object with a key) is left out
+            const remapped: unknown = remap?.(defaults, layout.direction);
             keymapCache = {
                 direction: layout.direction,
-                keymap: remap
-                    ? Object.freeze([...remap(defaults, layout.direction)])
+                keymap: Array.isArray(remapped)
+                    ? Object.freeze(
+                          remapped.filter(
+                              (entry): entry is KeymapEntry =>
+                                  typeof entry === "object" &&
+                                  entry !== null &&
+                                  typeof entry.key === "string",
+                          ),
+                      )
                     : defaults,
             };
         }

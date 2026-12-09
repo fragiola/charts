@@ -460,6 +460,30 @@ describe("the engine's keyboard", () => {
         expect(model.get("focus")).toEqual({ level: "chart" });
     });
 
+    it("a remap that returns no list, or things that are no entries, breaks no key", () => {
+        const none = setup({ keymap: (() => undefined) as never });
+        expect(none.engine.get("keymap")).toHaveLength(20);
+        expect(none.press("ArrowRight").defaultPrevented).toBe(true);
+        expect(none.model.get("focus")).toMatchObject({ level: "series" });
+        const holes = setup({
+            keymap: ((defaults: readonly unknown[]) => [
+                null,
+                3,
+                { action: "next" },
+                { key: "x", action: "command", command: null },
+                ...defaults,
+            ]) as never,
+        });
+        expect(holes.engine.get("keymap")).toHaveLength(21);
+        expect(holes.engine.run("key", { key: "q" })).toMatchObject({
+            ok: false,
+            error: { code: "not_found" },
+        });
+        expect(holes.press("x").defaultPrevented).toBe(true);
+        expect(holes.press("ArrowRight").defaultPrevented).toBe(true);
+        expect(holes.model.get("focus")).toMatchObject({ level: "series" });
+    });
+
     it("wraps and remembers when the model is told to", () => {
         const { model, press } = setup({
             navigation: { wrap: true, remember: true },
