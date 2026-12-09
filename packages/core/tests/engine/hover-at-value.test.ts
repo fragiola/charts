@@ -13,6 +13,7 @@ import {
     createChartModel,
 } from "../../src/model/create-chart-model.ts";
 import { createFixture } from "../fixtures/chart.ts";
+import { createFakeHost, fakeElement } from "../fixtures/fake-host.ts";
 
 /** A chart of 1 000 points a second apart, measured without a DOM. */
 function chart(size: { width: number; height: number }, insets: Insets) {
@@ -237,5 +238,68 @@ describe("the sync recipe: subscribe and run, no shared layout", () => {
         ]);
         b.model.run("viewport.reset", { axisId: "x" });
         expect(a.model.get("viewport")).toEqual({});
+    });
+});
+
+describe("a hover placed by values keeps its values", () => {
+    /** An attached engine on the fixture, 1000 × 400, with frames the test runs. */
+    function attached() {
+        const { model, data } = createFixture();
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: WIDE });
+        engine.adapter.attach(fakeElement());
+        return { model, data, engine, fake };
+    }
+    const pixelOfX = (engine: ChartEngine, value: number) => {
+        const scale = engine.get("view").axisBy.x?.scale;
+        if (!scale || scale.kind === "band") throw new Error("no scale");
+        return scale.map(value);
+    };
+
+    it("finds the pixel of the same values after a zoom", () => {
+        const { model, engine, fake } = attached();
+        engine.run("hover-at-value", { values: { x: 500_000 } });
+        expect(engine.get("hover")?.target?.x).toBe(500_000);
+        model.run("viewport.zoom", { axisId: "x", domain: [400_000, 800_000] });
+        fake.frame();
+        const hover = engine.get("hover");
+        expect(hover?.x).toBeCloseTo(pixelOfX(engine, 500_000), 6);
+        expect(hover?.target?.x).toBe(500_000);
+        expect(engine.get("hover-values")?.x).toBeCloseTo(500_000, 3);
+        // out of view: no hover; back in view: the same values again
+        model.run("viewport.zoom", { axisId: "x", domain: [600_000, 800_000] });
+        fake.frame();
+        expect(engine.get("hover")).toBeNull();
+        model.run("viewport.reset", { axisId: "x" });
+        fake.frame();
+        expect(engine.get("hover")?.target?.x).toBe(500_000);
+    });
+
+    it("finds the pixel again after a resize", () => {
+        const { engine, fake } = attached();
+        engine.run("hover-at-value", { values: { x: 250_000 } });
+        fake.resize({ width: 600, height: 300 });
+        fake.frame();
+        expect(engine.get("hover")?.x).toBeCloseTo(
+            pixelOfX(engine, 250_000),
+            6,
+        );
+        expect(engine.get("hover")?.target?.x).toBe(250_000);
+    });
+
+    it("a hover by pixel or clear-hover forgets the values", () => {
+        const { model, engine, fake } = attached();
+        engine.run("hover-at-value", { values: { x: 500_000 } });
+        engine.run("hover-at", { x: 300, y: 200 });
+        model.run("viewport.zoom", { axisId: "x", domain: [400_000, 800_000] });
+        fake.frame();
+        // the pixel stays the pixel: the value under it changed
+        expect(engine.get("hover")?.x).toBe(300);
+        engine.run("hover-at-value", { values: { x: 500_000 } });
+        engine.run("clear-hover");
+        model.run("viewport.reset", { axisId: "x" });
+        fake.frame();
+        expect(engine.get("hover")).toBeNull();
     });
 });

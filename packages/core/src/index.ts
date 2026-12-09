@@ -194,6 +194,7 @@ export {
     type KeyAction,
     type KeymapEntry,
     type KeyPress,
+    type KeyWalk,
     keyBinding,
     keymapFor,
     keymapOf,
@@ -357,6 +358,7 @@ export {
     stackSeries,
 } from "./stack/stack-series.ts";
 export {
+    appendJoin,
     joinSeries,
     type SeriesJoin,
     type TableColumn,

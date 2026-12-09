@@ -187,6 +187,87 @@ describe("brush, selection and point commands", () => {
         expect(model.get("selection")).toEqual([]);
     });
 
+    it("removes points from the selection, leaving out those not selected", () => {
+        const model = createChartModel(DOCUMENT);
+        const a1 = { seriesId: "a", index: 1 };
+        const b2 = { seriesId: "b", index: 2 };
+        const c3 = { seriesId: "c", index: 3 };
+        model.run("selection.set", { points: [a1, b2, c3] });
+        expect(
+            model.run("selection.remove", {
+                points: [b2, { seriesId: "a", index: 9 }],
+            }),
+        ).toEqual({ ok: true, value: { points: [a1, c3] } });
+        expect(model.get("selection")).toEqual([a1, c3]);
+        // nothing to remove: the same state, no new selection
+        const before = model.get("chart-state");
+        expect(model.run("selection.remove", { points: [b2] }).ok).toBe(true);
+        expect(model.get("chart-state")).toBe(before);
+        // a hidden series' points can be removed; an unknown series is refused
+        model.run("series.hide", { seriesId: "c" });
+        expect(model.run("selection.remove", { points: [c3] }).ok).toBe(true);
+        expect(
+            model.run("selection.remove", {
+                points: [a1, { seriesId: "z", index: 0 }],
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "not_found", path: "/points/1/seriesId" },
+        });
+        expect(model.get("selection")).toEqual([a1]);
+    });
+
+    it("toggles points: the selected leave, the others join at the end", () => {
+        const model = createChartModel(DOCUMENT);
+        const a1 = { seriesId: "a", index: 1 };
+        const b2 = { seriesId: "b", index: 2 };
+        const c3 = { seriesId: "c", index: 3 };
+        model.run("selection.set", { points: [a1, b2] });
+        expect(model.run("selection.toggle", { points: [c3, a1, c3] })).toEqual(
+            { ok: true, value: { points: [b2, c3] } },
+        );
+        expect(model.is("point-selected", a1)).toBe(false);
+        expect(model.is("point-selected", c3)).toBe(true);
+        model.run("selection.toggle", { points: [a1] });
+        expect(model.get("selection")).toEqual([b2, c3, a1]);
+        // a hidden series' point is refused, and nothing changes
+        model.run("series.hide", { seriesId: "b" });
+        expect(
+            model.run("selection.toggle", {
+                points: [a1, { seriesId: "b", index: 0 }],
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "refused", path: "/points/1/seriesId" },
+        });
+        expect(
+            model.check("selection.toggle", {
+                points: [{ seriesId: "z", index: 0 }],
+            }),
+        ).toMatchObject({ ok: false, error: { code: "not_found" } });
+        expect(model.get("selection")).toEqual([b2, c3, a1]);
+    });
+
+    it("lists selection.remove and selection.toggle with their schemas", () => {
+        const model = createChartModel(DOCUMENT);
+        const names = model.get("commands").map((command) => command.name);
+        expect(names).toEqual(
+            expect.arrayContaining(["selection.remove", "selection.toggle"]),
+        );
+        expect(
+            model.dispatch({
+                command: "selection.toggle",
+                payload: { points: [{ seriesId: "a" }] },
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: {
+                code: "invalid_payload",
+                path: "/payload/points/0/index",
+            },
+        });
+    });
+
     it("refuses points of a hidden series, and unknown series", () => {
         const model = createChartModel(DOCUMENT);
         model.run("series.hide", { seriesId: "b" });
@@ -460,5 +541,28 @@ describe("the bus", () => {
         stop();
         model.run("series.show", { seriesId: "a" });
         expect(events).toHaveLength(1);
+    });
+});
+
+describe("point.focus", () => {
+    it("refuses an index outside the series' data, when the model has a data store", () => {
+        const { model, data } = createFixture(10);
+        expect(model.run("point.focus", { seriesId: "a", index: 9 }).ok).toBe(
+            true,
+        );
+        expect(model.run("point.focus", { seriesId: "a", index: 10 })).toEqual({
+            ok: false,
+            error: {
+                code: "refused",
+                message: 'Series "a" has no point 10',
+                path: "/index",
+            },
+        });
+        expect(model.get("focused-point")).toEqual({ seriesId: "a", index: 9 });
+        // a series with no values has no point
+        data.delete("b");
+        expect(model.can("point.focus", { seriesId: "b", index: 0 })).toBe(
+            false,
+        );
     });
 });

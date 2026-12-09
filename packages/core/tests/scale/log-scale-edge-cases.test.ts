@@ -149,6 +149,71 @@ describe("a log axis in a chart", () => {
         ]);
     });
 
+    it("bars in the unnamed stack (barMode: stacked) on a log axis are refused like a named stack", () => {
+        const bars = (
+            barMode: "stacked" | "grouped",
+            swapped = false,
+        ): ChartDocument => ({
+            version: 1,
+            axes: [
+                {
+                    id: "c",
+                    dimension: swapped ? "y" : "x",
+                    scale: "band",
+                    categories: ["a", "b"],
+                    barMode,
+                },
+                { id: "v", dimension: swapped ? "x" : "y", scale: "log" },
+            ],
+            series: ["a", "b"].map((id) => ({
+                id,
+                kind: "bar" as const,
+                xAxisId: swapped ? "v" : "c",
+                yAxisId: swapped ? "c" : "v",
+            })),
+        });
+        // said once, on the band axis' barMode
+        expect(validateChart(bars("stacked"))).toEqual([
+            {
+                path: "/axes/0/barMode",
+                message: "must not stack bars on a log axis",
+            },
+        ]);
+        // horizontal bars: the value axis is x
+        expect(validateChart(bars("stacked", true))).toEqual([
+            {
+                path: "/axes/0/barMode",
+                message: "must not stack bars on a log axis",
+            },
+        ]);
+        expect(validateChart(bars("grouped"))).toEqual([]);
+        expect(validateChart(bars("grouped", true))).toEqual([]);
+        // by command: the edit that would stack them is refused, naming its field
+        const model = createChartModel(bars("grouped"));
+        expect(
+            model.check("axis.set", { axisId: "c", barMode: "stacked" }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "refused", path: "/barMode" },
+        });
+        const linear = createChartModel({
+            ...bars("stacked"),
+            axes: [
+                bars("stacked").axes[0] as ChartDocument["axes"][number],
+                { id: "v", dimension: "y", scale: "linear" },
+            ],
+        });
+        expect(
+            linear.check("axis.set", { axisId: "v", scale: "log" }),
+        ).toMatchObject({
+            ok: false,
+            error: {
+                code: "refused",
+                issues: [{ path: "/axes/0/barMode" }],
+            },
+        });
+    });
+
     it("an extent that reaches zero is a validation issue with its path, not a throw", () => {
         expect(validateChart(document({ extent: [0, 100] }))).toEqual([
             {

@@ -82,7 +82,7 @@ render after it (the legend's items, the data table).
 | --- | --- | --- |
 | `zoomed` | `boolean` | an axis is zoomed or panned away from its full extent |
 | `panning` | `boolean` | a pan drag is under way |
-| `brushing` | `boolean` | a brush drag is under way |
+| `brushing` | `boolean` | a brush drag, or a drag of the brush's body or of a handle, is under way |
 | `zooming` | `boolean` | a wheel or pinch zoom is under way |
 | `hovering` | `boolean` | the pointer is over the plot |
 | `focused` | `boolean` | the plot has the DOM focus |
@@ -100,7 +100,7 @@ render after it (the legend's items, the data table).
 | `data-focus-visible` | present while it has the focus from the keyboard |
 | `data-focus-level` | `"chart"`, `"series"` or `"point"` |
 | `data-panning` | present during a pan drag |
-| `data-brushing` | present during a brush drag |
+| `data-brushing` | present during a brush drag, or a drag of the brush's body or of a handle |
 | `data-zooming` | present during a wheel or pinch zoom |
 | `role` | `"group"`, unless you pass another |
 | `tabIndex` | `0`, unless you pass another |
@@ -125,15 +125,17 @@ middleware sees it, and undo and persistence record it like any other change.
 | gesture | what it does | command |
 | --- | --- | --- |
 | Wheel, pinch | zooms the zoom axis around the pointer | `viewport.zoom`, as transient steps while the wheel turns, then one finished command |
-| Drag | pans the zoom axis (with `dragAction="brush"`: brushes) | `viewport.pan`, as transient steps, then one finished command on release |
+| Drag | pans the zoom axis (with `dragAction="brush"`: brushes) | `viewport.pan`, as transient steps, then one finished command on release; on a log axis `viewport.zoom` to the domain moved by a ratio, so the axis stays as far zoomed |
 | Shift and drag | brushes (with `dragAction="brush"`: pans) | `brush.set`, as transient steps, then one finished command on release |
 | Click on a point | selects it; with Shift, Ctrl or Cmd, adds it to the selection | `selection.set`, `selection.add` |
 | Click on no point | clears the selection | `selection.clear` |
 | Double click | shows the whole range again | `viewport.reset` |
 | Pointer move | hovers the nearest point: the crosshair and the tooltip follow | none: the hover is the engine's view state |
 
-A transient step is a commit with `event.transient` set: undo and persistence usually skip those
-and record the finished one. The axis the gestures act on is `zoomAxisId` of the root, and the
+A press on the brush's region or on one of its handles is not the plot's: it moves the brush
+and starts no pan and no new brush (see [Chart.Brush](/docs/api/brush)); a double click on the
+region still resets the view. A transient step is a commit with `event.transient` set: undo and
+persistence usually skip those and record the finished one. The axis the gestures act on is `zoomAxisId` of the root, and the
 brush's axes are `brushAxisIds`. See [Zoom, pan and brush](/docs/guides/zoom-pan-brush).
 
 ### Keyboard
@@ -148,10 +150,13 @@ prop of the root changes.
 | Home, End | the first or last series | the first or last point in view |
 | Ctrl+Home, Ctrl+End | the first or last series | the first or last point of the series |
 | Page Up, Page Down | the previous or next series | a tenth of the view back or forward |
-| Enter, Space | opens the series: its points | selects the point, or adds it to the selection |
-| Escape | back to the chart | back to the series |
+| Enter, Space | drills in: from the chart to a series, from a series to its points | selects the point, or adds it to the selection |
+| Escape | clears the brush when there is one, else back to the chart | clears the brush when there is one, else back to the series |
 
-`+` and `-` zoom, Shift with an arrow pans, and `?` emits the keymap as an announcement record,
+On a chart where every shown series is a horizontal bar, the points are walked as the rows are
+drawn: Down and Up move to the category below or above on screen (in place of Right and Left
+above), and Right and Left move across the series. `+` and `-` zoom, Shift with
+Left or Right pans (by a ratio on a log axis), and `?` emits the keymap as an announcement record,
 for your app to say or show. The moves run the focus
 commands (`focus.next`, `focus.previous`, `focus.in`, `focus.out`, …), so a script moves the focus
 the same way, and `model.get("focus")` says where it is. See [Keyboard](/docs/guides/keyboard) and
@@ -213,7 +218,7 @@ an `svg`.
 | field | type | description |
 | --- | --- | --- |
 | `panning` | `boolean` | a pan drag is under way |
-| `brushing` | `boolean` | a brush drag is under way |
+| `brushing` | `boolean` | a brush drag, or a drag of the brush's body or of a handle, is under way |
 | `zooming` | `boolean` | a wheel or pinch zoom is under way |
 | `pressing` | `boolean` | a drag that the chart's layout took is under way (`engine.is("pressing")`) |
 

@@ -28,9 +28,12 @@ the chart.
 - A key pressed on a control inside the plot (a brush handle, a button of yours) is that
   control's, and so is a key that is composing text. Alt is never the chart's.
 
-After the plot, Tab goes to the brush's two handles when there is a brush (sliders, see
+After the plot, Tab goes to the brush's two handles when there is a brush (and to its body when
+you make it `focusable`; sliders, see
 [Zoom, pan and brush](/docs/guides/zoom-pan-brush)), then to each legend item, then to the data
-table's scroll region, in the order you render them.
+table's scroll region, in the order you render them. A handle's keys move it over the axis' whole
+extent, not only the zoomed view, and a handle whose end is out of the view stays a tab stop,
+drawn at the plot's edge with `data-outside`.
 
 ## Three levels of focus
 
@@ -43,7 +46,8 @@ Inside the plot the focus is on one of three levels:
    in x order. Escape goes back up, one level at a time.
 
 Hidden series, series with no data and points with no value are skipped. A point outside a
-zoomed view is panned into view by the same step that focuses it.
+zoomed view is panned into view by the same step that focuses it (a band whole, to the edge it
+came in from).
 
 ## The keys
 
@@ -62,13 +66,22 @@ The same key does the same kind of move at every level:
 | Escape | `out` | Clears the brush when there is one; else from a series back to the chart | Clears the brush when there is one; else back to the series |
 | `+` or `=` | `zoom-in` | Zooms the zoom axis in around the middle | Zooms in around the focused point |
 | `-` or `_` | `zoom-out` | Zooms out | Zooms out |
-| Shift+Right, Shift+Left | `pan-forward`, `pan-back` | Pans a tenth of the span shown | The same |
+| Shift+Right, Shift+Left | `pan-forward`, `pan-back` | Pans a tenth of the span shown (on a log axis, of its ratio) | The same |
 | `?` | `help` | Emits the keymap as a record, for you to say or show | The same |
 
 - **Right-to-left**: with `dir="rtl"` on the root the x axes are mirrored, and so are the keys.
   Left moves to the next point (towards larger x) and Right to the previous one, with and without
   Shift. See [Right-to-left](/docs/guides/rtl).
-- **Tab is never bound**, even after a remap: it is how the keyboard leaves the chart.
+- **A reversed x axis** (the zoom axis with `reversed: true`) mirrors the keys the same way, so an
+  arrow moves the way it points; in a right-to-left page the two cancel out.
+- **Horizontal bars** (every shown series a horizontal bar, on band axes that read the same way)
+  put their categories down the y axis, top-down in their rows' order, so Down and Up walk them
+  in screen order: Down is the next category, the one below (Up on a reversed band axis, which
+  reads bottom-up), and Right and Left (mirrored in a right-to-left page) move across the series.
+  Shift with Right or Left still pans the zoom axis, their value axis.
+- **Tab is never bound**, even after a remap: it is how the keyboard leaves the chart. Nor is
+  Enter, Space or Escape with Shift or Ctrl: a remapped entry that asks for one is never followed
+  and is left out of `engine.get("keymap")`, which lists only what the keys do.
 - Command counts as Ctrl. No default entry uses Alt, Insert or Caps Lock, the modifiers of screen
   readers, and none puts a modifier on Enter, Space or Escape.
 - A move that cannot move (Right on the last point) does nothing. With the `wrap` navigation
@@ -344,19 +357,25 @@ The legend item of the focused series carries `data-focused` too.
 
 ## Announcements are records
 
-Every change a screen reader user needs to hear becomes an **announcement record**: a plain
-object with a `kind`, the values of what changed and the commit's `meta`. Your formatter turns a
-record into a sentence, and an empty string says nothing.
+Every change a screen reader user needs to hear becomes an **announcement record**
+(`ChartAnnouncement`): a plain object with a `kind`, the values of what changed and the commit's
+`meta`. Your formatter (an `AnnounceFormatter`) turns a record into a sentence, and an empty
+string says nothing.
+
+### Announcement kinds
+
+Every record also carries `meta`, the commit's: who made the change (`{ source: "keyboard" }`
+for a key, `{ source: "data" }` for a stream, or your own tag).
 
 | `kind` | When | What it holds |
 | --- | --- | --- |
-| `series` | The focus arrived on a series | `seriesId`, its `position` among the `count` series the focus can be on, its `points`, its `x` and `y` extents, and the level it came `from` |
-| `focus` | The focus arrived on a point | `seriesId`, `index`, `x`, `y`, its `position` among the `count` points in x order, `selected`, and `from` |
-| `selection` | The selection changed | Its `size`, and the point `added` last with its values |
+| `series` | The focus arrived on a series | `seriesId`, its `position` (from 1) among the `count` series the focus can be on (shown, with data), its `points`, its `x` and `y` extents (gaps left out; `null` when it has no value), and the level it came `from` (`"chart"`, `"series"` or `"point"`) |
+| `focus` | The focus arrived on a point | `seriesId`, `index`, its values `x` and `y`, its `position` (from 1) among the `count` points in the order the keys walk them (x order; bars: category order), `selected`, the level it came `from`, and a layout's `fields` when its marks have other values |
+| `selection` | The selection changed | Its `size` now, and the point `added` last (`seriesId`, `index`, `x`, `y`, and `fields` when there are), absent when none was added |
 | `viewport` | The keyboard zoomed or panned | `axisId` and the shown `domain`, `null` when the whole extent is shown |
-| `clear` | The keyboard cleared the brush, or the focus went back to the chart | `what`: `"brush"` or `"focus"` |
-| `keymap` | The help key was pressed | The `keymap` |
-| `data` | A stream appended or updated points | Per series: `appended`, `dropped`, `length`, and the last point's `x` and `y` |
+| `clear` | The keyboard cleared the brush, or the focus went back to the chart (by the keyboard, or by `focus.out` whoever ran it) | `what`: `"brush"` or `"focus"` |
+| `keymap` | The help key was pressed | The `keymap`, as `engine.get("keymap")` lists it |
+| `data` | A stream appended or updated points (`data.append`, `data.update`), at most once per interval | `series`: per series, its `seriesId`, the points `appended`, the points `dropped` from the head, its `length` now, and its last point's `x` and `y` (absent when the series is empty) |
 
 A formatter is a `switch` on the kind. These sentences are one app's choice: write yours.
 

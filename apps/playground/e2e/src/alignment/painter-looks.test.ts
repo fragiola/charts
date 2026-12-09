@@ -2,11 +2,12 @@
 // through a canvas off the page, where the canvas painter has its own context: under forced
 // colours the three must paint the system colours the app's theme maps the series to, as the SVG
 // parts show them, and go back to the authored colours after. And a translucent stroke is blended
-// once per pixel: its joins and its ends are no darker than its straight runs.
+// once per pixel: its joins and its ends are no darker than its straight runs (Issue #36: a
+// dash falls on the same pixels on all three, and a `light-dark()` colour follows the scheme).
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import "../page-globals.ts";
 import { PLAYGROUND } from "../../../../../scripts/ports.ts";
-import { screenshotOf } from "./pixels.ts";
+import { compareStrokes, screenshotOf } from "./pixels.ts";
 
 /** How many pixels of a screenshot have each colour (`r,g,b`), and the darkest ink. */
 async function colours(page: Page, target: Locator) {
@@ -210,5 +211,75 @@ for (const [renderer, query] of [
         // half-transparent red on white: half the ink, never the three quarters of two layers
         expect(inked).toBeGreaterThan(2000);
         expect(ink).toBeLessThan(0.56);
+    });
+}
+
+test("canvas, webgl and worker draw a line's dash on the same pixels", async ({
+    page,
+}) => {
+    await page.emulateMedia({ colorScheme: "light", forcedColors: "none" });
+    const shots: Record<string, string> = {};
+    const inked: Record<string, number> = {};
+    for (const renderer of ["canvas", "webgl", "worker"]) {
+        for (const look of ["solid", "dashed"]) {
+            const plot = await open(
+                page,
+                `case=lines&only=one&renderer=${renderer}&look=${look}`,
+            );
+            inked[`${renderer} ${look}`] = (await colours(page, plot)).inked;
+            if (look === "dashed") shots[renderer] = await screenshotOf(plot);
+        }
+    }
+    console.log("dash ink", JSON.stringify(inked));
+    for (const renderer of ["canvas", "webgl", "worker"]) {
+        const solid = inked[`${renderer} solid`] as number;
+        const dashed = inked[`${renderer} dashed`] as number;
+        expect(solid).toBeGreaterThan(500);
+        // 6 on, 4 off: about six tenths of the ink, never the whole line
+        expect(dashed).toBeLessThan(solid * 0.8);
+        expect(dashed).toBeGreaterThan(solid * 0.4);
+    }
+    for (const renderer of ["webgl", "worker"]) {
+        const compared = await compareStrokes(
+            page,
+            shots.canvas as string,
+            shots[renderer] as string,
+            0,
+            "columns",
+            2,
+        );
+        console.log(`dash canvas ~ ${renderer}`, JSON.stringify(compared));
+        // the dashes start and end where the canvas' do, within a pixel of anti-aliasing (a
+        // solid line, or a dash out of phase, puts ink 2 pixels into a 4 pixel gap)
+        expect(compared.distance).toBeLessThanOrEqual(1);
+    }
+});
+
+for (const [renderer, id] of [
+    ["canvas", "grouped-bars"],
+    ["webgl", "grouped-bars"],
+    ["worker", "stacked-areas"],
+] as const) {
+    test(`${renderer}: a light-dark() colour follows the canvas' colour scheme`, async ({
+        page,
+    }) => {
+        await page.emulateMedia({ colorScheme: "light", forcedColors: "none" });
+        const plot = await open(
+            page,
+            `case=${id}&renderer=${renderer}&look=light-dark`,
+        );
+        const count = async (colour: string) =>
+            (await colours(page, plot)).counts[colour] ?? 0;
+        expect(await count("255,0,0")).toBeGreaterThan(200);
+        expect(await count("0,0,255")).toBe(0);
+        expect(
+            await page.evaluate(
+                () => window.__chartsChart?.painter?.get("unsupported") ?? [],
+            ),
+        ).toEqual([]);
+
+        await page.emulateMedia({ colorScheme: "dark", forcedColors: "none" });
+        await expect.poll(() => count("0,0,255")).toBeGreaterThan(200);
+        expect(await count("255,0,0")).toBe(0);
     });
 }

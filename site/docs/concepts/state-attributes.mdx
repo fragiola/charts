@@ -132,9 +132,12 @@ name is your `aria-label`.
 | `data-brushing` | `brush`, `brush-handle` | A brush drag is under way |
 | `data-dimension` | `brush-handle` | `x` or `y` |
 | `data-edge` | `brush-handle` | `start` or `end` of the range |
+| `data-outside` | `brush-handle` | Its end is outside the zoomed view: the handle is drawn at the plot's edge, and stays a tab stop |
 
 A brush handle is a `role="slider"` with `aria-orientation`, `aria-valuemin`, `aria-valuemax` and
-`aria-valuenow`; its name and its `aria-valuetext` are yours.
+`aria-valuenow`; its name and its `aria-valuetext` are yours. The brush's body takes the pointer
+(a drag on it moves the range), and with `focusable` it is a `role="slider"` too, with the same
+ARIA and a name of yours.
 
 ### Legend
 

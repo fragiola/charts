@@ -53,4 +53,5 @@ export {
     type SeriesTokens,
     TOKEN_NAMES,
 } from "./canvas/read-chart-tokens.ts";
+export type { ColorScheme } from "./canvas/resolve-light-dark.ts";
 export { type TraceContext, traceMark } from "./canvas/trace-mark.ts";

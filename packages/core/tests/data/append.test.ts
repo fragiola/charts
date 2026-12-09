@@ -52,7 +52,7 @@ describe("data.append", () => {
             ok: true,
             value: {
                 seriesId: "a",
-                revision: 3,
+                revision: 2,
                 appended: 2,
                 dropped: 0,
                 length: 5,
@@ -64,9 +64,9 @@ describe("data.append", () => {
         expect(stored?.length).toBe(5);
         expect(stored?.extent).toEqual({ x: [0, 4], y: [-1, 9] });
         expect(stored?.first).toBe(0);
-        // a revision per series
-        expect(data.revision("a")).toBe(3);
-        expect(data.revision("b")).toBe(2);
+        // a revision per series: the count of its own changes
+        expect(data.revision("a")).toBe(2);
+        expect(data.revision("b")).toBe(1);
         expect(data.revision()).toBe(3);
     });
 

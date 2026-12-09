@@ -103,7 +103,7 @@ A `CanvasPainter` has `get`, `run` and `destroy`. `PainterGetMap` types the keys
 | --- | --- | --- |
 | `"tokens"` | `ChartTokens` | the tokens as the painter read them last, for every series of the document |
 | `"paint-stats"` | `PaintStats` | what the last paints cost: a report for a performance harness |
-| `"unsupported"` | `readonly never[]` | always empty: the canvas painter draws every series of its kinds whole. The key the WebGL and worker painters answer, so code over any of the three reads the same one |
+| `"unsupported"` | `readonly never[]` | always empty: the canvas painter draws every series of its kinds whole. A series whose colour the context cannot parse is drawn in the canvas element's own `color`, as an SVG mark inherits it, and is not listed. The key the WebGL and worker painters answer, so code over any of the three reads the same one |
 
 `PainterActionMap` types the actions (`PainterAction` is the union of their names). Each returns
 a `CommandResult<null>`; an unknown action is answered with `unknown_command`, never thrown.
@@ -203,10 +203,10 @@ A `CrosshairPainter` has `get` (typed by `CrosshairPainterGetMap`), `run("repain
 
 ## The marks painter
 
-`createMarksPainter(options): MarksPainter` takes a `MarksPainterOptions` and paints a layout's
-marks (the
-slices, cells, nodes and links of a chart whose engine has a `layout`,
-[Layouts and marks](/docs/api/layouts-and-marks)) from the view's mark buffers, batched per look.
+`createMarksPainter(options): MarksPainter` takes a `MarksPainterOptions` and paints the marks
+of a chart whose engine was given a `layout` ([Layouts and marks](/docs/api/layouts-and-marks))
+from the view's mark buffers, batched per look. A cartesian chart's series are the canvas
+painter's.
 The look is the app's `style` function, one `MarkStyle` per mark. A viewport step repaints from
 the buffers under the step's transform: every mark when the step can draw them all, else a stable
 sample, and the exact frame blends in at rest (at once under `prefers-reduced-motion`). The React
@@ -232,12 +232,15 @@ A `MarkStyle` is a mark's look; an absent fill or stroke is not filled or not st
 | `stroke` | `string` | the stroke colour |
 | `lineWidth` | `number` | the stroke's width in CSS pixels |
 | `opacity` | `number` | the mark's opacity, 0 to 1 |
+| `dash` | `readonly number[]` | the stroke's dash, lengths in CSS pixels as `setLineDash` takes them (an odd list repeated); absent or empty: solid. A path starts the list again. Both marks painters draw it; the WebGL one draws up to 16 lengths (an odd list counts twice), a longer list solid |
 
 A `MarksPainter` has `get`, `run` and `destroy`, as the series painters have.
 `get("paint-stats")` (the one key of `MarksPainterGetMap`) returns a `MarksPaintStats`.
 `MarksPainterActionMap` types the actions (`MarksPainterAction` is the union of their names):
 `run("repaint")` paints now and reads the style function again, and
-`run("set-style", { style })` takes another style function. `MarksPaintStats` counts `paints`, the last frame's `marks` and
+`run("set-style", { style })` takes another style function. The colours of a `MarkStyle` are the
+app's values, handed to the context as they are: the marks painters do not resolve `light-dark()`
+(the style function picks the branch itself). `MarksPaintStats` counts `paints`, the last frame's `marks` and
 `batches`, `paintMs`, gesture steps (`exactSteps`, `sampledSteps`, `stepMarks`, `stepMarksTotal`,
 `stepLevel`, `stepBudget`), `progressiveFrames` and their `chunks`, `blends`, `overlayPaints` and
 whether an exact frame is still `pending`.
@@ -248,10 +251,12 @@ In token mode a mark's look comes from CSS custom properties on the canvas eleme
 theme change only and never per frame. The names, the cascade and how a theme sets them are in
 [Tokens](/docs/concepts/tokens); these are the functions and types the painters read them with.
 
-`readChartTokens(style: TokenSource, seriesIds: readonly string[]): ChartTokens` reads the tokens
-of these series from a computed style. `seriesIds` are the document's series in order: a series'
-index is its place in them, from 1. A series' token is looked up by its id, then by its index,
-then chart-wide.
+`readChartTokens(style: TokenSource, seriesIds: readonly string[], scheme?: ColorScheme): ChartTokens`
+reads the tokens of these series from a computed style. `seriesIds` are the document's series in
+order: a series' index is its place in them, from 1. A series' token is looked up by its id, then
+by its index, then chart-wide. A value written with `light-dark()` takes its branch for `scheme`
+(the canvas element's colour scheme, `CanvasHost.colorScheme`; default `"light"`).
+`ColorScheme` is `"light" | "dark"`.
 
 `ChartTokens`:
 
@@ -297,6 +302,7 @@ from globals, and a test passes its own. `canvasHostOf(element)` is the default 
 | `parseColor(value)` | optional: any CSS colour as an `Rgba`, or `undefined` |
 | `reducedMotion()` | optional: whether the page asks for reduced motion; the exact frame then replaces a gesture's sampled step at once instead of blending in |
 | `readStyle(element)` | the element's computed style, as a `TokenSource` (read on a theme change only) |
+| `colorScheme(element)` | optional: the scheme the element is drawn in, `"light"` or `"dark"` (its computed `color-scheme`, and `prefers-color-scheme` where it allows both): the branch of a `light-dark()` token the canvas, WebGL, worker and crosshair painters take. Without it, the light one. A `<meta name="color-scheme">` does not set an element's computed `color-scheme`: set the property in CSS (on the canvas or an ancestor) for a dark branch |
 | `createCanvas(width, height)` | optional: an `OffPageCanvas` for the painter's copy of its last exact frame. Without it the painter never previews |
 
 | type | what it is |
@@ -316,8 +322,8 @@ from globals, and a test passes its own. `canvasHostOf(element)` is the default 
 transform), so a zoom or a pan uploads nothing. Scatter points are sprites in the point shapes, a
 line is a capsule per segment with round joins and ends, an area is a strip to its base under its
 line, a bar is a rectangle snapped to device pixels. It reads the same tokens as the canvas
-painter. A line is drawn solid: a series whose `dash` token asks for a dash is drawn without it
-and listed in `painter.get("unsupported")`. A lost context is restored, uploaded again and
+painter. A line's (and an area's edge) `dash` is drawn as the canvas draws it: measured along the
+line in CSS pixels and started again after a gap. A lost context is restored, uploaded again and
 repainted. The React component is [ChartWebgl](/docs/api/painter-components#chartwebgl).
 
 ```ts title="webgl-painter.ts"
@@ -354,7 +360,7 @@ export function dispose() {
 | `engine` | `ChartEngine` | the engine whose view is painted |
 | `model` | `ChartModel` | the model: the document's series and the selection |
 | `canvas` | `WebglCanvas` | the canvas to draw on |
-| `data` | `ChartData` | the chart's data store. With it an append uploads its tail alone (a straight, unstacked line, area or scatter on axes that are not log ones); without it, and for every other series, a change of the data uploads the series again |
+| `data` | `ChartData` | the chart's data store. With it an append or an update uploads its tail alone: the store's own slots as they are, and a series the painter derives (a curve, `connectGaps`, a stack, a log axis) from the first slot whose value changed, a dropped head kept in place. Without it the painter cannot prove the store's slots unchanged: a change uploads the series again, and a big series keeps its last whole upload drawn until the new one is whole |
 | `host` | `WebglHost` | default: the canvas' window |
 | `kind` | `SeriesKind \| readonly SeriesKind[]` | only the series of these kinds; default: every kind |
 
@@ -372,7 +378,7 @@ without the part named, for the app to give to another renderer.
 | field | type | description |
 | --- | --- | --- |
 | `seriesId` | `string` | the series |
-| `reason` | `"point-size" \| "dash"` | `"point-size"`: a scatter whose points are larger, in device pixels, than the largest point the driver draws; the series is left out. `"dash"`: a line or an area whose `dash` token asks for a dashed stroke; the series is drawn solid |
+| `reason` | `"color" \| "point-size" \| "dash"` | `"color"`: a series whose colour is not one the page parses (an invalid value, a gradient's name); the series is left out (`drawn: false`), never drawn in a colour it was not given. A `light-dark()` colour is resolved first and is not listed. `"point-size"`: a scatter whose points are larger, in device pixels, than the largest point the driver draws; the series is left out. `"dash"`: a line or an area whose `dash` token lists more than 16 lengths (an odd list counts twice, as it is repeated), more than the WebGL program holds; the series is drawn solid (`drawn: true`). A shorter dash is drawn and not listed |
 | `drawn` | `boolean` | whether the series is drawn all the same, without the part named |
 
 `WebglPainterActionMap` (`WebglPainterAction` is the union of its names) has the canvas
@@ -380,7 +386,7 @@ painter's `"repaint"` and `"refresh-tokens"`, each with no payload. `destroy()` 
 and frees the GPU buffers.
 
 `WebglPaintStats`: `paintMs` (the last paint's CPU time) and `paints`; `uploads`, `uploadMs`,
-`tailUploads` and `tailSlots` (appends that uploaded their tail alone); the last paint's `points`
+`tailUploads` and `tailSlots` (changes that uploaded their tail alone); the last paint's `points`
 and `segments`; `pending` (a big series is still uploading: the frames that follow draw more of
 it); `tokenMs`, `tokenReads`, `contextLosses`; and `supported`, `false` when the page has no
 WebGL2, in which case nothing is drawn.
@@ -466,7 +472,7 @@ export function dispose() {
 | --- | --- | --- |
 | `"tokens"` | `ChartTokens` | the tokens as read last |
 | `"paint-stats"` | `WorkerPaintStats` | what the last paints cost, and where they ran |
-| `"unsupported"` | `readonly WorkerUnsupported[]` | the series of the painter's kinds it does not draw, as the view is now: a `WorkerUnsupported` (`{ seriesId, reason: "bars", drawn: false }`) for each bar series. The same array while nothing about them changes |
+| `"unsupported"` | `readonly WorkerUnsupported[]` | the series of the painter's kinds it does not draw, as the view is now: a `WorkerUnsupported` (`{ seriesId, reason, drawn: false }`) for each bar series (`"bars"`) and each series whose colour is not one the page parses (`"color"`, never drawn in a colour it was not given). The same array while nothing about them changes |
 
 `WorkerPainterActionMap` (`WorkerPainterAction` is the union of its names) has `"repaint"` and
 `"refresh-tokens"`, each with no payload. `destroy()` stops listening and terminates the worker

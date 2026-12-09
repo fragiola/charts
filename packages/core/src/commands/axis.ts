@@ -14,6 +14,7 @@ import {
     fail,
     nextState,
 } from "./define-command.ts";
+import { refitAxis } from "./viewport.ts";
 
 /** The state without an axis' zoom, follow flag and brush range (its units changed, or it left). */
 export function withoutAxisView(state: ChartState, axisId: string): ChartState {
@@ -71,7 +72,7 @@ export const axisAdd = defineCommand({
 export const axisSet = defineCommand({
     name: "axis.set",
     description:
-        "Change an axis: its scale or any of its options (extent, nice, tick count, categories, bar mode, band paddings, stack offset and order, time zone, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units. Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending).",
+        "Change an axis: its scale or any of its options (extent, nice, reversed, tick count, categories, bar mode, band paddings, stack offset and order, time zone, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units; a new extent, categories or minimum span keep the zoom inside the axis' rules at once (moved inside the extent, widened to the minimum span, reset when it covers the whole extent). Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending).",
     payloadSchema: {
         type: "object",
         properties: {
@@ -83,7 +84,7 @@ export const axisSet = defineCommand({
         additionalProperties: false,
     },
     resultSchema: axisDescriptorSchema,
-    reduce: (state, payload) => {
+    reduce: (state, payload, context) => {
         const { axisId, ...patch } = payload;
         const index = state.axes.findIndex((axis) => axis.id === axisId);
         const current = state.axes[index];
@@ -104,13 +105,18 @@ export const axisSet = defineCommand({
                 state.axes.map((entry, i) => (i === index ? axis : entry)),
             ),
         });
-        return appliedIfValid(
-            axis,
-            axis.scale === current.scale
-                ? edited
-                : withoutAxisView(edited, axisId),
-            `/axes/${index}`,
-        );
+        if (axis.scale !== current.scale) {
+            return appliedIfValid(
+                axis,
+                withoutAxisView(edited, axisId),
+                `/axes/${index}`,
+            );
+        }
+        const outcome = appliedIfValid(axis, edited, `/axes/${index}`);
+        // a smaller extent, fewer categories or a wider minimum span hold the zoom at once
+        return outcome.ok
+            ? applied(axis, refitAxis(outcome.state, axisId, context))
+            : outcome;
     },
 });
 

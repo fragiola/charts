@@ -174,8 +174,10 @@ What a stack does with its values:
 - **A hidden series leaves the pile**: the layers above close the gap. The value axis keeps the
   extent of the whole stack, hidden series included, so toggling a series from the legend does
   not rescale the chart.
-- **A stack is measured from zero**, which a log axis does not have: a command that would put a
-  stacked series on a log axis is refused.
+- **A stack is measured from zero**, which a log axis does not have: a document with a stacked
+  series on a log axis is invalid, and a command that would make one is refused, a named `stack`
+  or bars stacked by `barMode: "stacked"` alike. The issue's path names the series' `stack`, or
+  the band axis' `barMode` (`/axes/<i>/barMode`).
 
 ## Horizontal bars
 
@@ -223,6 +225,17 @@ In a document, a horizontal bar's values are its `x`, one per category, and its 
 indexes. `orientation: "horizontal"` or `"vertical"` on the series says it outright when the axes
 do not. Grouping and stacking work the same along the other dimension, and a bar carries
 `data-orientation`.
+
+The categories read top-down, in their order: a band y axis runs down the page, the first
+category on top and, in a group, the first series above the others. `reversed: true` on the
+band axis turns it bottom-up; on the value axis, the bars grow from the right. The data table
+starts in the order the chart shows them: ascending, or descending when the band axis is
+reversed. The keys follow the screen too: Down and Up walk the categories, Right and Left move
+across the series (see [Keyboard](/docs/guides/keyboard#the-keys)).
+
+```json
+{ "id": "y", "dimension": "y", "scale": "band", "categories": ["Brazil", "Portugal"], "reversed": true }
+```
 
 ## The band's options
 
@@ -468,10 +481,13 @@ export function Revenue(props: { onPick: (points: readonly PointRef[]) => void }
 
 The selection is controlled here (`selection` with `onSelectionChange`); leave both out and the
 root keeps it, or seed it with `defaultSelection`. Commands change it from anywhere:
-`"selection.set"`, `"selection.add"` and `"selection.clear"`.
+`"selection.set"`, `"selection.add"`, `"selection.remove"`, `"selection.toggle"` and
+`"selection.clear"`.
 
-Bars are also keyboard targets like any point: the arrows walk the bars of a series, Up and Down
-cross to the same category of the next series, and `Chart.FocusIndicator` rings the focused one.
+Bars are also keyboard targets like any point: on vertical bars Right and Left walk the bars of
+a series and Down and Up cross to the same category of the next series; on horizontal bars the
+two pairs swap, so Down and Up walk the categories in screen order. `Chart.FocusIndicator` rings
+the focused one.
 
 <Cards>
 <Card title="Scatter" href="/examples/scatter" description="A point per row from two number fields: the fourth mark of the family." />

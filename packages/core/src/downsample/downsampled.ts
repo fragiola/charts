@@ -16,13 +16,13 @@ export interface DownsampleOptions {
     /** min-max: buckets across the range (one per pixel column); LTTB: the points to keep */
     readonly buckets: number;
     /**
-     * points kept past each end of the range (min-max; default 1, a straight line's entering
-     * segment; 2 for a smooth curve, whose shape there depends on one point more)
+     * points kept past each end of the range (default 1, a straight line's entering segment; 2
+     * for a smooth curve, whose shape there depends on one point more)
      */
     readonly margin?: number;
     /**
-     * the line runs over its missing points (min-max): a gap past an end does not count as the
-     * point kept there
+     * the line runs over its missing points: a gap past an end does not count as the point kept
+     * there
      */
     readonly connectGaps?: boolean;
 }

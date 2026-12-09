@@ -104,7 +104,9 @@ Style it by the part names, and colour each item by its series' index:
   series that do not share their x values.
 - `scope="axis"`: every visible series' point at the pointer's place on the category or x axis,
   in the series' order. Right for lines, areas and bars over a shared axis. A scatter series is
-  left out of the list unless its point is the one under the pointer.
+  left out of the list unless its point is the one under the pointer, and so is a series with no
+  point at that place: one whose x values do not reach it on a continuous axis (never its nearest
+  point, however far), or with no value at that category on a band axis.
 
 Give both parts the same scope, so the markers on screen are the points the tooltip lists.
 
@@ -180,7 +182,9 @@ export const tooltip = (
 );
 ```
 
-The tooltip measures itself after each render, so content of any size is placed right.
+The tooltip measures itself after each render, and again on its own `ResizeObserver` when its
+content changes size with no render of the tooltip (your component's state, an image, a web
+font that loads), so content of any size is placed right.
 
 ### A readout outside the plot
 
@@ -342,6 +346,10 @@ look is tokens on the element:
     --charts-crosshair-marker-fill: Canvas;
 }
 ```
+
+A colour token may be a `light-dark()` pair: the painter takes the branch of the canvas element's
+computed `color-scheme`, as the marks' painters do (see
+[Theming](/docs/guides/theming#light-dark-in-a-token)).
 
 A `paint` function draws it yourself instead of the tokens. The canvas is decoration, hidden from
 assistive technology: the tooltip, the focus indicator and everything a screen reader meets stay

@@ -67,11 +67,12 @@ Add an axis: its `dimension` ("x" or "y") and its `scale` ("linear", "time" for 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | no |  |
-| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction, y up |
+| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either |
 | `scale` | `"linear" \| "time" \| "band" \| "log"` | yes | how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm |
 | `extent` | `[number, number]` | no | the full domain [start, end]; absent: the extent of the data on this axis |
 | `minSpan` | `number` | no | the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band) |
 | `nice` | `boolean` | no | widen the unzoomed domain to round tick values |
+| `reversed` | `boolean` | no | run the axis against its usual direction: an x axis from the end of the reading direction, a value y axis from the top, a band y axis from the bottom (its usual order is top-down, the first category on top) |
 | `timeZone` | `string` | no | a time axis' own zone when it is not the chart's: an IANA name, "UTC" or "local" |
 | `tickCount` | `integer` | no | about how many ticks to show (default: from the plot's size) |
 | `categories` | `string[]` | no | a band axis' categories, in order |
@@ -88,11 +89,12 @@ Add an axis: its `dimension` ("x" or "y") and its `scale` ("linear", "time" for 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | yes |  |
-| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction, y up |
+| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either |
 | `scale` | `"linear" \| "time" \| "band" \| "log"` | yes | how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm |
 | `extent` | `[number, number]` | no | the full domain [start, end]; absent: the extent of the data on this axis |
 | `minSpan` | `number` | no | the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band) |
 | `nice` | `boolean` | no | widen the unzoomed domain to round tick values |
+| `reversed` | `boolean` | no | run the axis against its usual direction: an x axis from the end of the reading direction, a value y axis from the top, a band y axis from the bottom (its usual order is top-down, the first category on top) |
 | `timeZone` | `string` | no | a time axis' own zone when it is not the chart's: an IANA name, "UTC" or "local" |
 | `tickCount` | `integer` | no | about how many ticks to show (default: from the plot's size) |
 | `categories` | `string[]` | no | a band axis' categories, in order |
@@ -111,7 +113,7 @@ model.dispatch({"command":"axis.add","payload":{"id":"wind","dimension":"y","sca
 
 ### `axis.set`
 
-Change an axis: its scale or any of its options (extent, nice, tick count, categories, bar mode, band paddings, stack offset and order, time zone, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units. Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending).
+Change an axis: its scale or any of its options (extent, nice, reversed, tick count, categories, bar mode, band paddings, stack offset and order, time zone, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units; a new extent, categories or minimum span keep the zoom inside the axis' rules at once (moved inside the extent, widened to the minimum span, reset when it covers the whole extent). Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending).
 
 **Payload**
 
@@ -122,6 +124,7 @@ Change an axis: its scale or any of its options (extent, nice, tick count, categ
 | `extent` | `[number, number] \| null` | no | the full domain [start, end]; absent: the extent of the data on this axis; null removes it (back to the default) |
 | `minSpan` | `number \| null` | no | the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band); null removes it (back to the default) |
 | `nice` | `boolean \| null` | no | widen the unzoomed domain to round tick values; null removes it (back to the default) |
+| `reversed` | `boolean \| null` | no | run the axis against its usual direction: an x axis from the end of the reading direction, a value y axis from the top, a band y axis from the bottom (its usual order is top-down, the first category on top); null removes it (back to the default) |
 | `timeZone` | `string \| null` | no | a time axis' own zone when it is not the chart's: an IANA name, "UTC" or "local"; null removes it (back to the default) |
 | `tickCount` | `integer \| null` | no | about how many ticks to show (default: from the plot's size); null removes it (back to the default) |
 | `categories` | `string[] \| null` | no | a band axis' categories, in order; null removes it (back to the default) |
@@ -138,11 +141,12 @@ Change an axis: its scale or any of its options (extent, nice, tick count, categ
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | yes |  |
-| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction, y up |
+| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either |
 | `scale` | `"linear" \| "time" \| "band" \| "log"` | yes | how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm |
 | `extent` | `[number, number]` | no | the full domain [start, end]; absent: the extent of the data on this axis |
 | `minSpan` | `number` | no | the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band) |
 | `nice` | `boolean` | no | widen the unzoomed domain to round tick values |
+| `reversed` | `boolean` | no | run the axis against its usual direction: an x axis from the end of the reading direction, a value y axis from the top, a band y axis from the bottom (its usual order is top-down, the first category on top) |
 | `timeZone` | `string` | no | a time axis' own zone when it is not the chart's: an IANA name, "UTC" or "local" |
 | `tickCount` | `integer` | no | about how many ticks to show (default: from the plot's size) |
 | `categories` | `string[]` | no | a band axis' categories, in order |
@@ -366,7 +370,7 @@ model.dispatch({"command":"series.toggle","payload":{"seriesId":"rain"}});
 
 ### `series.focus`
 
-Focus a series: the keyboard's focus goes to the series level, on that series (its summary is announced). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).
+Focus a series: the keyboard's focus goes to the series level, on that series (the engine emits a series announcement record). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).
 
 **Payload**
 
@@ -586,6 +590,48 @@ model.run("selection.add", {"points":[{"seriesId":"rain","index":3}]});
 model.dispatch({"command":"selection.add","payload":{"points":[{"seriesId":"rain","index":3}]}});
 ```
 
+### `selection.remove`
+
+Remove points from the selection; a point that is not selected is ignored, and a hidden series is accepted. A series the chart does not have is not_found.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `points` | `object[]` | yes | a point of a series: its index in the series' data |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `points` | `object[]` | yes | a point of a series: its index in the series' data |
+
+```ts
+model.run("selection.remove", {"points":[{"seriesId":"temperature","index":12}]});
+model.dispatch({"command":"selection.remove","payload":{"points":[{"seriesId":"temperature","index":12}]}});
+```
+
+### `selection.toggle`
+
+Toggle points: each selected one leaves the selection, each other one joins it at the end (a point given twice is toggled once). Points of hidden series are refused.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `points` | `object[]` | yes | a point of a series: its index in the series' data |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `points` | `object[]` | yes | a point of a series: its index in the series' data |
+
+```ts
+model.run("selection.toggle", {"points":[{"seriesId":"rain","index":3}]});
+model.dispatch({"command":"selection.toggle","payload":{"points":[{"seriesId":"rain","index":3}]}});
+```
+
 ### `selection.clear`
 
 Select nothing.
@@ -607,7 +653,7 @@ model.dispatch({"command":"selection.clear","payload":{}});
 
 ### `point.focus`
 
-Focus a point (series id and index): the keyboard's focus goes to the point level, on that point. A point of a hidden series cannot be focused. To move from the focused point, use the focus.* commands.
+Focus a point (series id and index): the keyboard's focus goes to the point level, on that point. A point of a hidden series, or an index past the series' data, cannot be focused. To move from the focused point, use the focus.* commands.
 
 **Payload**
 

@@ -8,8 +8,10 @@ import { pointPixels } from "./point-pixels.ts";
  * Every visible series' point at the hover's place: what a tooltip that lists all the series at
  * one x shows. The place is the hovered point's own value on each series' category or x axis
  * (the pointer's while no point is hovered); a bar series answers with the bar of the band
- * there, a horizontal one along y. Scatter series are left out but for the hovered point itself:
- * their points share no x. In the view's series order; empty when nothing is there.
+ * there, a horizontal one along y; a series on a continuous axis whose points do not reach the
+ * place (it starts after it or ends before it) has none. Scatter series are left out but for the
+ * hovered point itself: their points share no x. In the view's series order; empty when nothing
+ * is there.
  */
 export function hoverPoints(
     view: ChartView,
@@ -69,7 +71,12 @@ export function hoverPoints(
             // a category with no value draws no bar
             if (!series.bars.some((bar) => bar.index === index)) continue;
         } else {
-            index = nearestByX(stored.x, along.scale.invert(pixel), stored.y);
+            // a series whose points do not reach the place has no point there (never its
+            // nearest one, however far)
+            const place = along.scale.invert(pixel);
+            const extent = stored.extent?.x;
+            if (!extent || place < extent[0] || place > extent[1]) continue;
+            index = nearestByX(stored.x, place, stored.y);
             if (index < 0) continue;
         }
         const pixels = pointPixels(

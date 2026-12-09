@@ -1,4 +1,8 @@
-import type { ChartState, Viewport } from "../model/chart-types.ts";
+import type {
+    AxisDescriptor,
+    ChartState,
+    Viewport,
+} from "../model/chart-types.ts";
 import type { Range } from "../scale/range.ts";
 import { axisRangeSchema, rangeSchema } from "../schema/chart-schema.ts";
 import type { ViewportResult } from "./command-types.ts";
@@ -42,6 +46,18 @@ function wholeDomain(
         return [0, Math.max(1, axis.categories?.length ?? 0)];
     }
     return context.extentOf(axisId, state);
+}
+
+/** The narrowest domain an axis takes: its `minSpan`, else one band, else a share of its extent. */
+function minSpanOf(axis: AxisDescriptor, extentSpan: number | undefined) {
+    return (
+        axis.minSpan ??
+        (axis.scale === "band"
+            ? 1
+            : extentSpan !== undefined
+              ? extentSpan * DEFAULT_MIN_SPAN_SHARE
+              : 0)
+    );
 }
 
 /** The state with a viewport, and an axis in or out of the axes that follow their extent's end. */
@@ -100,13 +116,7 @@ function applyDomain(
     }
     const extent = wholeDomain(state, axisId, context);
     const extentSpan = extent ? extent[1] - extent[0] : undefined;
-    const minSpan =
-        axis.minSpan ??
-        (axis.scale === "band"
-            ? 1
-            : extentSpan !== undefined
-              ? extentSpan * DEFAULT_MIN_SPAN_SHARE
-              : 0);
+    const minSpan = minSpanOf(axis, extentSpan);
     if (end - start < minSpan) {
         return fail(
             "refused",
@@ -169,6 +179,62 @@ function applyDomain(
         result,
         withViewport(state, Object.freeze(viewport), axisId, following),
     );
+}
+
+/**
+ * An axis' zoom under its rules again, once its extent, categories or minimum span changed: at
+ * least its minimum span (widened around its middle), inside its extent (the whole extent: not
+ * zoomed), at the extent's end while it follows. A zoom the rules cannot hold any more (a log
+ * domain that would reach zero) is reset.
+ */
+export function refitAxis(
+    state: ChartState,
+    axisId: string,
+    context: ReduceContext,
+): ChartState {
+    const current = state.viewport[axisId];
+    const axis = state.axes.find((entry) => entry.id === axisId);
+    if (!current || !axis) return state;
+    const extent = wholeDomain(state, axisId, context);
+    const minSpan = minSpanOf(axis, extent ? extent[1] - extent[0] : undefined);
+    const span = Math.max(current[1] - current[0], minSpan);
+    const following = extent !== undefined && state.follow?.includes(axisId);
+    const middle = (current[0] + current[1]) / 2;
+    const requested: Range = following
+        ? [extent[1] - span, extent[1]]
+        : span > current[1] - current[0]
+          ? [middle - span / 2, middle + span / 2]
+          : current;
+    const outcome = applyDomain(
+        state,
+        axisId,
+        requested,
+        context,
+        following || undefined,
+    );
+    if (outcome.ok) return outcome.state;
+    const { [axisId]: _reset, ...rest } = state.viewport;
+    return withViewport(state, Object.freeze(rest), axisId, false);
+}
+
+/**
+ * A log axis' domain panned by a ratio: both ends multiplied by `e^by`, stopped at the extent's
+ * ends (when the extent is positive), so the axis stays as far zoomed as it was. What a pan of
+ * a log axis asks `viewport.zoom` for (a `viewport.pan` moves both ends by the same distance).
+ */
+export function logPanned(
+    domain: Range,
+    by: number,
+    extent: Range | undefined,
+): Range {
+    const from = Math.log(domain[0]);
+    const until = Math.log(domain[1]);
+    let step = by;
+    if (extent && extent[0] > 0 && extent[1] > 0) {
+        step = Math.min(step, Math.max(0, Math.log(extent[1]) - until));
+        step = Math.max(step, Math.min(0, Math.log(extent[0]) - from));
+    }
+    return [Math.exp(from + step), Math.exp(until + step)];
 }
 
 /** A viewport command's result, without what only `viewport.follow` answers. */

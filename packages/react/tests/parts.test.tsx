@@ -612,6 +612,48 @@ describe("the tooltip (review point 4)", () => {
         ]);
     });
 
+    it("is placed again when only its content changes size", () => {
+        sized(100, 40);
+        const observed: { callback?: () => void; target?: Element } = {};
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                constructor(callback: () => void) {
+                    observed.callback = callback;
+                }
+                observe(target: Element) {
+                    observed.target = target;
+                }
+                disconnect() {
+                    observed.target = undefined;
+                }
+            },
+        );
+        const into: Into = { current: null };
+        const { container, unmount } = render(
+            <Lines into={into}>
+                <Chart.Tooltip side="right" offset={12}>
+                    {() => null}
+                </Chart.Tooltip>
+            </Lines>,
+        );
+        act(() => {
+            into.current?.engine.run("hover-at", { x: 300, y: 190 });
+        });
+        const target = into.current?.engine.get("hover")?.target;
+        if (!target) throw new Error("no target");
+        const [tooltip] = part(container, "tooltip");
+        expect(observed.target).toBe(tooltip);
+        expect(at(tooltip)[1]).toBe(Math.round(target.py - 20));
+        // the app's content grew with no render of the tooltip: its observer places it again
+        sized(100, 80);
+        act(() => observed.callback?.());
+        expect(at(tooltip)[1]).toBe(Math.round(target.py - 40));
+        unmount();
+        expect(observed.target).toBeUndefined();
+        vi.unstubAllGlobals();
+    });
+
     it("flips when it would leave the plot, and never leaves it", () => {
         sized(100, 40);
         const into: Into = { current: null };
@@ -1246,10 +1288,14 @@ describe("the brush and its handles", () => {
         expect(end?.getAttribute("aria-valuenow")).toBe("400000");
         expect(start?.getAttribute("aria-valuemin")).toBe("0");
         expect(start?.getAttribute("aria-valuemax")).toBe("999000");
-        // the region takes no pointer, its handles do; no name of the adapter's
-        expect(brush?.getAttribute("pointer-events")).toBe("none");
+        // the region and its handles take the pointer; no name of the adapter's
+        expect(brush?.getAttribute("pointer-events")).toBe("all");
         expect(start?.getAttribute("pointer-events")).toBe("all");
         expect(start?.hasAttribute("aria-label")).toBe(false);
+        expect(start?.hasAttribute("data-outside")).toBe(false);
+        // the body is no tab stop unless the app asks
+        expect(brush?.hasAttribute("tabindex")).toBe(false);
+        expect(brush?.hasAttribute("role")).toBe(false);
     });
 
     it("a handle's slider ends are the axis' whole extent on a zoomed chart, its value text the app's", () => {
@@ -1288,10 +1334,125 @@ describe("the brush and its handles", () => {
             expect(now).toBeGreaterThanOrEqual(0);
             expect(now).toBeLessThanOrEqual(999_000);
         }
+        // drawn at the plot's left edge, where the range runs out of view: never off the plot
+        const plot = into.current?.engine.get("view").plot;
+        for (const handle of [start, end]) {
+            expect(handle?.hasAttribute("data-outside")).toBe(true);
+            const x = Number(handle?.getAttribute("x"));
+            expect(x + Number(handle?.getAttribute("width")) / 2).toBe(plot?.x);
+        }
+        const [brush] = part(container, "brush");
+        expect(brush?.getAttribute("width")).toBe("0");
         // the words are the app's, from the handle's state; without them there are none
         expect(start?.getAttribute("aria-valuetext")).toBe("start at 200 s");
         expect(end?.hasAttribute("aria-valuetext")).toBe(false);
         expect(start?.getAttribute("aria-label")).toBe("From");
+    });
+
+    it("the body drags the range, and with `focusable` is a slider whose keys move it", () => {
+        const into: Into = { current: null };
+        const { container } = render(
+            <Lines
+                into={into}
+                plot={
+                    <Chart.Brush
+                        focusable
+                        aria-label="Range"
+                        valueText={(state) =>
+                            `${state.view.ranges[0]?.range[0]} on`
+                        }
+                    />
+                }
+            />,
+        );
+        act(() => {
+            into.current?.model.run("brush.set", {
+                ranges: [{ axisId: "x", range: [200_000, 400_000] }],
+            });
+        });
+        const [brush] = part(container, "brush");
+        if (!brush) throw new Error("no brush");
+        expect(brush.getAttribute("role")).toBe("slider");
+        expect(brush.getAttribute("tabindex")).toBe("0");
+        expect(brush.getAttribute("aria-orientation")).toBe("horizontal");
+        expect(brush.getAttribute("aria-valuenow")).toBe("200000");
+        expect(brush.getAttribute("aria-valuemin")).toBe("0");
+        // the lower end goes as far as the range fits
+        expect(brush.getAttribute("aria-valuemax")).toBe("799000");
+        expect(brush.getAttribute("aria-valuetext")).toBe("200000 on");
+        act(() => {
+            fireEvent.keyDown(brush, { key: "End" });
+        });
+        const moved = into.current?.model.get("brush")?.ranges[0]?.range;
+        expect(moved?.[0]).toBeCloseTo(799_000, 3);
+        expect(moved?.[1]).toBe(999_000);
+        expect(Number(brush.getAttribute("aria-valuenow"))).toBeCloseTo(
+            799_000,
+            3,
+        );
+        expect(into.current?.model.get("focused-point")).toBeNull();
+        const press = (type: string, clientX: number) =>
+            act(() => {
+                brush.dispatchEvent(
+                    Object.assign(new Event(type, { bubbles: true }), {
+                        button: 0,
+                        pointerId: 1,
+                        clientX,
+                        clientY: 100,
+                    }),
+                );
+            });
+        press("pointerdown", 900);
+        press("pointermove", 800);
+        expect(into.current?.engine.is("brushing")).toBe(true);
+        expect(into.current?.engine.is("panning")).toBe(false);
+        press("pointerup", 800);
+        const [from, to] = into.current?.model.get("brush")?.ranges[0]
+            ?.range ?? [0, 0];
+        expect(from).toBeLessThan(799_000);
+        expect(to - from).toBeCloseTo(200_000, 3);
+    });
+
+    it("the focusable body's highest value on a log axis keeps the range's ratio", () => {
+        const into: Into = { current: null };
+        const { container } = render(
+            <Lines
+                into={into}
+                document={{
+                    ...LINES,
+                    axes: [
+                        {
+                            id: "x",
+                            dimension: "x",
+                            scale: "log",
+                            extent: [1, 1000],
+                        },
+                        { id: "y", dimension: "y", scale: "linear" },
+                    ],
+                }}
+                plot={<Chart.Brush focusable aria-label="Range" />}
+            />,
+        );
+        act(() => {
+            into.current?.model.run("brush.set", {
+                ranges: [{ axisId: "x", range: [10, 100] }],
+            });
+        });
+        const [brush] = part(container, "brush");
+        if (!brush) throw new Error("no brush");
+        // the body moves by ratio: its lower end goes as far as 1000 / 10
+        expect(Number(brush.getAttribute("aria-valuemax"))).toBeCloseTo(100, 6);
+        act(() => {
+            fireEvent.keyDown(brush, { key: "End" });
+        });
+        const [from, to] = into.current?.model.get("brush")?.ranges[0]
+            ?.range ?? [0, 0];
+        expect(to).toBe(1000);
+        expect(from).toBeCloseTo(100, 6);
+        expect(Number(brush.getAttribute("aria-valuenow"))).toBeCloseTo(
+            Number(brush.getAttribute("aria-valuemax")),
+            6,
+        );
     });
 
     it("a handle's keys move its end and never reach the plot", () => {

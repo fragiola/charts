@@ -5,6 +5,7 @@
 import { hostOf, type IdleBudget } from "../engine/chart-host.ts";
 import type { Rgba } from "../marks/mark-style.ts";
 import { normalizeColor } from "./normalize-color.ts";
+import { type ColorScheme, colorSchemeOf } from "./resolve-light-dark.ts";
 
 /** The part of a computed style the painter reads: custom properties. */
 export interface TokenSource {
@@ -52,6 +53,12 @@ export interface CanvasHost {
     reducedMotion?(): boolean;
     /** the element's computed style (read on a theme change only, never per frame) */
     readStyle(element: Element): TokenSource;
+    /**
+     * The colour scheme the element is drawn in (its computed `color-scheme`, and the page's
+     * `prefers-color-scheme` where it allows both): the branch of a `light-dark()` token the
+     * painters take. Optional: without it, the light one. Read on a theme change only.
+     */
+    colorScheme?(element: Element): ColorScheme;
     /**
      * A canvas off the page, for the painter's copy of its last exact frame (the zoom preview).
      * Without it the painter never previews.
@@ -176,6 +183,13 @@ export function canvasHostOf(element: Element): CanvasHost {
             view.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
             false,
         readStyle: (target) => view.getComputedStyle(target),
+        colorScheme: (target) =>
+            colorSchemeOf(
+                view.getComputedStyle(target).getPropertyValue("color-scheme"),
+                () =>
+                    view.matchMedia?.("(prefers-color-scheme: dark)").matches ??
+                    false,
+            ),
         createCanvas: (width, height) => {
             const surface = element.ownerDocument.createElement("canvas");
             surface.width = width;

@@ -89,7 +89,7 @@ export const seriesToggle = defineCommand({
 export const seriesFocus = defineCommand({
     name: "series.focus",
     description:
-        "Focus a series: the keyboard's focus goes to the series level, on that series (its summary is announced). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).",
+        "Focus a series: the keyboard's focus goes to the series level, on that series (the engine emits a series announcement record). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).",
     payloadSchema,
     resultSchema: {
         type: "object",

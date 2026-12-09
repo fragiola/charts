@@ -17,7 +17,7 @@ As soon as there is a `Chart.Plot`, with no option:
 | Gesture | What it does | Command |
 | --- | --- | --- |
 | Wheel | Zooms the zoom axis around the pointer | `viewport.zoom` |
-| Drag | Pans the zoom axis | `viewport.pan` |
+| Drag | Pans the zoom axis (a log axis by ratios: `viewport.zoom` to the moved domain) | `viewport.pan` |
 | Double click | Shows every axis' whole extent again | `viewport.reset` |
 | Shift + drag | Brushes a region | `brush.set` |
 | Pinch (two fingers) | Zooms around the middle of the two touches | `viewport.zoom` |
@@ -70,7 +70,12 @@ export function Scatter() {
 }
 ```
 
-Here a plain drag draws a rectangle and Shift + drag pans.
+Here a plain drag draws a rectangle and Shift + drag pans. Once a region is drawn, a press inside
+it moves that region instead of starting a new one (the `Chart.Brush` body takes the pointer, see
+[The brush](#the-brush)); a new region starts from a press outside it.
+
+A drag follows the pointer whichever way an axis runs: on an axis with `reversed: true` (or a
+mirrored x axis in a right-to-left page) the content still moves with the finger.
 
 ### Touch
 
@@ -155,6 +160,15 @@ if (model.is("viewport-zoomed")) throw new Error("still zoomed");
 
 Every command keeps a domain inside the axis' extent and above its minimum span (one band on a
 band axis; an axis' `minSpan` sets its own), and zooming out to the whole extent resets the axis.
+`viewport.pan` moves both ends by the same distance in the axis' units; a drag or Shift with an
+arrow on a log axis pans by a ratio instead (the engine runs `viewport.zoom` to the moved
+domain), so the axis stays as far zoomed as it was.
+
+The same rules hold when an axis changes: `axis.set` with a smaller `extent`, fewer categories or
+a wider `minSpan` refits that axis' zoom at once (widened about its middle to the minimum span,
+moved inside the extent, reset when it would cover all of it; a following axis stays at the
+extent's end). A zoom that still fits is left as it is, and brush ranges are not refitted.
+
 A command never throws: it returns `{ ok: false, error }` with the reason, and `model.can` and
 `model.check` answer without changing anything, which is how a button knows when to be disabled:
 
@@ -231,8 +245,15 @@ across the plot, a range on an x and on a y axis is a rectangle. It is document 
 (`model.get("brush")`), set by the brush drag or by `brush.set`, removed by `brush.clear` or by
 Escape on the plot. Its props on the root are `brush`, `defaultBrush` and `onBrushChange`.
 
-`Chart.Brush` draws the region as a `rect`, rendered only while there is a brush. It takes no
-pointer input. `Chart.BrushHandle` is a `rect` on one end of the region that moves that end:
+`Chart.Brush` draws the region as a `rect`, rendered only while there is a brush. Its body takes
+the pointer: a drag on it moves the drawn ranges (the first on each dimension) as they are,
+keeping their width inside their axes' whole extent and moving by whole bands on a band axis. A
+press inside it starts no pan and no new brush, with `dragAction="brush"` too, and a double click
+on it still resets the zoom. With `focusable` the body is also a `role="slider"` tab stop: its
+value is the first range's lower end, the arrows move it as they move a handle, Home and End take
+it to the extent's ends, and its name (`aria-label`) and `valueText` are yours, as a handle's are.
+It is off by default, because a slider must be named. `Chart.BrushHandle` is a `rect` on one end
+of the region that moves that end:
 
 ```tsx title="brushed.tsx"
 import {
@@ -298,8 +319,14 @@ plot in the tab order, `start` before `end` when you render them in that order:
 - The **name** is yours (`aria-label`), and so is the value's text: `valueText` returns the
   `aria-valuetext`, a formatted date or a category's name. Without it a screen reader reads the
   raw number.
-- Focused, an arrow moves the end by one hundredth of the plot, Shift with an arrow by a tenth,
-  Home and End go to the ends of the plot. A handle never crosses the other one.
+- Focused, an arrow moves the end by one hundredth of the plot, Shift with an arrow by a tenth
+  (in pixels, so a log axis moves by a ratio; on a band axis one band, and a tenth of the bands),
+  and Home and End go to the ends of the axis' whole extent: the keys move over that whole
+  extent, outside a zoomed view too. A handle keeps one keyboard step from the other end, for
+  keys and drags alike, and on a band axis its end snaps to the bands' edges. Alt, Ctrl and
+  Command with an arrow are left to the browser.
+- An end outside a zoomed view is drawn at the plot's edge on its side, with `data-outside`, and
+  stays a tab stop.
 - A drag of a handle is a gesture like the others: transient `brush.set` steps, then one commit.
 
 A handle is 8 pixels thick, centred on the range's end (`size`). On a rectangle, name the axis of
@@ -385,14 +412,20 @@ if (first.length > 1000) throw new Error("too many");
 model.run("brush.clear", {});
 ```
 
-A point counts when its value is inside every range the brush has on its series' axes. A missing
-value is never inside, and hidden series are left out.
+A point counts when its place (where it is drawn: a stacked series where its layer ends) is
+inside every range the brush has on its series' axes. A missing value is never inside, and hidden
+series are left out.
+
+In React, read the brush with `useChartSelector` and run `selection.set` in an effect when it
+changes, after the render rather than inside a model listener:
+
+<Example id="brush-select" />
 
 ## Selection
 
 The selection is a list of point references in the model (`model.get("selection")`), set by a
-click, by Enter and Space on a focused point, and by `selection.set`, `selection.add` and
-`selection.clear`. On the root it is `selection`, `defaultSelection` and `onSelectionChange`.
+click, by Enter and Space on a focused point, and by `selection.set`, `selection.add`,
+`selection.remove`, `selection.toggle` and `selection.clear`. On the root it is `selection`, `defaultSelection` and `onSelectionChange`.
 
 Show it with the state the parts already carry: a `Chart.Bar` and a `Chart.Point` have
 `data-selected`, and `Chart.SelectedPoints` renders only the selected points of a line, whatever

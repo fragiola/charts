@@ -154,6 +154,14 @@ export interface CommandMap<T extends ChartTypes = ChartTypes> {
         payload: SelectionPayload<T>;
         result: SelectionResult<T>;
     };
+    "selection.remove": {
+        payload: SelectionPayload<T>;
+        result: SelectionResult<T>;
+    };
+    "selection.toggle": {
+        payload: SelectionPayload<T>;
+        result: SelectionResult<T>;
+    };
     "selection.clear": { payload: Empty; result: SelectionResult<T> };
     "series.focus": {
         payload: { readonly seriesId: T["seriesId"] };

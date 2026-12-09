@@ -2,7 +2,12 @@ import { chartSchema } from "../schema/chart-schema.ts";
 import type { ValidationIssue } from "../schema/json-schema.ts";
 import { validateSchema } from "../schema/validate-schema.ts";
 import { isTimeZone } from "../time-zone/is-time-zone.ts";
-import type { SeriesKind } from "./chart-types.ts";
+import { barOrientation } from "./bar-orientation.ts";
+import type {
+    AxisDescriptor,
+    SeriesDescriptor,
+    SeriesKind,
+} from "./chart-types.ts";
 import { isCartesianKind, seriesNoun } from "./series-kinds.ts";
 
 /** Thrown by `createChartModel` for a document that is not valid; `issues` says what and where. */
@@ -30,6 +35,7 @@ interface ChartLike {
         readonly dimension: string;
         readonly scale: string;
         readonly extent?: readonly number[];
+        readonly barMode?: string;
     }[];
     readonly series: readonly {
         readonly id?: string;
@@ -37,6 +43,7 @@ interface ChartLike {
         readonly xAxisId?: string;
         readonly stack?: string;
         readonly yAxisId?: string;
+        readonly orientation?: string;
     }[];
     readonly viewport?: { readonly [axisId: string]: readonly number[] };
     readonly follow?: readonly string[];
@@ -112,6 +119,7 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
         }
     });
     const series = new Set<string>();
+    const stackedOnLog = new Set<string>();
     input.series.forEach((entry, index) => {
         if (entry.id !== undefined) {
             if (series.has(entry.id)) {
@@ -159,6 +167,30 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
                 path: `/series/${index}/stack`,
                 message: "must not pile on a log axis",
             });
+        } else if (entry.kind === "bar" && entry.stack === undefined) {
+            // the unnamed stack of a band axis' `barMode: "stacked"`: the same rule, said once
+            // on that axis' `barMode`
+            const horizontal =
+                barOrientation(
+                    entry as unknown as SeriesDescriptor,
+                    input.axes as unknown as readonly AxisDescriptor[],
+                ) === "horizontal";
+            const bandId = horizontal ? entry.yAxisId : entry.xAxisId;
+            const valueId = horizontal ? entry.xAxisId : entry.yAxisId;
+            const band = input.axes.findIndex((axis) => axis.id === bandId);
+            const path = `/axes/${band}/barMode`;
+            if (
+                band >= 0 &&
+                input.axes[band]?.barMode === "stacked" &&
+                axes.get(valueId ?? "")?.scale === "log" &&
+                !stackedOnLog.has(path)
+            ) {
+                stackedOnLog.add(path);
+                issues.push({
+                    path,
+                    message: "must not stack bars on a log axis",
+                });
+            }
         }
     });
     for (const [axisId, domain] of Object.entries(input.viewport ?? {})) {

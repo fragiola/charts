@@ -1,4 +1,5 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
     screenshotName,
@@ -7,6 +8,7 @@ import {
     VISUAL_EXAMPLES,
 } from "../e2e/visual-examples.ts";
 import { existingApps, loadExamples } from "../scripts/examples-lib.ts";
+import { playwrightImage } from "../scripts/visual.ts";
 import { THEMES } from "../src/themes/themes.ts";
 
 // The visual layer's list and images are kept by hand: this keeps them in step with the gallery.
@@ -39,5 +41,23 @@ describe("the visual layer", () => {
             expect(existsSync(dir), dir).toBe(true);
             expect(readdirSync(dir).sort(), app.framework).toEqual(expected);
         }
+    });
+
+    it("runs in the image of CI's E2E jobs (scripts/visual.ts)", () => {
+        const root = join(import.meta.dirname, "../../..");
+        const workflow = readFileSync(
+            join(root, ".github/workflows/ci.yml"),
+            "utf8",
+        );
+        for (const app of existingApps()) {
+            const image = playwrightImage(
+                readFileSync(
+                    join(root, "examples", app.framework, "package.json"),
+                    "utf8",
+                ),
+            );
+            expect(workflow, app.framework).toContain(`image: ${image}`);
+        }
+        expect(() => playwrightImage("{}")).toThrow();
     });
 });

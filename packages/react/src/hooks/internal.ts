@@ -50,14 +50,17 @@ export interface DataTableContextValue {
 }
 
 /**
- * @internal The field each series of a chart made from rows is placed along (its `x`; a
- * horizontal bar's `y`), by series id: the app's own name for a data table's first column.
- * Null for a chart from a document.
+ * @internal The app's own names for a data table's x column: the field each series of a chart
+ * made from rows is placed along (its `x`; a horizontal bar's `y`), by series id; and the axis
+ * ids the chart's document named (an axis it gave no `id` has one the model made up, which is
+ * no name of the app's). Null for a chart from a model: its ids are taken as the app's.
  */
-export const SourceFieldsContext = React.createContext<ReadonlyMap<
-    string,
-    string
-> | null>(null);
+export interface ColumnNames {
+    readonly fields: ReadonlyMap<string, string> | null;
+    readonly axes: ReadonlySet<string>;
+}
+
+export const ColumnNamesContext = React.createContext<ColumnNames | null>(null);
 
 /** The data table a header or a sort button is in. */
 export const DataTableContext =

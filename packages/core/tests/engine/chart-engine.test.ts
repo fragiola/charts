@@ -444,7 +444,13 @@ describe("the engine's surface", () => {
         expect(Object.isFrozen(engine)).toBe(true);
         // what only an adapter calls is under `adapter`
         expect(Object.keys(engine.adapter).sort()).toEqual(
-            ["attach", "attachBrushHandle", "destroy", "setLayout"].sort(),
+            [
+                "attach",
+                "attachBrushBody",
+                "attachBrushHandle",
+                "destroy",
+                "setLayout",
+            ].sort(),
         );
     });
 

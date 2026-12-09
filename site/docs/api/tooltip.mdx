@@ -80,7 +80,7 @@ attributes of a `div`.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `scope` | `"point" \| "axis"` | `"point"` | what it shows: `"point"`, the point under the pointer; `"axis"`, every visible series' point at that place (`state.points`) |
+| `scope` | `"point" \| "axis"` | `"point"` | what it shows: `"point"`, the point under the pointer; `"axis"`, every visible series' point at that place (`state.points`; a series with no point there is left out) |
 | `side` | `TooltipSide` | `"right"` | the side of the anchor it opens on: `"top"`, `"right"`, `"bottom"` or `"left"`. Physical sides: they do not mirror in RTL |
 | `align` | `TooltipAlign` | `"center"` | where it sits along that side: `"start"`, `"center"` or `"end"` |
 | `offset` | `number` | `8` | the gap between the anchor and the tooltip, in pixels |
@@ -88,7 +88,9 @@ attributes of a `div`.
 
 ### Placement
 
-The part measures its own element after each render and places it with `placeTooltip` (the core's
+The part measures its own element after each render, and whenever its size changes with no
+render of its own (content of yours that grows, an image that loads, a web font: it is observed
+through its window's `ResizeObserver`), and places it with `placeTooltip` (the core's
 pure function, on [Geometry and hit testing](/docs/api/geometry-and-hit)), in this order:
 
 1. **The anchor.** With `scope="point"`, the hovered point's pixels. With `scope="axis"`, the
@@ -115,7 +117,7 @@ carries a `data-charts-part` name for your CSS:
 | part | element | content |
 | --- | --- | --- |
 | `tooltip-title` | `div` | the place's value along the axis the series are laid on (a date, a category), written by the root's `format`. Rendered only when the root has a `format` |
-| `tooltip-item` | `div` | one per point of `state.points`, with `data-series-id`, `data-series-index`, `data-kind` (the series' kind) and `data-target` on the item of the point under the pointer |
+| `tooltip-item` | `div` | one per point of `state.points`, with `data-series-id`, `data-series-index`, `data-kind` (the series' kind) and `data-target` on the item of the target (the point under the pointer, or the first of `points`) |
 | `tooltip-marker` | `span` | an empty swatch for your CSS, hidden from assistive technology (`aria-hidden`) |
 | `tooltip-label` | `span` | the series' id, your own string. Name the series in a children function when its id is not its name |
 | `tooltip-value` | `span` | the point's value, written by the root's `format`. Rendered only when the root has a `format` |

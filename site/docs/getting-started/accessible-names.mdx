@@ -22,6 +22,7 @@ example's own code.
 | `Chart.Legend` | `role="group"` | `aria-label` |
 | `Chart.LegendItem` | A `button` with `aria-pressed` | Its text: the series' name |
 | `Chart.BrushHandle` | `role="slider"`, `aria-orientation`, `aria-valuenow`, `aria-valuemin`, `aria-valuemax` | `aria-label` for each handle, and `valueText` for `aria-valuetext` |
+| `Chart.Brush` with `focusable` | `role="slider"` on the body, its value the range's lower end | `aria-label`, and `valueText` for `aria-valuetext`. Without `focusable` the body is not a tab stop and needs no name |
 | `Chart.LiveRegion` | A polite, atomic `role="status"` region | `format`: the sentence for each announcement record |
 | `Chart.DataTable` | A native `table` with `aria-rowcount`, `aria-rowindex` and `aria-sort` | `caption`, the header cells' text, the cells' formatted values |
 | `Chart.Tooltip` | Its place beside the point | Its content. It follows the pointer; the keyboard's path to the same values is the live region |
@@ -237,8 +238,8 @@ export function Temperatures() {
 }
 ```
 
-`aria-describedby` takes several ids: the example above points at a paragraph an editor wrote
-(what the data means) and at the facts computed from the chart. Outside React the same data is
+`aria-describedby` takes several ids: the example at the top of this page points at a paragraph
+an editor wrote (what the data means) and at the facts computed from the chart. Outside React the same data is
 `engine.get("summary")`.
 
 ## The data table
@@ -294,7 +295,9 @@ export function TemperatureTable() {
 
 A table with no `header` and no children draws a default structure, labelled with the series ids
 and written by the root's `format`: enough to start, and the same rule as everywhere else, since
-an id is your string and the numbers are `Intl`'s.
+an id is your string and the numbers are `Intl`'s. The x column's default header is the rows' x
+field, or the x axis' id when your document gave one; an axis with no `id` of yours gets a
+nameless cell with no sort button, so pass `header` to name it.
 
 ## Checking the names
 

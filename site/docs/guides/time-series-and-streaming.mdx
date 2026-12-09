@@ -299,8 +299,12 @@ import { useSyncExternalStore } from "react";
 // inside Chart.Root
 export function LiveButton() {
     const { model } = useChart();
-    const following = useSyncExternalStore(model.subscribe, () =>
-        model.is("axis-following", { axisId: "time" }),
+    const isFollowing = () => model.is("axis-following", { axisId: "time" });
+    // the third getter is the server's: a page rendered there reads the same model
+    const following = useSyncExternalStore(
+        model.subscribe,
+        isFollowing,
+        isFollowing,
     );
     return (
         <button

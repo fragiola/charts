@@ -6,7 +6,10 @@
 // - fills: triangles (rect, arc, ribbon and candle or box bodies, polygon fans and covers);
 // - circles: one instanced quad per point, its disc or its ring shaded with an anti-aliased edge;
 // - segments: one instanced quad per stroke segment, a capsule as wide as the look's line (round
-//   caps and joins, as the canvas strokes them).
+//   caps and joins, as the canvas strokes them); a dashed look's segment also knows how far along
+//   its path it starts (`a_along`, CSS pixels), and keeps only what is near a dash (`DASH`).
+
+import { DASH } from "./webgl-programs.ts";
 
 const TRANSFORM = `
 uniform vec2 u_k;
@@ -80,11 +83,13 @@ in vec2 a_from;
 in vec2 a_fromOffset;
 in vec2 a_to;
 in vec2 a_toOffset;
+in float a_along;
 uniform float u_lineWidth;
 ${TRANSFORM}
 out vec2 v_point;
 flat out vec2 v_from;
 flat out vec2 v_to;
+flat out float v_start;
 void main() {
     vec2 from = cssOf(a_from) + a_fromOffset * u_size;
     vec2 to = cssOf(a_to) + a_toOffset * u_size;
@@ -100,6 +105,7 @@ void main() {
     v_point = css;
     v_from = from;
     v_to = to;
+    v_start = a_along;
     gl_Position = clipOf(css);
 }
 `;
@@ -111,12 +117,22 @@ uniform float u_lineWidth;
 in vec2 v_point;
 flat in vec2 v_from;
 flat in vec2 v_to;
+flat in float v_start;
 out vec4 color;
+${DASH}
 void main() {
     vec2 along = v_to - v_from;
-    float span = dot(along, along);
-    float t = span > 0.0 ? clamp(dot(v_point - v_from, along) / span, 0.0, 1.0) : 0.0;
-    float d = length(v_point - (v_from + along * t));
+    float span = length(along);
+    vec2 direction = span > 0.0 ? along / span : vec2(1.0, 0.0);
+    vec2 offset = v_point - v_from;
+    // where the fragment is along the segment and across it
+    float s = dot(offset, direction);
+    float across = dot(offset, vec2(-direction.y, direction.x));
+    // to the nearest point of the segment, or of a dash on it
+    float gap = u_dashCount > 0
+        ? dashDistance(v_start + s, v_start, v_start + span)
+        : max(max(-s, s - span), 0.0);
+    float d = length(vec2(gap, across));
     float coverage = clamp(u_lineWidth * 0.5 - d + 0.5, 0.0, 1.0);
     if (coverage <= 0.0) discard;
     float alpha = u_color.a * coverage;

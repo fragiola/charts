@@ -73,6 +73,11 @@ export const axisOptionSchemas = {
         type: "boolean",
         description: "widen the unzoomed domain to round tick values",
     },
+    reversed: {
+        type: "boolean",
+        description:
+            "run the axis against its usual direction: an x axis from the end of the reading direction, a value y axis from the top, a band y axis from the bottom (its usual order is top-down, the first category on top)",
+    },
     timeZone: {
         type: "string",
         minLength: 1,
@@ -138,7 +143,8 @@ const axisIdSchema = { type: "string", minLength: 1 } as const;
 
 const axisDimensionSchema = {
     enum: ["x", "y"],
-    description: "x runs along the inline direction, y up",
+    description:
+        "x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either",
 } as const;
 
 export const axisScaleSchema = {

@@ -743,3 +743,77 @@ describe("check says why", () => {
         }
     });
 });
+
+describe("axis.set holds the zoom to the axis' new rules at once", () => {
+    const model = () =>
+        createChartModel({
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear", extent: [0, 100] },
+                {
+                    id: "c",
+                    dimension: "y",
+                    scale: "band",
+                    categories: ["a", "b", "c", "d", "e", "f"],
+                },
+            ],
+            series: [],
+        });
+
+    it("a smaller extent moves the zoom inside it, or resets it when it covers it all", () => {
+        const chart = model();
+        chart.run("viewport.zoom", { axisId: "x", domain: [70, 90] });
+        chart.run("axis.set", { axisId: "x", extent: [0, 80] });
+        expect(chart.get("viewport").x).toEqual([60, 80]);
+        // at the end of the extent now: it follows it
+        expect(chart.is("axis-following", { axisId: "x" })).toBe(true);
+        chart.run("axis.set", { axisId: "x", extent: [60, 75] });
+        expect(chart.get("viewport").x).toBeUndefined();
+        expect(chart.is("axis-zoomed", { axisId: "x" })).toBe(false);
+    });
+
+    it("fewer categories move a band zoom inside the bands left", () => {
+        const chart = model();
+        chart.run("viewport.zoom", { axisId: "c", domain: [3, 5] });
+        chart.run("axis.set", {
+            axisId: "c",
+            categories: ["a", "b", "c", "d"],
+        });
+        expect(chart.get("viewport").c).toEqual([2, 4]);
+        chart.run("axis.set", { axisId: "c", categories: ["a", "b"] });
+        expect(chart.get("viewport").c).toBeUndefined();
+    });
+
+    it("a wider minimum span widens the zoom around its middle", () => {
+        const chart = model();
+        chart.run("viewport.zoom", { axisId: "x", domain: [40, 50] });
+        chart.run("axis.set", { axisId: "x", minSpan: 20 });
+        expect(chart.get("viewport").x).toEqual([35, 55]);
+        // and the same rule for the next zoom
+        expect(
+            chart.check("viewport.zoom", { axisId: "x", domain: [40, 50] }).ok,
+        ).toBe(false);
+    });
+
+    it("a following axis stays at its extent's end", () => {
+        const chart = model();
+        chart.run("viewport.zoom", { axisId: "x", domain: [80, 100] });
+        expect(chart.is("axis-following", { axisId: "x" })).toBe(true);
+        chart.run("axis.set", { axisId: "x", extent: [0, 200] });
+        expect(chart.get("viewport").x).toEqual([180, 200]);
+        expect(chart.get("follow")).toEqual(["x"]);
+    });
+
+    it("an edit that leaves the rules held changes no zoom", () => {
+        const chart = model();
+        chart.run("viewport.zoom", { axisId: "x", domain: [20, 40] });
+        const zoom = chart.get("viewport").x;
+        chart.run("axis.set", { axisId: "x", nice: true, extent: [0, 120] });
+        expect(chart.get("viewport").x).toBe(zoom);
+        // a domain whose middle floating point cannot hold stays as it is
+        chart.run("viewport.zoom", { axisId: "x", domain: [0.1, 0.3] });
+        const fraction = chart.get("viewport").x;
+        chart.run("axis.set", { axisId: "x", extent: [0, 110] });
+        expect(chart.get("viewport").x).toBe(fraction);
+    });
+});

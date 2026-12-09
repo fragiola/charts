@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { PLAYGROUND } from "../../../scripts/ports.ts";
+import { PLAYGROUND, reuseServer } from "../../../scripts/ports.ts";
 
 // the repository's root: the apps are built and served from there
 const root = join(import.meta.dirname, "..", "..", "..");
@@ -35,7 +35,8 @@ export default defineConfig({
             "pnpm --filter playground build && pnpm --filter playground preview",
         cwd: root,
         url: PLAYGROUND,
-        reuseExistingServer: !process.env.CI,
+        // a server already on the port is reused only when asked: it may be another worktree's
+        reuseExistingServer: reuseServer(),
         timeout: 180_000,
     },
 });

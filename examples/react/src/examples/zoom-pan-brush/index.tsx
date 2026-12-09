@@ -4,6 +4,7 @@ import {
     Chart,
     type ChartAxisState,
     type ChartBrushHandleState,
+    type ChartBrushState,
     type ChartDocument,
     type HoverTarget,
     type Tick,
@@ -18,8 +19,9 @@ import { Toolbar } from "./toolbar";
 // Zoom, pan and brush. The plot turns the wheel, a drag and a pinch into viewport commands; the
 // brush only marks a period, and what happens there is the app's: here a button zooms to it
 // (`viewport.fit` with `to: "brush"`). The brush's two ends are `Chart.BrushHandle`s: draggable,
-// and a slider each for the keyboard, named and worded by the app. A plain drag pans and Shift +
-// drag brushes; the switch swaps the two (`dragAction`).
+// and a slider each for the keyboard, named and worded by the app. The brushed period itself
+// drags to move it, and is a slider too (`focusable`). A plain drag pans and Shift + drag
+// brushes; the switch swaps the two (`dragAction`).
 
 type DragAction = "pan" | "brush";
 
@@ -62,6 +64,12 @@ const temperatureTick = (tick: Tick) => (
 
 /** What a screen reader says for a handle's value: the day, not its milliseconds. */
 const handleDay = (state: ChartBrushHandleState) => format.day(state.value);
+
+/** And for the brushed period as a whole: its first and last days. */
+const periodDays = (state: ChartBrushState) => {
+    const range = state.view.ranges[0]?.range;
+    return range ? `${format.day(range[0])} to ${format.day(range[1])}` : "";
+};
 
 const tooltipContent = (target: HoverTarget) => (
     <>
@@ -125,7 +133,12 @@ export default function ZoomPanBrush() {
                     <Chart.Axis axisId="temperature">
                         <Chart.AxisTicks>{temperatureTick}</Chart.AxisTicks>
                     </Chart.Axis>
-                    <Chart.Brush className={styles.brush} />
+                    <Chart.Brush
+                        focusable
+                        aria-label="Brushed period"
+                        valueText={periodDays}
+                        className={styles.brush}
+                    />
                     <Chart.BrushHandle
                         edge="start"
                         aria-label="Brushed period, first day"

@@ -22,9 +22,11 @@ The history below is app code. Copy it, and change it to fit your app.
 
 ## A history of views
 
-A step holds a view of the chart, a `ChartInteraction`: the zoomed domains, the brush, the
-selection and the hidden series. The history listens to the commits, keeps the view before each
-step, and on undo runs the commands that lead back to it.
+A step holds a view of the chart, a `ChartInteraction`: the zoomed domains, the zoomed axes that
+follow a stream's end, the brush, the selection and the hidden series. The history listens to the
+commits, keeps the view before each step, and on undo runs the commands that lead back to it
+(`restoreCommands` puts `viewport.follow` after the zooms, so an undone zoom also stops or starts
+following as it did).
 
 ```ts title="history.ts"
 import {
@@ -41,6 +43,8 @@ export const UNDO_META = { source: "undo" } as const;
 /** What a step rewinds: this app's choice. */
 const viewOf = (state: ChartState): ChartInteraction => ({
     viewport: state.viewport,
+    // the state has `follow` only while an axis follows: `[]` restores "following nothing"
+    follow: state.follow ?? [],
     brush: state.brush,
     selection: state.selection,
     hidden: state.series.filter((series) => series.hidden).map((series) => series.id),
@@ -189,7 +193,8 @@ The listener decides, and each line of it is a policy you can change:
   records the step at the last, so one undo takes back the whole gesture.
 - **Only what can be undone is a step.** `restoreCommands(event.after, view)` is empty when the
   commit moved nothing a view holds: a focus move, `selection.set` with the points
-  already selected. To leave the hidden series out of undo, leave `hidden` out of `viewOf`.
+  already selected. To leave the hidden series out of undo, leave `hidden` out of `viewOf`; a
+  field left out of a view is left as it is on the chart.
 - **Undo's own commands are marked.** They run with `meta: { source: "undo" }`, and the listener
   skips that source. Without the mark, every undo would record a step and redo could never work.
 - **The engine's commits are skipped.** When a stream grows, the engine keeps the viewport and

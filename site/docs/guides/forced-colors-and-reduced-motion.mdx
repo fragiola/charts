@@ -86,11 +86,11 @@ in the same block, with a point size the shape can be read at:
 
 | Cue | Token | `ChartCanvas` | `ChartWorkerCanvas` | `ChartWebgl` |
 | --- | --- | --- | --- | --- |
-| Dash | `--charts-dash`, or per series | Lines and areas' edges | Lines and areas' edges | Draws the line solid, and lists the series in `painter.get("unsupported")` with `reason: "dash"` |
+| Dash | `--charts-dash`, or per series | Lines and areas' edges | Lines and areas' edges | Lines and areas' edges (a list of more than 16 lengths is drawn solid, and listed in `painter.get("unsupported")` with `reason: "dash"`) |
 | Point shape | `--charts-point-shape`, or per series | Scatter points | Scatter points | Scatter points |
 
-When dashes carry meaning in your chart, draw its lines with the canvas or the worker painter, or
-in SVG.
+All three painters draw the dash along the line as the canvas strokes it, starting again after a
+gap. In SVG it is your `stroke-dasharray`.
 
 ### In SVG: your CSS and the `shape` prop
 

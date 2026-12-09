@@ -48,7 +48,7 @@ is computed again only for the range in view. What it means for your chart:
   the kept points would mean nothing. Zoom in until the points are fewer than the pixels and the
   series' `curve` is back.
 - **`Chart.Points` renders none while its series is downsampled**, or while it would draw more
-  than 5,000 points: an element per point is exactly the DOM the downsampling avoids. Points
+  than its `max` points (5,000 by default): an element per point is exactly the DOM the downsampling avoids. Points
   appear by themselves when the zoom leaves few enough in view. A large scatter is a painter's
   job.
 - A series says which case it is in: `series.downsampled` in the state of a series part.
@@ -93,7 +93,7 @@ moves every line of this table down.
 | Line, area | Any, with the main thread busy elsewhere | Worker | The page stays responsive; the lines refresh behind it |
 | Bar | Hundreds | **SVG** | An element per bar, with hover and selection state on each |
 | Bar | Thousands and more | **Canvas** | An element per bar is what gets slow; the canvas traces a series as one path |
-| Scatter | Up to a few thousand points | SVG, when every point must be an element | `Chart.Points` draws up to 5,000 |
+| Scatter | Up to a few thousand points | SVG, when every point must be an element | `Chart.Points` draws up to its `max`, 5,000 by default |
 | Scatter | Thousands to millions | **Canvas** | Dense points are aggregated per pixel; a very large series is painted progressively |
 | Scatter | Millions, with the main thread busy elsewhere | Worker | Values are posted once; a frame is one small message |
 | Scatter, dense lines | Millions, on a hardware GPU | WebGL | Values are uploaded once and a zoom or a pan is a change of uniforms |

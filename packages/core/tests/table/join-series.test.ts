@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createChartData } from "../../src/data/create-chart-data.ts";
-import { joinSeries } from "../../src/table/join-series.ts";
+import { appendJoin, joinSeries } from "../../src/table/join-series.ts";
 import { storedColumn } from "../../src/table/stored-column.ts";
 
 const f = (...values: number[]) => Float64Array.from(values);
@@ -113,5 +113,83 @@ describe("joinSeries", () => {
             length - 1,
             length - 1,
         ]);
+    });
+});
+
+describe("appendJoin", () => {
+    const same = (
+        a: ReturnType<typeof joinSeries> | undefined,
+        b: ReturnType<typeof joinSeries>,
+    ) => {
+        expect(a).toBeDefined();
+        if (!a) return;
+        expect(rows(a)).toEqual(rows(b));
+    };
+
+    it("extends a join with appended points as a new join would, in spare room", () => {
+        const a = f(1, 2, 4, 6, 7, 7, 9);
+        const b = f(2, 3, 6, 8, 9, 10);
+        const at = (n: number, m: number) => [
+            { keys: a.subarray(0, n), length: n },
+            { keys: b.subarray(0, m), length: m },
+        ];
+        let join = joinSeries(at(3, 2));
+        const steps: [number, number][] = [
+            [4, 3],
+            [6, 4],
+            [6, 4],
+            [7, 6],
+        ];
+        let from = [3, 2];
+        const buffers = new Set<ArrayBufferLike>();
+        for (const [n, m] of steps) {
+            const next = appendJoin(join, at(n, m), from);
+            same(next, joinSeries(at(n, m)));
+            join = next as typeof join;
+            buffers.add(join.keys.buffer);
+            from = [n, m];
+        }
+        // the arrays doubled once, then took the next appends in their room
+        expect(buffers.size).toBeLessThan(steps.length);
+    });
+
+    it("leaves to a new join what does not simply follow", () => {
+        const join = joinSeries([{ keys: f(1, 2, 3), length: 3 }]);
+        // a new key not past the last one
+        expect(
+            appendJoin(join, [{ keys: f(1, 2, 3, 3), length: 4 }], [3]),
+        ).toBeUndefined();
+        // a column joined through an order, or by index
+        expect(
+            appendJoin(
+                join,
+                [{ keys: f(1, 2, 3, 4), length: 4, indexAt: (rank) => rank }],
+                [3],
+            ),
+        ).toBeUndefined();
+        expect(appendJoin(join, [{ length: 4 }], [3])).toBeUndefined();
+        // shorter than before, or other columns
+        expect(
+            appendJoin(join, [{ keys: f(1, 2), length: 2 }], [3]),
+        ).toBeUndefined();
+        expect(appendJoin(join, [], [])).toBeUndefined();
+        // a point with no x is last: after it, join again
+        const gap = appendJoin(
+            join,
+            [{ keys: f(1, 2, 3, Number.NaN), length: 4 }],
+            [3],
+        );
+        expect(gap && Number.isNaN(gap.keys[3] as number)).toBe(true);
+        expect(
+            appendJoin(
+                gap as typeof join,
+                [{ keys: f(1, 2, 3, Number.NaN, 5), length: 5 }],
+                [4],
+            ),
+        ).toBeUndefined();
+        // nothing appended: the same join
+        expect(appendJoin(join, [{ keys: f(1, 2, 3), length: 3 }], [3])).toBe(
+            join,
+        );
     });
 });

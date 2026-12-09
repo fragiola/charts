@@ -81,9 +81,9 @@ describe("pointsInBrush", () => {
         ]);
     });
 
-    it("a band axis counts a point at its band's middle", () => {
+    it("a band axis counts a point at its band's middle (1.4 with the default padding)", () => {
         const { model, inside } = setup();
-        model.run("brush.set", { ranges: [{ axisId: "c", range: [1, 2.4] }] });
+        model.run("brush.set", { ranges: [{ axisId: "c", range: [1, 2.35] }] });
         expect(inside()).toEqual(["bars:1"]);
     });
 
@@ -190,5 +190,90 @@ describe("pointsInBrush", () => {
             "grid:1",
             "bars:1",
         ]);
+    });
+
+    it("places a band's point at the middle of the band as drawn, whatever its padding", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    {
+                        id: "c",
+                        dimension: "x",
+                        scale: "band",
+                        categories: ["a", "b", "c"],
+                        bandPadding: 0.5,
+                    },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [
+                    { id: "bars", kind: "bar", xAxisId: "c", yAxisId: "y" },
+                ],
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        data.set("bars", { x: [0, 1, 2], y: [5, 6, 7] });
+        // the band of "b" is drawn from 1 to 1.5: its middle is 1.25, not 1.5
+        const inside = (range: readonly [number, number]) =>
+            pointsInBrush(model.get("chart-state"), data, {
+                ranges: [{ axisId: "c", range }],
+            }).map((point) => point.index);
+        expect(inside([1.2, 1.3])).toEqual([1]);
+        expect(inside([1.45, 1.55])).toEqual([]);
+    });
+
+    it("tests a stacked series where its layer ends, not by its own value", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "linear" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                    {
+                        id: "c",
+                        dimension: "y",
+                        scale: "band",
+                        categories: ["a", "b"],
+                        barMode: "stacked",
+                    },
+                    { id: "v", dimension: "x", scale: "linear" },
+                ],
+                series: [
+                    {
+                        id: "low",
+                        kind: "area",
+                        xAxisId: "x",
+                        yAxisId: "y",
+                        stack: "s",
+                    },
+                    {
+                        id: "high",
+                        kind: "area",
+                        xAxisId: "x",
+                        yAxisId: "y",
+                        stack: "s",
+                    },
+                    { id: "b1", kind: "bar", xAxisId: "v", yAxisId: "c" },
+                    { id: "b2", kind: "bar", xAxisId: "v", yAxisId: "c" },
+                ],
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        data.set("low", { x: [0, 1, 2], y: [10, 10, null] });
+        data.set("high", { x: [0, 1, 2], y: [1, 2, 3] });
+        data.set("b1", { x: [5, 5], y: [0, 1] });
+        data.set("b2", { x: [1, 2], y: [0, 1] });
+        const inside = (axisId: string, range: readonly [number, number]) =>
+            pointsInBrush(model.get("chart-state"), data, {
+                ranges: [{ axisId, range }],
+            }).map((point) => `${point.seriesId}:${point.index}`);
+        // `high` is drawn at 11 and 12 (on `low`), and at 3 where `low` has no value
+        expect(inside("y", [0, 5])).toEqual(["high:2"]);
+        expect(inside("y", [10.5, 12])).toEqual(["high:0", "high:1"]);
+        // a horizontal stacked bar ends along x, on the bar under it
+        expect(inside("v", [6, 7])).toEqual(["b2:0", "b2:1"]);
+        expect(inside("v", [1, 2])).toEqual([]);
     });
 });

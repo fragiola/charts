@@ -25,8 +25,13 @@ export interface ChartBrushHandleState<T extends ChartTypes = ChartTypes> {
     readonly edge: "start" | "end";
     /** that end's value, in the axis' units (a band axis: a band place) */
     readonly value: number;
-    /** its pixel along the axis' dimension */
+    /**
+     * its pixel along the axis' dimension, where it is drawn: an end outside a zoomed view is
+     * drawn at the plot's edge on its side
+     */
     readonly position: number;
+    /** its end is outside the zoomed view: drawn at the plot's edge (`data-outside`) */
+    readonly outside: boolean;
     /** the range it belongs to */
     readonly range: ChartBrushRange<T>;
     /** a brush gesture is under way (this handle's drag, or a brush drag on the plot) */
@@ -67,9 +72,12 @@ export type ChartBrushHandleProps<T extends ChartTypes = ChartTypes> =
  * The two are a multi-thumb slider as the APG describes it: each is a `role="slider"` tab stop
  * (`start` before `end`, in the order the app renders them) with `aria-orientation` and
  * `aria-valuenow` in the axis' units, and `aria-valuemin` / `aria-valuemax` from the axis' whole
- * extent, so the value is inside them on a zoomed axis too. A handle never crosses the other
- * one. Its name (`aria-label`) and its `aria-valuetext` (`valueText`: a formatted date) are the
- * app's. Its cursor and look are the app's too (`data-dimension`, `data-edge`).
+ * extent, so the value is inside them on a zoomed axis too; its keys move over that whole extent
+ * (Home and End are its ends). A handle keeps a keyboard step from the other one (a band on a
+ * band axis, where it snaps to the bands' edges). An end outside a zoomed view is drawn at the
+ * plot's edge on its side, with `data-outside`, so its tab stop is never off the plot. Its name
+ * (`aria-label`) and its `aria-valuetext` (`valueText`: a formatted date) are the app's. Its
+ * cursor and look are the app's too (`data-dimension`, `data-edge`).
  */
 export function ChartBrushHandle<T extends ChartTypes = ChartTypes>(
     props: ChartBrushHandleProps<T>,
@@ -94,6 +102,7 @@ function HandleElement(
     const brushing = useEngineValue(["gesture", "view"], (engine) =>
         engine.is("brushing"),
     );
+    const plot = useEngineValue(["view"], (engine) => engine.get("view").plot);
     // the axis' whole extent, not the zoomed domain: a handle left outside a zoomed view still
     // has its value between the slider's ends (the data's extent moves with the data: "view")
     const extent = useEngineValue(
@@ -111,8 +120,13 @@ function HandleElement(
                 : undefined,
         [engine, axisId, edge],
     );
-    const position = edge === "start" ? range.start : range.end;
+    const pixel = edge === "start" ? range.start : range.end;
     const value = range.range[edge === "start" ? 0 : 1];
+    // an end outside a zoomed view is drawn at the plot's edge: its tab stop stays on the plot
+    const low = dimension === "x" ? plot.x : plot.y;
+    const high = low + (dimension === "x" ? plot.width : plot.height);
+    const position = Math.min(high, Math.max(low, pixel));
+    const outside = position !== pixel;
     const rect =
         dimension === "x"
             ? {
@@ -133,6 +147,7 @@ function HandleElement(
         edge,
         value,
         position,
+        outside,
         range,
         brushing,
     };
@@ -146,6 +161,7 @@ function HandleElement(
                 dimension,
                 edge,
                 brushing,
+                outside,
             }),
             role: "slider",
             tabIndex: 0,

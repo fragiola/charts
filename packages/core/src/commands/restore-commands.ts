@@ -16,6 +16,8 @@ export interface ChartInteraction<T extends ChartTypes = ChartTypes> {
     readonly viewport?: Viewport;
     readonly brush?: Brush<T> | null;
     readonly selection?: readonly PointRef<T>[];
+    /** the zoomed axes that follow their extent's end (a live feed); every other one does not */
+    readonly follow?: readonly T["axisId"][];
     /** the ids of the hidden series; every other series is shown */
     readonly hidden?: readonly T["seriesId"][];
 }
@@ -43,7 +45,8 @@ const samePoints = (a: readonly PointRef[], b: readonly PointRef[]) =>
 
 /**
  * The commands that take `state` to `target`, in an order that applies (series are shown before
- * their points are selected, and hidden after); empty when it is there already. The app runs
+ * their points are selected, and hidden after; `viewport.follow` after the zooms, which may
+ * change it); empty when it is there already. The app runs
  * them as one step (`model.run("batch", { commands })`) or sends them as JSON (`dispatch`): an
  * undo stack and a URL restore through commands, so middleware and listeners see them. What
  * counts as a step, and where it is kept, stays the app's.
@@ -79,6 +82,25 @@ export function restoreCommands<T extends ChartTypes = ChartTypes>(
                 commands.push({
                     command: "viewport.reset",
                     payload: { axisId },
+                });
+            }
+        }
+    }
+    if (to.follow) {
+        const zoomed = to.viewport ?? from.viewport;
+        const following = from.follow ?? [];
+        for (const axisId of Object.keys(zoomed)) {
+            const follow = to.follow.includes(axisId);
+            // a zoom in this batch may start or stop following: said again after it
+            const rezoomed = commands.some(
+                (entry) =>
+                    entry.command === "viewport.zoom" &&
+                    entry.payload.axisId === axisId,
+            );
+            if (rezoomed || follow !== following.includes(axisId)) {
+                commands.push({
+                    command: "viewport.follow",
+                    payload: { axisId, follow },
                 });
             }
         }

@@ -537,8 +537,12 @@ export function paintMark(
     if (state.selecting && !state.selected) {
         context.globalAlpha = state.chartTokens.unselectedOpacity;
     }
+    // a colour the context refuses (not a colour it knows) leaves the one set before it: the
+    // canvas element's own, as an SVG mark whose colour is invalid inherits it, never the last
+    // series' colour
+    context.fillStyle = INHERITED_COLOR;
     context.fillStyle = tokens.color;
-    context.strokeStyle = tokens.color;
+    context.strokeStyle = context.fillStyle;
     context.lineWidth = tokens.lineWidth;
     context.lineJoin = "round";
     context.lineCap = "round";
@@ -659,7 +663,9 @@ function colorOf(
     if (color === undefined) {
         // the canvas' own context normalizes any CSS colour it accepts, a system colour by the
         // element's scheme and the page's forced colours (`#rrggbb` or `rgba(...)`); one it keeps
-        // in another space (oklch) is read back from a pixel, off the page
+        // in another space (oklch) is read back from a pixel, off the page; one it refuses is the
+        // element's own colour, as `paintMark` draws it
+        context.fillStyle = INHERITED_COLOR;
         context.fillStyle = tokens.series[seriesId]?.color ?? INHERITED_COLOR;
         const normalized = context.fillStyle;
         color =
@@ -936,7 +942,11 @@ export function createCanvasPainter(
 
     const readTokens = (seriesIds: readonly string[]) => {
         const started = host.now();
-        tokens = readChartTokens(host.readStyle(canvas), seriesIds);
+        tokens = readChartTokens(
+            host.readStyle(canvas),
+            seriesIds,
+            host.colorScheme?.(canvas),
+        );
         tokenIds = seriesIds.join("\u0000");
         stats = {
             ...stats,
@@ -1523,11 +1533,20 @@ export function createCanvasPainter(
         return true;
     };
 
-    /** Whether a colour hides what is under it, per colour (a pixel read back at most once). */
-    const opaqueColors = new Map<string, boolean>();
-    const opaqueInk = (line: LineInk): boolean => {
+    /**
+     * Whether a colour hides what is under it, per colour of the last exact frame's ink (a pixel
+     * read back at most once a frame): a new frame starts over, so the colours a paint function
+     * or the themes went through are not kept.
+     */
+    let opaqueColors = new Map<string, boolean>();
+    let opaqueFrame: readonly LineInk[] | undefined;
+    const opaqueInk = (line: LineInk, frame: readonly LineInk[]): boolean => {
         const { color } = line;
         if (line.alpha < 1 || typeof color !== "string") return false;
+        if (opaqueFrame !== frame) {
+            opaqueFrame = frame;
+            opaqueColors = new Map();
+        }
         let opaque = opaqueColors.get(color);
         if (opaque === undefined) {
             const parsed = parseCanvasColor(color) ?? host.parseColor?.(color);
@@ -1569,7 +1588,7 @@ export function createCanvasPainter(
             for (const line of ink) {
                 context.fillStyle = line.color;
                 context.globalAlpha = line.alpha;
-                restampInk(context, line, transform, opaqueInk(line));
+                restampInk(context, line, transform, opaqueInk(line, ink));
             }
         } else {
             context.setTransform(

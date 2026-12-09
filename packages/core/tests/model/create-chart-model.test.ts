@@ -134,6 +134,8 @@ describe("createChartModel", () => {
             "brush.clear",
             "selection.set",
             "selection.add",
+            "selection.remove",
+            "selection.toggle",
             "selection.clear",
             "series.focus",
             "point.focus",

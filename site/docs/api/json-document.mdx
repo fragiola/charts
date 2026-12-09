@@ -69,13 +69,14 @@ state, where `id` is always present. `dimension` and `scale` are required.
 | field | type | default | description |
 | --- | --- | --- | --- |
 | `id` | `T["axisId"]` | generated | the axis' id; left out, the model gives it the first free `axis-<n>` (or asks `createId`) |
-| `dimension` | `"x" \| "y"` | required | x runs along the inline direction, y up |
+| `dimension` | `"x" \| "y"` | required | x runs along the inline direction, a value y up and a band y down (see `reversed`) |
 | `scale` | `ScaleKind` | required | how the axis maps its values: `"linear"` (numbers), `"time"` (instants in epoch milliseconds), `"band"` (categories) or `"log"` (a logarithm) |
 | `extent` | `Range` | the data's extent | the full domain `[start, end]`, what zooming and panning stay within; absent: the extent of the data on this axis |
 | `minSpan` | `number` | a millionth of the extent | the smallest span a zoom may reach, above 0; a band axis: one band |
 | `nice` | `boolean` | `false` | widen the unzoomed domain to round tick values |
+| `reversed` | `boolean` | `false` | run the axis against its usual direction. Usually an x axis runs along the reading direction (left to right, mirrored in a right-to-left page), a value y axis bottom-up and a band y axis top-down, the first category on top; reversed, each runs the other way: x from the reading direction's end, a value y from the top, a band y bottom-up. Its ticks, the marks, the hover, the brush, the arrow keys and the data table's default order follow |
 | `timeZone` | `string` | the chart's | a time axis' own zone when it is not the chart's: an IANA name, `"UTC"` or `"local"` |
-| `tickCount` | `number` | from the plot's size | about how many ticks the axis shows, a whole number from 1. Default: one per 80 px along x, per 40 px along y, never under two. A band axis ticks every category |
+| `tickCount` | `number` | from the plot's size | about how many ticks the axis shows, a whole number from 1: the ticks land on round values, so the axis shows roughly that many ([Scales and ticks](/docs/api/scales-and-ticks)). Default: the plot's length over 80 px along x, over 40 px along y, never under two. A band axis ticks every category |
 | `categories` | `string[]` | none | a band axis' categories, in order |
 | `barMode` | `"grouped" \| "stacked"` | `"grouped"` | a band axis' bars: side by side, or piled in one stack |
 | `bandPadding` | `number` | `0.2` | a band axis: the share of a step left empty between two bands, 0 to 1 |
@@ -147,6 +148,7 @@ the rules a schema cannot say:
 | a cartesian series (`line`, `area`, `scatter`, `bar`) names both of its axes | `/series/0/xAxisId` |
 | a series' `xAxisId` names an axis of dimension `x`, its `yAxisId` one of dimension `y` | `/series/0/yAxisId` |
 | a stacked series is on no log axis: a stack starts at zero, which a log scale has no place for | `/series/0/stack` |
+| bars stacked by their band axis' `barMode: "stacked"` are on no log value axis, for the same reason | `/axes/0/barMode` |
 | an `extent` is ascending (`start < end`) | `/axes/0/extent` |
 | a log axis' `extent` does not reach zero: all positive, or all negative | `/axes/0/extent` |
 | a viewport key names an axis; its domain is ascending and, on a log axis, does not reach zero | `/viewport/time` |

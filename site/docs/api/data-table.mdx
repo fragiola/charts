@@ -93,11 +93,19 @@ at one x. Bars are joined on their categories, and a horizontal bar's value is i
 **The window.** Only the rows in view are rendered, plus `overscan` rows past each edge, whatever
 the number of points. Every row has the same height, `rowHeight`, and two spacer rows keep the
 scroll height. `aria-rowcount` on the table and `aria-rowindex` on each row give the real size and
-places. **Give the element a height** (a class, a style): the window is measured from it.
+places. **Give the element a height** (a class, a style): the window is measured from it, and
+from where the rows start under the caption and the header, so a header that scrolls away with
+the rows leaves no blank strip, with no `overscan` too.
 
 **The sort.** The rows start sorted by x, ascending. A `Chart.DataTableSort` sorts by its column;
-rows with no point in the sorted column stay last in both directions. The sort is the table's own
-state (`defaultSort`), or yours (`sort` with `onSortChange`).
+rows with no point in the sorted column stay last in both directions, and so do rows with no x
+when the table is sorted by x. The sort is the table's own state (`defaultSort`), or yours
+(`sort` with `onSortChange`). A sort by a series that is not one of the table's columns is
+ignored: the rows are sorted by x in its direction, the x header carries the `aria-sort`, and the
+state's `sort` is the one followed.
+
+**Streams.** The join is made once per data change; while the data only grows by appends at its
+end, the table extends its join by the appended points instead of making it again.
 
 **Where it reads.** Inside `Chart.Root` it reads the chart's data store and its document, and
 follows both. Beside a chart, give it the same store through `data` and the series through
@@ -121,8 +129,8 @@ attributes of a `div`.
 | `seriesIds` | `readonly T["seriesId"][]` | every series of the document, in order | the series that are the table's columns, in the order given. Required beside a chart, with `data`. Keep the array stable, or its content the same |
 | `data` | `ChartData<T>` | the chart's | the data store, for a table outside `Chart.Root` |
 | `overscan` | `number` | `8` | rows rendered past each edge of the scrolled view |
-| `sort` | `ChartTableSort<T>` | none | how the rows are sorted, when the app holds it (with `onSortChange`) |
-| `defaultSort` | `ChartTableSort<T>` | `{ direction: "ascending" }` | how the rows are sorted at first: by x, ascending |
+| `sort` | `ChartTableSort<T>` | none | how the rows are sorted, when the app holds it (with `onSortChange`); a sort by a series that is not a column is ignored (by x, in its direction) |
+| `defaultSort` | `ChartTableSort<T>` | by x, ascending (descending on a reversed axis) | how the rows are sorted at first: by x, ascending; descending when the axis the first series is laid along is `reversed`, so the rows read as the chart does |
 | `onSortChange` | `(sort: ChartTableSort<T>) => void` | none | a `Chart.DataTableSort` was activated: the sort it asks for |
 | `caption` | `ReactNode` | none | the table's caption, your words: rendered in a `caption`, which names the table and the scrolling region around it |
 | `header` | `ReactNode` | a sortable header per column | the header row's cells: a `Chart.DataTableHeader` per column, or your own `th`; `null` for no header row |
@@ -177,8 +185,11 @@ Their text is written by the `format` of `Chart.Root`, and by nothing else: with
 beside a chart, the default cells are empty, and a cell with no point or with a gap is empty with
 one. With no `header`, inside `Chart.Root`, each column gets a `Chart.DataTableHeader` holding a
 `Chart.DataTableSort`, labelled with your own strings: each series' id, and for the x column the x
-field of a chart made from rows, else the x axis' id. Beside a chart there is no default header:
-pass `header`.
+field of a chart made from rows, else the x axis' id when your document gave it one (or always,
+when the root takes your `model`). An axis your document left with no `id` has one the model made
+up, which is no name of yours: its header is a nameless `td` (`data-charts-part="data-table-header"`
+with `data-axis-id` and `data-sorted`, but no sort button and no `aria-sort`); pass `header` to
+name it. Beside a chart there is no default header: pass `header`.
 
 ```tsx title="default-table.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -220,7 +231,7 @@ export function SalesWithTable() {
 | `rowCount` | `number` | the rows there are, rendered or not |
 | `start` | `number` | the first rendered row |
 | `end` | `number` | one past the last rendered row |
-| `sort` | `ChartTableSort<T>` | how the rows are sorted now |
+| `sort` | `ChartTableSort<T>` | how the rows are sorted now: a `sort` by a series that is not a column reads as by x, in its direction |
 
 ### Data attributes and ARIA
 
@@ -291,7 +302,8 @@ the attributes of a `th`.
 ## Chart.DataTableSort
 
 The `button` (`type="button"`) in a `Chart.DataTableHeader` that sorts the table by that column:
-ascending on the first press, descending on the next, then ascending again. Its content is the
+a press sorts it ascending, or descending when the table is sorted ascending by that column
+already (as the x column is at first), so presses take turns. Its content is the
 column's name, which is the button's accessible name. The header says the order to a screen
 reader; the button carries `data-sorted` for your arrow. Outside a `Chart.DataTableHeader` it
 throws.

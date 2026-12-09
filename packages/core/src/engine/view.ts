@@ -43,6 +43,7 @@ import type {
     SeriesDescriptor,
 } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
+import { BAND_PADDING, bandPaddingOf } from "../scale/band-middle.ts";
 import { createBandScale } from "../scale/create-band-scale.ts";
 import { createLinearScale } from "../scale/create-linear-scale.ts";
 import { createLogScale } from "../scale/create-log-scale.ts";
@@ -82,8 +83,7 @@ const EMPTY_POINTS = new Float32Array();
 /** The kinds the cartesian view draws itself; a layout draws the others. */
 const SERIES_VIEW_KINDS = new Set(["line", "area", "scatter", "bar"]);
 const FALLBACK_DOMAIN: Range = [0, 1];
-/** A band axis' paddings when its descriptor names none. */
-const BAND_PADDING = 0.2;
+/** A band axis' outer padding when its descriptor names none. */
 const BAND_PADDING_OUTER = 0.1;
 
 /**
@@ -315,6 +315,17 @@ function buildAxis(
             values.map((value) => ({ value, position: scale.map(value) })),
         ),
     });
+}
+
+/**
+ * Whether an axis runs against the plot's own directions (x along the reading direction, y
+ * bottom-up): a band y axis does unless reversed (its categories read top-down), any other axis
+ * only when reversed.
+ */
+function runsBackwards(axis: AxisDescriptor): boolean {
+    return (
+        (axis.dimension === "y" && axis.scale === "band") !== !!axis.reversed
+    );
 }
 
 /** A rectangle of the bars' space, in pixels. */
@@ -707,7 +718,10 @@ export function createViewComputer(
             if (axis.scale !== "band" && zoomedDomain === undefined) {
                 fullDomains.set(axis.id, domain);
             }
-            const range = axis.dimension === "x" ? xRange : yRange;
+            const along = axis.dimension === "x" ? xRange : yRange;
+            const range: Range = runsBackwards(axis)
+                ? [along[1], along[0]]
+                : along;
             const key = [
                 axis,
                 domain[0],
@@ -771,10 +785,7 @@ export function createViewComputer(
                 // bars need a band axis and a value axis (bars on a time axis: a follow-up)
                 if (band?.scale !== "band" || !value || value.scale === "band")
                     continue;
-                const padding = Math.min(
-                    1,
-                    Math.max(0, band.bandPadding ?? BAND_PADDING),
-                );
+                const padding = bandPaddingOf(band);
                 const rects = barRects({
                     band: {
                         bandwidth: 1 - padding,

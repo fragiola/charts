@@ -170,7 +170,10 @@ and nothing is committed or emitted. `can` answers the question its name asks, w
 `check` returns the whole result the command would have: its value, or the `error` that says why
 it is refused. Middleware sees `context.dryRun` set to `true` and must not cause side effects
 then. A dry run takes the same `RunOptions` as `run`, so a middleware that reads `meta` or
-`transient` answers the dry run as it would answer the run.
+`transient` answers the dry run as it would answer the run. A dry run never calls the model's
+`createId` either: a checked `axis.add` or `series.add` without an id answers with the default id
+(`axis-<n>`, `series-<n>`), which may not be the one `run` gets
+([Model](/docs/api/model#chartmodeloptions)).
 
 Use `can` to enable a button or a menu item, and `check` when you show why something is not
 allowed, or to read where a move would land before making it:
@@ -217,7 +220,7 @@ type CommandResult<R = unknown> =
 | `not_found` | the payload names a series or an axis the chart does not have |
 | `refused` | a rule of the chart forbids it, and the message says which: a domain that is not ascending or reaches zero on a log axis, a point of a hidden series, a move with nowhere to go, an edit that would leave the document invalid, a batch inside a batch |
 | `vetoed` | a middleware said no, with `veto(message)` |
-| `middleware_error` | a middleware threw (the message is the error's), or answered `ok` without calling `next` |
+| `middleware_error` | a middleware threw (the message is the error's), or answered `ok` without calling `next`; inside a batch, its `path` is the step (`/commands/1`) |
 
 Nothing is committed when a command fails, at any step.
 
@@ -236,10 +239,12 @@ An error's `path` is a JSON Pointer into what the caller gave: the payload for `
 | the name of a batch's command | `/commands/1/command` | `/payload/commands/1/command` |
 | the payload of a batch's command | `/commands/1/payload` | `/payload/commands/1/payload` |
 | a field of a batch's command | `/commands/1/payload/axisId` | `/payload/commands/1/payload/axisId` |
+| a middleware's error on a batch's command | `/commands/1` | `/payload/commands/1` |
 
 The bus works in this order, and stops at the first failure: the envelope (`dispatch` only),
 the command's name, the payload's schema, the middleware chain, the schema again when a
-middleware replaced the payload, the command's own rules.
+middleware ran (it may have replaced the payload, or changed it in place), the command's own
+rules.
 
 ## `RunOptions`
 
@@ -290,7 +295,7 @@ and `payload`, so checking `context.command` narrows `context.payload`.
 | field | type | description |
 | --- | --- | --- |
 | `command` | `CommandName` | the command's name |
-| `payload` | `PayloadOf<C, T>` | the payload, already validated against the command's schema. A middleware may assign a new one: the bus validates it again before the command runs, so a rewritten payload is checked like any other |
+| `payload` | `PayloadOf<C, T>` | the payload, already validated against the command's schema. A middleware may assign a new one, or change this one in place: the bus validates it again before the command runs, so a rewritten payload is checked like any other |
 | `state` | `ChartState<T>` | the state the command applies to (inside a batch: the batch's working state) |
 | `get` | `ChartModel<T>["get"]` | the model's `get`, reading that same state |
 | `meta` | `Readonly<Record<string, unknown>>` | the `meta` of the run (`{}` when none was given) |
@@ -364,7 +369,7 @@ the listener.
 | field | type | description |
 | --- | --- | --- |
 | `command` | `CommandName` | the command that was committed |
-| `payload` | `PayloadOf<C, T>` | its payload, as the bus applied it |
+| `payload` | `PayloadOf<C, T>` | the payload it ran with: a middleware's replacement when one gave it, so a listener that syncs or replays commands sends what was applied |
 | `result` | `CommandResult<ResultOf<C, T>>` | its result: always `ok` |
 | `before` | `ChartState<T>` | the state before the commit |
 | `after` | `ChartState<T>` | the state after it; compare its parts with `before`'s by `===` to see what moved |
@@ -422,7 +427,7 @@ if (steps.length !== 3) throw new Error("the batch event lists its three command
 | type | shape | description |
 | --- | --- | --- |
 | `BatchEntry<T>` | `{ command, payload }` | one command of a batch, typed: any command but `batch`, with its payload. `payload` may be left out for a command whose payload can be empty |
-| `BatchStep` | `{ command, payload, result }` | one command of a batch as its event reports it: its name, its payload and the value it returned |
+| `BatchStep` | `{ command, payload, result }` | one command of a batch as its event reports it: its name, the payload it ran with (a middleware's replacement when one gave it) and the value it returned |
 
 Each command runs on the state the one before it left. When one fails, the batch fails with
 that command's error, its `path` under the command's place in the batch
@@ -439,18 +444,24 @@ function restoreCommands<T extends ChartTypes = ChartTypes>(
 ```
 
 `restoreCommands` returns the commands that take `state` to `target`, in an order that applies
-(series are shown before their points are selected, and hidden after); the list is empty when
+(series are shown before their points are selected, and hidden after; `viewport.follow` comes
+after the zooms, which may start or stop it); the list is empty when
 the state is there already. Run them as one step with `batch`, or send them as JSON through
 `dispatch`: an undo stack and a URL restore through commands, so middleware and listeners see
 them. What counts as a step, and where it is kept, stays the app's
 ([Undo and redo](/docs/guides/undo-redo), [Saving and restoring](/docs/guides/persistence)).
 
 `ChartInteraction<T>` is the interaction state an app saves, shares or rewinds. A field left out
-is left as it is, and a `ChartState` is one, so a state kept from an event restores as it is.
+is left as it is, and a `ChartState` is one, so a state kept from an event restores its zoom,
+brush and selection. A state has no `hidden` list (each series carries its own flag): to restore
+the hidden series too, give `hidden: state.series.filter((s) => s.hidden).map((s) => s.id)`. A
+state carries `follow` only while an axis follows: to restore "following nothing" too, give
+`follow: state.follow ?? []`.
 
 | field | type | description |
 | --- | --- | --- |
 | `viewport` | `Viewport` | the zoomed domains: an axis in it is zoomed to its domain, an axis absent from it is reset |
+| `follow` | `readonly T["axisId"][]` | the zoomed axes that follow their extent's end (a live feed); every other zoomed axis stops following |
 | `brush` | `Brush<T> \| null` | the brush; `null` clears it |
 | `selection` | `readonly PointRef<T>[]` | the selected points |
 | `hidden` | `readonly T["seriesId"][]` | the ids of the hidden series; every other series is shown |
@@ -538,10 +549,10 @@ The same list is published as a file, `@fragiola/charts/schema/commands.json`
 | `PayloadOf<C, T>` | the payload of command `C` |
 | `ResultOf<C, T>` | the value a successful run of `C` returns |
 | `CommandEnvelope` | one command as JSON, `{ command, payload? }`: what `dispatch` takes and a batch holds |
-| `Empty` | an empty payload or result object, `{}`: what `brush.clear`, `selection.clear`, `point.blur` and most `focus.*` commands take |
+| `Empty` | an empty payload or result object, `{}`: what `brush.clear`, `selection.clear`, `point.blur`, `focus.next`, `focus.previous`, `focus.in` and `focus.out` take |
 | `AxisPatch` | what `axis.set` changes: any field of an axis but its id and its dimension. A field left out stays as it is; `null` removes an optional one (the axis goes back to its default) |
 | `SeriesPatch<T>` | what `series.set` changes: a series' `kind`, its axes and its options (`stack`, `curve`, `connectGaps`, `orientation`). A field left out stays as it is; `null` removes an option |
-| `SelectionPayload<T>` | `{ points }`: the points `selection.set` and `selection.add` take |
+| `SelectionPayload<T>` | `{ points }`: the points `selection.set`, `selection.add`, `selection.remove` and `selection.toggle` take |
 | `SelectionResult<T>` | `{ points }`: the selection after a `selection.*` command |
 | `ViewportZoomPayload<T>` | `{ axisId, domain }` to zoom an axis to a domain, or `{ axisId, factor, around }` to zoom by a factor around a value (under 1 zooms in) |
 | `ViewportResult<T>` | `{ axisId, domain }`: an axis' zoomed domain after a viewport command; `domain` is `null` when the axis shows its whole extent |

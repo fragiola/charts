@@ -63,7 +63,7 @@ A store starts empty. `T` types the series ids ([Typed ids](/docs/concepts/typed
 | `update(seriesId, point)` | `CommandResult<{ seriesId, revision }>` | replaces values of a series' last point (a bar still forming) |
 | `get(seriesId)` | `StoredSeries \| undefined` | the series as stored; `undefined` when the store has none under that id |
 | `delete(seriesId)` | `boolean` | removes a series' values; `false` when there were none |
-| `revision(seriesId?)` | `number` | a series' revision (0 when it has none); the store's own when no id is given |
+| `revision(seriesId?)` | `number` | a series' revision, the count of its own changes (0 while the store does not have it; set again after `delete`, it goes on from its count); the store's own, the count of every change, when no id is given |
 | `subscribe(listener)` | `() => void` | calls `listener(seriesId, change)` after every change; returns the function that removes it |
 
 The three writes return a `CommandResult`, as a command does
@@ -165,8 +165,8 @@ dates, the columns have different lengths, or the fields are not exactly the ser
 | `fields` | `{ [name: string]: number \| null }` | new values of the series' fields, by name; a field left out is unchanged |
 
 It is refused with `not_found` when the series is unknown or empty, `refused` when the x would
-be older than the point before (a sorted series), and `invalid_payload` for a field the series
-does not have.
+be older than the point before (a sorted series), and `invalid_payload` for an `x` that is not a
+number or a date, or a field the series does not have.
 
 ```ts title="stream.ts"
 import { createChartData, createChartModel } from "@fragiola/charts";
@@ -225,7 +225,7 @@ scales, the downsamplers and the hit tests take.
 | `y` | `Float64Array` | the y values, of the same length; `NaN` is a gap |
 | `fields` | `{ [name: string]: Float64Array }` | the series' named fields, each of the same length; absent for a series set without `fields` |
 | `length` | `number` | the number of points |
-| `revision` | `number` | the store's revision when the series last changed |
+| `revision` | `number` | the series' revision: how many times it changed |
 | `sorted` | `boolean` | x is ascending (required for lines and areas) |
 | `extent` | `{ x: Range, y: Range } \| undefined` | the extents of x and y, gaps left out; `undefined` for a series with no finite value |
 | `first` | `number` | how many points left the head since the series was set (`maxLength`): point `index` is the `first + index`-th point the series was given |
@@ -237,9 +237,10 @@ views of exactly the series' points. Treat the arrays as read-only; a change goe
 
 ### Revisions and changes
 
-The store counts its changes: `revision()` is that count, and `revision(seriesId)` is the count
-at the series' last change (`0` for a series the store does not have). Two reads with the same
-revision saw the same values, so a cache keyed by it never goes stale.
+The store counts its changes: `revision()` counts every change, and `revision(seriesId)` counts
+the changes of that series alone (`0` while the store does not have it). A series set again after
+`delete` goes on from its count, so a revision never comes back: two reads of a series with the
+same revision saw the same values, and a cache keyed by it never goes stale.
 
 `subscribe(listener)` calls `listener(seriesId, change)` after every change. A `DataChange`:
 
@@ -259,13 +260,15 @@ const stop = data.subscribe((seriesId, change) => {
 
 const before = data.revision();
 data.append("price", { x: [new Date("2026-01-08")], y: [104.4] });
-data.revision() === before + 1; // true
-data.revision("price") === data.revision(); // true: it changed last
+const price = data.revision("price");
+data.append("price", { x: [new Date("2026-01-09")], y: [105.1] });
+data.revision() === before + 2; // true: two changes of the store
+data.revision("price") === price + 1; // true: one more change of the series
 data.revision("volume"); // 0: not stored
 
 data.delete("price"); // true
 stop();
-if (seen.join() !== "price:append,price:delete") throw new Error(seen.join());
+if (seen.join() !== "price:append,price:append,price:delete") throw new Error(seen.join());
 ```
 
 ## Fields
@@ -319,7 +322,7 @@ hiding a series does not move the axis.
 
 | axis | its extent |
 | --- | --- |
-| a band axis | its categories, `[0, count]` |
+| a band axis | its categories, `[0, count]` (at least `[0, 1]`) |
 | a linear or time axis | the data's own ends for lines and scatters; bars and areas also reach zero on the axis they are measured on |
 | a value axis with stacks | the stacks count by their layers (the sums, or 0 to 1 when expanded), and reach zero |
 | a log axis | only the values above zero count, and bars and areas do not reach zero |

@@ -34,7 +34,8 @@ import * as React from "react";
 import {
     ChartContext,
     type ChartContextValue,
-    SourceFieldsContext,
+    type ColumnNames,
+    ColumnNamesContext,
     useModelValue,
 } from "../hooks/internal.ts";
 import { type ChartFormat, FormatContext } from "../hooks/use-chart-format.ts";
@@ -197,9 +198,10 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      */
     navigation?: NavigationOptions;
     /**
-     * the plot's keys, remapped: called with the default keymap of the reading direction, it
-     * returns the keymap the plot follows (`engine.get("keymap")`). Pass a stable function: a
-     * new one makes a new engine
+     * the plot's keys, remapped: called with the default keymap of the keys' direction (the
+     * reading direction, mirrored again when the zoom axis is a reversed x axis), it returns the
+     * keymap the plot follows (`engine.get("keymap")`). Pass a stable function: a new one makes
+     * a new engine
      */
     keymap?: ChartEngineOptions<T>["keymap"];
     /**
@@ -632,9 +634,16 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     React.useLayoutEffect(() => {
         if (source) chartSource.commit(source, model);
     }, [source, model]);
-    // the rows' own field names, for the parts that label a column with them (the data table)
-    const fields = React.useMemo(() => {
-        if (!source) return null;
+    // the app's own names, for the parts that label a column with them (the data table): the
+    // rows' fields, and the axis ids the document gave (not the ones the model made up)
+    const givenDocument = givenModel ? undefined : (source?.document ?? input);
+    const names = React.useMemo((): ColumnNames | null => {
+        if (!givenDocument) return null;
+        const axes = new Set<string>();
+        for (const axis of givenDocument.axes ?? []) {
+            if (axis.id !== undefined) axes.add(axis.id);
+        }
+        if (!source) return { fields: null, axes };
         const along = new Map<string, string>();
         source.document.series.forEach((entry, index) => {
             const spec = source.spec.series[index];
@@ -644,8 +653,8 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
                 entry.orientation === "horizontal" ? spec.y : spec.x,
             );
         });
-        return along;
-    }, [source]);
+        return { fields: along, axes };
+    }, [source, givenDocument]);
     const issues = source?.issues ?? NO_ISSUES;
     const reported = React.useRef(NO_ISSUES);
     const onIssuesRef = React.useRef(onIssues);
@@ -743,7 +752,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     return (
         <ChartContext.Provider value={context}>
             <FormatContext.Provider value={format}>
-                <SourceFieldsContext.Provider value={fields}>
+                <ColumnNamesContext.Provider value={names}>
                     <RootElement
                         {...rest}
                         dir={dir}
@@ -760,7 +769,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
                             />
                         ) : null}
                     </RootElement>
-                </SourceFieldsContext.Provider>
+                </ColumnNamesContext.Provider>
             </FormatContext.Provider>
         </ChartContext.Provider>
     );

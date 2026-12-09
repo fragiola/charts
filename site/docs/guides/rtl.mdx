@@ -76,7 +76,7 @@ export function usePageDirection(): Direction {
 
 | What | In `rtl` |
 | --- | --- |
-| x axes | Run from right to left: the first category, the earliest time and the smallest x are on the right. Every scale kind mirrors, a value axis on x included (horizontal bars grow to the left) |
+| x axes | Run from right to left: the first category, the earliest time and the smallest x are on the right. Every scale kind mirrors, a value axis on x included (horizontal bars grow to the left). An x axis with `reversed: true` runs against the reading direction, so in `rtl` it runs left to right |
 | y axes | Unchanged: up is up |
 | `insets` | `start` is the room on the right of the plot, `end` on the left. `top` and `bottom` are physical |
 | An axis' `edge` | `start` (the default for a y axis) is the right edge, `end` the left. `top` and `bottom` are physical |
@@ -138,6 +138,12 @@ mirrored, the next point (the larger x) is to the left, so the roles of Left and
 Both keymaps run the same commands (`focus.next`, `focus.previous`), so a script, a test or an
 assistant drives the chart the same way in either direction.
 
+The keys follow the screen, not the `dir` alone: when the zoom axis is an x axis with
+`reversed: true`, its larger values are towards the start of the reading direction, so the keys
+mirror again. `rtl` and a reversed x axis cancel: there Right is next, as in `ltr`. On a chart
+whose shown series are all horizontal bars, Down and Up walk the categories (in screen order) and
+the inline arrows, Right and Left, move across the series, mirrored in `rtl` the same way.
+
 The keymap is data. `keymapFor` gives the default of a direction, and `engine.get("keymap")` the
 one a chart follows:
 
@@ -153,7 +159,8 @@ if (next("ltr") !== "ArrowRight" || next("rtl") !== "ArrowLeft") {
 ```
 
 The `keymap` prop of `Chart.Root` remaps the keys: it is called with the default keymap of the
-root's direction and that direction, so one function can serve both.
+direction the keys follow (the root's, mirrored again for a reversed x zoom axis) and that
+direction, so one function can serve both.
 
 ## Your side of it
 

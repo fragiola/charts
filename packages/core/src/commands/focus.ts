@@ -17,7 +17,7 @@ import {
     fail,
     type ReduceContext,
 } from "./define-command.ts";
-import { viewportPan, viewportZoom } from "./viewport.ts";
+import { logPanned, viewportPan, viewportZoom } from "./viewport.ts";
 
 /** A point brought into view sits this share of the span inside the edge it came in from. */
 const VIEW_MARGIN = 0.1;
@@ -48,8 +48,9 @@ const LEVELS =
 
 /**
  * The state with the zoomed axis a focused point is laid along (its x axis; a horizontal bar's
- * y axis) panned just enough to show the point. A band axis counts in band places (the middle
- * of the point's band); a log axis moves by a ratio, so it stays as far zoomed as it was.
+ * y axis) panned just enough to show the point. On a band axis the whole band shows, at the
+ * edge it came in from (band places); a log axis moves by a ratio, so it stays as far zoomed as
+ * it was.
  */
 function broughtIntoView(
     state: ChartState,
@@ -64,7 +65,17 @@ function broughtIntoView(
     const { axisId } = walk;
     const domain = state.viewport[axisId];
     if (!domain) return state;
-    const place = walk.placeAt(focus.index) + (walk.band ? 0.5 : 0);
+    const place = walk.placeAt(focus.index);
+    if (walk.band) {
+        const end = place + walk.bandWidth;
+        const by =
+            place < domain[0]
+                ? place - domain[0]
+                : end > domain[1]
+                  ? Math.min(end - domain[1], place - domain[0])
+                  : 0;
+        return by === 0 ? state : panned(state, axisId, by, context);
+    }
     const log =
         state.axes.find((axis) => axis.id === axisId)?.scale === "log" &&
         domain[0] > 0 &&
@@ -72,24 +83,30 @@ function broughtIntoView(
     const at = (value: number) => (log ? Math.log(value) : value);
     const [from, until, x] = [at(domain[0]), at(domain[1]), at(place)];
     const margin = (until - from) * VIEW_MARGIN;
-    let by = x < from ? x - from - margin : x > until ? x - until + margin : 0;
+    const by =
+        x < from ? x - from - margin : x > until ? x - until + margin : 0;
     if (by === 0) return state;
-    if (!log) {
-        const panned = viewportPan.reduce(state, { axisId, by }, context);
-        return panned.ok ? panned.state : state;
-    }
-    // the same ratio between its ends, stopped at the extent's ends
-    const extent = context.extentOf(axisId, state);
-    if (extent && extent[0] > 0) {
-        by = Math.min(by, Math.log(extent[1]) - until);
-        by = Math.max(by, Math.log(extent[0]) - from);
-    }
+    if (!log) return panned(state, axisId, by, context);
     const zoomed = viewportZoom.reduce(
         state,
-        { axisId, domain: [Math.exp(from + by), Math.exp(until + by)] },
+        {
+            axisId,
+            domain: logPanned(domain, by, context.extentOf(axisId, state)),
+        },
         context,
     );
     return zoomed.ok ? zoomed.state : state;
+}
+
+/** The state with a zoomed axis panned by a distance in its units (unchanged when refused). */
+function panned(
+    state: ChartState,
+    axisId: string,
+    by: number,
+    context: ReduceContext,
+): ChartState {
+    const outcome = viewportPan.reduce(state, { axisId, by }, context);
+    return outcome.ok ? outcome.state : state;
 }
 
 /** Runs a move: the focus where `navigate` says, its point in view, the place it left kept. */

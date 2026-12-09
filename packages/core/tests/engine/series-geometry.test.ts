@@ -422,15 +422,15 @@ describe("bars in the view", () => {
         expect(engine.get("view").axisBy.v?.domain).toEqual([-30, 40]);
         const zero = (30 / 70) * 1000;
         const m = series("m").bars;
-        // the first category is at the bottom: the band axis runs up the page as every y axis
+        // the first category is on top: a band y axis reads top-down, and so does its group
         expect(m[0]?.height).toBeCloseTo(50);
-        expect(m[0]?.y).toBeCloseTo(350);
-        expect(series("n").bars[0]?.y).toBeCloseTo(300);
+        expect(m[0]?.y).toBeCloseTo(0);
+        expect(series("n").bars[0]?.y).toBeCloseTo(50);
         expect(m[0]?.x).toBeCloseTo(zero);
         expect(m[0]?.width).toBeCloseTo((10 / 70) * 1000);
         expect((m[2]?.x ?? 0) + (m[2]?.width ?? 0)).toBeCloseTo(zero);
         expect(m[0]?.anchorX).toBeCloseTo(zero + (10 / 70) * 1000);
-        expect(m[0]?.anchorY).toBeCloseTo(375);
+        expect(m[0]?.anchorY).toBeCloseTo(25);
     });
 
     it("mirrors in a right-to-left page", () => {
@@ -606,7 +606,7 @@ describe("a band axis zooms and pans", () => {
         const element = fakeElement();
         engine.adapter.attach(element);
         for (let i = 0; i < 6; i++) {
-            // 100 px from the top of 400: place 3 of 4 (the axis runs up)
+            // 100 px from the top of 400: place 1 of 4 (the band axis runs down)
             element.dispatchEvent(
                 input("wheel", { deltaY: -100, clientX: 10, clientY: 100 }),
             );
@@ -614,7 +614,7 @@ describe("a band axis zooms and pans", () => {
         }
         const scale = engine.get("view").axisBy.c?.scale;
         expect(model.get("viewport").c).toBeDefined();
-        expect(scale?.kind === "band" && scale.invert(100)).toBeCloseTo(3);
+        expect(scale?.kind === "band" && scale.invert(100)).toBeCloseTo(1);
         // found in review: a drag straight down was a click, as only x made a press a drag
         fake.advance(1000);
         const zoomed = model.get("viewport").c;
@@ -632,8 +632,8 @@ describe("a band axis zooms and pans", () => {
         fake.frame();
         const panned = model.get("viewport").c;
         if (!panned) throw new Error("not zoomed");
-        // the axis runs up: dragging down brings the bands above into view
-        expect(panned[0]).toBeGreaterThan(zoomed[0]);
+        // the axis runs down: dragging down brings the bands above (the earlier ones) into view
+        expect(panned[0]).toBeLessThan(zoomed[0]);
         expect(panned[1] - panned[0]).toBeCloseTo(zoomed[1] - zoomed[0]);
     });
 

@@ -233,8 +233,8 @@ The same rule stacks whole layers. A `Chart.Layer` written before a painter's ca
 and the plot written after is on top:
 [Renderers and layers](/docs/concepts/renderers-and-layers) builds a chart that way.
 
-Tab order follows the markup as well: the plot is one tab stop, then the brush handles inside it,
-then a legend written after the plot.
+Tab order follows the markup as well: the plot is one tab stop, then the brush handles inside it
+(and the brush's body, when it is `focusable`), then a legend written after the plot.
 
 <Cards>
 <Card title="The primitive contract" href="/docs/concepts/primitive-contract" description="What every part accepts: render, ref, className and style from the state, forwarded props." />

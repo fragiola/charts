@@ -117,6 +117,8 @@ export const EXAMPLES: { readonly [command: string]: unknown } = {
     "brush.clear": {},
     "selection.set": { points: [{ seriesId: "temperature", index: 12 }] },
     "selection.add": { points: [{ seriesId: "rain", index: 3 }] },
+    "selection.remove": { points: [{ seriesId: "temperature", index: 12 }] },
+    "selection.toggle": { points: [{ seriesId: "rain", index: 3 }] },
     "selection.clear": {},
     "point.focus": { seriesId: "temperature", index: 12 },
     "point.blur": {},

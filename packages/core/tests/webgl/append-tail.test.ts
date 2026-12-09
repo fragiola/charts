@@ -1,5 +1,6 @@
 // An append costs the GPU its tail (Issue #14): a series that grows gets a buffer with room, and
-// the appends that follow write only the new slots. What cannot take the tail path uploads again.
+// the appends that follow write only the new slots. What cannot take the tail path uploads again
+// (a series it derives compares its values and writes from the first that changed: Issue #36).
 import { describe, expect, it } from "vitest";
 import { createChartData } from "../../src/data/create-chart-data.ts";
 import { dataExtentOf } from "../../src/data/data-extent-of.ts";
@@ -129,26 +130,14 @@ describe("the WebGL painter and appended data", () => {
         expect(gl.named("bufferData")[0]?.args[1]).toBe(200 * 16);
     });
 
-    it("uploads the whole series again without the data store, and for a series it derives", () => {
+    it("uploads the whole series again without the data store (it cannot prove its old slots unchanged)", () => {
         const blind = setup({}, { withData: false });
         blind.append();
         blind.gl.clear();
         blind.append();
         expect(blind.gl.named("bufferData")).toHaveLength(1);
         expect(blind.painter.get("paint-stats").tailUploads).toBe(0);
-        for (const series of [
-            { curve: "monotone" },
-            { curve: "step-after" },
-            { connectGaps: true },
-            { kind: "area", stack: "pile" },
-        ] as const) {
-            const derived = setup(series);
-            derived.append();
-            derived.gl.clear();
-            derived.append();
-            expect(derived.gl.named("bufferData").length).toBeGreaterThan(0);
-            expect(derived.painter.get("paint-stats").tailUploads).toBe(0);
-        }
+        // a series it derives writes its tail too (tests/webgl/streaming-uploads.test.ts)
     });
 
     it("uploads again when the series is set anew", () => {
@@ -183,9 +172,14 @@ describe("the WebGL painter and appended data", () => {
                 .ok,
         ).toBe(true);
         gaps.fake.frame();
-        expect(gaps.gl.named("bufferData").length).toBeGreaterThan(0);
-        expect(writes(gaps.gl)[0]).toEqual([0, 101]);
-        expect(gaps.painter.get("paint-stats").tailUploads).toBe(0);
+        // every slot from the first gap on is written again (the slots before it are the same
+        // values), and the store's own tail from here on
+        const [from, slots] = writes(gaps.gl)[0] as [number, number];
+        expect(from).toBeLessThanOrEqual(5);
+        expect(from + slots).toBe(101);
+        gaps.gl.clear();
+        gaps.append();
+        expect(writes(gaps.gl)[0]).toEqual([100, 2]);
 
         // a scatter that becomes a line: the path's own index (its samples, its steps of x, its
         // levels) is made at an upload, never by a tail

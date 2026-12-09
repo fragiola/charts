@@ -53,6 +53,15 @@ export const CASES: readonly GeometryCase[] = [
     // bars along x: a bar's centre is read across its rows
     { id: "horizontal-bars", part: "bar", across: "rows" },
     { id: "horizontal-stacked-bars", part: "bar", centres: false },
+    // every axis `reversed` (Issue #34): x from the right, a value y from the top, a band y
+    // bottom-up; the painters must mirror as SVG does
+    { id: "reversed-lines", part: "line", centres: false },
+    { id: "reversed-lines", only: "two", part: "line" },
+    { id: "reversed-areas", part: "area" },
+    { id: "reversed-log-lines", part: "line", centres: false },
+    { id: "reversed-band-line", part: "line" },
+    { id: "reversed-stacked-bars", part: "bar", centres: false },
+    { id: "reversed-horizontal-bars", part: "bar", across: "rows" },
 ];
 
 /** The painter of the red layer: the canvas', WebGL's, or the worker's. */

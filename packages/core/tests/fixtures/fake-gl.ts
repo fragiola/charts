@@ -152,3 +152,74 @@ export function fakeWebglHost(
         restoreContext: () => restored?.(),
     };
 }
+
+/**
+ * A driver for `fakeGl` that keeps what is written to each buffer, and what each attribute of
+ * the last instanced draw reads: its buffer's memory, location, size and offset.
+ */
+export function gpuMemory() {
+    const memory = new Map<unknown, Float32Array>();
+    let bound: unknown;
+    interface Pointer {
+        readonly memory: Float32Array;
+        readonly location: number;
+        readonly size: number;
+        readonly stride: number;
+        readonly offset: number;
+    }
+    let pointers: Pointer[] = [];
+    let last: Pointer[] = [];
+    const draws: Pointer[][] = [];
+    const driver = {
+        bindBuffer: (_target: unknown, buffer: unknown) => {
+            bound = buffer;
+        },
+        bufferData: (_target: unknown, data: unknown) => {
+            memory.set(
+                bound,
+                typeof data === "number"
+                    ? new Float32Array(data / 4)
+                    : Float32Array.from(data as Float32Array),
+            );
+        },
+        bufferSubData: (...args: unknown[]) => {
+            const [, offset, source, from = 0, length] = args as [
+                unknown,
+                number,
+                Float32Array,
+                number,
+                number | undefined,
+            ];
+            memory
+                .get(bound)
+                ?.set(
+                    source.subarray(from, from + (length ?? source.length)),
+                    offset / 4,
+                );
+        },
+        useProgram: () => {
+            pointers = [];
+        },
+        vertexAttribPointer: (...args: unknown[]) => {
+            pointers.push({
+                memory: memory.get(bound) ?? new Float32Array(),
+                location: args[0] as number,
+                size: args[1] as number,
+                stride: args[4] as number,
+                offset: args[5] as number,
+            });
+        },
+        // (an area's fill is drawn before its line: the last draw is the line's)
+        drawArraysInstanced: () => {
+            if (pointers.length > 0) last = pointers;
+            draws.push(pointers);
+        },
+    };
+    return {
+        driver,
+        /** the attributes of the last instanced draw, in the order they were pointed */
+        lastDraw: () => last,
+        /** the attributes of every instanced draw, in draw order */
+        draws: () => draws,
+    };
+}

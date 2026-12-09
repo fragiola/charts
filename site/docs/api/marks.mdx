@@ -1,20 +1,20 @@
 ---
 title: Marks and guides
-description: The generic parts that draw whatever a chart's layout places. A path per mark with its state as attributes, and a path per guide around them.
+description: The parts that draw the marks of a layout given to the chart. A path per mark with its state as attributes, and a path per guide around them.
 ---
 
-A cartesian chart draws its series with [lines, areas, bars and points](/docs/api/series). A chart
-whose marks do not come from two axes alone has a **layout** instead: an object that places a
-mark (a shape, and the data point it stands for) per point, in any arrangement, and guides (rings,
-spokes, a baseline) around them. You give the layout to
-[`Chart.Root`](/docs/api/root#chartroot), and the engine stays the same one: it measures, takes
-the pointer and the keys, and runs commands.
+v1's charts are cartesian, and draw their series with
+[lines, areas, bars and points](/docs/api/series). The parts on this page draw the marks of a
+**layout** given to [`Chart.Root`](/docs/api/root#chartroot) instead: an object that places a mark
+(a shape, and the data point it stands for) per point, and guides (a baseline, a grid line) around
+them. v1 ships no layout of its own: these parts are for one an app writes
+([Layouts and marks](/docs/api/layouts-and-marks)), and they draw nothing on a chart without one.
+The engine stays the same one: it measures, takes the pointer and the keys, and runs commands.
 
-The four parts on this page draw what the layout placed, in SVG, inside
+The four parts draw what the layout placed, in SVG, inside
 [`Chart.Plot`](/docs/api/plot#chartplot). `Chart.Marks` and `Chart.Guides` are the layers;
-`Chart.Mark` and `Chart.Guide` are one `path` each. They know nothing about the layout's family:
-the same parts draw any of them, and their look is your CSS, from the state each mark exposes.
-The contract a layout implements is on [Layouts and marks](/docs/api/layouts-and-marks).
+`Chart.Mark` and `Chart.Guide` are one `path` each. Their look is your CSS, from the state each
+mark exposes.
 
 All four take the [common props](/docs/api/root#common-props).
 
@@ -170,7 +170,7 @@ canvas shows its selection and its hover in the DOM, over the canvas.
 
 ```tsx
 <Chart.Marks part={null} />
-<Chart.Marks part="outlier" className="outliers" />
+<Chart.Marks part="head" className="heads" />
 <Chart.Marks selected className="selected-marks" />
 <Chart.Marks hovered className="hovered-mark" />
 ```
@@ -193,7 +193,7 @@ of a `g`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `seriesId` | `T["seriesId"]` | every series | only this series' marks |
-| `part` | `string \| null` | every part | only the marks of this part (`"volume"`, `"outlier"`); `null`: only the marks that name no part |
+| `part` | `string \| null` | every part | only the marks of this part (`"stem"`, `"head"`: the layout names them); `null`: only the marks that name no part |
 | `selected` | `boolean` | `false` | only the selected marks: the main mark of each selected point |
 | `hovered` | `boolean` | `false` | only the hovered mark |
 | `children` | `(mark: Mark) => ReactNode` | a bare `Chart.Mark` | called per mark. Pass a stable function, declared at module level or with `useCallback`: a mark is then rendered again only when it changes |
@@ -206,12 +206,12 @@ A `Mark` is what the layout placed:
 | --- | --- | --- |
 | `seriesId` | `string` | the series of the point it stands for |
 | `index` | `number` | the point's index in the series' data |
-| `shape` | `MarkShape` | its geometry, in the pixels of the plot's element: an arc, a rect, a circle, a polygon, a polyline, a ribbon, a candle or a box |
+| `shape` | `MarkShape` | its geometry, in the pixels of the plot's element: a rect, a circle or a polyline (the union's other types are reserved for later families) |
 | `x`, `y` | `number` | its anchor: where the focus indicator and the tooltip go |
 | `value` | `number` | its value: what a tooltip says and a colour scale reads |
 | `part` | `string \| undefined` | the part of its series it draws, when a point has several marks |
 | `depth` | `number \| undefined` | its depth in a hierarchy (the root's children are 1) |
-| `tone` | `number \| undefined` | its value on a sequential colour scale, from 0 to 1, when the layout colours by value |
+| `tone` | `number \| undefined` | a place from 0 to 1 the app may colour by, when the layout gives one |
 | `fields` | `{ [name: string]: number } \| undefined` | more named values, for the tooltip and the announcement |
 
 ### State
@@ -231,15 +231,15 @@ A `Mark` is what the layout placed:
 
 ## Chart.Mark
 
-One mark as a `path`: a slice, a bar, a cell, a node, a link, a region. The core writes its `d`
-from the mark's shape; its look is yours.
+One mark as a `path`: a bar, a point, a stem. The core writes its `d` from the mark's shape; its
+look is yours.
 
 ```tsx
 <Chart.Mark mark={mark} className="mark" />
 ```
 
-A polygon is filled with `fill-rule="evenodd"`, so its inner rings are holes, as the canvas and
-WebGL painters fill it. It is an attribute: a class can override it.
+A `"polygon"` (a reserved shape) gets `fill-rule="evenodd"` as an attribute, which a class can
+override.
 
 ### Props
 
@@ -264,7 +264,7 @@ WebGL painters fill it. It is an attribute: a class can override it.
 ```tsx title="toned-mark.tsx"
 import { Chart, type ChartMarkState, type Mark } from "@fragiola/charts-react";
 
-// a class per tone step, for a layout that colours by value
+// a class per tone step, for a layout that gives marks a tone
 const markClass = (state: ChartMarkState) =>
     `cell cell-${Math.round((state.mark.tone ?? 0) * 4)}`;
 
@@ -280,7 +280,7 @@ export const drawCell = (mark: Mark) => (
 | `data-charts-part` | `"mark"` |
 | `data-series-id` | its series' id |
 | `data-index` | its point's index in the series' data |
-| `data-shape` | the shape's type: `"arc"`, `"rect"`, `"circle"`, `"polygon"`, `"polyline"`, `"ribbon"`, `"candle"` or `"box"` |
+| `data-shape` | the shape's type: `"rect"`, `"circle"` or `"polyline"` (or a reserved type) |
 | `data-part` | the part it draws, when it names one |
 | `data-depth` | its depth in a hierarchy, when it has one |
 | `data-selected` | present while its point is selected |
@@ -290,8 +290,8 @@ export const drawCell = (mark: Mark) => (
 ## Chart.Guides
 
 A `g` with one `Chart.Guide`, or what your function returns, per guide of the layout. A guide is
-what a layout draws around its marks that stands for no data point: a radar's rings and spokes, a
-gauge's bands, a baseline, a tick.
+what a layout draws around its marks that stands for no data point: a baseline, a grid line, a
+tick.
 
 ```tsx title="labelled-guides.tsx"
 import { Chart, type Guide } from "@fragiola/charts-react";
@@ -299,20 +299,20 @@ import { Chart, type Guide } from "@fragiola/charts-react";
 const number = new Intl.NumberFormat("en");
 
 // a guide gives the place for its label; the text is yours
-const ring = (guide: Guide) => (
+const gridLine = (guide: Guide) => (
     <>
-        <Chart.Guide guide={guide} className="ring" />
-        <text x={guide.x} y={guide.y} className="ring-label">
+        <Chart.Guide guide={guide} className="grid-line" />
+        <text x={guide.x} y={guide.y} className="grid-label">
             {number.format(guide.value)}
         </text>
     </>
 );
 
-export function Rings() {
+export function Guides() {
     return (
         <>
-            <Chart.Guides kind="spoke" className="spokes" />
-            <Chart.Guides kind="ring">{ring}</Chart.Guides>
+            <Chart.Guides kind="baseline" className="baselines" />
+            <Chart.Guides kind="grid">{gridLine}</Chart.Guides>
         </>
     );
 }
@@ -328,7 +328,7 @@ a `g`.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `kind` | `string` | every kind | only the guides of this kind (`"ring"`, `"spoke"`, …): the layout names them |
+| `kind` | `string` | every kind | only the guides of this kind (`"baseline"`, `"grid"`, …): the layout names them |
 | `children` | `(guide: Guide) => ReactNode` | a bare `Chart.Guide` | called per guide. Its labels are yours |
 
 A `Guide` has a `kind`, an `index` among the guides of its kind, a `shape`, the place for a label
@@ -351,8 +351,7 @@ A `Guide` has a `kind`, an `index` among the guides of its kind, a `shape`, the 
 
 ## Chart.Guide
 
-One guide as a `path`. It is unstyled: a ring or a spoke needs a stroke and `fill: none` from
-your CSS.
+One guide as a `path`. It is unstyled: a line needs a stroke and `fill: none` from your CSS.
 
 ```tsx
 <Chart.Guide guide={guide} className="guide" />
@@ -384,6 +383,6 @@ your CSS.
 | `data-index` | its index among the guides of its kind |
 | `data-series-id` | the series it belongs to, when it has one |
 
-For your own elements over a layout (a label in the middle of a ring, a legend from the marks),
+For your own elements over a layout (a label beside a guide, a legend from the marks),
 [`useChartLayout`](/docs/api/hooks#usechartlayout) gives the marks, the guides and the frame the
 layout drew in.

@@ -39,4 +39,33 @@ describe("orderRows", () => {
             order(orderRows(join, "descending", { column: 1, values: b })),
         ).toEqual([2, 3, 1, 4, 0]);
     });
+
+    it("keeps rows with no x last when sorted by x descending", () => {
+        // a scatter's points with no x are joined last, keeping their NaN key
+        const scatter = {
+            keys: f(3, Number.NaN, 1, Number.POSITIVE_INFINITY, Number.NaN),
+            length: 5,
+            indexAt: (rank: number) => [2, 0, 1, 3, 4][rank] as number,
+        };
+        const joined = joinSeries([scatter]);
+        expect(Array.from(joined.keys)).toEqual([
+            1,
+            3,
+            Number.NaN,
+            Number.POSITIVE_INFINITY,
+            Number.NaN,
+        ]);
+        const keysOf = (rows: RowOrder) =>
+            order(rows).map((row) => joined.keys[row]);
+        expect(keysOf(orderRows(joined, "descending"))).toEqual([
+            Number.POSITIVE_INFINITY,
+            3,
+            1,
+            Number.NaN,
+            Number.NaN,
+        ]);
+        expect(keysOf(orderRows(joined, "ascending"))).toEqual(
+            Array.from(joined.keys),
+        );
+    });
 });

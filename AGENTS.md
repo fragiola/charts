@@ -93,9 +93,9 @@ an implementation detail. The decisions behind them are in [`docs/decisions.md`]
     **reports**; no test asserts a time or a size and none of them gates CI.
 13. **App policy stays in the app.** Undo, persistence, URL state, translations, announcement
     text and summaries are example code (`_kit`), never package code.
-14. **Nothing is published yet.** No `release.yml`, no npm publishing and no registration in
-    `../www/projects.json` until the maintainer validates the library
-    ([`docs/releasing.md`](docs/releasing.md)).
+14. **Nothing is published to npm yet.** No `release.yml` and no npm publishing until the
+    maintainer validates the library ([`docs/releasing.md`](docs/releasing.md)). The site is
+    already on fragiola.com (`/charts`, fragiola/www#142), refreshed by the `Trigger www build` job.
 15. **Every rule a reviewer would otherwise remember is a test** (guard, layout, contract,
     import graph, dependencies, playground manifest, CI image).
 
@@ -210,7 +210,11 @@ caches go under `~/.cache`. The machine is shared: stop only your own processes,
 manual run: Checks (`check`, `typecheck`, `test`, `build`),
 Package, Changesets, Changes (only the E2E suites a change can affect), E2E in
 `mcr.microsoft.com/playwright:v<version>-noble` (the exact pinned `@playwright/test`; no
-`playwright install`), Site export. The `size`, `bench` and perf scripts never run in CI (a guard test).
+`playwright install`), Site export. A push to `main` runs only **Trigger www build**: a
+`repository_dispatch` `project-updated` (slug `charts`) to fragiola/www, which rebuilds
+fragiola.com; it needs the `WWW_DISPATCH_TOKEN` secret and is skipped without it. Every other job
+skips a push (main is what its pull request tested). The `size`, `bench` and perf scripts never
+run in CI (a guard test). There is still no release workflow.
 
 ## What needs a person
 
@@ -219,7 +223,7 @@ Package, Changesets, Changes (only the E2E suites a change can affect), E2E in
 - The real-GPU performance run: [`docs/perf-gpu.md`](docs/perf-gpu.md).
 
 [`docs/reports/final-v1.md`](docs/reports/final-v1.md) maps every guarantee of v1 to its test and lists what
-comes after the maintainer validates the library (the release workflow, npm, the www registration).
+comes after the maintainer validates the library (the release workflow and npm).
 
 Known gaps are tracked locally in `~/organizations/fragiola/todo/charts.md`, never on a public
 page.

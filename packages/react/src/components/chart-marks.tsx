@@ -29,7 +29,7 @@ export type ChartMarksProps<T extends ChartTypes = ChartTypes> = SvgPartProps<
 > & {
     /** only this series' marks */
     seriesId?: T["seriesId"];
-    /** only the marks of this part (`"volume"`, `"outlier"`); `null`: only those of none */
+    /** only the marks of this part (`"stem"`, `"head"`); `null`: only those of none */
     part?: string | null;
     /** only the selected marks: a canvas-drawn layout's selection in the DOM */
     selected?: boolean;

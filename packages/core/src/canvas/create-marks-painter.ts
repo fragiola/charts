@@ -35,6 +35,7 @@ import {
     type BufferLooks,
     paintBuffers,
     resolveLooks,
+    strokeDashed,
 } from "./paint-buffers.ts";
 import { CHUNK_BUDGET_MS } from "./progressive-scatter.ts";
 import { traceMark } from "./trace-mark.ts";
@@ -144,7 +145,7 @@ function paintOverlayMark(
     if (look.stroke) {
         context.strokeStyle = look.stroke;
         context.lineWidth = look.lineWidth ?? 1;
-        context.stroke();
+        strokeDashed(context, look.dash);
     }
     context.globalAlpha = 1;
 }

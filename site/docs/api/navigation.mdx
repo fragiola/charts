@@ -43,10 +43,10 @@ carries the meta `KEYBOARD_META`, so its commit is announced.
 
 | action | default key | runs |
 | --- | --- | --- |
-| `"next"` | ArrowRight (ArrowLeft in a right-to-left page) | `focus.next`: the next sibling at the focused level |
-| `"previous"` | ArrowLeft (ArrowRight in a right-to-left page) | `focus.previous` |
-| `"across-next"` | ArrowDown | `focus.across` with `{ to: "next" }`: the next series, at the point nearest in x |
-| `"across-previous"` | ArrowUp | `focus.across` with `{ to: "previous" }` |
+| `"next"` | ArrowRight (ArrowLeft in a right-to-left page; horizontal bars: ArrowDown, ArrowUp on a reversed band axis) | `focus.next`: the next sibling at the focused level |
+| `"previous"` | ArrowLeft (ArrowRight in a right-to-left page; horizontal bars: ArrowUp, ArrowDown on a reversed band axis) | `focus.previous` |
+| `"across-next"` | ArrowDown (horizontal bars: ArrowRight, ArrowLeft in a right-to-left page) | `focus.across` with `{ to: "next" }`: the next series, at the point nearest in x |
+| `"across-previous"` | ArrowUp (horizontal bars: ArrowLeft, ArrowRight in a right-to-left page) | `focus.across` with `{ to: "previous" }` |
 | `"first"` | Home | `focus.first`: the first sibling in the zoomed view |
 | `"last"` | End | `focus.last` |
 | `"start"` | Ctrl+Home | `focus.first` with `{ scope: "all" }`: the first of the whole series, outside a zoomed view too |
@@ -58,13 +58,14 @@ carries the meta `KEYBOARD_META`, so its commit is announced.
 | `"out"` | Escape | `brush.clear` when there is a brush, else `focus.out` (a level up) |
 | `"zoom-in"` | `+` or `=` | `viewport.zoom` on the zoom axis to 0.8 of its span, around the focused point when it is in the plot, else the middle (an axis that follows its data's end: around that end) |
 | `"zoom-out"` | `-` or `_` | `viewport.zoom` by the inverse factor |
-| `"pan-forward"` | Shift+ArrowRight (Shift+ArrowLeft in a right-to-left page) | `viewport.pan` on the zoom axis by a tenth of its span |
+| `"pan-forward"` | Shift+ArrowRight (Shift+ArrowLeft in a right-to-left page) | `viewport.pan` on the zoom axis by a tenth of its span (a log axis: a tenth of its span's ratio, by `viewport.zoom`) |
 | `"pan-back"` | Shift+ArrowLeft (Shift+ArrowRight in a right-to-left page) | `viewport.pan` back by a tenth of its span |
 | `"help"` | `?` | no command: a new announcement of kind `"keymap"`, for the app to say or show |
 | `"command"` | none | a key the app bound to a command of its own: the entry's `command` |
 
 Keys are logical: in a right-to-left page the x axis is mirrored, so ArrowLeft moves to the next
-point (towards larger x). No entry binds Tab, which is how the keyboard leaves the chart, and none
+point (towards larger x); a reversed x zoom axis mirrors them again (in a right-to-left page the
+two cancel). No entry binds Tab, which is how the keyboard leaves the chart, and none
 uses Alt, Insert or CapsLock, the screen readers' modifiers. The commands are in
 [Commands](/docs/api/commands).
 
@@ -72,14 +73,16 @@ uses Alt, Insert or CapsLock, the screen readers' modifiers. The commands are in
 
 | function | returns |
 | --- | --- |
-| `keymapFor(direction)` | the default keymap of a page direction (`"ltr"` or `"rtl"`): frozen entries, the same list on every call |
-| `keyBinding(keymap, press)` | the entry a `KeyPress` runs in a keymap (the first that matches), or `undefined`. Tab is never one |
+| `keymapFor(direction, walk?)` | the default keymap of a page direction (`"ltr"` or `"rtl"`): frozen entries, the same list on every call. `walk` (a `KeyWalk`) is how the arrows walk the points: `"inline"` (default), or `"down"` / `"up"` for horizontal bars, where Down and Up walk the categories and the inline arrows move across the series |
+| `keyBinding(keymap, press)` | the entry a `KeyPress` runs in a keymap (the first that matches), or `undefined`. Tab is never one, nor Enter, Space or Escape with Shift or Ctrl |
 | `keymapOf(direction, extra?, drop?)` | a family's keymap: the default one for a direction without the `drop`ped actions, with the `extra` entries first (an extra entry wins over a default entry for the same key). What a layout's own keymap is built with |
 
 An app remaps the plot's keys with the engine's `keymap` option
 (`<Chart.Root keymap={…}>` in React): a function of the default entries and the direction that
 returns the keymap to follow. Drop, replace or add entries; an added one names a command of its
-own.
+own. What the function returns is kept as given, except the entries no key can run (Tab; Enter,
+Space or Escape with Shift or Ctrl), which are left out of the keymap; a result that is not a
+list is read as the defaults.
 
 ```ts title="keymap.ts"
 import {
@@ -165,19 +168,18 @@ point or `null`.
 `kind`) with one more field, `meta`: the meta of the commit that made the change, which says who
 did it (`{ source: "keyboard" }`, or the app's own tag).
 
-| kind | when | fields |
-| --- | --- | --- |
-| `"series"` | a series got the keyboard focus: its summary | `seriesId`; `position` and `count`, its place among the series the focus can be on (shown, with data), from 1; `points`, how many it has; `x` and `y`, the extents of its values as `Range \| null`; `from`, the level the focus came from (`"chart"`, `"series"` or `"point"`) |
-| `"focus"` | a point got the keyboard focus | `seriesId`, `index`; `x` and `y`, its values; `position` and `count`, its place in the series in x order, from 1; `selected`; `from`, the level the focus came from; `fields`, a layout's mark's other values, when it has some |
-| `"selection"` | the selection changed | `size`, how many points are selected now; `added`, the point added last with its values (`seriesId`, `index`, `x`, `y`, `fields`), if one was |
-| `"viewport"` | the keyboard zoomed or panned an axis | `axisId`; `domain`, the shown domain, or `null` when the whole extent is shown |
-| `"data"` | a stream changed the data (`data.append`, `data.update`) | `series`: an `AnnouncedSeriesData<T>` per series, what happened to it since the last such announcement |
-| `"clear"` | something was cleared | `what`: `"brush"` (cleared by the keyboard) or `"focus"` (it went back to the chart: by the keyboard, or by `focus.out` whoever ran it) |
-| `"keymap"` | the keymap was asked for (the `"help"` action) | `keymap`: the entries, for the app to say or show |
+`AnnouncedChange<T>` is a union of plain records told apart by `kind`: `"series"`, `"focus"`,
+`"selection"`, `"viewport"`, `"data"`, `"clear"` and `"keymap"`. When each one comes and what it
+holds, field by field, is in the keyboard guide's
+[announcement kinds](/docs/guides/keyboard#announcement-kinds). A `"data"` record holds one
+`AnnouncedSeriesData<T>` per series (below), and a `"keymap"` record the entries
+`engine.get("keymap")` lists.
 
-A move of the focus and a change of the selection are announced whoever ran the command; a
+A move of the focus onto a series or a point and a change of the selection are announced
+whoever ran the command; the focus going back to the chart only by the keyboard or `focus.out`
+(not, say, when its series is hidden). A
 viewport change and a cleared brush only when the keyboard did (the commit's meta is
-`KEYBOARD_META`). A transient step is never announced.
+`KEYBOARD_META`). A transient step and a `points.shift` are never announced.
 
 `AnnouncedSeriesData<T>`:
 
@@ -201,7 +203,7 @@ Two frozen constants name the meta the engine's own commits carry:
 | constant | value | carried by |
 | --- | --- | --- |
 | `KEYBOARD_META` | `{ source: "keyboard" }` | every command a key runs, and the `"keymap"` announcement |
-| `DATA_META` | `{ source: "data" }` | what the engine does because the data changed: `viewport.follow`, `points.shift`, and the `"data"` announcement. An undo stack or a URL writer skips these commits |
+| `DATA_META` | `{ source: "data" }` | what the engine does because the data changed: `viewport.follow`, `viewport.pan` (a zoom brought back inside its extent), `points.shift`, and the `"data"` announcement. An undo stack or a URL writer skips these commits |
 
 ### A formatter
 

@@ -8,8 +8,9 @@ one axis on an edge of the plot area; `Chart.AxisLine` and `Chart.AxisTicks` go 
 `Chart.AxisTick` moves a group to each tick, where `Chart.AxisTickMark` and `Chart.AxisTickLabel`
 draw its mark and its text. `Chart.Gridlines` draws a line across the plot at each tick.
 
-The engine decides where the ticks are: about one per 80 pixels along x and one per 40 along y,
-unless the axis' `tickCount` says otherwise; a band axis has a tick per category (see
+The engine decides where the ticks are. It asks for a tick per 80 pixels along x and per 40
+along y (never under two), or for the axis' `tickCount`, and the ticks fall on round steps of 1, 2
+or 5, so an axis shows about that many, not exactly; a band axis has a tick per category (see
 [Scales and ticks](/docs/api/scales-and-ticks)). A tick gives a number and a pixel. The text
 is yours: you format it, or you give a formatter. None of these parts has a stroke, a fill or a
 font of its own.
@@ -84,6 +85,13 @@ export function Axes() {
 default) or `"top"`; a y axis takes `"start"` (its default) or `"end"`. The y edges are logical:
 in a right-to-left chart `"start"` is the right edge. The axis' labels are drawn outside the plot
 area, in the room the `insets` of [`Chart.Root`](/docs/api/root#chartroot) keep.
+
+**Direction.** The edge says where an axis is drawn, not which way its values run. An x axis runs
+along the reading direction (left to right, mirrored in a right-to-left chart), a value y axis
+bottom-up, and a band y axis top-down (the first category on top, the order horizontal bars are
+read in). The axis' `reversed: true` in the [document](/docs/api/json-document#axes) runs it the other
+way; `axis.set` with `reversed: null` removes the field, and the axis runs its usual way again.
+These parts follow by themselves: a tick's `position` is its pixel either way.
 
 **Default structure.** With no children, `Chart.Axis` draws a `Chart.AxisLine` and the default
 `Chart.AxisTicks` itself. The ticks have their labels when `Chart.Root` has a `format`; without

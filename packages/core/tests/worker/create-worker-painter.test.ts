@@ -312,9 +312,62 @@ describe("the worker painter", () => {
         );
         chart.fake.frame();
         expect(frames()).toBe(1);
+        // nor values: an append, a new series and a series that leaves post nothing more
+        const posted = sent.length;
+        chart.data.append("a", { x: [50], y: [50] });
+        chart.data.set("b", { x: [1, 2], y: [3, 4] }, { sorted: false });
+        chart.model.run("series.remove", { seriesId: "b" });
+        painter.run("repaint");
+        chart.fake.frame();
+        expect(sent.length).toBe(posted);
         painter.destroy();
         expect(terminated).toBe(1);
         expect(listeners.get("error")?.size).toBe(0);
+    });
+
+    it("sends a light-dark() colour by the canvas' scheme, and lists a colour it cannot parse, never sending it", () => {
+        const chart = scatterChart(100);
+        const sent: ToWorker[] = [];
+        const port: WorkerPort = {
+            postMessage: (data) => sent.push(data as ToWorker),
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        };
+        const page = Object.assign(fakeCanvas().canvas, {
+            transferControlToOffscreen: () => fakeCanvas().canvas,
+        }) as WorkerCanvas;
+        const painter = createWorkerPainter({
+            engine: chart.engine,
+            model: chart.model,
+            data: chart.data,
+            canvas: page,
+            host: {
+                ...fakeCanvasHost({
+                    ...STYLE,
+                    "--charts-series-a-color": "light-dark(#ff0000, #00ff00)",
+                    "--charts-series-b-color": "not-a-colour",
+                }).host,
+                parseColor: (value) => parseCanvasColor(value),
+                colorScheme: () => "dark",
+            },
+            worker: () => port,
+        });
+        const frame = sent.find((message) => message.type === "frame");
+        if (frame?.type !== "frame") throw new Error("no frame");
+        expect(
+            frame.frame.layers.map((layer) => [layer.seriesId, layer.color]),
+        ).toEqual([["a", [0, 255, 0, 1]]]);
+        // the series it cannot colour: its values are not even posted
+        expect(
+            sent.some(
+                (message) =>
+                    message.type === "series" && message.seriesId === "b",
+            ),
+        ).toBe(false);
+        expect(painter.get("unsupported")).toEqual([
+            { seriesId: "b", reason: "color", drawn: false },
+        ]);
+        painter.destroy();
     });
 
     it("stops the worker it started when the canvas cannot be transferred", () => {

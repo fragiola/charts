@@ -242,6 +242,60 @@ describe("the zoom preview (transform, then refine)", () => {
         expect(painter.get("paint-stats").previewing).toBe(false);
     });
 
+    it("keeps whether a colour is opaque for the last exact frame only, not every colour it saw", () => {
+        const { model, data } = createFixture(20_000);
+        model.run("series.remove", { seriesId: "c" });
+        model.run("series.remove", { seriesId: "b" });
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        const element = fakeElement();
+        engine.adapter.attach(element);
+        const canvasHost = previewHost({ "--charts-series-a-color": "ink-1" });
+        // a colour the context keeps as it is: whether it is opaque is read back (counted)
+        const parsed: string[] = [];
+        const host = {
+            ...canvasHost.host,
+            parseColor: (value: string) => {
+                parsed.push(value);
+                return [255, 0, 0, 1] as const;
+            },
+        };
+        const canvas = fakeCanvas();
+        createCanvasPainter({ engine, model, canvas: canvas.canvas, host });
+        /** a zoom step (a re-stamp of the last exact frame) */
+        const wheel = () => {
+            element.dispatchEvent(
+                input("wheel", { clientX: 500, deltaY: -20 }),
+            );
+            fake.frame();
+        };
+        /** a zoom step, then the exact frame at rest */
+        const step = () => {
+            wheel();
+            canvasHost.frame();
+            canvasHost.frame();
+        };
+        const theme = (color: string) => {
+            canvasHost.changeTheme({ "--charts-series-a-color": color });
+            canvasHost.frame();
+        };
+        wheel();
+        wheel();
+        canvasHost.frame();
+        canvasHost.frame();
+        // read once for the frame, though re-stamped twice
+        expect(parsed.filter((value) => value === "ink-1")).toHaveLength(1);
+        for (let n = 2; n <= 5; n++) {
+            theme(`ink-${n}`);
+            step();
+        }
+        theme("ink-1");
+        step();
+        // the first colour was not kept through the others: read again for its new frame
+        expect(parsed.filter((value) => value === "ink-1")).toHaveLength(2);
+    });
+
     it("stretches the picture when it is more than downsampled lines (an area's fill)", () => {
         const { model, data } = createFixture(20_000);
         const fake = createFakeHost();

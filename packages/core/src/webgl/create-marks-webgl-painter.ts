@@ -42,7 +42,12 @@ import {
     tessellateBuffers,
 } from "./tessellate-buffers.ts";
 import { type WebglCanvas, type WebglHost, webglHostOf } from "./webgl-host.ts";
-import { createProgram, type Program } from "./webgl-programs.ts";
+import {
+    createProgram,
+    dashPattern,
+    type Program,
+    setDash,
+} from "./webgl-programs.ts";
 
 export interface MarksWebglPainterOptions {
     readonly engine: ChartEngine;
@@ -164,6 +169,65 @@ export function createMarksWebglPainter(
     };
     let last: { buffers: MarkBuffers; key: string } | undefined;
     let uploadFrame: number | undefined;
+    /** how far along its path each stroke segment starts, CSS pixels (dashed looks' only) */
+    let alongs: { geometry: Uploaded; buffer: WebGLBuffer } | undefined;
+
+    /**
+     * Writes how far along its path each segment of a dashed batch starts, as the transform
+     * places them now: a segment that starts where the one before ended goes on from it, another
+     * starts a path at 0 (a canvas starts its dash list again at each subpath). A dash runs along
+     * the path on the screen, which a zoom stretches unevenly: written each paint, for the
+     * dashed batches alone.
+     */
+    const writeAlongs = (
+        context: WebGL2RenderingContext,
+        geometry: Uploaded,
+        batch: GeometryBatch,
+        count: number,
+        transform: ViewTransform,
+    ): WebGLBuffer | undefined => {
+        if (alongs?.geometry !== geometry) {
+            if (alongs) context.deleteBuffer(alongs.buffer);
+            const buffer = context.createBuffer();
+            if (!buffer) return undefined;
+            context.bindBuffer(context.ARRAY_BUFFER, buffer);
+            context.bufferData(
+                context.ARRAY_BUFFER,
+                Math.max(4, geometry.tessellation.segments.length / 2),
+                context.DYNAMIC_DRAW,
+            );
+            alongs = { geometry, buffer };
+        }
+        // (a length: the translation and the origin cancel out, the scale and offsets count)
+        const { segments } = geometry.tessellation;
+        const { x, y } = transform;
+        const size = sizeFactor(transform);
+        const out = new Float32Array(count);
+        let along = 0;
+        for (let i = 0; i < count; i++) {
+            const at = (batch.segments.start + i) * 8;
+            const value = (k: number) => segments[at + k] as number;
+            const continues =
+                i > 0 &&
+                value(0) === segments[at - 4] &&
+                value(1) === segments[at - 3] &&
+                value(2) === segments[at - 2] &&
+                value(3) === segments[at - 1];
+            if (!continues) along = 0;
+            out[i] = along;
+            along += Math.hypot(
+                x.k * (value(4) - value(0)) + (value(6) - value(2)) * size,
+                y.k * (value(5) - value(1)) + (value(7) - value(3)) * size,
+            );
+        }
+        context.bindBuffer(context.ARRAY_BUFFER, alongs.buffer);
+        context.bufferSubData(
+            context.ARRAY_BUFFER,
+            batch.segments.start * 4,
+            out,
+        );
+        return alongs.buffer;
+    };
 
     const setUp = (): boolean => {
         if (lost || !stats.supported) return false;
@@ -639,6 +703,35 @@ export function createMarksWebglPainter(
                         32,
                         1,
                     );
+                    const pattern = dashPattern(look.dash);
+                    const along = program.attribute("a_along");
+                    const dashed =
+                        pattern &&
+                        along >= 0 &&
+                        writeAlongs(
+                            context,
+                            geometry,
+                            batch,
+                            segments,
+                            batch.yInPixels
+                                ? yInPixelsTransform(source.transform)
+                                : source.transform,
+                        );
+                    if (dashed) {
+                        context.enableVertexAttribArray(along);
+                        context.vertexAttribPointer(
+                            along,
+                            1,
+                            context.FLOAT,
+                            false,
+                            4,
+                            batch.segments.start * 4,
+                        );
+                        context.vertexAttribDivisor(along, 1);
+                    } else if (along >= 0) {
+                        context.disableVertexAttribArray(along);
+                    }
+                    setDash(context, program, dashed ? pattern : undefined);
                     color(program, stroke);
                     context.uniform1f(
                         program.uniform("u_lineWidth"),
@@ -720,6 +813,7 @@ export function createMarksWebglPainter(
             programs = undefined;
             vao = null;
             uploaded = undefined;
+            alongs = undefined;
             stats = { ...stats, contextLosses: stats.contextLosses + 1 };
         },
         () => {
@@ -780,6 +874,7 @@ export function createMarksWebglPainter(
                     gl.deleteBuffer(uploaded.circles);
                     gl.deleteBuffer(uploaded.segments);
                 }
+                if (alongs) gl.deleteBuffer(alongs.buffer);
                 if (vao) gl.deleteVertexArray(vao);
                 if (programs) {
                     gl.deleteProgram(programs.fill.program);

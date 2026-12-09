@@ -291,21 +291,24 @@ Loading a document makes a new model. To bring a chart that is already on screen
 it had (a named view, a shared link, an undo step), change it with commands instead: the chart
 keeps its model, its middleware sees the change, and its listeners hear it.
 
-A view is a `ChartInteraction`: any of `viewport`, `brush`, `selection` and `hidden` (the ids of
-the hidden series). `restoreCommands(state, target)` compares a state with a view and returns the
-commands that close the gap, as entries of a `batch`:
+A view is a `ChartInteraction`: any of `viewport`, `follow` (the zoomed axes that follow their
+extent's end), `brush`, `selection` and `hidden` (the ids of the hidden series).
+`restoreCommands(state, target)` compares a state with a view and returns the commands that close
+the gap, as entries of a `batch`:
 
 | field of the target | commands returned |
 | --- | --- |
 | `hidden` | `series.show` for each series hidden now and not in the list, `series.hide` for each one in the list and shown now |
 | `viewport` | `viewport.zoom` for each axis whose domain differs, `viewport.reset` for each axis zoomed now and absent from it |
+| `follow` | `viewport.follow` after the zooms, for each zoomed axis whose flag differs or that a zoom of the list moves (`follow: true` for the axes listed, `false` for the others) |
 | `brush` | `brush.set` when it differs, `brush.clear` for `null` |
 | `selection` | `selection.set` when the points differ |
 
 A field left out of the target is left as it is on the chart. The entries come in an order that
 applies: series are shown before their points are selected, and hidden last. A chart already
-there gets an empty list. The focus, the `follow` flags and the descriptors are not part of a
-view: restore those by loading the document.
+there gets an empty list. The model's state carries `follow` only while an axis follows, so a
+view taken from a state says `follow: state.follow ?? []` to restore "following nothing" too.
+The focus and the descriptors are not part of a view: restore those by loading the document.
 
 ```ts title="views.ts"
 import {
@@ -322,6 +325,7 @@ import { createData, initial, type Types } from "./chart";
 export function viewOf(state: ChartState<Types>): ChartInteraction<Types> {
     return {
         viewport: state.viewport,
+        follow: state.follow ?? [],
         brush: state.brush,
         selection: state.selection,
         hidden: state.series.filter((series) => series.hidden).map((series) => series.id),
@@ -371,6 +375,10 @@ if (restoreCommands(model.get("chart-state"), spring).length > 0) {
     {
         "command": "viewport.zoom",
         "payload": { "axisId": "day", "domain": [60, 150] }
+    },
+    {
+        "command": "viewport.follow",
+        "payload": { "axisId": "day", "follow": false }
     },
     {
         "command": "selection.set",

@@ -60,11 +60,26 @@ type Context = TraceContext & {
     beginPath(): void;
     fill(rule?: CanvasFillRule): void;
     stroke(): void;
+    setLineDash(segments: number[]): void;
     fillStyle: unknown;
     strokeStyle: unknown;
     lineWidth: number;
     globalAlpha: number;
 };
+
+/** Strokes the path with a look's dash (none: solid), and leaves the context solid. */
+export function strokeDashed(
+    context: Pick<Context, "stroke" | "setLineDash">,
+    dash: readonly number[] | undefined,
+): void {
+    if (!dash || dash.length === 0) {
+        context.stroke();
+        return;
+    }
+    context.setLineDash(dash as number[]);
+    context.stroke();
+    context.setLineDash([]);
+}
 
 /** Paints buffers' marks (a range, a sample) through a transform, batched by look. */
 export function paintBuffers(
@@ -158,7 +173,7 @@ export function paintBuffers(
         if (look.stroke) {
             context.strokeStyle = look.stroke;
             context.lineWidth = look.lineWidth ?? 1;
-            context.stroke();
+            strokeDashed(context, look.dash);
         }
         batches += 1;
         open = false;

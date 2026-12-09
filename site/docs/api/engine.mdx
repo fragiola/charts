@@ -45,7 +45,7 @@ the data store that holds its values. Its options are a `ChartEngineOptions<T>`:
 | `dragAction` | `"pan" \| "brush"` | what a plain drag does; default `"pan"`. A drag with Shift held does the other |
 | `touchAction` | `TouchAction` | the plot's `touch-action` while attached: `"none"` (default) keeps every touch for the chart; `"pan-y"` or `"pan-x"` leaves the page's scroll in that direction to the browser, which then cancels the chart's drag when a touch turns into a scroll |
 | `layout` | `ChartLayout` | a family's layout (polar, hierarchy, …): it places the marks and answers hover, keys and gestures for them. Without one the chart is cartesian. See [Layouts and marks](/docs/api/layouts-and-marks) |
-| `keymap` | `(defaults, direction) => readonly KeymapEntry<T>[]` | the plot's keys, remapped: called with the default keymap of the page's direction, it returns the keymap the engine follows and `engine.get("keymap")` gives. An entry for Tab is never followed. See [Navigation and announcements](/docs/api/navigation) |
+| `keymap` | `(defaults, direction) => readonly KeymapEntry<T>[]` | the plot's keys, remapped: called with the default keymap of the keys' direction (the page's, mirrored again when the zoom axis is a reversed x axis), it returns the keymap the engine follows and `engine.get("keymap")` gives. When every shown series is a horizontal bar, the defaults walk the categories with Down and Up. An entry no key can run (Tab; Enter, Space or Escape with Shift or Ctrl) is never followed and is left out of the keymap. See [Navigation and announcements](/docs/api/navigation) |
 | `announceData` | `number \| false` | appended and updated data is announced (a record of kind `"data"`) at most once per this many milliseconds: the first change at once, then the newest state when the interval ends. Default `5000`; `false`: never |
 
 `TouchAction` is `"none" | "pan-x" | "pan-y"`. It is the only style the core writes: the plot's
@@ -166,7 +166,7 @@ action or a wrong payload does not compile, and at run time it is answered, neve
 | --- | --- | --- |
 | `"measure"` | `Size` | sets the size of the measured element, in its pixels. `attach` runs it from the host's size observation; run it yourself for a chart with no element. A size that changed emits `"view"` |
 | `"hover-at"` | `{ x, y }` | hovers a pixel of the measured element, as a pointer there would: the hover and its target are computed again |
-| `"hover-at-value"` | `{ values: HoverValues }` | hovers a place given in values, one per axis id (the first x axis and the first y axis named count): the crosshair of another chart, whatever each chart's size and zoom. A dimension with no value is taken at the plot's middle; a place outside the plot clears the hover. See [Synced charts](/docs/guides/synced-charts) |
+| `"hover-at-value"` | `{ values: HoverValues }` | hovers a place given in values, one per axis id (the first x axis and the first y axis named count): the crosshair of another chart, whatever each chart's size and zoom. A dimension with no value is taken at the plot's middle; a place outside the plot clears the hover. The values are kept: after a zoom, a resize or new data the hover is placed from them again, until `"hover-at"`, `"clear-hover"` or the pointer moves it. See [Synced charts](/docs/guides/synced-charts) |
 | `"clear-hover"` | none | clears the hover |
 | `"key"` | `KeyPress` | a key press on the plot, as the keyboard would send it (`KeyboardEvent.key`): runs the keymap's entry for it, with the commit's meta `KEYBOARD_META` |
 
@@ -193,7 +193,7 @@ each key's value.
 | `"hover"` | `Hover<T> \| null` | the pointer over the plot and the point under it; `null` while nothing is hovered |
 | `"plot-rect"` | `PlotRect` | the plot area inside the measured element: the view's `plot` |
 | `"view-stats"` | `ViewStats` | what the last view computation cost: a report for a performance harness |
-| `"keymap"` | `readonly KeymapEntry<T>[]` | the keys the plot answers, for the page's direction and as the app remapped them: what the app's key help is written from |
+| `"keymap"` | `readonly KeymapEntry<T>[]` | the keys the plot answers, for the page's direction (mirrored again when the zoom axis is a reversed x axis) and as the app remapped them: what the app's key help is written from |
 | `"focused-point"` | `FocusTarget<T> \| null` | the point with the keyboard focus, on a visible series, with its values and pixels |
 | `"focused-series"` | `SeriesFocusTarget<T> \| null` | the series with the keyboard focus (the series level), with the box its data takes in the plot |
 | `"announcement"` | `ChartAnnouncement<T> \| null` | the last announcement: a record the app's formatter turns into text ([Navigation and announcements](/docs/api/navigation)) |
@@ -282,7 +282,7 @@ An `AxisView<T>` is an axis as drawn now. `AxisScale` is `LinearScale | TimeScal
 | `scale` | `AxisScale` | values to pixels and back, over the shown domain |
 | `domain` | `Range` | the shown domain (a band axis: the band places shown, `[0, categories]` when not zoomed) |
 | `zoomed` | `boolean` | the axis shows part of its extent |
-| `ticks` | `readonly Tick[]` | the ticks: by default one per 80 px along x and per 40 px along y, at least two, unless the axis' `tickCount` says how many |
+| `ticks` | `readonly Tick[]` | the ticks, on round values: by default about one per 80 px along x and per 40 px along y (at least two asked for), unless the axis' `tickCount` says how many; a band axis ticks every category it shows |
 | `interval` | `TimeInterval` | a time axis' tick interval: the app picks its label format from it ([Format](/docs/api/format)) |
 
 A `Tick`:
@@ -351,7 +351,7 @@ The pointer over the plot is view state, not a command. `Hover<T>`:
 | `y` | `number` | its y value |
 | `px` | `number` | its pixel along x |
 | `py` | `number` | its pixel along y |
-| `inPlot` | `boolean` | `FocusTarget` only: its pixels are inside the plot (a zoom may have left the focused point outside) |
+| `inPlot` | `boolean` | `FocusTarget` only: its pixels are inside the plot (a zoom may have left the focused point outside); always `false` on a plot with no area |
 
 `SeriesFocusTarget<T>` is the series with the keyboard focus and the box its data takes in the
 plot: `seriesId`, and `x`, `y`, `width`, `height` in the measured element's pixels. The box is
@@ -361,8 +361,10 @@ along a band axis, and along the value axis of bars, areas and stacks).
 `hoverPoints(view, data, hover): HoverTarget[]` is the function behind `"hover-points"`: every
 visible series' point at the hover's place, in the view's series order. The place is the hovered
 point's own value on each series' category or x axis (the pointer's while no point is hovered); a
-bar series answers with the bar of the band there, a horizontal one along y. Scatter series are
-left out but for the hovered point itself: their points share no x.
+bar series answers with the bar of the band there, a horizontal one along y. A series on a
+continuous axis whose points do not reach the place (it starts after it or ends before it) has no
+point there. Scatter series are left out but for the hovered point itself: their points share no
+x.
 
 ### ViewStats
 
@@ -383,7 +385,7 @@ gathered per frame of the host; a drag runs transient steps while it moves, then
 | input | runs |
 | --- | --- |
 | wheel, two-finger pinch | `viewport.zoom` on the zoom axis, around the pointer; `is("zooming")` while it lasts. An axis that follows its data's end zooms around that end |
-| drag | `viewport.pan` on the zoom axis; with `dragAction: "brush"`, or with Shift held, `brush.set` over the brush axes |
+| drag | `viewport.pan` on the zoom axis (a log axis pans by ratio: a `viewport.zoom` to the moved domain); with `dragAction: "brush"`, or with Shift held, `brush.set` over the brush axes |
 | click on a point | `selection.set` with the point; with Ctrl, Command or Shift held, `selection.add` |
 | click on nothing | `selection.clear`, when something is selected |
 | double click | `viewport.reset` |
@@ -392,8 +394,9 @@ gathered per frame of the host; a drag runs transient steps while it moves, then
 
 A press that moves less than 3 px is a click. Every pointer the chart follows is captured, so a
 drag that leaves the plot still ends on it. When the data changes the engine keeps the viewport
-and the point references right by commands of its own, `viewport.follow` and `points.shift`,
-whose commits carry the meta `DATA_META`. It does so only while it listens: see
+and the point references right by commands of its own, `viewport.follow`, `viewport.pan` (by 0,
+to bring a zoom back inside an extent that shrank) and `points.shift`, whose commits carry the
+meta `DATA_META`. It does so only while it listens: see
 [Life cycle](#life-cycle).
 
 ## The host
@@ -428,7 +431,8 @@ does. The React package calls `attach` from `Chart.Plot`, `attachBrushHandle` fr
 | member | description |
 | --- | --- |
 | `attach(element)` | wires the measured element: the host's size observation (which runs `"measure"`), the gestures and keys above, the focus, and `touch-action`. Returns the cleanup, which removes all of it |
-| `attachBrushHandle(element, handle)` | wires a handle of the brush: the element drags one end of the brush's range on an axis, and, focused, moves it by the arrow keys, Home and End (Shift: a larger step), by `brush.set` (transient steps while it drags, then one commit). Its presses and keys stay its own: the plot neither pans nor navigates for them. Returns the cleanup |
+| `attachBrushHandle(element, handle)` | wires a handle of the brush: the element drags one end of the brush's range on an axis, and, focused, moves it by the arrow keys, Home and End (Shift: a larger step), by `brush.set` (transient steps while it drags, then one commit). The end stays inside the axis' whole extent (Home and End are its ends) and a keyboard step from the other end; on a band axis it snaps to the bands' edges, a band apart at least. Its presses and keys stay its own: the plot neither pans nor navigates for them. Returns the cleanup |
+| `attachBrushBody(element)` | wires the brush's body: the element drags the drawn ranges (the first on each dimension) as they are, and, focused, moves them by the arrow keys, Home and End, by `brush.set` as a handle does. A range keeps its width and stays inside its axis' whole extent; on a band axis it moves by whole bands. Its presses and keys stay its own. Returns the cleanup |
 | `setLayout(layout)` | sets the space around the plot and the page's direction: `{ insets?: Insets, direction?: "ltr" \| "rtl" }`. A field left out keeps its value; a change emits `"view"` |
 | `destroy()` | ends the engine's life ([below](#life-cycle)) |
 
@@ -437,7 +441,7 @@ A `BrushHandle` names an end of the brush's range on an axis:
 | field | type | description |
 | --- | --- | --- |
 | `axisId` | `string` | the axis of the range |
-| `edge` | `"start" \| "end"` | the end it moves: `start` is the lower value. An end never passes the other one, nor the plot's edge |
+| `edge` | `"start" \| "end"` | the end it moves: `start` is the lower value. An end stays a keyboard step from the other one and inside the axis' whole extent, even outside a zoomed view |
 
 The adapter's side of a render:
 
@@ -455,7 +459,8 @@ nothing and needs no cleanup.
 
 What the engine does because the model or the data changed therefore runs only while it listens:
 
-- **follow**: a zoomed axis in `follow` is moved to its data's end (`viewport.follow`);
+- **follow**: a zoomed axis in `follow` is moved to its data's end (`viewport.follow`), and a zoom
+  an extent that shrank no longer holds is moved back inside it (`viewport.pan` by 0);
 - **the point references**: `points.shift`, when a series drops points from its start;
 - **the announcements**: a record per model commit, and the data announcements of `announceData`;
 - **the hover**: found again when the data under a resting pointer changes.

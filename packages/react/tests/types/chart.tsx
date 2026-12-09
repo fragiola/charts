@@ -9,6 +9,7 @@ import {
     type ChartTypes,
     createChartData,
     createChartModel,
+    type KeymapEntry,
     typedChart,
     useChart,
     useChartAxis,
@@ -61,6 +62,29 @@ export function Typed(): React.ReactElement {
                     selection[0]?.seriesId;
                 use(id, event.after.series);
             }}
+            navigation={{ wrap: true, remember: true }}
+            onFocusChange={(focus, event) => {
+                const id: "revenue" | "cost" | undefined =
+                    focus.level === "chart" ? undefined : focus.seriesId;
+                const index: number | undefined =
+                    focus.level === "point" ? focus.index : undefined;
+                use(id, index, event.command);
+            }}
+            keymap={(defaults, direction) => {
+                const rtl: boolean = direction === "rtl";
+                use(rtl);
+                return [
+                    ...defaults.filter((entry) => entry.action !== "help"),
+                    {
+                        key: "h",
+                        action: "command",
+                        command: {
+                            command: "series.hide",
+                            payload: { seriesId: "cost" },
+                        },
+                    },
+                ];
+            }}
         >
             <Chart.Layer>
                 <Chart.Gridlines<Types> axisId="amount" />
@@ -81,6 +105,15 @@ export function Typed(): React.ReactElement {
                     }}
                 </Chart.Series>
                 <Chart.Marks<Types> seriesId="cost" />
+                <Chart.Brush<Types>
+                    focusable
+                    aria-label="Range"
+                    valueText={(state) => {
+                        const id: "time" | "amount" | undefined =
+                            state.view.ranges[0]?.axisId;
+                        return id ?? "";
+                    }}
+                />
             </Chart.Layer>
             <Chart.LegendItem<Types> seriesId="revenue" />
             <Chart.DataTable<Types>
@@ -104,6 +137,20 @@ export function Typed(): React.ReactElement {
     );
 }
 
+const TYPO_KEYS: readonly KeymapEntry<Types>[] = [
+    {
+        key: "h",
+        action: "command",
+        command: {
+            command: "series.hide",
+            // @ts-expect-error: a typo in a series id
+            payload: { seriesId: "costs" },
+        },
+    },
+    // @ts-expect-error: an action the keymap does not have
+    { key: "j", action: "jump" },
+];
+
 export function Typos(): React.ReactElement {
     return (
         <Chart.Root<Types>
@@ -116,6 +163,20 @@ export function Typos(): React.ReactElement {
             // @ts-expect-error: a typo in a series id
             hiddenSeries={["costs"]}
         >
+            <Chart.Root<Types>
+                document={DOCUMENT}
+                data={data}
+                onFocusChange={(focus) => {
+                    const typo =
+                        focus.level !== "chart" &&
+                        // @ts-expect-error: a typo in a series id
+                        focus.seriesId === "costs";
+                    use(typo);
+                }}
+                keymap={(defaults) => [...defaults, ...TYPO_KEYS]}
+                // @ts-expect-error: a navigation option that does not exist
+                navigation={{ loop: true }}
+            />
             {/* @ts-expect-error: a typo in an axis id */}
             <Chart.Gridlines<Types> axisId="amuont" />
             {/* @ts-expect-error: a typo in an axis id */}

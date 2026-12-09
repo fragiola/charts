@@ -366,11 +366,12 @@ if (points.map((point) => point.index).join() !== "0,2,3") throw new Error("thre
 brush, as `PointRef`s in series then index order. `brush` is the state's own by default; pass
 another to ask about a region that is not brushed.
 
-- A series counts when the brush has a range on one of its axes, and a point when its value is
+- A series counts when the brush has a range on one of its axes, and a point when its place is
   inside every such range. A missing value is never inside.
-- Values are the series' own: a stacked series is tested by its value, not by where its layer
-  ends.
-- On a band axis a point's place is its band's middle.
+- A point's place is where it is drawn: a stacked series is tested where its layer ends, not by
+  its own value.
+- On a band axis a point's place is the middle of its band as drawn: band `i` covers the band
+  places `i` to `i + 1 - bandPadding`, so its middle is `i + 0.4` with the default padding.
 - A sorted series is narrowed to the x-range by binary search before any point is read.
 
 `PointsInBrushOptions` has one field: `limit`, which stops after that many points. Set it when

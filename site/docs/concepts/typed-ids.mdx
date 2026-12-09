@@ -233,6 +233,30 @@ Three places take any string, by design:
 The registry describes the chart you wrote. When a user or an assistant adds a series at run time
 (`series.add`), its id is outside the union: type that chart with the default, `string`.
 
+## A chart made from rows
+
+A chart made from rows has ids as well: a series is named after the field it measures (its `y`; a
+horizontal bar's `x`) unless its spec gives an `id`, and the axes are `x` and `y` (then `x-2`,
+`y-2`, … or the ids the spec names). Read the registry from the spec, so nothing is written twice:
+
+```ts title="rows-types.ts"
+import { type SeriesSpec, typedChart } from "@fragiola/charts-react";
+
+export const SERIES = [
+    { kind: "bar", x: "quarter", y: "online" },
+    { kind: "bar", x: "quarter", y: "stores" },
+] as const satisfies readonly SeriesSpec[];
+
+export type Types = {
+    seriesId: (typeof SERIES)[number]["y"]; // "online" | "stores"
+    axisId: "x" | "y";
+};
+
+export const Chart = typedChart<Types>();
+```
+
+<Example id="typed-rows" />
+
 ## Where to go next
 
 <Cards>

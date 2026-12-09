@@ -70,10 +70,14 @@ export interface WorkerPainterOptions {
  * (SVG or the canvas painter draw every one), never drawn wrong.
  *
  * - `"bars"`: a bar series (the worker painter has no bars).
+ * - `"color"`: a series whose colour is not one the page parses (an invalid value, a gradient's
+ *   name): never drawn in a colour it was not given. A `light-dark()` colour is resolved by the
+ *   canvas' colour scheme first, and is not listed. (Painting on the main thread, the canvas
+ *   painter draws such a series in the canvas element's own colour, and lists nothing.)
  */
 export interface WorkerUnsupported {
     readonly seriesId: string;
-    readonly reason: "bars";
+    readonly reason: "bars" | "color";
     readonly drawn: boolean;
 }
 
@@ -152,32 +156,35 @@ const kindsOf = (options: WorkerPainterOptions): readonly SeriesKind[] =>
           ? [options.kind]
           : options.kind;
 
-/** Reads the bar series of the painter's kinds, the same array while they are the same. */
+/**
+ * Reads the series of the painter's kinds it does not draw: the bar series, and those whose colour
+ * it cannot parse. The same array while they are the same.
+ */
 function unsupportedReader(
     engine: ChartEngine,
     kinds: readonly SeriesKind[],
+    colorMissing: (seriesId: string) => boolean,
 ): () => readonly WorkerUnsupported[] {
     let known: readonly WorkerUnsupported[] = Object.freeze([]);
     return () => {
-        const ids = kinds.includes("bar")
-            ? engine
-                  .get("view")
-                  .series.filter((entry) => entry.kind === "bar")
-                  .map((entry) => entry.seriesId)
-            : [];
+        const next: WorkerUnsupported[] = [];
+        for (const { kind, seriesId } of engine.get("view").series) {
+            if (!kinds.includes(kind)) continue;
+            if (kind === "bar") {
+                next.push({ seriesId, reason: "bars", drawn: false });
+            } else if (colorMissing(seriesId)) {
+                next.push({ seriesId, reason: "color", drawn: false });
+            }
+        }
         if (
-            ids.length !== known.length ||
-            ids.some((id, index) => known[index]?.seriesId !== id)
+            next.length !== known.length ||
+            next.some(
+                (entry, index) =>
+                    known[index]?.seriesId !== entry.seriesId ||
+                    known[index]?.reason !== entry.reason,
+            )
         ) {
-            known = Object.freeze(
-                ids.map((seriesId) =>
-                    Object.freeze({
-                        seriesId,
-                        reason: "bars" as const,
-                        drawn: false,
-                    }),
-                ),
-            );
+            known = Object.freeze(next.map((entry) => Object.freeze(entry)));
         }
         return known;
     };
@@ -194,7 +201,13 @@ function mainThreadPainter(
     host: CanvasHost,
 ): WorkerPainter {
     const kinds = kindsOf(options);
-    const readUnsupported = unsupportedReader(options.engine, kinds);
+    // (the canvas painter draws every series of its kinds: one whose colour it cannot parse in
+    // the canvas element's own colour)
+    const readUnsupported = unsupportedReader(
+        options.engine,
+        kinds,
+        () => false,
+    );
     const painter = createCanvasPainter({
         engine: options.engine,
         model: options.model,
@@ -265,7 +278,11 @@ export function createWorkerPainter(
     }
     const levelOfDetail = options.levelOfDetail ?? true;
     const kinds = kindsOf(options);
-    const readUnsupported = unsupportedReader(engine, kinds);
+    const readUnsupported = unsupportedReader(
+        engine,
+        kinds,
+        (seriesId) => !colorOf(currentTokens(), seriesId),
+    );
     /** the canvas' size in device pixels, as the browser laid it out (where it tells) */
     let device: DeviceSize | undefined;
     const post = (message: ToWorker, transferList?: Transferable[]) =>
@@ -305,11 +322,22 @@ export function createWorkerPainter(
     };
 
     const readTokens = (seriesIds: readonly string[]) => {
-        tokens = readChartTokens(host.readStyle(canvas), seriesIds);
+        tokens = readChartTokens(
+            host.readStyle(canvas),
+            seriesIds,
+            host.colorScheme?.(canvas),
+        );
         tokenIds = seriesIds.join("\u0000");
         colors.clear();
         stats = { ...stats, tokenReads: stats.tokenReads + 1 };
         return tokens;
+    };
+
+    const currentTokens = () => {
+        const ids = model.get("chart-state").series.map((entry) => entry.id);
+        return tokens && tokenIds === ids.join("\u0000")
+            ? tokens
+            : readTokens(ids);
     };
 
     const colorOf = (current: ChartTokens, seriesId: string) => {
@@ -478,12 +506,13 @@ export function createWorkerPainter(
 
     /** Builds and posts a frame when anything drawn changed since the last one. */
     const paintIfChanged = () => {
+        // a worker that cannot paint is sent nothing more: no frame, no values, no drop
+        if (broken) return;
         const view = engine.get("view");
         const series = view.series.filter(
             (entry) => kinds.includes(entry.kind) && DRAWN.includes(entry.kind),
         );
         const described = model.get("chart-state").series;
-        const ids = described.map((entry) => entry.id);
         // The worker keeps the values of the chart's scatter series only (a hidden one too: it
         // is drawn again without a copy). A series that left the chart, lost its data or became
         // a line takes them with it, whether or not a frame follows.
@@ -498,10 +527,7 @@ export function createWorkerPainter(
             posted.delete(seriesId);
             post({ type: "drop", seriesId });
         }
-        const current =
-            tokens && tokenIds === ids.join("\u0000")
-                ? tokens
-                : readTokens(ids);
+        const current = currentTokens();
         const selection = model.get("selection");
         const selected = new Set(selection.map((point) => point.seriesId));
         const pixelRatio = host.pixelRatio();
@@ -631,14 +657,7 @@ export function createWorkerPainter(
                 case "unsupported":
                     return readUnsupported();
                 case "tokens":
-                    return (
-                        tokens ??
-                        readTokens(
-                            model
-                                .get("chart-state")
-                                .series.map((entry) => entry.id),
-                        )
-                    );
+                    return currentTokens();
                 case "paint-stats":
                     return stats;
                 default:
