@@ -4,7 +4,7 @@
 // from the canvas' own window (`ownerDocument.defaultView`), never from globals (AGENTS.md rule 2);
 // tests pass a fake one.
 import { type CanvasHost, canvasHostOf } from "../canvas/canvas-host.ts";
-import { parseCanvasColor, type Rgba } from "../canvas/raster-points.ts";
+import type { Rgba } from "../canvas/raster-points.ts";
 
 /** The canvas the WebGL painter draws on (an `HTMLCanvasElement`, or a stand-in in tests). */
 export type WebglCanvas = Element & {
@@ -30,7 +30,6 @@ export interface WebglHost
 /** The WebGL host of a canvas' window. */
 export function webglHostOf(canvas: WebglCanvas): WebglHost {
     const page = canvasHostOf(canvas);
-    let normalizer: CanvasRenderingContext2D | null | undefined;
     return {
         requestFrame: page.requestFrame,
         cancelFrame: page.cancelFrame,
@@ -60,14 +59,7 @@ export function webglHostOf(canvas: WebglCanvas): WebglHost {
                 target.removeEventListener("webglcontextrestored", restored);
             };
         },
-        parseColor: (value) => {
-            normalizer ??= canvas.ownerDocument
-                .createElement("canvas")
-                .getContext("2d");
-            if (!normalizer) return undefined;
-            normalizer.fillStyle = "#000";
-            normalizer.fillStyle = value;
-            return parseCanvasColor(normalizer.fillStyle);
-        },
+        // (a colour kept in another space, such as oklch, is read back from a pixel)
+        parseColor: (value) => page.parseColor?.(value),
     };
 }

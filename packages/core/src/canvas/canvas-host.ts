@@ -3,6 +3,8 @@
 // the computed style tokens are read from. By default all of it comes from the canvas' own window
 // (`ownerDocument.defaultView`), never from globals (AGENTS.md rule 2); tests pass a fake one.
 import { hostOf, type IdleBudget } from "../engine/chart-host.ts";
+import type { Rgba } from "../marks/mark-style.ts";
+import { normalizeColor } from "./normalize-color.ts";
 
 /** The part of a computed style the painter reads: custom properties. */
 export interface TokenSource {
@@ -22,9 +24,26 @@ export interface CanvasHost {
     observePixelRatio(callback: () => void): () => void;
     /**
      * Calls back when the theme may have changed: an attribute of the root element (`data-theme`,
-     * `class`, `style`) or `prefers-color-scheme`.
+     * `class`, `style`), or one of the media features a theme follows (`prefers-color-scheme`,
+     * `forced-colors`, `prefers-contrast`).
      */
     observeTheme(callback: () => void): () => void;
+    /**
+     * The canvas' size in device pixels, as the browser lays it out (`ResizeObserver`'s
+     * `device-pixel-content-box`), now and on every change: at a fractional ratio the CSS size
+     * times the ratio is not whole, and only the browser knows which way it rounded. Optional:
+     * without it the painters round the CSS size times the ratio themselves.
+     */
+    observeDeviceSize?(
+        element: Element,
+        callback: (width: number, height: number) => void,
+    ): () => void;
+    /**
+     * Any CSS colour a canvas takes, as RGBA (a colour it keeps in another space, such as oklch,
+     * read back from a pixel); undefined: not a colour. Optional: without it only the colours a
+     * context normalizes to RGB take the raster paths.
+     */
+    parseColor?(value: string): Rgba | undefined;
     /**
      * whether the page asks for reduced motion (`prefers-reduced-motion: reduce`): the exact frame
      * then replaces a gesture's sampled step at once instead of blending in (optional: blends)
@@ -51,6 +70,13 @@ export type CanvasDrawingContext =
     | CanvasRenderingContext2D
     | OffscreenCanvasRenderingContext2D;
 
+/** The media features a theme may follow: a change of one is a theme change. */
+const THEME_MEDIA = [
+    "(prefers-color-scheme: dark)",
+    "(forced-colors: active)",
+    "(prefers-contrast: more)",
+] as const;
+
 /** The canvas host of an element's window. */
 export function canvasHostOf(element: Element): CanvasHost {
     const view = element.ownerDocument.defaultView;
@@ -58,6 +84,7 @@ export function canvasHostOf(element: Element): CanvasHost {
         throw new Error("The chart's canvas is not in a window");
     }
     const frames = hostOf(element);
+    let normalizer: CanvasRenderingContext2D | null | undefined;
     return {
         requestFrame: frames.requestFrame,
         cancelFrame: frames.cancelFrame,
@@ -93,12 +120,39 @@ export function canvasHostOf(element: Element): CanvasHost {
                 attributes: true,
                 attributeFilter: ["data-theme", "class", "style"],
             });
-            const scheme = view.matchMedia?.("(prefers-color-scheme: dark)");
-            scheme?.addEventListener("change", callback);
+            const queries = THEME_MEDIA.map((media) =>
+                view.matchMedia?.(media),
+            );
+            for (const query of queries) {
+                query?.addEventListener("change", callback);
+            }
             return () => {
                 observer?.disconnect();
-                scheme?.removeEventListener("change", callback);
+                for (const query of queries) {
+                    query?.removeEventListener("change", callback);
+                }
             };
+        },
+        observeDeviceSize: (target, callback) => {
+            if (!view.ResizeObserver) return () => {};
+            const observer = new view.ResizeObserver((entries) => {
+                const size = entries.at(-1)?.devicePixelContentBoxSize?.[0];
+                if (size) callback(size.inlineSize, size.blockSize);
+            });
+            try {
+                observer.observe(target, { box: "device-pixel-content-box" });
+            } catch {
+                // a browser without the box: the painters round for themselves
+            }
+            return () => observer.disconnect();
+        },
+        parseColor: (value) => {
+            if (normalizer === undefined) {
+                normalizer = element.ownerDocument
+                    .createElement("canvas")
+                    .getContext("2d", { willReadFrequently: true });
+            }
+            return normalizer ? normalizeColor(normalizer, value) : undefined;
         },
         reducedMotion: () =>
             view.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
