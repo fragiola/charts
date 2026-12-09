@@ -1,11 +1,10 @@
-// Q5, the data outside the model: a million-point walk that grows by 100 points every 100 ms.
-// The values live in preallocated buffers; each tick writes the new points and hands the store
-// views of the filled part (`subarray`, no copy). When the buffers are full, the oldest points
-// are dropped (a block at a time), which shifts every index: the app, which knows by how much,
-// remaps the selection and the focused point through one batch (docs/decisions.md). The view,
-// the hover and the keyboard follow the data through the store's revisions.
+// A live feed on the append path: a million-point walk that grows by 100 points every 100 ms,
+// in a store that keeps its last million (`maxLength`), so every tick also drops the 100 oldest.
+// The app only appends: the store's columns, extent and indexes grow for the new points, the
+// engine keeps the viewport at the data's end while it is pinned there (and where it is when
+// scrolled back), moves the selection and the focused point with their data, and announces the
+// new data as a record the app's formatter says (docs/decisions.md).
 import {
-    type AnnounceFormatter,
     Chart,
     type ChartAxisState,
     type ChartDocument,
@@ -15,24 +14,19 @@ import {
     createChartModel,
     dataExtentOf,
     type HoverTarget,
-    type PointRef,
     type Tick,
     useChart,
 } from "@fragiola/charts-react";
 import { randomWalk } from "charts-datasets";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { announce } from "../../kit/announce/announce.ts";
 import { format } from "../../kit/format/format.ts";
 import { FrameProbe } from "../../kit/frame-probe.tsx";
 
 const WINDOW = 1_000_000;
-/** room for the ticks between two drops */
-const SLACK = 2_000;
-const CAPACITY = WINDOW + SLACK;
 const TICK_MS = 100;
 const PER_TICK = 100;
 const MINUTE = 60_000;
-const FEED_META = { source: "feed" } as const;
 
 const DOCUMENT: ChartDocument = {
     version: 1,
@@ -43,14 +37,12 @@ const DOCUMENT: ChartDocument = {
     series: [{ id: "feed", kind: "line", xAxisId: "time", yAxisId: "value" }],
 };
 
-/** The feed: preallocated buffers, the filled length, and the walk's next value. */
+/** The feed: the walk so far, and the points that come next. */
 function createFeed() {
     const [walk] = randomWalk({ points: WINDOW, series: 1, seed: 11 });
-    const x = new Float64Array(CAPACITY);
-    const y = new Float64Array(CAPACITY);
-    x.set((walk as { x: Float64Array }).x);
-    y.set((walk as { y: Float64Array }).y);
-    let length = WINDOW;
+    const start = walk as { x: Float64Array; y: Float64Array };
+    let lastX = start.x[WINDOW - 1] as number;
+    let lastY = start.y[WINDOW - 1] as number;
     let seed = 17;
     const step = () => {
         // a small deterministic pseudo-random step (the walk's own generator is not exported)
@@ -58,70 +50,28 @@ function createFeed() {
         return (seed / 2147483647 - 0.5) * 2;
     };
     return {
-        x,
-        y,
-        get length() {
-            return length;
-        },
-        /** appends `count` points; returns how many old points were dropped first (0 or more) */
-        append(count: number): number {
-            let dropped = 0;
-            if (length + count > CAPACITY) {
-                dropped = length + count - WINDOW;
-                x.copyWithin(0, dropped, length);
-                y.copyWithin(0, dropped, length);
-                length -= dropped;
-            }
+        start,
+        /** the next `count` points, a minute apart */
+        next(count: number) {
+            const x = new Float64Array(count);
+            const y = new Float64Array(count);
             for (let i = 0; i < count; i++) {
-                x[length] = (x[length - 1] as number) + MINUTE;
-                y[length] = (y[length - 1] as number) + step();
-                length += 1;
+                lastX += MINUTE;
+                lastY += step();
+                x[i] = lastX;
+                y[i] = lastY;
             }
-            return dropped;
+            return { x, y };
         },
     };
 }
 
-/** The selection and focus after `dropped` points left the front: shifted, or gone. */
-function remap(model: ChartModel, dropped: number) {
-    const shift = (point: PointRef): PointRef | null =>
-        point.index >= dropped
-            ? { seriesId: point.seriesId, index: point.index - dropped }
-            : null;
-    const selection = model.get("selection");
-    const focused = model.get("focused-point");
-    const commands = [];
-    if (selection.length > 0) {
-        commands.push({
-            command: "selection.set",
-            payload: {
-                points: selection
-                    .map(shift)
-                    .filter((point): point is PointRef => point !== null),
-            },
-        });
-    }
-    if (focused) {
-        const next = shift(focused);
-        commands.push(
-            next
-                ? { command: "point.focus", payload: next }
-                : { command: "point.blur", payload: {} },
-        );
-    }
-    if (commands.length > 0) {
-        model.run("batch", { commands }, { meta: FEED_META });
-    }
-}
-
-/** The app's sentences, quiet for its own remaps. */
-const sentence = announce.formatter({
+/** The app's sentences: the feed's new data is said as any other announcement. */
+const formatAnnouncement = announce.formatter({
     seriesName: () => "Feed",
     x: format.instant,
     y: format.number,
 });
-const formatAnnouncement: AnnounceFormatter = (announcement) =>
-    announcement.meta.source === FEED_META.source ? "" : sentence(announcement);
 
 const timeTick = (tick: Tick, axis: ChartAxisState) => (
     <Chart.AxisTick tick={tick}>
@@ -156,9 +106,9 @@ const tooltipContent = (target: HoverTarget) => (
     </>
 );
 
-/** The cost of the data path, for the perf report: `data.set` and the view it invalidates. */
+/** The cost of the data path, for the perf report: `data.append` and the view it invalidates. */
 interface FeedStats {
-    setMs: number[];
+    appendMs: number[];
     viewMs: number[];
     drops: number;
     ticks: number;
@@ -185,14 +135,46 @@ function ViewCost(props: { stats: FeedStats }) {
     return null;
 }
 
+/**
+ * Whether the time axis shows the data's end as it grows, and a way back to it: the model's
+ * `viewport-following` and `viewport.follow`.
+ */
+function FollowControl(props: { model: ChartModel }) {
+    const { model } = props;
+    const state = useSyncExternalStore(model.subscribe, () =>
+        model.get("chart-state"),
+    );
+    const following = model.is("viewport-following", { axisId: "time" });
+    const domain = state.viewport.time;
+    return (
+        <>
+            <span
+                data-testid="feed-follow"
+                data-following={following ? "" : undefined}
+                data-start={domain?.[0]}
+                data-end={domain?.[1]}
+                className="tabular-nums text-muted data-following:text-contrast"
+            >
+                {following ? "Live" : "Scrolled back"}
+            </span>
+            <button
+                type="button"
+                data-testid="feed-live"
+                disabled={following}
+                onClick={() => model.run("viewport.follow", { axisId: "time" })}
+                className="rounded border border-line px-2 py-1 hover:bg-soft disabled:opacity-50"
+            >
+                Go live
+            </button>
+        </>
+    );
+}
+
 export default function LiveFeed() {
     const [feed] = useState(createFeed);
     const [data] = useState(() => {
-        const store = createChartData();
-        store.set("feed", {
-            x: feed.x.subarray(0, feed.length),
-            y: feed.y.subarray(0, feed.length),
-        });
+        const store = createChartData({ maxLength: WINDOW });
+        store.set("feed", feed.start);
         return store;
     });
     const [model] = useState(() =>
@@ -201,7 +183,7 @@ export default function LiveFeed() {
     const [running, setRunning] = useState(true);
     const status = useRef<HTMLSpanElement>(null);
     const [stats] = useState<FeedStats>(() => ({
-        setMs: [],
+        appendMs: [],
         viewMs: [],
         drops: 0,
         ticks: 0,
@@ -213,18 +195,12 @@ export default function LiveFeed() {
     useEffect(() => {
         if (!running) return;
         const timer = setInterval(() => {
-            const dropped = feed.append(PER_TICK);
+            const more = feed.next(PER_TICK);
             const started = performance.now();
-            data.set("feed", {
-                x: feed.x.subarray(0, feed.length),
-                y: feed.y.subarray(0, feed.length),
-            });
-            stats.setMs.push(performance.now() - started);
+            const result = data.append("feed", more);
+            stats.appendMs.push(performance.now() - started);
             stats.ticks += 1;
-            if (dropped > 0) {
-                stats.drops += 1;
-                remap(model, dropped);
-            }
+            if (result.ok && result.value.dropped > 0) stats.drops += 1;
             if (status.current) {
                 status.current.dataset.ticks = String(stats.ticks);
                 status.current.dataset.drops = String(stats.drops);
@@ -232,16 +208,16 @@ export default function LiveFeed() {
             }
         }, TICK_MS);
         return () => clearInterval(timer);
-    }, [running, feed, data, model, stats]);
+    }, [running, feed, data, stats]);
 
     return (
         <div className="flex flex-col gap-3">
             <div className="flex items-center gap-3 text-sm">
                 <p className="text-muted">
                     {WINDOW.toLocaleString("en")} points, {PER_TICK} more every{" "}
-                    {TICK_MS} ms; the oldest {SLACK.toLocaleString("en")} are
-                    dropped when the buffer fills. Hover, select and use the
-                    keyboard while it runs.
+                    {TICK_MS} ms, the oldest {PER_TICK} dropped with them. Zoom
+                    in at the right edge to follow the feed, pan back to stay
+                    put. Hover, select and use the keyboard while it runs.
                 </p>
                 <span
                     ref={status}
@@ -250,6 +226,7 @@ export default function LiveFeed() {
                     data-drops="0"
                     className="ms-auto tabular-nums text-muted"
                 />
+                <FollowControl model={model} />
                 <button
                     type="button"
                     data-testid="feed-toggle"

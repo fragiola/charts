@@ -287,16 +287,27 @@ test.describe("cross-filter", () => {
 });
 
 test.describe("live-feed", () => {
-    test("the hover, the selection and the focus stay on their points while the data moves", async ({
+    const ticksOf = async (page: Page) =>
+        Number(
+            await page.getByTestId("feed-status").getAttribute("data-ticks"),
+        );
+    /** Waits for the feed to append `count` more times. */
+    async function ticks(page: Page, count: number) {
+        const from = await ticksOf(page);
+        await expect
+            .poll(() => ticksOf(page), { timeout: 10_000 })
+            .toBeGreaterThanOrEqual(from + count);
+    }
+    const endOf = async (page: Page) =>
+        Number(await page.getByTestId("feed-follow").getAttribute("data-end"));
+
+    test("the hover, the selection and the focus stay on their points while the feed appends and drops", async ({
         page,
     }) => {
         await page.goto(`${PLAYGROUND}/live-feed`);
         const chart = page.getByTestId("chart");
         const { plot, x, y } = await ready(chart);
-        const status = page.getByTestId("feed-status");
-        await expect
-            .poll(async () => Number(await status.getAttribute("data-ticks")))
-            .toBeGreaterThan(3);
+        await ticks(page, 3);
 
         await page.mouse.move(x, y);
         await expect(page.getByTestId("tooltip")).toBeVisible();
@@ -311,27 +322,94 @@ test.describe("live-feed", () => {
             '[data-charts-part="selected-points"] [data-charts-part="point"]',
         );
         await expect(selected).toHaveCount(1);
-        const indicator = page.getByTestId("focus-indicator");
-        const before = {
-            selected: Number(await selected.getAttribute("data-index")),
-            focused: Number(await indicator.getAttribute("data-index")),
-            drops: Number(await status.getAttribute("data-drops")),
-        };
-        // wait for a drop of the oldest points: every index shifts
-        await expect
-            .poll(async () => Number(await status.getAttribute("data-drops")), {
-                timeout: 10_000,
-            })
-            .toBeGreaterThan(before.drops);
-        const after = {
-            selected: Number(await selected.getAttribute("data-index")),
-            focused: Number(await indicator.getAttribute("data-index")),
-        };
-        expect(after.selected).toBeLessThan(before.selected);
-        expect(before.selected - after.selected).toBe(
-            before.focused - after.focused,
+        await expect(page.getByTestId("focus-indicator")).toBeVisible();
+        // read in one task of the page, so the three belong to one state of the data
+        const read = () =>
+            page.evaluate(() => {
+                const attribute = (selector: string, name: string) =>
+                    Number(
+                        document.querySelector(selector)?.getAttribute(name),
+                    );
+                return {
+                    selected: attribute(
+                        '[data-charts-part="selected-points"] [data-charts-part="point"]',
+                        "data-index",
+                    ),
+                    focused: attribute(
+                        '[data-testid="focus-indicator"]',
+                        "data-index",
+                    ),
+                    drops: attribute(
+                        '[data-testid="feed-status"]',
+                        "data-drops",
+                    ),
+                };
+            });
+        const before = await read();
+        // the point before the last, a few appends ago
+        expect(before.selected).toBe(before.focused);
+        expect(before.selected).toBeGreaterThan(990_000);
+        // every append drops as many points from the head: every index moves down
+        await ticks(page, 3);
+        const after = await read();
+        const dropped = (after.drops - before.drops) * 100;
+        expect(dropped).toBeGreaterThanOrEqual(300);
+        expect(after.selected).toBe(before.selected - dropped);
+        expect(after.focused).toBe(before.focused - dropped);
+        // the new data is said in the app's words, from the library's record
+        await expect(page.getByTestId("live-region")).toHaveText(
+            /^Feed: [\d,]+ new points, now /,
+            { timeout: 12_000 },
         );
-        // the remap is the app's own commit: its formatter stays quiet for it
-        await expect(page.getByTestId("live-region")).toHaveText(/selected\.$/);
+    });
+
+    test("the viewport follows the feed while pinned to its end, stays when scrolled back, and never moves under a drag", async ({
+        page,
+    }) => {
+        await page.goto(`${PLAYGROUND}/live-feed`);
+        const { x, y, box } = await ready(page.getByTestId("chart"));
+        const follow = page.getByTestId("feed-follow");
+        await ticks(page, 2);
+        // not zoomed: the whole feed, its end included
+        await expect(follow).toHaveAttribute("data-following", "");
+        await expect(follow).not.toHaveAttribute("data-end");
+
+        // a zoom around the pointer leaves the end; a command brings the domain back to it
+        await page.mouse.move(x, y);
+        await page.mouse.wheel(0, -600);
+        await expect(follow).toHaveAttribute("data-end");
+        await expect(follow).not.toHaveAttribute("data-following");
+        await page.getByTestId("feed-live").click();
+        await expect(follow).toHaveAttribute("data-following", "");
+        const pinned = await endOf(page);
+        await ticks(page, 3);
+        await expect.poll(() => endOf(page)).toBeGreaterThan(pinned);
+        // a zoom while following is around the end: still live
+        await page.mouse.move(x, y);
+        await page.mouse.wheel(0, -300);
+        await ticks(page, 3);
+        await expect(follow).toHaveAttribute("data-following", "");
+
+        // a pressed pointer holds the picture: no append moves it
+        await page.mouse.down();
+        const held = await endOf(page);
+        await ticks(page, 3);
+        expect(await endOf(page)).toBe(held);
+        // dragged back, and let go: it stays where it was left
+        await page.mouse.move(x + box.width / 4, y, { steps: 5 });
+        await page.mouse.up();
+        await expect(follow).not.toHaveAttribute("data-following");
+        const left = await endOf(page);
+        expect(left).toBeLessThan(held);
+        await ticks(page, 3);
+        expect(await endOf(page)).toBe(left);
+
+        // back to the feed's end by a command
+        await page.getByTestId("feed-live").click();
+        await expect(follow).toHaveAttribute("data-following", "");
+        const live = await endOf(page);
+        expect(live).toBeGreaterThan(held);
+        await ticks(page, 2);
+        await expect.poll(() => endOf(page)).toBeGreaterThan(live);
     });
 });

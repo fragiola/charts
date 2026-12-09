@@ -142,7 +142,7 @@ export const SCENARIOS: readonly Scenario[] = [
     },
     {
         id: "live-feed",
-        title: "A live feed, 1 M points",
+        title: "A live feed: append, follow, 1 M points",
         question: "Q5",
         load: () => import("./live-feed/live-feed.tsx"),
     },
