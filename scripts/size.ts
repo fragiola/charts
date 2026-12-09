@@ -80,6 +80,12 @@ const SUBJECTS: readonly Subject[] = [
         dir: baseline,
     },
     {
+        name: "@fragiola/charts/format",
+        what: "the format entry alone (opt-in): tick, tooltip and table formats through `Intl`",
+        source: `import * as format from ${core("core/src/format.ts")}; globalThis.keep = format;`,
+        dir: baseline,
+    },
+    {
         name: "@fragiola/charts-react",
         what: "the React adapter with the core it re-exports",
         source: `import * as chart from ${core("react/src/index.ts")}; globalThis.keep = chart;`,
@@ -104,9 +110,15 @@ const SUBJECTS: readonly Subject[] = [
         dir: join(root, "packages", "react"),
     },
     {
+        name: "@fragiola/charts-react + format",
+        what: "the React adapter and its format entry: `chartFormat`, `ChartAxisTickLabels`",
+        source: `import * as chart from ${core("react/src/index.ts")}; import * as format from ${core("react/src/format.ts")}; globalThis.keep = { chart, format };`,
+        dir: join(root, "packages", "react"),
+    },
+    {
         name: "@fragiola/charts-react, every entry",
-        what: "the React adapter with every entry: canvas, WebGL, worker",
-        source: `import * as chart from ${core("react/src/index.ts")}; import * as canvas from ${core("react/src/canvas.ts")}; import * as webgl from ${core("react/src/webgl.ts")}; import * as worker from ${core("react/src/worker.ts")}; globalThis.keep = { chart, canvas, webgl, worker };`,
+        what: "the React adapter with every entry: canvas, WebGL, worker, format",
+        source: `import * as chart from ${core("react/src/index.ts")}; import * as canvas from ${core("react/src/canvas.ts")}; import * as webgl from ${core("react/src/webgl.ts")}; import * as worker from ${core("react/src/worker.ts")}; import * as format from ${core("react/src/format.ts")}; globalThis.keep = { chart, canvas, webgl, worker, format };`,
         dir: join(root, "packages", "react"),
     },
     {

@@ -62,9 +62,8 @@ export function ChartAxisTicks<T extends ChartTypes = ChartTypes>(
             </>
         );
     }
-    return format ? (
-        <FormattedTicks axis={axis} format={format} />
-    ) : (
+    if (format) return <FormattedTicks axis={axis} format={format} />;
+    return (
         <>
             {axis.ticks.map((tick) => (
                 <ChartAxisTick key={tick.value} tick={tick}>
