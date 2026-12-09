@@ -385,3 +385,149 @@ describe("an invalid payload's message", () => {
         );
     });
 });
+
+describe("what a middleware does to the payload (Issue #33)", () => {
+    it("a payload a middleware changed in place is validated again", () => {
+        const model = makeModel();
+        model.use((context, next) => {
+            if (context.command === "series.hide") {
+                (context.payload as { seriesId: unknown }).seriesId = 3;
+            }
+            return next();
+        });
+        expect(model.run("series.hide", { seriesId: "a" })).toMatchObject({
+            ok: false,
+            error: { code: "invalid_payload", path: "/seriesId" },
+        });
+        expect(
+            model.dispatch({
+                command: "series.hide",
+                payload: { seriesId: "a" },
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "invalid_payload", path: "/payload/seriesId" },
+        });
+        expect(model.is("series-hidden", { seriesId: "a" })).toBe(false);
+    });
+
+    it("a step changed in place inside a batch points at the step", () => {
+        const model = makeModel();
+        model.use((context, next) => {
+            if (context.command === "viewport.pan") {
+                (context.payload as { by: unknown }).by = "far";
+            }
+            return next();
+        });
+        expect(
+            model.run("batch", {
+                commands: [
+                    { command: "series.hide", payload: { seriesId: "a" } },
+                    {
+                        command: "viewport.pan",
+                        payload: { axisId: "x", by: 1 },
+                    },
+                ],
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: {
+                code: "invalid_payload",
+                path: "/commands/1/payload/by",
+            },
+        });
+        expect(model.is("series-hidden", { seriesId: "a" })).toBe(false);
+    });
+});
+
+describe("a middleware's error inside a batch", () => {
+    it("keeps the step's index in its path", () => {
+        const model = makeModel();
+        model.use((context, next) => {
+            if (context.command === "viewport.pan") throw new Error("boom");
+            return next();
+        });
+        const commands = [
+            { command: "series.hide", payload: { seriesId: "a" } },
+            { command: "viewport.pan", payload: { axisId: "x", by: 1 } },
+        ] as const;
+        expect(model.run("batch", { commands: [...commands] })).toEqual({
+            ok: false,
+            error: {
+                code: "middleware_error",
+                message: "boom",
+                path: "/commands/1",
+            },
+        });
+        expect(
+            model.dispatch({ command: "batch", payload: { commands } }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "middleware_error", path: "/payload/commands/1" },
+        });
+        expect(model.is("series-hidden", { seriesId: "a" })).toBe(false);
+    });
+
+    it("a step a middleware answered without running points there too; a command alone has no path", () => {
+        const model = makeModel();
+        model.use((context, next) =>
+            context.command === "series.show"
+                ? { ok: true, value: null }
+                : next(),
+        );
+        expect(
+            model.run("batch", {
+                commands: [
+                    { command: "series.hide", payload: { seriesId: "a" } },
+                    { command: "series.show", payload: { seriesId: "a" } },
+                ],
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "middleware_error", path: "/commands/1" },
+        });
+        const alone = model.run("series.show", { seriesId: "a" });
+        expect(!alone.ok && alone.error.code).toBe("middleware_error");
+        expect(!alone.ok && "path" in alone.error).toBe(false);
+    });
+});
+
+describe("the read verbs have no side effects", () => {
+    it("`can` and `check` never call the app's createId; `run` does", () => {
+        let calls = 0;
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "linear" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [],
+            },
+            {
+                createId: (kind) => {
+                    calls++;
+                    return `${kind}-app-${calls}`;
+                },
+            },
+        );
+        const series = { kind: "line", xAxisId: "x", yAxisId: "y" } as const;
+        const axis = { dimension: "y", scale: "log" } as const;
+        expect(model.can("series.add", series)).toBe(true);
+        expect(model.check("axis.add", axis)).toMatchObject({
+            ok: true,
+            value: { id: "axis-1" },
+        });
+        expect(
+            model.check("batch", {
+                commands: [{ command: "series.add", payload: series }],
+            }).ok,
+        ).toBe(true);
+        expect(calls).toBe(0);
+        expect(model.run("series.add", series)).toMatchObject({
+            ok: true,
+            value: { id: "series-app-1" },
+        });
+        expect(calls).toBe(1);
+    });
+});

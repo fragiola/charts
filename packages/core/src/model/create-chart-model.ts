@@ -65,7 +65,8 @@ export interface CommandContextBase<T extends ChartTypes = ChartTypes> {
 }
 
 /**
- * What a middleware sees, and may change (`payload`, validated again after the chain). Checking
+ * What a middleware sees, and may change (`payload`, replaced or changed in place: validated
+ * again after the chain). Checking
  * `command` narrows `payload`.
  */
 export type CommandContext<T extends ChartTypes = ChartTypes> = {
@@ -110,7 +111,8 @@ export interface ChartModelOptions {
     /**
      * ids for the axes and series a document or a command (`axis.add`, `series.add`) leaves
      * without one; default: the first free `axis-<n>` / `series-<n>`. An id already taken is
-     * asked for again
+     * asked for again. Never called by `can` and `check` (no side effects): their answer
+     * carries the default id
      */
     readonly createId?: (kind: "axis" | "series") => string;
     /**
@@ -198,6 +200,8 @@ interface ErrorPaths {
     readonly command?: string;
     /** the payload: its fields' paths start here */
     readonly payload: string;
+    /** a batch's step: where a middleware's error inside it points */
+    readonly step?: string;
 }
 const IN_RUN: ErrorPaths = { payload: "" };
 const IN_ENVELOPE: ErrorPaths = { command: "/command", payload: "/payload" };
@@ -391,7 +395,8 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
 
     /**
      * Runs a command on `base`: the lookup, the payload's schema, the middleware chain, the
-     * schema again when a middleware replaced the payload, the reducer. Nothing is committed
+     * schema again when a middleware ran (it may have replaced the payload or changed it in
+     * place), the reducer. Nothing is committed
      * here. `at` is where the caller's input holds the command: its errors point there.
      */
     function execute(
@@ -428,6 +433,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
             extentOf,
             data,
             navigation,
+            // `can` and `check` have no side effects: the app's `createId` is not asked
             createId: (kind, current) =>
                 freeId(
                     kind,
@@ -436,7 +442,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                             (entry) => entry.id,
                         ),
                     ),
-                    options.createId,
+                    dryRun ? undefined : options.createId,
                 ),
             runInBatch: (inner, innerPayload, index, working) => {
                 // from the batch's payload: `under` moves it with the batch's own errors
@@ -448,7 +454,11 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                     runOptions,
                     dryRun,
                     undefined,
-                    { command: `${step}/command`, payload: `${step}/payload` },
+                    {
+                        command: `${step}/command`,
+                        payload: `${step}/payload`,
+                        step,
+                    },
                 );
                 if (result.ok) {
                     batchLog?.push({
@@ -460,11 +470,12 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                 return result;
             },
         };
+        // a middleware may have replaced the payload, or changed it in place: validated again
+        const throughMiddleware = middlewares.length > 0;
         const core = (): CommandResult => {
-            const rewritten =
-                context.payload === payload
-                    ? undefined
-                    : invalid(definition, context.payload, at.payload);
+            const rewritten = throughMiddleware
+                ? invalid(definition, context.payload, at.payload)
+                : undefined;
             if (rewritten) {
                 outcome = rewritten;
                 return outcome;
@@ -491,6 +502,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
             return fail(
                 "middleware_error",
                 error instanceof Error ? error.message : String(error),
+                at.step,
             );
         }
         if (!result.ok) {
@@ -505,6 +517,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
             return fail(
                 "middleware_error",
                 `A middleware answered "${command}" without running it`,
+                at.step,
             );
         }
         return outcome;

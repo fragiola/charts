@@ -217,7 +217,7 @@ type CommandResult<R = unknown> =
 | `not_found` | the payload names a series or an axis the chart does not have |
 | `refused` | a rule of the chart forbids it, and the message says which: a domain that is not ascending or reaches zero on a log axis, a point of a hidden series, a move with nowhere to go, an edit that would leave the document invalid, a batch inside a batch |
 | `vetoed` | a middleware said no, with `veto(message)` |
-| `middleware_error` | a middleware threw (the message is the error's), or answered `ok` without calling `next` |
+| `middleware_error` | a middleware threw (the message is the error's), or answered `ok` without calling `next`; inside a batch, its `path` is the step (`/commands/1`) |
 
 Nothing is committed when a command fails, at any step.
 
@@ -236,10 +236,12 @@ An error's `path` is a JSON Pointer into what the caller gave: the payload for `
 | the name of a batch's command | `/commands/1/command` | `/payload/commands/1/command` |
 | the payload of a batch's command | `/commands/1/payload` | `/payload/commands/1/payload` |
 | a field of a batch's command | `/commands/1/payload/axisId` | `/payload/commands/1/payload/axisId` |
+| a middleware's error on a batch's command | `/commands/1` | `/payload/commands/1` |
 
 The bus works in this order, and stops at the first failure: the envelope (`dispatch` only),
 the command's name, the payload's schema, the middleware chain, the schema again when a
-middleware replaced the payload, the command's own rules.
+middleware ran (it may have replaced the payload, or changed it in place), the command's own
+rules.
 
 ## `RunOptions`
 
@@ -290,7 +292,7 @@ and `payload`, so checking `context.command` narrows `context.payload`.
 | field | type | description |
 | --- | --- | --- |
 | `command` | `CommandName` | the command's name |
-| `payload` | `PayloadOf<C, T>` | the payload, already validated against the command's schema. A middleware may assign a new one: the bus validates it again before the command runs, so a rewritten payload is checked like any other |
+| `payload` | `PayloadOf<C, T>` | the payload, already validated against the command's schema. A middleware may assign a new one, or change this one in place: the bus validates it again before the command runs, so a rewritten payload is checked like any other |
 | `state` | `ChartState<T>` | the state the command applies to (inside a batch: the batch's working state) |
 | `get` | `ChartModel<T>["get"]` | the model's `get`, reading that same state |
 | `meta` | `Readonly<Record<string, unknown>>` | the `meta` of the run (`{}` when none was given) |
