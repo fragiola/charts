@@ -1,0 +1,421 @@
+---
+title: Geometry and hit-testing
+description: Path data from points, bar rectangles, point shapes, tooltip placement, and the indexes that find the point under a pixel or inside a brush.
+---
+
+Between a series' values and what is on screen there are two questions: **where does it go**, and
+**what is under this pixel**. `@fragiola/charts` answers both with pure functions, and the engine
+and every painter use the same ones, so SVG, canvas and WebGL agree on a line's pixels and on what
+a click hits.
+
+The library gives the geometry: path data, rectangles, a tooltip's corner, the nearest point. The
+elements, their styles and what a hit does are the app's. Inside a chart the parts call these for
+you ([Chart.Line](/docs/api/series#chartline), [Chart.Tooltip](/docs/api/tooltip)); call them
+yourself for a renderer of your own, an export or a test.
+
+## From values to a path
+
+A line goes through three steps: keep the points in view, project them to pixels, trace them.
+
+```ts title="path.ts"
+import {
+    areaPath,
+    createLinearScale,
+    type DownsampleOptions,
+    downsampleMinMax,
+    linePath,
+    projectPoints,
+} from "@fragiola/charts";
+
+const x = Float64Array.of(0, 1, 2, 3, 4);
+const y = Float64Array.of(2, 8, Number.NaN, 4, 6); // NaN: a gap
+
+const xScale = createLinearScale({ domain: [0, 4], range: [0, 400] });
+const yScale = createLinearScale({ domain: [0, 10], range: [200, 0] });
+
+// 1. the points of the visible x-range, at most four per pixel column
+const visible: DownsampleOptions = { from: 0, to: 4, buckets: 400 };
+const kept = downsampleMinMax({ x, y }, visible);
+
+// 2. their pixels, interleaved: [x0, y0, x1, y1, ...]
+const points = projectPoints(kept.x, kept.y, kept.length, xScale, yScale);
+
+// 3. the path data
+export const line = linePath(points, kept.length);
+// "M0,160L100,40M300,120L400,80": the gap breaks the line
+export const steps = linePath(points, kept.length, { curve: "step-after", connectGaps: true });
+export const area = areaPath(points, kept.length, yScale.map(0));
+// "M0,200L0,160L100,40L100,200ZM300,200L300,120L400,80L400,200Z"
+
+if (line !== "M0,160L100,40M300,120L400,80") throw new Error("two runs around the gap");
+```
+
+### Keeping the points in view
+
+`DownsampleOptions` says which part of a series is drawn and how finely. The two downsamplers and
+what each keeps are on [Scales and ticks](/docs/api/scales-and-ticks).
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `from` | `number` | required | the start of the visible x-range |
+| `to` | `number` | required | its end |
+| `buckets` | `number` | required | the buckets across the range: one per pixel column of the plot |
+| `margin` | `number` | `1` | the points kept past each end, so the segment entering the plot is drawn; 2 for a `"monotone"` curve |
+| `connectGaps` | `boolean` | `false` | the line runs over its missing points: a gap past an end does not count as the point kept there |
+
+### Projecting
+
+`projectPoints(x, y, length, xScale, yScale, out?)` returns the pixel positions of `length`
+points, interleaved in a `Float32Array`. A `NaN` y stays `NaN`. A scale is anything with a
+`map(value)`: the `PixelMap` interface, which every scale of the core satisfies. Pass `out` (an
+array of at least `length × 2`) to fill it instead of allocating.
+
+### Tracing
+
+`linePath(points, length, options?)` returns the `d` of a line through interleaved points.
+`areaPath(points, length, base, options?)` returns the `d` of the area between that line and its
+base, one closed shape per run between gaps. Coordinates are rounded to a tenth of a pixel.
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `curve` | `Curve` | `"linear"` | how the points are joined: `"linear"`, `"step-before"`, `"step-after"`, `"step-middle"` or `"monotone"` |
+| `connectGaps` | `boolean` | `false` | run over the missing points instead of breaking at them |
+
+An area's `base` is a pixel y (a flat base: the pixel of zero), or
+`{ points, length }` for a lower edge of its own (a stacked area: the top of the layer below,
+interleaved as the upper edge is, with the same gaps).
+
+### Right to left
+
+`inlineRange(start, end, direction)` returns the pixel range of the inline axis as a `Range`:
+`[start, end]` for `"ltr"`, reversed for `"rtl"`, so time and categories follow the reading order.
+`Direction` is `"ltr" | "rtl"`. The block axis never flips. See [Right to left](/docs/guides/rtl).
+
+## Bar rectangles
+
+`barRects(options)` returns one `BarRect` per bar. Each pile (the series of one stack) and each
+series outside a pile takes a slot of its band, side by side; a pile's bars are its layers.
+
+```ts title="bars.ts"
+import { barRects, createBandScale, createLinearScale } from "@fragiola/charts";
+
+const band = createBandScale({ domain: ["q1", "q2"], range: [0, 200], paddingInner: 0.2 });
+const value = createLinearScale({ domain: [0, 10], range: [200, 0] });
+
+export const rects = barRects({
+    band,
+    value,
+    mode: "grouped",
+    series: [
+        { seriesId: "online", values: [4, 6] },
+        { seriesId: "stores", values: [2, -3] },
+    ],
+});
+
+// category by category, then series by series
+const first = rects[0];
+if (first?.seriesId !== "online" || first.y !== 120 || first.height !== 80) {
+    throw new Error("4 of 10 on a 200 px axis is 80 px tall");
+}
+// a negative bar hangs below zero, and its anchor is at its lower end
+if (rects[3]?.anchorY !== 260) throw new Error("the anchor is where the value is");
+```
+
+`BarRectsOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `band` | `BandLayout` | required | where the bands are: a band scale, or any layout of equal bands |
+| `value` | `PixelMap` | required | the value axis: maps a value to its coordinate |
+| `series` | `readonly BarSeries[]` | required | the series, in drawing order |
+| `mode` | `"grouped" \| "stacked"` | required | what the series that name no stack do: side by side in the band, or all in one pile |
+| `groupPadding` | `number` | `0` | the share of a bar's slot left empty between bars side by side, 0 to 1 |
+| `offset` | `StackOffset` | `"diverging"` | where the piles' layers start |
+| `order` | `StackOrder` | `"series"` | which series is at the bottom of a pile |
+| `orientation` | `"vertical" \| "horizontal"` | `"vertical"` | vertical: the bands along x; horizontal: the bands along y, the values along x |
+| `base` | `number` | `0` | where a bar that is not in a pile starts (a log axis has no zero) |
+
+A `BarSeries` is `{ seriesId, values, stack? }`: one value per category (`NaN` draws no bar), and
+the name of the stack it piles in with the series of the same name. A `BandLayout` is
+`{ bandwidth, position(index), domain? }`; with a `domain`, no bar is made past its last category.
+
+`BarRect`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `string` | the bar's series |
+| `index` | `number` | its category's index |
+| `value` | `number` | the series' own value there (not where its layer ends) |
+| `x` | `number` | the rectangle's left edge |
+| `y` | `number` | its top edge |
+| `width` | `number` | its width |
+| `height` | `number` | its height |
+| `anchorX` | `number` | the bar's anchor for the focus indicator and the tooltip: the middle of its end, where its value is |
+| `anchorY` | `number` | the anchor's y |
+
+How a chart lays its bars out from the document: [Bars and stacking](/docs/guides/bars-and-stacking).
+
+## Point shapes
+
+A point's shape is the cue beside its colour that tells one series from another. `POINT_SHAPES`
+lists the five: `"square"`, `"circle"`, `"diamond"`, `"triangle"` and `"cross"`. `PointShape` is
+their union. Every painter draws the same geometry, inside the square of the point's size around
+its centre.
+
+| function | returns |
+| --- | --- |
+| `pointShapeOf(value)` | a string as a `PointShape`, or `undefined` when it names none: for a value read from a token or a prop |
+| `pointShapePath(shape, x, y, size)` | the shape's SVG path data, `size` wide around `(x, y)`. Empty for a circle, which is a `circle` element |
+| `tracePointShape(sink, shape, x, y, size)` | the same outline as path calls (`moveTo`, `lineTo`, `closePath`) into a sink: a 2D canvas context is one. Traces nothing for a circle: draw it with `arc` |
+| `pointShapeCovers(shape, dx, dy, half)` | whether a shape of half-size `half` centred on the origin covers the place `(dx, dy)`, y growing down: a hit test, or a raster's coverage |
+
+```ts title="shapes.ts"
+import { POINT_SHAPES, pointShapeCovers, pointShapeOf, pointShapePath } from "@fragiola/charts";
+
+// a legend swatch per shape, 8 px wide in a 20 px box
+export const swatches = POINT_SHAPES.map((shape) => ({
+    shape,
+    d: pointShapePath(shape, 10, 10, 8),
+}));
+
+export const fromToken = pointShapeOf("diamond") ?? "square";
+
+if (swatches[2]?.d !== "M10,6L14,10L10,14L6,10Z") throw new Error("a diamond");
+if (pointShapeCovers("diamond", 3, 3, 4)) throw new Error("a diamond has no corner there");
+```
+
+## Tooltip placement
+
+`placeTooltip(options)` puts a box beside an anchor and keeps it inside its bounds: on the side
+asked for, on the opposite side when it does not fit there and fits better across, then moved
+along and across just enough to stay inside. A box larger than the bounds keeps its start edge
+in them. It measures nothing: the adapter measures the tooltip and writes the position.
+
+```ts title="tooltip.ts"
+import { placeTooltip } from "@fragiola/charts";
+
+const plot = { x: 0, y: 0, width: 400, height: 200 };
+
+// a point near the right edge: no room on the right for 120 px and the gap
+export const placed = placeTooltip({
+    anchor: { x: 380, y: 100 },
+    size: { width: 120, height: 40 },
+    bounds: plot,
+    offset: 8,
+});
+// { x: 252, y: 80, side: "left", align: "center" }
+
+if (placed.side !== "left" || placed.x !== 252) throw new Error("it opens on the left");
+```
+
+`TooltipPlacementOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `anchor` | `{ x: number; y: number }` | required | the point the tooltip is for, in the pixels of `bounds` |
+| `size` | `{ width: number; height: number }` | required | the tooltip's own size |
+| `bounds` | `TooltipBounds` | required | where it must stay: the plot, as `{ x, y, width, height }` |
+| `side` | `TooltipSide` | `"right"` | the side asked for: `"top"`, `"right"`, `"bottom"` or `"left"` |
+| `align` | `TooltipAlign` | `"center"` | where it sits along its side: its `"start"`, `"center"` or `"end"` on the anchor |
+| `offset` | `number` | `0` | the gap between the anchor and the tooltip, in pixels |
+
+`TooltipPlacement`:
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `number` | the left of the tooltip's top-left corner |
+| `y` | `number` | its top |
+| `side` | `TooltipSide` | the side it ended on: the one asked for, or its opposite |
+| `align` | `TooltipAlign` | the alignment used |
+
+Sides are physical: a chart's plot does not mirror them in a right-to-left page.
+
+## The point under the pointer
+
+A hit is a point of a series and how far it is. `Hit`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `string` | which series |
+| `index` | `number` | which index in its data |
+| `distance` | `number` | how far from the pixel asked, in pixels |
+
+There are four ways to find one, by what the points are:
+
+| function | for | answers |
+| --- | --- | --- |
+| `nearestByX(x, value, y?)` | a sorted series, along x | the index whose x is nearest a value |
+| `createSpatialIndex(series, options?)` | points already projected to pixels | the nearest point of several series within a radius |
+| `createScatterIndex(x, y, length)` | one unsorted series, in data units | the nearest point through the scales of the moment |
+| `createBufferIndex(buffers, options?)` | mark buffers of any shape | the mark under a pixel, and the marks in a box |
+
+```ts title="hit.ts"
+import {
+    createLinearScale,
+    createScatterIndex,
+    createSpatialIndex,
+    nearestByX,
+    projectPoints,
+} from "@fragiola/charts";
+
+const x = Float64Array.of(0, 1, 2, 3, 4);
+const y = Float64Array.of(2, 8, Number.NaN, 4, 6);
+const xScale = createLinearScale({ domain: [0, 4], range: [0, 400] });
+const yScale = createLinearScale({ domain: [0, 10], range: [200, 0] });
+
+// along x: the pointer is at the value 2.1, where the series has a gap
+export const column = nearestByX(x, xScale.invert(210), y); // 3
+
+// in two dimensions, over pixels
+const points = projectPoints(x, y, x.length, xScale, yScale);
+const pixels = createSpatialIndex([{ seriesId: "readings", points, length: x.length }]);
+export const hit = pixels.nearest(105, 45, 12);
+// { seriesId: "readings", index: 1, distance: 7.07... }
+
+// in two dimensions, over values: the same answer, and a zoom keeps the index
+const values = createScatterIndex(x, y, x.length);
+export const same = values.nearest(xScale, yScale, 105, 45, 12);
+
+if (column !== 3) throw new Error("the gap is skipped");
+if (hit?.index !== 1 || same?.index !== 1) throw new Error("the point at (100, 40)");
+if (pixels.nearest(200, 100, 12)) throw new Error("nothing within 12 px");
+```
+
+### Along x
+
+`nearestByX(x, value, y?)` is a binary search: the index of the point whose x is nearest `value`
+in a sorted series. With `y` it skips gaps and returns the nearest index that has a value. It
+returns `-1` for an empty series, or one with only gaps. This is the hover of a line chart.
+
+### Over pixels
+
+`createSpatialIndex(series, options?)` takes the projected points of several series, each an
+`IndexedSeries` (`{ seriesId, points, length }`, `points` interleaved as `projectPoints` returns
+them), and returns a `SpatialIndex`. The grid is built on the first query.
+
+| member | description |
+| --- | --- |
+| `nearest(x, y, radius)` | the nearest point to `(x, y)` within `radius` pixels as a `Hit`, or `undefined` |
+| `built` | whether the grid was built |
+
+`SpatialIndexOptions` has one field: `cellSize`, a cell's side in pixels (default 16). The index
+is of those pixels: make a new one when the scales change.
+
+### Over values
+
+`createScatterIndex(x, y, length)` indexes one series' **values**, so it is built once per stored
+series and a zoom or a pan changes the scales, not the index. `NaN` values are skipped. It
+returns a `ScatterIndex`:
+
+| member | description |
+| --- | --- |
+| `nearest(xScale, yScale, px, py, radius)` | the point nearest the pixel `(px, py)` through the scales, within `radius` pixels, as `{ index, distance }`; the lower index on a tie |
+| `built` | whether the grid was built (on the first query, or by `prepare`) |
+| `prepare(stop)` | builds the grid a step at a time: works until `stop()` returns true and returns whether the grid is built. A query finishes what is left |
+| `cellsIn(x0, x1, y0, y1)` | the box of cells holding the points of a data box, or `undefined` when the box misses the grid (built grid only). Their points are a superset of the box's |
+| `countIn(box)` | how many points a box of cells holds |
+| `cells` | the grid's typed arrays, `undefined` until built |
+| `sampled` | whether every cell's points are in sample order |
+| `prepareSample(stop)` | puts each cell's points in sample order, a step at a time as `prepare`, so the head of each cell is a uniform sample of it; the nearest-point answers are unchanged |
+
+A scale here is an `IndexScale`: `map(value)` and `invert(pixel)`, which linear and time scales
+satisfy. `prepare` is how the engine builds the index of a large series in the page's idle time
+instead of on the first hover.
+
+### Over mark buffers
+
+`createBufferIndex(buffers, options?)` indexes the marks of a
+[layout](/docs/api/layouts-and-marks) by their bounds in the layout's own space, so one index
+serves every view transform. It returns a `BufferIndex`:
+
+| member | description |
+| --- | --- |
+| `hit(x, y, transform, slop)` | the mark under a pixel or within `slop` pixels of it, as a `BufferMarkRef`, or `null`. The distance is measured in pixels on the mark's own shape; a tie goes to the mark drawn last |
+| `inBox(left, top, right, bottom, transform)` | the marks whose bounds meet a pixel box, in drawing order |
+| `at(order)` | a mark by its place in drawing order |
+| `built` | whether the grid is built (on the first query, or by `build`) |
+| `build()` | builds the grid now |
+
+A `BufferMarkRef` is `{ run, i, order }`: the mark's run, its place in the run, and its place in
+drawing order over every run. `BufferIndexOptions` has one field: `hittable(run, i)`, whether a
+mark answers a hit (default: every mark).
+
+## The points in a brush
+
+The brush only marks a region: what happens there is the app's choice. `pointsInBrush` answers
+which points the region holds, and a command does the rest.
+
+```ts title="brush-select.ts"
+import {
+    type ChartDocument,
+    createChartData,
+    createChartModel,
+    pointsInBrush,
+} from "@fragiola/charts";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "weight", dimension: "x", scale: "linear" },
+        { id: "height", dimension: "y", scale: "linear" },
+    ],
+    series: [{ id: "people", kind: "scatter", xAxisId: "weight", yAxisId: "height" }],
+};
+
+const data = createChartData();
+data.set(
+    "people",
+    { x: [82, 61, 74, 68, 90], y: [181, 164, 177, 169, 188] },
+    { sorted: false },
+);
+const model = createChartModel(document, { data });
+
+// the user drags a rectangle: a brush drag runs this command
+model.run("brush.set", {
+    ranges: [
+        { axisId: "weight", range: [65, 85] },
+        { axisId: "height", range: [165, 185] },
+    ],
+});
+
+// select what it holds, then let the brush go
+const points = pointsInBrush(model.get("chart-state"), data);
+const selected = model.run("selection.set", { points });
+model.run("brush.clear", {});
+
+if (!selected.ok) throw new Error(selected.error.message);
+if (points.map((point) => point.index).join() !== "0,2,3") throw new Error("three people");
+```
+
+`pointsInBrush(state, data, brush?, options?)` returns the points of the visible series inside a
+brush, as `PointRef`s in series then index order. `brush` is the state's own by default; pass
+another to ask about a region that is not brushed.
+
+- A series counts when the brush has a range on one of its axes, and a point when its value is
+  inside every such range. A missing value is never inside.
+- Values are the series' own: a stacked series is tested by its value, not by where its layer
+  ends.
+- On a band axis a point's place is its band's middle.
+- A sorted series is narrowed to the x-range by binary search before any point is read.
+
+`PointsInBrushOptions` has one field: `limit`, which stops after that many points. Set it when
+the brush can cover a very large series and the app only needs to know the first few, or whether
+there are any.
+
+In React, run the same three lines when the brush ends: see
+[Zoom, pan and brush](/docs/guides/zoom-pan-brush) and [Chart.Brush](/docs/api/brush).
+
+## Also exported
+
+| name | what it is |
+| --- | --- |
+| `PixelMap` | anything with `map(value)`: what `projectPoints` and `barRects` take as a scale |
+| `Direction` | `"ltr" \| "rtl"` |
+| `BarRect`, `BarRectsOptions`, `BarSeries`, `BandLayout` | the result and the inputs of `barRects` |
+| `PointShape` | the union of the five shape names |
+| `TooltipPlacementOptions`, `TooltipPlacement`, `TooltipBounds`, `TooltipSide`, `TooltipAlign` | the input and the result of `placeTooltip` |
+| `Hit` | a point under the pointer |
+| `SpatialIndex`, `SpatialIndexOptions`, `IndexedSeries` | the pixel index, its options and its input |
+| `ScatterIndex`, `IndexScale` | the value index, and the scale it reads |
+| `BufferIndex`, `BufferIndexOptions`, `BufferMarkRef` | the mark index, its options and what it returns |
+| `PointsInBrushOptions` | the options of `pointsInBrush` |

@@ -1,0 +1,560 @@
+---
+title: The command bus
+description: How the chart model applies commands. Run them typed or as untrusted JSON, dry-run them, wrap them in middleware, batch them and listen to every commit.
+---
+
+Every change to a chart's state is a command that goes through the model's bus. The bus runs the
+middleware chain, validates the payload against the command's JSON Schema, applies the command
+to the state and commits the new one, then tells every listener. The engine and the parts use
+the same bus as your code: a wheel zoom, a legend item or an arrow key issues a command like any
+other, so a middleware sees them all. What the commands mean for your app (which ones are an
+undo step, which ones are saved, which ones an assistant may run) stays yours.
+
+```ts title="bus.ts"
+import { createChartData, createChartModel, veto } from "@fragiola/charts";
+
+export type Types = { seriesId: "revenue" | "cost"; axisId: "month" | "amount" };
+
+export const data = createChartData<Types>();
+data.set("revenue", { x: [1, 2, 3, 4], y: [12, 18, 15, 21] });
+data.set("cost", { x: [1, 2, 3, 4], y: [9, 11, 10, 14] });
+
+export const model = createChartModel<Types>(
+    {
+        version: 1,
+        axes: [
+            { id: "month", dimension: "x", scale: "linear" },
+            { id: "amount", dimension: "y", scale: "linear" },
+        ],
+        series: [
+            { id: "revenue", kind: "line", xAxisId: "month", yAxisId: "amount" },
+            { id: "cost", kind: "line", xAxisId: "month", yAxisId: "amount" },
+        ],
+    },
+    { data },
+);
+
+export const log: string[] = [];
+
+model.use((context, next) =>
+    context.command === "series.remove" && context.payload.seriesId === "revenue"
+        ? veto("Revenue stays on the chart.")
+        : next(),
+);
+model.subscribe((event) => {
+    if (!event.transient) log.push(event.command);
+});
+
+const hidden = model.run("series.hide", { seriesId: "cost" });
+if (!hidden.ok) throw new Error(hidden.error.message);
+hidden.value; // { seriesId: "cost", hidden: true }
+
+const removed = model.run("series.remove", { seriesId: "revenue" });
+if (removed.ok) throw new Error("the middleware should have refused");
+removed.error; // { code: "vetoed", message: "Revenue stays on the chart." }
+```
+
+The commands themselves (every name, payload and result) are on
+[Commands](/docs/api/commands). The model's queries are on [Model](/docs/api/model), and why
+every change is a command is in [The model and commands](/docs/concepts/model-and-commands).
+
+`run`, `dispatch`, `can`, `check`, `use` and `subscribe` are bound to the model, so they can be
+passed around on their own (`const { run } = model`). Only the model runs commands: an engine's
+`run` takes screen actions (a pointer position, a key), which end as commands on this bus
+([Engine](/docs/api/engine)).
+
+## Running commands
+
+| member | returns | description |
+| --- | --- | --- |
+| `run(command, payload, options?)` | `CommandResult<ResultOf<C, T>>` | runs a command, typed by the registry `T`; commits and tells the listeners on success |
+| `dispatch(envelope, options?)` | `CommandResult` | runs a command given as untrusted JSON `{ command, payload?, transient? }`, validated first |
+| `can(command, payload)` | `boolean` | whether `run` would apply now, without committing or telling anyone |
+| `check(command, payload)` | `CommandResult<ResultOf<C, T>>` | what `run` would return (its value, or the reason it is refused), without committing or telling anyone |
+
+None of them throws on bad input: an unknown name, a malformed payload, a missing series or a
+refusal is an `{ ok: false, error }` result.
+
+### `run`
+
+```ts
+run<C extends CommandName>(
+    command: C,
+    payload: PayloadOf<C, T>,
+    options?: RunOptions,
+): CommandResult<ResultOf<C, T>>;
+```
+
+The payload type follows the command name, and the ids in it follow your registry, so the
+compiler checks both ([Typed ids](/docs/concepts/typed-ids)). The value of a successful result
+is typed too:
+
+```ts title="run.ts"
+import { model } from "./bus";
+
+const zoomed = model.run("viewport.zoom", { axisId: "month", domain: [2, 3] });
+if (!zoomed.ok) throw new Error(zoomed.error.message);
+zoomed.value.domain; // [2, 3]; null when the axis shows its whole extent
+
+const shown = model.run("series.toggle", { seriesId: "cost" });
+if (shown.ok) shown.value.hidden; // false: it was hidden, now it is shown
+```
+
+The payload is still validated at run time, so a call from plain JavaScript (or with a cast)
+gets `invalid_payload` instead of a broken state. A command that applies commits and tells the
+listeners even when it leaves the state as it was (hiding a series that is already hidden).
+
+### `dispatch`
+
+```ts
+dispatch(envelope: unknown, options?: RunOptions): CommandResult;
+```
+
+For input you did not type yourself: a stored view, a message from a server or another window,
+an assistant's tool call. The input is a `CommandEnvelope`:
+
+| field | type | description |
+| --- | --- | --- |
+| `command` | `string` | the command's name; at least one character |
+| `payload` | `unknown` | the command's payload. Left out, it is an empty payload `{}` (enough for `brush.clear`, `focus.next`, `viewport.reset`) |
+
+A dispatched envelope may also carry `transient` (a `boolean`, the same as the option; the
+envelope's wins over the option's). `dispatch` checks the envelope before the payload:
+
+| input | error |
+| --- | --- |
+| not an object | `invalid_payload` at `/` |
+| `command` missing, not a string, or empty | `invalid_payload` at `/command` |
+| `transient` present and not a boolean | `invalid_payload` at `/transient` |
+| any other key | `invalid_payload` at that key (`/meta`, …) |
+| `command` is not a command | `unknown_command` |
+| `payload` is `null`, or not what the command takes | `invalid_payload` at the payload field at fault |
+
+Then it runs the command as `run` does. An envelope error's message starts with `envelope`, and
+the path of a payload's own problem is relative to the payload (`/seriesId`, not
+`/payload/seriesId`).
+
+```ts title="dispatch.ts"
+import { model } from "./bus";
+
+const message = '{ "command": "series.hide", "payload": { "seriesId": "profit" } }';
+
+const result = model.dispatch(JSON.parse(message), { meta: { source: "server" } });
+// { ok: false, error: { code: "not_found", message: 'No series "profit"', path: "/seriesId" } }
+if (result.ok || result.error.code !== "not_found") {
+    throw new Error("expected not_found");
+}
+```
+
+`meta` is never read from the input (an envelope with a `meta` key is refused at `/meta`): it
+is the app's, given as the option.
+
+### `can` and `check`
+
+```ts
+can<C extends CommandName>(command: C, payload: PayloadOf<C, T>): boolean;
+check<C extends CommandName>(
+    command: C,
+    payload: PayloadOf<C, T>,
+): CommandResult<ResultOf<C, T>>;
+```
+
+Both are a dry run: the lookup, the middleware, the validation and the command's rules all run,
+and nothing is committed or emitted. `can` answers the question its name asks, with a `boolean`;
+`check` returns the whole result the command would have: its value, or the `error` that says why
+it is refused. Middleware sees `context.dryRun` set to `true` and must not cause side effects
+then. A dry run has no options: its `meta` is `{}` and it is never transient.
+
+Use `can` to enable a button or a menu item, and `check` when you show why something is not
+allowed, or to read where a move would land before making it:
+
+```ts title="check.ts"
+import { model } from "./bus";
+
+model.can("viewport.fit", { to: "brush" }); // false while there is no brush to zoom to
+model.can("series.remove", { seriesId: "revenue" }); // false: the middleware vetoes it
+
+const checked = model.check("series.remove", { seriesId: "revenue" });
+if (!checked.ok) checked.error.message; // "Revenue stays on the chart."
+
+const next = model.check("focus.next", {});
+if (next.ok) next.value; // where the focus would go: a ChartFocus
+```
+
+## Results and errors
+
+Every command returns a `CommandResult<R>`, and so do the engine's actions and the data store's
+writes:
+
+```ts
+type CommandResult<R = unknown> =
+    | { readonly ok: true; readonly value: R }
+    | { readonly ok: false; readonly error: CommandError };
+```
+
+`CommandError`:
+
+| field | type | description |
+| --- | --- | --- |
+| `code` | `CommandErrorCode` | why the command did not apply (below) |
+| `message` | `string` | a sentence for a developer or an assistant; an app writes its own text for its users from `code` and `path` |
+| `path` | `string` | the JSON Pointer of the payload field at fault, when there is one (`/seriesId`, `/points/0/index`; inside a batch, `/commands/1/axisId`) |
+| `issues` | `readonly ValidationIssue[]` | every problem found, each a `path` and a `message`: the schema's for `invalid_payload`, the document's for a `refused` descriptor edit |
+
+`CommandErrorCode`:
+
+| code | when |
+| --- | --- |
+| `unknown_command` | no command has this name |
+| `invalid_payload` | the envelope or the payload does not match its JSON Schema: a missing or unknown field, a wrong type, a number out of its range |
+| `not_found` | the payload names a series or an axis the chart does not have |
+| `refused` | a rule of the chart forbids it, and the message says which: a domain that is not ascending or reaches zero on a log axis, a point of a hidden series, a move with nowhere to go, an edit that would leave the document invalid, a batch inside a batch |
+| `vetoed` | a middleware said no, with `veto(message)` |
+| `middleware_error` | a middleware threw (the message is the error's), or answered `ok` without calling `next` |
+
+Nothing is committed when a command fails, at any step.
+
+## `RunOptions`
+
+The third argument of `run` and the second of `dispatch`:
+
+| field | type | description |
+| --- | --- | --- |
+| `transient` | `boolean` | a step of a continuous gesture (a wheel zoom, a drag): listeners may skip it. Default `false` |
+| `meta` | `Readonly<Record<string, unknown>>` | free-form data for middleware and listeners: who ran the command, and why. Default `{}` |
+
+A gesture runs its steps as transient commands and its last one as a normal commit, so a
+listener that saves, records an undo step or talks to a server waits for the commit that is not
+transient. The engine tags what the keyboard and a data change run with its own `meta`
+([Navigation](/docs/api/navigation)).
+
+```ts title="transient.ts"
+import { log, model } from "./bus";
+
+const before = log.length;
+
+// a drag: many steps, one commit
+model.run("viewport.pan", { axisId: "month", by: 0.25 }, { transient: true });
+model.run("viewport.pan", { axisId: "month", by: 0.25 }, { transient: true });
+model.run("viewport.pan", { axisId: "month", by: 0 }, { meta: { source: "drag" } });
+
+if (log.length !== before + 1) throw new Error("one step was expected");
+```
+
+## Middleware
+
+```ts
+use(middleware: Middleware<T>): () => void;
+
+type Middleware<T> = (
+    context: CommandContext<T>,
+    next: () => CommandResult,
+) => CommandResult;
+```
+
+A `Middleware<T>` wraps every command: the ones your code runs, the ones the engine and the parts
+run, each command of a batch, and the dry runs of `can` and `check`. The first one added is the
+outermost. It returns `next()` to let the command through, or a failure to stop it: `veto(message)`
+builds the `vetoed` one. `use` returns the function that removes the middleware.
+
+`CommandContext<T>` is a union over the command names: `CommandContextBase<T>` plus `command`
+and `payload`, so checking `context.command` narrows `context.payload`.
+
+| field | type | description |
+| --- | --- | --- |
+| `command` | `CommandName` | the command's name |
+| `payload` | `PayloadOf<C, T>` | the payload. A middleware may replace it: the bus validates it after the chain, so a rewritten payload is checked like any other |
+| `state` | `ChartState<T>` | the state the command applies to (inside a batch: the batch's working state) |
+| `get` | `ChartModel<T>["get"]` | the model's `get`, reading that same state |
+| `meta` | `Readonly<Record<string, unknown>>` | the `meta` of the run (`{}` when none was given) |
+| `transient` | `boolean` | the command is a step of a gesture |
+| `dryRun` | `boolean` | the run is a `can` or a `check`: cause no side effects |
+
+`veto` is `(message: string) => CommandResult<never>`: `{ ok: false, error: { code: "vetoed", message } }`.
+
+```ts title="middleware.ts"
+import { createChartModel } from "@fragiola/charts";
+
+const model = createChartModel({
+    version: 1,
+    axes: [
+        { id: "x", dimension: "x", scale: "linear", extent: [0, 100] },
+        { id: "y", dimension: "y", scale: "linear", extent: [0, 10] },
+    ],
+    series: [{ id: "a", kind: "line", xAxisId: "x", yAxisId: "y" }],
+});
+
+// a policy: the value axis never zooms; and a rewrite: zooms snap to whole numbers
+const remove = model.use((context, next) => {
+    if (context.command === "viewport.zoom") {
+        if (context.payload.axisId === "y") {
+            return { ok: false, error: { code: "vetoed", message: "The value axis is fixed." } };
+        }
+        if ("domain" in context.payload) {
+            const [start, end] = context.payload.domain;
+            context.payload = {
+                axisId: context.payload.axisId,
+                domain: [Math.floor(start), Math.ceil(end)],
+            };
+        }
+    }
+    const result = next();
+    if (result.ok && !context.dryRun) {
+        // after the command applied: the place for a side effect
+    }
+    return result;
+});
+
+const zoomed = model.run("viewport.zoom", { axisId: "x", domain: [10.4, 19.2] });
+if (!zoomed.ok) throw new Error(zoomed.error.message);
+model.get("viewport"); // { x: [10, 20] }
+model.can("viewport.zoom", { axisId: "y", domain: [2, 4] }); // false
+
+remove();
+```
+
+A middleware decides whether a command applies, never what it returns: the value of a successful
+run is always the command's own. One that returns `ok` without calling `next`, or that throws,
+makes the run fail with `middleware_error`.
+
+## Listening: `subscribe`
+
+```ts
+subscribe(listener: (event: CommandEvent<T>) => void): () => void;
+```
+
+A listener is called after every commit, synchronously, with the command and the two states. It
+is not called for a failed command or a dry run. `subscribe` returns the function that removes
+the listener.
+
+`CommandEvent<T>` is a union over the command names: `CommandEventBase<T>` plus `command`,
+`payload` and `result`, so checking `event.command` narrows the other two.
+
+| field | type | description |
+| --- | --- | --- |
+| `command` | `CommandName` | the command that was committed |
+| `payload` | `PayloadOf<C, T>` | its payload, as the bus applied it |
+| `result` | `CommandResult<ResultOf<C, T>>` | its result: always `ok` |
+| `before` | `ChartState<T>` | the state before the commit |
+| `after` | `ChartState<T>` | the state after it; compare its parts with `before`'s by `===` to see what moved |
+| `transient` | `boolean` | the commit is a step of a gesture |
+| `meta` | `Readonly<Record<string, unknown>>` | the `meta` of the run |
+| `commands` | `readonly BatchStep[]` | a batch's commands, in order; present only on a `batch` event |
+
+```ts title="listen.ts"
+import { model } from "./bus";
+
+const stop = model.subscribe((event) => {
+    if (event.transient) return; // a gesture's step
+    if (event.before.viewport !== event.after.viewport) {
+        // the zoom changed: save it, put it in the URL
+    }
+    if (event.command === "series.hide") {
+        event.payload.seriesId; // typed: "revenue" | "cost"
+    }
+});
+
+model.run("viewport.reset", {});
+stop();
+```
+
+The model's state is not the data: a change of the values is the data store's own event
+([Data store](/docs/api/data-store)).
+
+## Batches
+
+`batch` runs several commands as one atomic step: all apply or none does, the middleware sees
+each of them and the batch itself, and listeners get one event.
+
+```ts title="batch.ts"
+import { model } from "./bus";
+
+const steps: string[] = [];
+const stop = model.subscribe((event) => {
+    for (const step of event.commands ?? []) steps.push(step.command);
+});
+
+const result = model.run("batch", {
+    commands: [
+        { command: "series.show", payload: { seriesId: "cost" } },
+        { command: "viewport.zoom", payload: { axisId: "month", domain: [1, 3] } },
+        { command: "brush.clear" },
+    ],
+});
+if (!result.ok) throw new Error(result.error.message);
+result.value.results; // one value per command, in order
+stop();
+
+if (steps.length !== 3) throw new Error("the batch event lists its three commands");
+```
+
+| type | shape | description |
+| --- | --- | --- |
+| `BatchEntry<T>` | `{ command, payload }` | one command of a batch, typed: any command but `batch`, with its payload. `payload` may be left out for a command whose payload can be empty |
+| `BatchStep` | `{ command, payload, result }` | one command of a batch as its event reports it: its name, its payload and the value it returned |
+
+Each command runs on the state the one before it left. When one fails, the batch fails with
+that command's error, its `path` prefixed with the command's place in the batch
+(`/commands/1/axisId`), and the state is as it was. A batch cannot hold a batch (`refused`).
+The batch's result is `{ results }`, typed `readonly unknown[]`.
+
+## Restoring a view
+
+```ts
+function restoreCommands<T extends ChartTypes = ChartTypes>(
+    state: ChartState<T>,
+    target: ChartInteraction<T>,
+): BatchEntry<T>[];
+```
+
+`restoreCommands` returns the commands that take `state` to `target`, in an order that applies
+(series are shown before their points are selected, and hidden after); the list is empty when
+the state is there already. Run them as one step with `batch`, or send them as JSON through
+`dispatch`: an undo stack and a URL restore through commands, so middleware and listeners see
+them. What counts as a step, and where it is kept, stays the app's
+([Undo and redo](/docs/guides/undo-redo), [Saving and restoring](/docs/guides/persistence)).
+
+`ChartInteraction<T>` is the interaction state an app saves, shares or rewinds. A field left out
+is left as it is, and a `ChartState` is one, so a state kept from an event restores as it is.
+
+| field | type | description |
+| --- | --- | --- |
+| `viewport` | `Viewport` | the zoomed domains: an axis in it is zoomed to its domain, an axis absent from it is reset |
+| `brush` | `Brush<T> \| null` | the brush; `null` clears it |
+| `selection` | `readonly PointRef<T>[]` | the selected points |
+| `hidden` | `readonly T["seriesId"][]` | the ids of the hidden series; every other series is shown |
+
+```ts title="restore.ts"
+import { type ChartInteraction, restoreCommands } from "@fragiola/charts";
+import { model, type Types } from "./bus";
+
+// a view kept earlier: from an event's `before`, a URL, a stored preference
+const view: ChartInteraction<Types> = {
+    viewport: { month: [2, 4] },
+    brush: null,
+    selection: [{ seriesId: "revenue", index: 3 }],
+    hidden: ["cost"],
+};
+
+const commands = restoreCommands(model.get("chart-state"), view);
+if (commands.length > 0) {
+    const restored = model.run("batch", { commands }, { meta: { source: "restore" } });
+    if (!restored.ok) throw new Error(restored.error.message);
+}
+
+if (restoreCommands(model.get("chart-state"), view).length !== 0) {
+    throw new Error("the model is at the view");
+}
+```
+
+## The catalogue
+
+`COMMANDS` is the catalogue: a `ReadonlyMap<CommandName, CommandDefinition>` of every command,
+in the order `model.get("commands")` lists them. A `CommandDefinition<C>` is a command as the
+bus holds it:
+
+| field | type | description |
+| --- | --- | --- |
+| `name` | `C` | the command's name, `<entity>.<verb>` |
+| `description` | `string` | what the command does and when to use it, written for an assistant choosing a tool |
+| `payloadSchema` | `JsonSchema` | the JSON Schema of its payload |
+| `resultSchema` | `JsonSchema` | the JSON Schema of the value it returns |
+| `reduce(state, payload, context)` | function | the command's rule: the next state and the result, or the failure. The model calls it; an app runs a command through `run` |
+
+Each definition is also exported under its own name, so a tool that needs one command's schema
+imports that one. Each row links the command's payload and result:
+
+| export | command |
+| --- | --- |
+| `chartSet` | [`chart.set`](/docs/api/commands#chartset) |
+| `axisAdd` | [`axis.add`](/docs/api/commands#axisadd) |
+| `axisSet` | [`axis.set`](/docs/api/commands#axisset) |
+| `axisRemove` | [`axis.remove`](/docs/api/commands#axisremove) |
+| `seriesAdd` | [`series.add`](/docs/api/commands#seriesadd) |
+| `seriesSet` | [`series.set`](/docs/api/commands#seriesset) |
+| `seriesMove` | [`series.move`](/docs/api/commands#seriesmove) |
+| `seriesRemove` | [`series.remove`](/docs/api/commands#seriesremove) |
+| `seriesHide` | [`series.hide`](/docs/api/commands#serieshide) |
+| `seriesShow` | [`series.show`](/docs/api/commands#seriesshow) |
+| `seriesToggle` | [`series.toggle`](/docs/api/commands#seriestoggle) |
+| `viewportZoom` | [`viewport.zoom`](/docs/api/commands#viewportzoom) |
+| `viewportPan` | [`viewport.pan`](/docs/api/commands#viewportpan) |
+| `viewportFit` | [`viewport.fit`](/docs/api/commands#viewportfit) |
+| `viewportReset` | [`viewport.reset`](/docs/api/commands#viewportreset) |
+| `viewportFollow` | [`viewport.follow`](/docs/api/commands#viewportfollow) |
+| `brushSet` | [`brush.set`](/docs/api/commands#brushset) |
+| `brushClear` | [`brush.clear`](/docs/api/commands#brushclear) |
+| `selectionSet` | [`selection.set`](/docs/api/commands#selectionset) |
+| `selectionAdd` | [`selection.add`](/docs/api/commands#selectionadd) |
+| `selectionClear` | [`selection.clear`](/docs/api/commands#selectionclear) |
+| `seriesFocus` | [`series.focus`](/docs/api/commands#seriesfocus) |
+| `pointFocus` | [`point.focus`](/docs/api/commands#pointfocus) |
+| `pointBlur` | [`point.blur`](/docs/api/commands#pointblur) |
+| `focusNext` | [`focus.next`](/docs/api/commands#focusnext) |
+| `focusPrevious` | [`focus.previous`](/docs/api/commands#focusprevious) |
+| `focusFirst` | [`focus.first`](/docs/api/commands#focusfirst) |
+| `focusLast` | [`focus.last`](/docs/api/commands#focuslast) |
+| `focusPage` | [`focus.page`](/docs/api/commands#focuspage) |
+| `focusAcross` | [`focus.across`](/docs/api/commands#focusacross) |
+| `focusIn` | [`focus.in`](/docs/api/commands#focusin) |
+| `focusOut` | [`focus.out`](/docs/api/commands#focusout) |
+| `pointsShift` | [`points.shift`](/docs/api/commands#pointsshift) |
+| `batch` | [`batch`](/docs/api/commands#batch) |
+
+```ts title="catalogue.ts"
+import { COMMANDS, validateSchema, viewportZoom } from "@fragiola/charts";
+
+// an assistant's tools, without a model
+const tools = [...COMMANDS.values()].map((definition) => ({
+    name: definition.name,
+    description: definition.description,
+    input_schema: definition.payloadSchema,
+}));
+if (tools.length !== COMMANDS.size) throw new Error("one tool per command");
+
+// check a payload against one command's schema before sending it anywhere
+const issues = validateSchema(viewportZoom.payloadSchema, { axisId: "month" });
+if (issues.length === 0) throw new Error("a zoom needs a domain, or a factor and a point");
+```
+
+The same list is published as a file, `@fragiola/charts/schema/commands.json`
+([Chart JSON](/docs/api/json-document#published-schemas)).
+
+## Command types
+
+| type | description |
+| --- | --- |
+| `CommandMap<T>` | every command: its `payload` and its `result`, keyed by name |
+| `CommandName` | the names: `keyof CommandMap` |
+| `PayloadOf<C, T>` | the payload of command `C` |
+| `ResultOf<C, T>` | the value a successful run of `C` returns |
+| `CommandEnvelope` | one command as JSON, `{ command, payload? }`: what `dispatch` takes and a batch holds |
+| `Empty` | an empty payload or result object, `{}`: what `brush.clear`, `selection.clear`, `point.blur` and most `focus.*` commands take |
+| `AxisPatch` | what `axis.set` changes: any field of an axis but its id and its dimension. A field left out stays as it is; `null` removes an optional one (the axis goes back to its default) |
+| `SeriesPatch<T>` | what `series.set` changes: a series' `kind`, its axes and its options (`stack`, `curve`, `connectGaps`, `orientation`). A field left out stays as it is; `null` removes an option |
+| `SelectionPayload<T>` | `{ points }`: the points `selection.set` and `selection.add` take |
+| `SelectionResult<T>` | `{ points }`: the selection after a `selection.*` command |
+| `ViewportZoomPayload<T>` | `{ axisId, domain }` to zoom an axis to a domain, or `{ axisId, factor, around }` to zoom by a factor around a value (under 1 zooms in) |
+| `ViewportResult<T>` | `{ axisId, domain }`: an axis' zoomed domain after a viewport command; `domain` is `null` when the axis shows its whole extent |
+
+```ts title="types.ts"
+import type { ChartModel, CommandName, PayloadOf, ResultOf } from "@fragiola/charts";
+
+type Types = { seriesId: "revenue" | "cost"; axisId: "month" | "amount" };
+
+// a typed helper over any command: what a toolbar button or a shortcut holds
+export interface Action<C extends CommandName> {
+    readonly command: C;
+    readonly payload: PayloadOf<C, Types>;
+}
+
+export function perform<C extends CommandName>(
+    model: ChartModel<Types>,
+    action: Action<C>,
+): ResultOf<C, Types> | undefined {
+    const result = model.run(action.command, action.payload);
+    return result.ok ? result.value : undefined;
+}
+
+export const resetZoom: Action<"viewport.reset"> = { command: "viewport.reset", payload: {} };
+```

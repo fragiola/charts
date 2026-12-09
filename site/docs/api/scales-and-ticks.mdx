@@ -1,0 +1,631 @@
+---
+title: Scales and ticks
+description: The pure functions under the engine. Scales, tick values, time zones, curves, stacking, downsampling and the statistical transforms.
+---
+
+The engine places a chart with a set of pure functions, and `@fragiola/charts` exports every one
+of them. They take numbers and typed arrays and return numbers and typed arrays: no model, no
+element, no text. Use them to compute what the parts do not draw for you (a legend's swatches, a
+custom axis, an export, a test), or to prepare data before it goes into the data store.
+
+The library gives the values. Formatting a tick as text, choosing colours and drawing are the
+app's: a tick is a number, and [the format entry](/docs/api/format) turns it into a label.
+
+Inside a chart you rarely call these yourself: an axis' scale and its ticks are in the engine's
+view ([Engine](/docs/api/engine)), built from the document as
+[Scales and defaults](/docs/concepts/scales-and-defaults) describes.
+
+## A scale and its ticks
+
+A scale maps a **domain** (data units) to a **range** (pixels). Both are a `Range`: a closed
+interval `readonly [number, number]`, in either order. A reversed range (`[300, 0]`) is how a y
+axis grows upwards and how an x axis reads right to left.
+
+```ts title="scale.ts"
+import { createLinearScale, linearTicks } from "@fragiola/charts";
+
+// the data runs from 0.13 to 0.94; the axis is 300 px tall and grows upwards
+const scale = createLinearScale({ domain: [0.13, 0.94], range: [300, 0] }).nice(10);
+
+// nice() widened the domain to its tick steps
+const [low, high] = scale.domain; // [0.1, 1]
+const ticks = linearTicks(low, high, 10); // [0.1, 0.2, 0.3, ... 1]
+
+export const labels = ticks.map((value) => ({ value, y: scale.map(value) }));
+
+if (ticks[2] !== 0.3) throw new Error("a tick is an exact decimal");
+if (scale.invert(scale.map(0.5)) !== 0.5) throw new Error("invert undoes map");
+```
+
+`ticks[2]` is `0.3`, not `0.30000000000000004`: see [Linear ticks](/docs/api/scales-and-ticks#linear-ticks).
+
+## Linear scales
+
+`createLinearScale(options)` returns a `LinearScale`: a plain object, cheap to create. A domain
+with no width maps every value to the middle of the range.
+
+`LinearScaleOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `domain` | `Range` | required | the two ends in data units |
+| `range` | `Range` | required | the two ends in pixels |
+| `clamp` | `boolean` | `false` | values outside the domain map to the range's ends, and `invert` stays inside the domain |
+
+`LinearScale`:
+
+| member | description |
+| --- | --- |
+| `kind` | `"linear"` |
+| `domain`, `range`, `clamp` | as given |
+| `map(value)` | the pixel of a value |
+| `invert(pixel)` | the value of a pixel |
+| `nice(count?)` | the same scale over the domain widened to tick steps, for about `count` ticks (default 10) |
+
+`niceLinearDomain(domain, count)` is the widening alone: it moves both ends outward to multiples
+of the tick step and returns the new `Range` (a reversed domain stays reversed, a domain with no
+width is returned as it is). The ends are ticks themselves, so they are exact decimals too.
+
+### Domains with no width
+
+`widenDomain(domain, scale?)` returns a domain an axis can draw. A domain that has a width comes
+back as it is. Otherwise, by `scale` (`"linear"` by default, `"time"` or `"log"`):
+
+| the domain is | linear | time | log |
+| --- | --- | --- | --- |
+| `undefined`, or has an end that is not finite | `[0, 1]` | `[0, 1]` | `[1, 10]` |
+| one value `0` | `[0, 1]` | twelve hours each side | `[1, 10]` |
+| one value `v` | `[0.5 v, 1.5 v]` (ascending also when `v` is negative) | twelve hours each side | `[v / 10, v × 10]` |
+
+This is what an axis does with flat, all-zero, single-point and empty data.
+
+## Log scales
+
+`createLogScale(options)` returns a frozen `LogScale`: equal ratios take equal distances. The
+domain is strictly positive, or strictly negative (the scale mirrors). A value of the wrong sign,
+or zero, maps to `NaN`; a domain that reaches zero has no tick. Nothing throws.
+
+`LogScaleOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `domain` | `Range` | required | both ends of the same sign, never zero |
+| `range` | `Range` | required | the two ends in pixels |
+| `base` | `number` | `10` | the base of the logarithm |
+
+`LogScale`:
+
+| member | description |
+| --- | --- |
+| `kind` | `"log"` |
+| `domain`, `range`, `base` | as given |
+| `map(value)` | the pixel of a value, `NaN` for zero or the wrong sign |
+| `invert(pixel)` | the value of a pixel |
+| `nice()` | the same scale over the domain widened to whole powers of the base |
+| `ticks(count?)` | tick values inside the domain, ascending (default about 10) |
+
+A log scale has its own ticks: the powers of the base, with 2 and 5 times each power when the
+domain spans few decades (base 10), every few powers when it spans many, and linear ticks when
+the domain holds fewer than two of them. In base 10 a tick is an exact decimal (`0.00002`).
+
+```ts title="log.ts"
+import { createLogScale } from "@fragiola/charts";
+
+const scale = createLogScale({ domain: [1, 1000], range: [0, 300] });
+
+export const ticks = scale.ticks(); // [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
+export const middle = scale.map(10); // 100: one decade of three
+
+if (ticks.length !== 10) throw new Error("1, 2 and 5 per decade");
+if (!Number.isNaN(scale.map(0))) throw new Error("zero has no place on a log axis");
+```
+
+## Time scales
+
+`createTimeScale(options)` returns a `TimeScale`: linear over instants (milliseconds since the
+epoch), with the zone whose wall clock its ticks follow.
+
+`TimeScaleOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `domain` | `Range` | required | two instants, in epoch milliseconds |
+| `range` | `Range` | required | the two ends in pixels |
+| `clamp` | `boolean` | `false` | as on a linear scale |
+| `timeZone` | `string` | `"UTC"` | `"UTC"`, an IANA name, or `"local"` |
+
+`TimeScale`:
+
+| member | description |
+| --- | --- |
+| `kind` | `"time"` |
+| `domain`, `range`, `clamp` | as given |
+| `timeZone` | the zone, as given |
+| `map(value)`, `invert(pixel)` | as on a linear scale |
+| `nice(count?)` | the same scale over the domain widened to the tick interval (default about 10 ticks): the start goes back to a tick boundary, the end forward to one |
+
+### Time zones
+
+A zone setting is `"UTC"`, an IANA name the runtime's `Intl` knows (`"America/Sao_Paulo"`), or
+`LOCAL_TIME_ZONE`, the string `"local"`: the host's zone, read once through `Intl`.
+
+`isTimeZone(timeZone)` answers whether a setting is one of those. It never throws, and it tries a
+name once: use it to validate a zone a user typed before putting it in the document.
+
+## Band scales
+
+`createBandScale(options)` returns a `BandScale`: categories laid out as equal bands along the
+range, as bars need. A reversed range lays the first category at the range's start, so the bands
+mirror; a position is always a band's lower coordinate.
+
+`BandScaleOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `domain` | `readonly string[]` | required | the categories, in order |
+| `range` | `Range` | required | the two ends in pixels |
+| `paddingInner` | `number` | `0` | the share of a step left empty between bands, 0 to 1 |
+| `paddingOuter` | `number` | `0` | the space before the first band and after the last, in steps |
+| `align` | `number` | `0.5` | where the bands sit in the space the outer padding leaves: 0 at the range's start, 1 at its end |
+| `shown` | `Range` | every band | the bands shown, in band places (a zoom or a pan): `[2.5, 6]` starts halfway through the third band |
+
+`BandScale`:
+
+| member | description |
+| --- | --- |
+| `kind` | `"band"` |
+| `domain`, `range` | as given |
+| `step` | the distance from one band's start to the next one's |
+| `bandwidth` | a band's width: the step less the inner padding |
+| `shown` | the bands shown, as a span of band places (`[0, count]` when every band is) |
+| `map(category)` | the start pixel of a category's band, `NaN` for a category it does not have |
+| `position(index)` | the start pixel of the band at `index` |
+| `indexAt(pixel)` | the index of the band under a pixel, or `-1` in the padding or outside |
+| `invert(pixel)` | the band place of a pixel: band `i` starts at `i` |
+
+A bar is placed by its band. A point of a line, an area or a scatter series on a band axis sits in
+the **middle** of its band, and `pointScale(scale)` gives the map that puts it there: a
+`PointScale` (`map(value)`, `invert(pixel)`), where category `i` is the value `i`. For a linear,
+time or log scale it is the scale itself; for a band scale it is one object per scale, kept.
+
+```ts title="bands.ts"
+import { createBandScale, pointScale } from "@fragiola/charts";
+
+const bands = createBandScale({
+    domain: ["north", "south", "west"],
+    range: [0, 300],
+});
+
+export const start = bands.map("south"); // 100
+export const under = bands.indexAt(250); // 2: "west"
+export const dot = pointScale(bands).map(1); // 150: the middle of "south"
+
+if (start !== 100 || under !== 2 || dot !== 150) throw new Error("bands of 100 px");
+```
+
+## Sequential scales
+
+`createSequentialScale(options)` returns a frozen `SequentialScale`: a value's place in a domain
+as one of a few tones. It says **which** tone; the colours are the app's.
+
+`SequentialScaleOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `domain` | `readonly [number, number]` | required | the values of the first and the last tone |
+| `steps` | `number` | `9` | how many tones, 2 or more |
+| `curve` | `"linear" \| "sqrt" \| "log"` | `"linear"` | how values spread over the tones (square root or log for skewed values) |
+
+`SequentialScale`:
+
+| member | description |
+| --- | --- |
+| `kind` | `"sequential"` |
+| `domain`, `steps` | as given (`steps` floored, at least 2) |
+| `tone(value)` | the value's place in the domain, 0 to 1, clamped; `NaN` for a value that is not finite |
+| `step(value)` | the value's tone, 0 to `steps - 1`; `-1` for a value that is not finite |
+| `bounds(step)` | the value range of a tone, for a legend's swatch |
+
+## Linear ticks
+
+`linearTicks(start, end, count)` returns about `count` tick values inside the domain, ascending
+whatever the order of the ends, on steps of 1, 2 or 5 times a power of ten.
+`linearTickStep(start, end, count)` returns that step alone (`0` for a domain with no width, a
+count that is not positive, or a span that is not finite).
+
+The values are safe to print and to compare:
+
+- **Exact decimals.** A tick is computed from its index and the step as the decimal says it, so
+  the third tick of `[0, 1]` is `0.3`.
+- **Never `-0`.** A domain that crosses zero has the tick `0`.
+- **The ends count.** An end that is a tick but for its last bit (a domain made by `nice`) keeps
+  its tick.
+- A domain with no width has one tick, its value. A domain that is not finite has none.
+- A count above a thousand is read as a thousand.
+
+## Time ticks
+
+`timeTicks(start, end, count, timeZone?)` returns a `TimeTicks`: about `count` instants between
+two instants, aligned to the calendar on the wall clock of the zone (`"UTC"` by default).
+
+| field | type | description |
+| --- | --- | --- |
+| `values` | `number[]` | instants in epoch milliseconds, ascending, inside the domain |
+| `interval` | `TimeInterval` | the interval they follow: the app picks its label format from it |
+
+A `TimeInterval` is the calendar step between two ticks:
+
+| field | type | description |
+| --- | --- | --- |
+| `unit` | `TimeUnit` | `"millisecond"`, `"second"`, `"minute"`, `"hour"`, `"day"`, `"week"`, `"month"` or `"year"` |
+| `step` | `number` | how many units: `{ unit: "hour", step: 6 }` is every six hours |
+
+Where the ticks fall:
+
+- hours, minutes and seconds on multiples of the step within the day;
+- days at midnight, or when the day starts on a day whose midnight the clocks skip;
+- **weeks on their Monday**;
+- months on their first day, years on 1 January.
+
+Across a daylight-saving change, a wall clock the clocks skip lands past the gap and the hour
+they repeat keeps its ticks, so ticks stay unique, ascending and evenly spaced in real time
+wherever the step allows it.
+
+`timeTickInterval(span, count)` picks the interval for about `count` ticks over `span`
+milliseconds: the nearest of the steps the calendar divides by (1, 2, 5, 10, 15 or 30 seconds and
+minutes; 1, 2, 3, 6 or 12 hours; 1 or 2 days; a week; 1, 2, 3 or 6 months; 1-2-5 steps of years).
+
+`timeIntervalBounds(at, interval, timeZone?)` returns the tick boundary at or before an instant
+and the one at or after it, as `[floor, ceil]`: what `nice` on a time scale reads, and what snaps
+a brushed range to whole days or months.
+
+```ts title="time.ts"
+import { createTimeScale, timeIntervalBounds, timeTicks } from "@fragiola/charts";
+
+const start = Date.UTC(2025, 0, 1);
+const end = Date.UTC(2025, 2, 1);
+
+export const scale = createTimeScale({
+    domain: [start, end],
+    range: [0, 640],
+    timeZone: "Europe/Lisbon",
+});
+
+// about eight ticks over two months: one a week
+export const ticks = timeTicks(start, end, 8, scale.timeZone);
+
+// the week that holds 15 January 2025 (a Wednesday)
+export const [monday, nextMonday] = timeIntervalBounds(
+    Date.UTC(2025, 0, 15),
+    { unit: "week", step: 1 },
+    "UTC",
+);
+
+if (ticks.interval.unit !== "week") throw new Error("a tick a week");
+if (new Date(monday).getUTCDay() !== 1) throw new Error("weeks start on Monday");
+```
+
+## Curves
+
+A `Curve` is how a line joins its points: `"linear"`, `"step-before"`, `"step-after"`,
+`"step-middle"` or `"monotone"` (a smooth curve that never leaves the range of the two points it
+joins). `CURVES` is the frozen list of those five values, for a select or a validation. The
+functions that trace a curve are [`linePath` and `areaPath`](/docs/api/geometry-and-hit).
+
+## Stacking
+
+`stackSeries(columns, options?)` piles columns of values on top of each other, index by index. It
+takes one column per series and returns one `StackedColumn` per series, in the order given, each
+as long as the longest column. Bars and areas read the same result.
+
+`StackOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `offset` | `StackOffset` | `"diverging"` | where the layers start: see below |
+| `order` | `StackOrder` | `"series"` | which series is at the bottom: the first (`"series"`) or the last (`"reverse"`) |
+
+`StackedColumn`:
+
+| field | type | description |
+| --- | --- | --- |
+| `y0` | `Float64Array` | where the series' layer starts, per index |
+| `y1` | `Float64Array` | where it ends, per index |
+
+The three values of `StackOffset`:
+
+| offset | does |
+| --- | --- |
+| `"diverging"` | piles positive values up from zero and negative ones down from it; without negative values it is the plain pile |
+| `"none"` | the plain running sum: a negative value lowers the pile |
+| `"expand"` | `"diverging"` divided by the index's total of absolute values: every index is 1 wide in all. An index whose total is zero keeps every layer at zero |
+
+A missing value (`NaN`, an infinity, or an index past the end of a short column) is a gap of its
+own series: its `y0` and `y1` are `NaN`, it adds nothing to the pile, and the series above sit on
+the ones below it.
+
+```ts title="stack.ts"
+import { stackSeries } from "@fragiola/charts";
+
+const solar = [4, 6, Number.NaN];
+const wind = [3, -2, 5];
+
+export const [solarLayer, windLayer] = stackSeries([solar, wind]);
+// solar: y0 [0, 0, NaN]  y1 [4, 6, NaN]
+// wind:  y0 [4, 0, 0]    y1 [7, -2, 5]
+
+export const shares = stackSeries([solar, wind], { offset: "expand" });
+
+if (windLayer?.y0[0] !== 4) throw new Error("wind sits on solar");
+if (windLayer.y1[1] !== -2) throw new Error("a negative value piles down from zero");
+if (windLayer.y0[2] !== 0) throw new Error("a gap adds nothing to the pile");
+```
+
+### The stacks of a document
+
+`seriesStacks(state, data, visibleOnly)` reads which series pile on which from a chart's state,
+stacks their stored columns and returns a `SeriesStacks`. A stack is the line, area or bar series
+that share their two axes and a `stack` name; bars on a band axis whose `barMode` is `"stacked"`
+share one without naming it. Lines and areas pile together, bars among themselves. The offset and
+the order are those of the stack's value axis (`stackOffset`, `stackOrder`).
+
+With `visibleOnly` the hidden series are left out, as drawn. Without it every series counts, as
+the axes' extents count them, so hiding a series does not move its axis. The result is kept per
+data store and made again only when the series, the axes or the data change.
+
+`SeriesStacks`:
+
+| field | type | description |
+| --- | --- | --- |
+| `stacks` | `readonly SeriesStack[]` | every stack of the chart |
+| `bySeries` | `ReadonlyMap<string, StackedColumn>` | each stacked series' own layer, by series id |
+
+`SeriesStack`:
+
+| field | type | description |
+| --- | --- | --- |
+| `valueAxisId` | `string` | the axis the layers are measured on (x for horizontal bars) |
+| `seriesIds` | `readonly string[]` | its series, bottom first in document order |
+| `columns` | `readonly StackedColumn[]` | each one's layer, in the same order |
+| `extent` | `Range \| undefined` | the lowest start and the highest end of every layer; `undefined` when it has no value |
+
+`stackNameOf(series, axes)` returns the name of the stack a series descriptor piles in (`""` for
+the unnamed stack of stacked bars), or `undefined` when it does not stack.
+
+```ts title="stacks.ts"
+import {
+    type ChartDocument,
+    createChartData,
+    createChartModel,
+    seriesStacks,
+} from "@fragiola/charts";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "month", dimension: "x", scale: "linear" },
+        { id: "energy", dimension: "y", scale: "linear" },
+    ],
+    series: [
+        { id: "solar", kind: "area", xAxisId: "month", yAxisId: "energy", stack: "sources" },
+        { id: "wind", kind: "area", xAxisId: "month", yAxisId: "energy", stack: "sources" },
+    ],
+};
+
+const data = createChartData();
+data.set("solar", { x: [1, 2, 3], y: [4, 6, 5] });
+data.set("wind", { x: [1, 2, 3], y: [3, 2, 5] });
+const model = createChartModel(document, { data });
+
+const { stacks, bySeries } = seriesStacks(model.get("chart-state"), data, true);
+
+export const top = stacks[0]?.extent; // [0, 10]
+export const windLayer = bySeries.get("wind"); // y0 [4, 6, 5], y1 [7, 8, 10]
+
+if (top?.[1] !== 10) throw new Error("the stack ends at 10");
+```
+
+How a chart uses stacks: [Bars and stacking](/docs/guides/bars-and-stacking).
+
+## Downsampling
+
+A line over more points than its plot has pixel columns is drawn from fewer points. Both
+functions take a sorted series (`{ x, y }`, two `Float64Array`s of the same length) and return a
+`Downsampled`. What the engine does with them, and when: [Large data](/docs/guides/large-data).
+
+| function | keeps | gaps |
+| --- | --- | --- |
+| `downsampleMinMax(data, options, index?)` | the first, lowest, highest and last point of each bucket: **every extreme**, so the line covers the same pixels as the full one | a run of `NaN` is kept as one `NaN` point: the line still breaks |
+| `downsampleLttb(data, options)` | `buckets` points (at least 3) chosen by the largest-triangle method: visually close with fewer points, without the promise to keep every extreme | `NaN` points are skipped: a line drawn from its output does not break |
+
+`DownsampleOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `from` | `number` | required | the start of the visible x-range |
+| `to` | `number` | required | its end |
+| `buckets` | `number` | required | min-max: the buckets across the range, one per pixel column; LTTB: the points to keep |
+| `margin` | `number` | `1` | min-max: the points kept past each end of the range, so the segment entering the plot is drawn. Use 2 for a `"monotone"` curve, whose shape there depends on one point more |
+| `connectGaps` | `boolean` | `false` | min-max: the line runs over its missing points, so a gap past an end does not count as the point kept there |
+
+`Downsampled`:
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `Float64Array` | the kept points' x, in their original order |
+| `y` | `Float64Array` | their y |
+| `length` | `number` | how many points were kept: read `length` points, the arrays may be longer |
+| `start` | `number` | the start of the source index range `[start, end)` that was read |
+| `end` | `number` | its end |
+
+A range with no more than four points per bucket (min-max) or no more points than `buckets`
+(LTTB) is copied as it is.
+
+```ts title="downsample.ts"
+import { createMinMaxIndex, downsampleMinMax } from "@fragiola/charts";
+
+const length = 100_000;
+const x = Float64Array.from({ length }, (_, i) => i);
+const y = Float64Array.from({ length }, (_, i) => Math.sin(i / 500));
+y[40_321] = 9; // a spike one point wide
+
+// built once per series, then every range reads whole blocks from it
+const index = createMinMaxIndex({ x, y });
+
+// the whole series in a plot 800 px wide
+export const drawn = downsampleMinMax({ x, y }, { from: 0, to: length - 1, buckets: 800 }, index);
+
+const kept = drawn.y.subarray(0, drawn.length);
+if (drawn.length > 800 * 4) throw new Error("at most four points per bucket");
+if (!kept.includes(9)) throw new Error("the spike is kept");
+```
+
+### The block index
+
+`createMinMaxIndex(data)` returns a `MinMaxIndex`: for every block of `MIN_MAX_BLOCK` (64)
+consecutive points, where its lowest and its highest value are. Passed to `downsampleMinMax`, a
+wide range reads one entry per whole block instead of every point, with the same result. It is
+`undefined` for a series with a gap: the decimation then scans every point, since a gap must
+break the line.
+
+`MinMaxIndex`:
+
+| field | type | description |
+| --- | --- | --- |
+| `block` | `number` | points per block |
+| `shift` | `number` | how far into its block the series' first point is: block `b` holds the points `b × block - shift` to `(b + 1) × block - shift` |
+| `low` | `Uint8Array` | per whole block, the place in the block of its lowest y (the first on a tie) |
+| `high` | `Uint8Array` | per whole block, the place in the block of its highest y (the first on a tie) |
+
+`createGrowingMinMaxIndex()` returns a `GrowingMinMaxIndex` for a series that grows at its end
+and may lose points at its start (a stream). Its one method, `of(y, first)`, returns the index of
+the series' points now: `y` holds them, and `first` is how many points have left its head since
+the index was made. Only the blocks completed since the last call are read; a block that is
+complete never changes.
+
+### The visible range
+
+`visibleRange(x, from, to, margin?, gaps?)` returns the index range `[start, end)` of the points
+to draw for an x-range of a sorted series: the points inside, plus `margin` on each side (1 by
+default). With `gaps` (the series' y, for a line that runs over its missing points) a missing
+point outside does not count as one of the margin.
+
+`lowerBound(x, value, end?)` is the binary search under it: the first index whose x is at least
+`value`.
+
+## Statistical transforms
+
+Four functions turn raw values into what a statistical or a financial mark is drawn from. Each
+returns typed arrays or a frozen summary; none touches a model. Non-finite values are left out.
+
+### Bins
+
+`binValues(values, options?)` counts values into equal bins on round thresholds (multiples of 1,
+2 or 5 times a power of ten). The result is shaped as a series for the data store: the bins as
+bars.
+
+`BinOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `count` | `number` | Sturges' rule, `log2(n) + 1` | about how many bins |
+| `domain` | `readonly [number, number]` | the values' extent, widened to the step | the domain to bin over |
+| `thresholds` | `readonly number[]` | none | explicit thresholds (each bin's start after the first), instead of `count` |
+
+`Bins`:
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `Float64Array` | each bin's start |
+| `y` | `Float64Array` | each bin's count |
+| `fields` | `{ x1: Float64Array }` | each bin's end, as the `x1` field |
+| `skipped` | `number` | the values outside the domain, or not finite: not counted |
+
+### Quartiles
+
+`summarizeQuartiles(values, options?)` returns a frozen `QuartileSummary`, or `undefined` when no
+value is finite. Quartiles are interpolated linearly between order statistics; the whiskers end
+at the most extreme values within `whisker` times the interquartile range of the box
+(`options.whisker`, default 1.5).
+
+| field | type | description |
+| --- | --- | --- |
+| `count` | `number` | the finite values |
+| `min`, `max` | `number` | the lowest and the highest value |
+| `q1`, `median`, `q3` | `number` | the quartiles |
+| `low`, `high` | `number` | the whiskers' ends |
+| `outliers` | `readonly number[]` | the indexes, into the input, of the values beyond the whiskers, ascending |
+| `medianIndex` | `number` | the index of the value nearest the median |
+
+`quantileSorted(sorted, p)` is the quantile alone: the `p` quantile (0 to 1, clamped) of values
+already in ascending order, `NaN` for none.
+
+### Density
+
+`estimateDensity(values, options?)` sums a Gaussian kernel over the values and returns the curve
+as a `DensityCurve`.
+
+`DensityOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `bandwidth` | `number` | Silverman's rule of thumb | the kernel's width, in the values' units |
+| `points` | `number` | `48` | how many positions the curve is evaluated at, 2 or more |
+| `domain` | `readonly [number, number]` | the values' extent, padded by the bandwidth | the range to evaluate over |
+
+`DensityCurve`:
+
+| field | type | description |
+| --- | --- | --- |
+| `at` | `Float64Array` | the positions, in the values' units |
+| `density` | `Float64Array` | the density at each |
+| `bandwidth` | `number` | the bandwidth used |
+| `peak` | `number` | the curve's highest density, to scale several curves together |
+
+### Open, high, low, close
+
+`downsampleOhlc(data, { from, to, buckets })` returns the bars of an x-range of a sorted series
+whose `y` is the close and whose `fields` are `open`, `high`, `low` and optionally `volume`. When
+the bars fit in `buckets` it returns one per bar; otherwise it groups them into `buckets` equal
+x-columns, each one bar: the first open, the highest high, the lowest low, the last close and the
+summed volume. No high or low is lost.
+
+`OhlcBars`:
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `Float64Array` | each bar's x: its column's first bar's |
+| `open`, `high`, `low`, `close`, `volume` | `Float64Array` | each bar's values |
+| `index` | `Int32Array` | each bar's first source row: the point it stands for |
+| `count` | `Int32Array` | the source rows per bar (1: not aggregated) |
+| `length` | `number` | how many bars |
+
+```ts title="transforms.ts"
+import { binValues, summarizeQuartiles } from "@fragiola/charts";
+
+const waits = [2, 3, 3, 4, 4, 4, 5, 5, 6, 7, 21];
+
+export const bins = binValues(waits, { count: 5 });
+export const summary = summarizeQuartiles(waits);
+
+const counted = bins.y.reduce((sum, count) => sum + count, 0);
+if (counted + bins.skipped !== waits.length) throw new Error("every value is counted once");
+if (summary?.median !== 4) throw new Error("the median is 4");
+if (summary.outliers[0] !== 10) throw new Error("21 is past the whisker");
+```
+
+## Also exported
+
+| name | what it is |
+| --- | --- |
+| `Range` | `readonly [number, number]`: a domain in data units, or a range in pixels |
+| `LinearScale`, `LogScale`, `TimeScale`, `BandScale`, `SequentialScale` | what the five `create…Scale` functions return |
+| `LinearScaleOptions`, `LogScaleOptions`, `TimeScaleOptions`, `BandScaleOptions`, `SequentialScaleOptions` | their options |
+| `PointScale` | what `pointScale` returns: `map` and `invert` |
+| `TimeTicks`, `TimeInterval`, `TimeUnit` | what `timeTicks` returns, and its interval |
+| `Curve` | the union of the five curve names |
+| `StackOptions`, `StackOffset`, `StackOrder`, `StackedColumn` | the options and the result of `stackSeries` |
+| `SeriesStack`, `SeriesStacks` | the result of `seriesStacks` |
+| `Downsampled`, `DownsampleOptions` | the result and the options of the two downsamplers |
+| `MinMaxIndex`, `GrowingMinMaxIndex` | the block index, and the one of a growing series |
+| `BinOptions`, `Bins`, `DensityOptions`, `DensityCurve`, `QuartileSummary`, `OhlcBars` | the options and the results of the transforms |

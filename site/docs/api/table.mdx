@@ -1,0 +1,204 @@
+---
+title: Table functions
+description: The pure functions under Chart.DataTable. Join several series into rows by their x values, sort the rows and window them for a virtualised table.
+---
+
+A data table is the same chart as text: one row per x value, one column per series. Four pure
+functions do the work under `Chart.DataTable`, and they are exported for an app that renders its
+own table: a different grid component, an export to CSV, a server-rendered summary. `joinSeries`
+makes the rows, `orderRows` sorts them, `windowRows` says which ones to render for a scroll
+position, and `storedColumn` turns a stored series into a column of the join. They hold indexes,
+never values: a cell is read from the series' own typed arrays, so nothing is copied per row.
+The markup, the headers' words and every cell's format stay yours.
+
+To use the ready-made part instead, see [Chart.DataTable](/docs/api/data-table) and the
+[data table guide](/docs/guides/data-table).
+
+```ts title="rows.ts"
+import {
+    createChartData,
+    joinSeries,
+    orderRows,
+    storedColumn,
+} from "@fragiola/charts";
+
+export const data = createChartData();
+data.set("north", { x: [1, 2, 3, 4], y: [12, 18, 15, 21] });
+data.set("south", { x: [2, 3, 5], y: [7, 9, 4] });
+
+const north = data.get("north");
+const south = data.get("south");
+if (!north || !south) throw new Error("the series are stored");
+
+export const join = joinSeries([storedColumn(north), storedColumn(south)]);
+join.rowCount; // 5: one row per distinct x
+join.keys; // Float64Array [1, 2, 3, 4, 5]
+
+// row by row: each series' point index, or -1 where it has none
+export function cells(row: number): (number | undefined)[] {
+    return [north, south].map((series, column) => {
+        const index = join.indexes[row * join.columnCount + column] ?? -1;
+        return index < 0 ? undefined : series?.y[index];
+    });
+}
+cells(0); // [12, undefined]
+cells(1); // [18, 7]
+
+// the rows by the south column, highest first; rows without a value come last
+const order = orderRows(join, "descending", { column: 1, values: south.y });
+order.rowAt(0); // 2: the row of x = 3, where south is 9
+if (order.rowAt(0) !== 2 || cells(order.rowAt(0))[1] !== 9) throw new Error("unexpected order");
+```
+
+## `joinSeries`
+
+```ts
+function joinSeries(columns: readonly TableColumn[]): SeriesJoin;
+```
+
+Joins columns on their keys: a row per distinct key, in ascending order, holding each column's
+point at that key. A column with several points at one key gives a row per point, in its own
+order; the other columns fill those rows with their own points at that key while they have any.
+It reads every key twice and copies no value; make the join once per data change, not per
+render.
+
+A `TableColumn` is one series as a column of the join:
+
+| field | type | description |
+| --- | --- | --- |
+| `keys` | `Float64Array` | the values the rows are joined on, one per point (a series' `x`); absent: a point's index is its key |
+| `length` | `number` | the number of points |
+| `indexAt` | `(rank: number) => number` | the point at a rank in ascending key order, for a column whose keys are not ascending (a scatter); absent: the points are in key order |
+
+`SeriesJoin` is the result, frozen:
+
+| field | type | description |
+| --- | --- | --- |
+| `columnCount` | `number` | the number of columns joined |
+| `rowCount` | `number` | the number of rows |
+| `keys` | `Float64Array` | each row's key |
+| `indexes` | `Int32Array` | each row's point per column: `indexes[row * columnCount + column]` is the index of that column's point on the row, `-1` where it has none |
+
+A key that is not a number (a point with no x) sorts last, and its row keeps the key as it is.
+
+## `storedColumn`
+
+```ts
+function storedColumn(stored: StoredSeries, byIndex?: boolean): TableColumn;
+```
+
+A stored series as a column of `joinSeries`, joined on its x values: as it is when its x is
+ascending, through its x order when it is not (a scatter stored with `sorted: false`; the order
+is built once per stored series, the same one the keyboard walks). With `byIndex` set to `true`
+the column is joined on its points' indexes instead: what bars need, since they sit on their
+categories by index.
+
+```ts title="bars.ts"
+import { createChartData, joinSeries, storedColumn } from "@fragiola/charts";
+
+const categories = ["Ana", "Rui", "Eva"];
+const data = createChartData();
+data.set("open", { x: [0, 1, 2], y: [4, 2, 6] });
+data.set("closed", { x: [0, 1, 2], y: [9, 5, 3] });
+
+const open = data.get("open");
+const closed = data.get("closed");
+if (!open || !closed) throw new Error("the series are stored");
+
+const join = joinSeries([storedColumn(open, true), storedColumn(closed, true)]);
+
+// a row's key is the category's index
+export const rows = Array.from({ length: join.rowCount }, (_, row) => ({
+    team: categories[join.keys[row] ?? -1],
+    open: open.y[join.indexes[row * 2] ?? -1],
+    closed: closed.y[join.indexes[row * 2 + 1] ?? -1],
+}));
+if (rows[2]?.team !== "Eva" || rows[2].closed !== 3) throw new Error("unexpected rows");
+```
+
+## `orderRows`
+
+```ts
+function orderRows(join: SeriesJoin, direction: SortDirection, by?: RowOrderBy): RowOrder;
+```
+
+Orders a join's rows. Without `by`, by key: ascending is the join's own order (no work),
+descending its reverse. With `by`, by one column's values: rows where the column has no point,
+or a value that is not a number, come last in both directions, and equal values keep their key
+order. `SortDirection` is `"ascending" | "descending"`.
+
+`RowOrderBy` says what orders the rows instead of their keys:
+
+| field | type | description |
+| --- | --- | --- |
+| `column` | `number` | the column of the join, from 0 |
+| `values` | `Float64Array` | that column's values, one per point (a series' `y`) |
+
+`RowOrder` is the result: a permutation of row numbers, made once per sort.
+
+| field | type | description |
+| --- | --- | --- |
+| `rowCount` | `number` | the number of rows |
+| `rowAt(position)` | `number` | the join's row at a place of the table, from 0 |
+
+## `windowRows`
+
+```ts
+function windowRows(options: RowWindowOptions): RowWindow;
+```
+
+The rows of a virtualised table that are rendered for a scroll position. Row heights are fixed,
+so the window is a division, with no measuring. Browsers cap an element's height: a table taller
+than `maxHeight` keeps that height and maps its scroll range onto all of its rows, so a table of
+any size scrolls from its first row to its last.
+
+`RowWindowOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `rowCount` | `number` | the number of rows in the table |
+| `rowHeight` | `number` | every row's height in pixels |
+| `scrollTop` | `number` | the scroller's `scrollTop` |
+| `viewHeight` | `number` | the scroller's visible height (the rows' part of it, or all of it: more rows is safe) |
+| `overscan` | `number` | rows rendered past each edge of the view |
+| `maxHeight` | `number` | the tallest the rows may be together, in pixels; default `15000000` |
+
+`RowWindow`:
+
+| field | type | description |
+| --- | --- | --- |
+| `start` | `number` | the first rendered row |
+| `end` | `number` | one past the last rendered row |
+| `before` | `number` | the height of the space before the rendered rows, in pixels |
+| `after` | `number` | the height of the space after them |
+| `height` | `number` | the rows' whole height: `before`, the rendered rows and `after` |
+
+Render the rows from `start` to `end`, through the order (`order.rowAt(position)`), between two
+spacers of `before` and `after` pixels.
+
+```ts title="window.ts"
+import { orderRows, windowRows } from "@fragiola/charts";
+import { cells, join } from "./rows";
+
+const order = orderRows(join, "descending"); // newest x first
+
+export function visibleRows(scrollTop: number, viewHeight: number) {
+    const window = windowRows({
+        rowCount: order.rowCount,
+        rowHeight: 28,
+        scrollTop,
+        viewHeight,
+        overscan: 1,
+    });
+    const rows = [];
+    for (let position = window.start; position < window.end; position++) {
+        const row = order.rowAt(position);
+        rows.push({ key: join.keys[row], values: cells(row) });
+    }
+    return { before: window.before, after: window.after, rows };
+}
+
+const first = visibleRows(0, 56);
+first.rows.map((row) => row.key); // [5, 4, 3, 2]: two rows in view, one more, one of overscan
+if (first.before !== 0 || first.rows[0]?.key !== 5) throw new Error("unexpected window");
+```

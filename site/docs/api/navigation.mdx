@@ -1,0 +1,374 @@
+---
+title: Navigation and announcements
+description: The plot's keymap as data, the announcement records a formatter turns into sentences, and the chart's summary. Counts and values, never text.
+---
+
+The core gives the keyboard's behaviour as **data**: the keymap the engine follows, a record for
+each thing worth saying to a screen reader, and a summary of what the chart holds. It writes no
+sentence. The words, their language and the number and date formats are the app's: a formatter
+turns each record into text, and the key help is written from the same entries the engine
+follows, so it cannot drift from them.
+
+In React, `Chart.LiveRegion` takes the formatter and `Chart.FocusIndicator` shows the focus
+([Chart.LiveRegion and Chart.FocusIndicator](/docs/api/keyboard-parts)); the guide is
+[Keyboard](/docs/guides/keyboard). This page is the reference of the core functions and types
+behind them.
+
+## The keymap
+
+The plot is one tab stop. The focus is on one of three levels, the chart, a series or a point,
+and a key moves it at whatever level it is on. `engine.get("keymap")` gives the keymap in use: a
+list of `KeymapEntry<T>`, in which the first entry that matches a press runs.
+
+| field | type | description |
+| --- | --- | --- |
+| `key` | `string` | the key, as `KeyboardEvent.key` (`"ArrowRight"`, `" "`, `"+"`) |
+| `shift` | `boolean` | with Shift (`true`), without (`false`), or either (absent) |
+| `ctrl` | `boolean` | with Ctrl, or Command on a Mac (`true`); absent: without |
+| `action` | `KeyAction` | what the key does ([below](#key-actions)) |
+| `command` | `BatchEntry<T>` | the model command the key runs, as `{ command, payload? }`, when the key is one command (the moves of the focus). Absent for an action the engine works out on screen (a zoom around the focused point) or that depends on where the focus is (`"select"`, `"out"`) |
+
+A `KeyPress` is a key as the keymap reads it, and the payload of the engine's `"key"` action:
+
+| field | type | description |
+| --- | --- | --- |
+| `key` | `string` | `KeyboardEvent.key` |
+| `shift` | `boolean` | Shift is held; absent: not held |
+| `ctrl` | `boolean` | Ctrl or Command is held; absent: not held |
+
+### Key actions
+
+Every `KeyAction`, with its default key and what the engine runs for it. A command a key runs
+carries the meta `KEYBOARD_META`, so its commit is announced.
+
+| action | default key | runs |
+| --- | --- | --- |
+| `"next"` | ArrowRight (ArrowLeft in a right-to-left page) | `focus.next`: the next sibling at the focused level |
+| `"previous"` | ArrowLeft (ArrowRight in a right-to-left page) | `focus.previous` |
+| `"across-next"` | ArrowDown | `focus.across` with `{ to: "next" }`: the next series, at the point nearest in x |
+| `"across-previous"` | ArrowUp | `focus.across` with `{ to: "previous" }` |
+| `"first"` | Home | `focus.first`: the first sibling in the zoomed view |
+| `"last"` | End | `focus.last` |
+| `"start"` | Ctrl+Home | `focus.first` with `{ scope: "all" }`: the first of the whole series, outside a zoomed view too |
+| `"end"` | Ctrl+End | `focus.last` with `{ scope: "all" }` |
+| `"page-forward"` | PageDown | `focus.page` with `{ to: "next" }`: a tenth of the points in view at once; among series, one series |
+| `"page-back"` | PageUp | `focus.page` with `{ to: "previous" }` |
+| `"select"` | Enter | on a point, `selection.set` with it; above the points, `focus.in` (a level down) |
+| `"add-to-selection"` | Space | on a point, `selection.add` with it; above the points, `focus.in` |
+| `"out"` | Escape | `brush.clear` when there is a brush, else `focus.out` (a level up) |
+| `"zoom-in"` | `+` or `=` | `viewport.zoom` on the zoom axis to 0.8 of its span, around the focused point when it is in the plot, else the middle (an axis that follows its data's end: around that end) |
+| `"zoom-out"` | `-` or `_` | `viewport.zoom` by the inverse factor |
+| `"pan-forward"` | Shift+ArrowRight (Shift+ArrowLeft in a right-to-left page) | `viewport.pan` on the zoom axis by a tenth of its span |
+| `"pan-back"` | Shift+ArrowLeft (Shift+ArrowRight in a right-to-left page) | `viewport.pan` back by a tenth of its span |
+| `"help"` | `?` | no command: a new announcement of kind `"keymap"`, for the app to say or show |
+| `"command"` | none | a key the app bound to a command of its own: the entry's `command` |
+
+Keys are logical: in a right-to-left page the x axis is mirrored, so ArrowLeft moves to the next
+point (towards larger x). No entry binds Tab, which is how the keyboard leaves the chart, and none
+uses Alt, Insert or CapsLock, the screen readers' modifiers. The commands are in
+[Commands](/docs/api/commands).
+
+### Reading and remapping
+
+| function | returns |
+| --- | --- |
+| `keymapFor(direction)` | the default keymap of a page direction (`"ltr"` or `"rtl"`): frozen entries, the same list on every call |
+| `keyBinding(keymap, press)` | the entry a `KeyPress` runs in a keymap (the first that matches), or `undefined`. Tab is never one |
+| `keymapOf(direction, extra?, drop?)` | a family's keymap: the default one for a direction without the `drop`ped actions, with the `extra` entries first (an extra entry wins over a default entry for the same key). What a layout's own keymap is built with |
+
+An app remaps the plot's keys with the engine's `keymap` option
+(`<Chart.Root keymap={…}>` in React): a function of the default entries and the direction that
+returns the keymap to follow. Drop, replace or add entries; an added one names a command of its
+own.
+
+```ts title="keymap.ts"
+import {
+    type KeymapEntry,
+    createChartData,
+    createChartEngine,
+    createChartModel,
+    keyBinding,
+    keymapFor,
+} from "@fragiola/charts";
+
+const data = createChartData();
+const model = createChartModel(
+    {
+        version: 1,
+        axes: [
+            { id: "day", dimension: "x", scale: "linear" },
+            { id: "visits", dimension: "y", scale: "linear" },
+        ],
+        series: [{ id: "web", kind: "line", xAxisId: "day", yAxisId: "visits" }],
+    },
+    { data },
+);
+data.set("web", { x: Float64Array.of(1, 2, 3), y: Float64Array.of(120, 180, 150) });
+
+// no zoom keys, and "h" hides the series
+const remap = (defaults: readonly KeymapEntry[]): readonly KeymapEntry[] => [
+    ...defaults.filter((entry) => entry.action !== "zoom-in" && entry.action !== "zoom-out"),
+    {
+        key: "h",
+        action: "command",
+        command: { command: "series.hide", payload: { seriesId: "web" } },
+    },
+];
+
+const engine = createChartEngine({ model, data, keymap: remap });
+const stop = engine.subscribe(() => {});
+
+if (keyBinding(keymapFor("ltr"), { key: "+" })?.action !== "zoom-in") {
+    throw new Error("the default keymap zooms in on +");
+}
+if (engine.can("key", { key: "+" })) throw new Error("+ is still bound");
+
+engine.run("key", { key: "h" });
+if (!model.get("series-by", { id: "web" })?.hidden) throw new Error("h did not hide the series");
+
+stop();
+engine.adapter.destroy();
+```
+
+### How the focus moves
+
+`NavigationOptions` says how a model's focus commands move. Pass it when the model is created:
+`createChartModel(document, { data, navigation: { wrap: true } })`.
+
+| option | type | description |
+| --- | --- | --- |
+| `wrap` | `boolean` | `focus.next` after the last sibling goes to the first, `focus.previous` before the first to the last, and `focus.across` past the last series to the first. Default `false`: the move is refused |
+| `remember` | `boolean` | `focus.in` goes back to the series and the point `focus.out` left. Default `false`: the first series, the first point in view |
+
+Series are walked in the document's order, hidden and empty ones skipped. Points are walked in x
+order whatever order they are stored in (bars in the order of their categories), points with no
+value skipped.
+
+### navigateGroups
+
+`navigateGroups(groups, action, focused)` is the navigation of a layout whose points come as
+groups (a pie's slices, a radar's series, a heatmap's rows): the arrows walk a group, Down and Up
+move to the same place in the next or previous group, Home and End go to a group's ends, PageDown
+and PageUp jump a tenth of it. `groups` is a list of lists of `PointRef`, `focused` the focused
+point or `null`.
+
+| it returns | when |
+| --- | --- |
+| a `PointRef` | the point the key focuses. With no focused point in the groups: the first point of the first group (the last, for `"last"` and `"end"`) |
+| `null` | the focus stays: an edge of the group, or no point at all |
+| `undefined` | the action is not navigation (`"select"`, `"zoom-in"`, …): the caller handles it |
+
+## Announcements
+
+`engine.get("announcement")` is the last `ChartAnnouncement<T>`, and the engine emits
+`"announcement"` when there is a new one. It is an `AnnouncedChange<T>` (the change itself, by
+`kind`) with one more field, `meta`: the meta of the commit that made the change, which says who
+did it (`{ source: "keyboard" }`, or the app's own tag).
+
+| kind | when | fields |
+| --- | --- | --- |
+| `"series"` | a series got the keyboard focus: its summary | `seriesId`; `position` and `count`, its place among the series the focus can be on (shown, with data), from 1; `points`, how many it has; `x` and `y`, the extents of its values as `Range \| null`; `from`, the level the focus came from (`"chart"`, `"series"` or `"point"`) |
+| `"focus"` | a point got the keyboard focus | `seriesId`, `index`; `x` and `y`, its values; `position` and `count`, its place in the series in x order, from 1; `selected`; `from`, the level the focus came from; `fields`, a layout's mark's other values, when it has some |
+| `"selection"` | the selection changed | `size`, how many points are selected now; `added`, the point added last with its values (`seriesId`, `index`, `x`, `y`, `fields`), if one was |
+| `"viewport"` | the keyboard zoomed or panned an axis | `axisId`; `domain`, the shown domain, or `null` when the whole extent is shown |
+| `"data"` | a stream changed the data (`data.append`, `data.update`) | `series`: an `AnnouncedSeriesData<T>` per series, what happened to it since the last such announcement |
+| `"clear"` | something was cleared | `what`: `"brush"` (cleared by the keyboard) or `"focus"` (it went back to the chart: by the keyboard, or by `focus.out` whoever ran it) |
+| `"keymap"` | the keymap was asked for (the `"help"` action) | `keymap`: the entries, for the app to say or show |
+
+A move of the focus and a change of the selection are announced whoever ran the command; a
+viewport change and a cleared brush only when the keyboard did (the commit's meta is
+`KEYBOARD_META`). A transient step is never announced.
+
+`AnnouncedSeriesData<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the series |
+| `appended` | `number` | the points appended |
+| `dropped` | `number` | the points dropped from the head (the series' `maxLength`) |
+| `length` | `number` | the series' length now |
+| `x` | `number` | its last point's x now; absent when the series is empty |
+| `y` | `number` | its last point's y now; absent when the series is empty |
+
+A `"data"` announcement comes at most once per interval, the engine's `announceData` option
+(5000 ms by default; `false`: never): the first change at once, then the newest state when the
+interval ends, so a fast stream does not flood a screen reader.
+
+Two frozen constants name the meta the engine's own commits carry:
+
+| constant | value | carried by |
+| --- | --- | --- |
+| `KEYBOARD_META` | `{ source: "keyboard" }` | every command a key runs, and the `"keymap"` announcement |
+| `DATA_META` | `{ source: "data" }` | what the engine does because the data changed: `viewport.follow`, `points.shift`, and the `"data"` announcement. An undo stack or a URL writer skips these commits |
+
+### A formatter
+
+`AnnounceFormatter<T>` is `(announcement: ChartAnnouncement<T>) => string`: the app's function
+from a record to a sentence. This one names the series from a table and formats values with
+`Intl`; an empty string says nothing.
+
+```ts title="announce.ts"
+import type { AnnounceFormatter } from "@fragiola/charts";
+
+const NAMES: Record<string, string> = { north: "North store", south: "South store" };
+const count = new Intl.NumberFormat("en");
+const amount = new Intl.NumberFormat("en", { style: "currency", currency: "EUR" });
+const week = (value: number) => `week ${count.format(value)}`;
+const nameOf = (seriesId: string) => NAMES[seriesId] ?? seriesId;
+
+export const describeChange: AnnounceFormatter = (announcement) => {
+    switch (announcement.kind) {
+        case "series": {
+            const place = `${nameOf(announcement.seriesId)}, series ${announcement.position} of ${announcement.count}, ${count.format(announcement.points)} points`;
+            return announcement.x && announcement.y
+                ? `${place}, ${week(announcement.x[0])} to ${week(announcement.x[1])}, between ${amount.format(announcement.y[0])} and ${amount.format(announcement.y[1])}.`
+                : `${place}.`;
+        }
+        case "focus":
+            return `${nameOf(announcement.seriesId)}, ${week(announcement.x)}: ${amount.format(announcement.y)}. Point ${announcement.position} of ${announcement.count}${announcement.selected ? ", selected" : ""}.`;
+        case "selection":
+            if (announcement.size === 0) return "Nothing is selected.";
+            return announcement.added
+                ? `${nameOf(announcement.added.seriesId)}, ${week(announcement.added.x)} selected. ${count.format(announcement.size)} in the selection.`
+                : `${count.format(announcement.size)} in the selection.`;
+        case "viewport":
+            return announcement.domain
+                ? `Showing ${week(Math.ceil(announcement.domain[0]))} to ${week(Math.floor(announcement.domain[1]))}.`
+                : "Showing every week.";
+        case "data":
+            return announcement.series
+                .filter((entry) => entry.appended > 0 && entry.y !== undefined)
+                .map((entry) => `${nameOf(entry.seriesId)}: now ${amount.format(entry.y ?? 0)}.`)
+                .join(" ");
+        case "clear":
+            return announcement.what === "brush" ? "Brush removed." : "Back on the chart.";
+        case "keymap":
+            return `${count.format(announcement.keymap.length)} keys. Arrow keys move, Enter selects, Escape goes back.`;
+    }
+};
+```
+
+The engine gives the records; the formatter is called by whoever shows them. This module drives
+the chart by keys, as the keyboard would, and collects the sentences:
+
+```ts title="say.ts"
+import { createChartData, createChartEngine, createChartModel } from "@fragiola/charts";
+import { describeChange } from "./announce";
+
+const data = createChartData();
+const model = createChartModel(
+    {
+        version: 1,
+        axes: [
+            { id: "week", dimension: "x", scale: "linear" },
+            { id: "sales", dimension: "y", scale: "linear" },
+        ],
+        series: [
+            { id: "north", kind: "line", xAxisId: "week", yAxisId: "sales" },
+            { id: "south", kind: "line", xAxisId: "week", yAxisId: "sales" },
+        ],
+    },
+    { data },
+);
+const weeks = Float64Array.of(1, 2, 3, 4);
+data.set("north", { x: weeks, y: Float64Array.of(1200, 1350, 1280, 1500) });
+data.set("south", { x: weeks, y: Float64Array.of(900, 880, 1010, 1100) });
+
+const engine = createChartEngine({ model, data });
+engine.run("measure", { width: 600, height: 300 });
+
+const said: string[] = [];
+const stop = engine.subscribe((change) => {
+    if (change !== "announcement") return;
+    const announcement = engine.get("announcement");
+    if (announcement) said.push(describeChange(announcement));
+});
+
+// into the first series, into its points, select one, zoom, ask for help, back out
+for (const key of ["ArrowRight", "Enter", "ArrowRight", "Enter", "+", "?", "Escape", "Escape"]) {
+    engine.run("key", { key });
+}
+
+stop();
+engine.adapter.destroy();
+
+if (said.length < 6 || said.some((sentence) => sentence === "")) {
+    throw new Error(`unexpected announcements: ${JSON.stringify(said)}`);
+}
+if (!said[0]?.startsWith("North store, series 1 of 2")) {
+    throw new Error(`unexpected first announcement: ${said[0]}`);
+}
+```
+
+## The summary
+
+`chartSummary(state, data): ChartSummary<T>` is what a chart holds, for the app's own description
+(the paragraph the plot's `aria-describedby` points at): counts, kinds and extents, never a
+sentence. `state` is the model's `get("chart-state")`. The engine keeps one for you:
+`engine.get("summary")` is the same object while the series, the axes and the data are the same.
+
+`ChartSummary<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `series` | `readonly SeriesSummary<T>[]` | every series, in the document's order |
+| `shown` | `number` | how many series are shown (not hidden) |
+| `points` | `number` | the points of the shown series, together |
+| `kinds` | `readonly SeriesKind[]` | the kinds of the shown series, each once, in order of first appearance |
+| `axes` | `readonly AxisSummary<T>[]` | every axis, in the document's order |
+
+`SeriesSummary<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the series |
+| `kind` | `SeriesKind` | its kind |
+| `xAxisId` | `T["axisId"]` | its x axis |
+| `yAxisId` | `T["axisId"]` | its y axis |
+| `hidden` | `boolean` | the series is hidden |
+| `stack` | `string` | the stack it piles in, when it has one |
+| `points` | `number` | how many points it has (0 for a series with no data) |
+| `x` | `Range \| null` | the extent of its stored x values, gaps left out; `null`: it has no value |
+| `y` | `Range \| null` | the extent of its stored y values |
+
+`AxisSummary<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `axisId` | `T["axisId"]` | the axis |
+| `dimension` | `"x" \| "y"` | its dimension |
+| `scale` | `ScaleKind` | `"time"`, `"linear"`, `"log"` or `"band"` |
+| `categories` | `readonly string[]` | a band axis' categories |
+| `extent` | `Range \| null` | the extent of the values the shown series have on this axis; `null`: none |
+
+```ts title="summary.ts"
+import { chartSummary, createChartData, createChartModel } from "@fragiola/charts";
+
+const data = createChartData();
+const model = createChartModel(
+    {
+        version: 1,
+        axes: [
+            { id: "month", dimension: "x", scale: "band", categories: ["Jan", "Feb", "Mar"] },
+            { id: "orders", dimension: "y", scale: "linear" },
+        ],
+        series: [
+            { id: "online", kind: "bar", xAxisId: "month", yAxisId: "orders" },
+            { id: "shop", kind: "bar", xAxisId: "month", yAxisId: "orders", hidden: true },
+        ],
+    },
+    { data },
+);
+data.set("online", { x: Float64Array.of(0, 1, 2), y: Float64Array.of(310, 280, 420) });
+data.set("shop", { x: Float64Array.of(0, 1, 2), y: Float64Array.of(150, 170, 160) });
+
+const summary = chartSummary(model.get("chart-state"), data);
+const [low, high] = summary.axes[1]?.extent ?? [0, 0];
+
+// the app's own sentence, from the summary's numbers
+export const description = `${summary.shown} of ${summary.series.length} series shown, ${summary.points} bars, from ${low} to ${high} orders.`;
+
+if (description !== "1 of 2 series shown, 3 bars, from 280 to 420 orders.") {
+    throw new Error(description);
+}
+```

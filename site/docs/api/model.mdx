@@ -1,0 +1,393 @@
+---
+title: Model
+description: The chart model holds the axes, the series and the interaction state as one frozen tree, read with get and is, and changed only by commands.
+---
+
+`ChartModel<T>` (from `@fragiola/charts`) holds what a chart is and where its user is in it: the
+axes and series descriptors, the zoomed domains, the brush, the selection and the keyboard's
+focus. Its state is a tree of plain, frozen objects; a command replaces it with a new one. It
+needs no DOM, so chart logic runs and is tested in plain Node. The values of the series are not
+in it: they live in the [data store](/docs/api/data-store), and what is painted is the
+[engine](/docs/api/engine)'s view. Your app keeps the document, decides what a step of undo is
+and where a view is saved.
+
+The core API pages import from `@fragiola/charts`, the framework-free core. A React app imports
+the same names from `@fragiola/charts-react`, which re-exports the whole core.
+
+```ts title="model.ts"
+import {
+    type ChartDocument,
+    createChartData,
+    createChartModel,
+} from "@fragiola/charts";
+
+export type Types = { seriesId: "revenue" | "cost"; axisId: "month" | "amount" };
+
+const chart: ChartDocument<Types> = {
+    version: 1,
+    axes: [
+        { id: "month", dimension: "x", scale: "linear" },
+        { id: "amount", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "revenue", kind: "line", xAxisId: "month", yAxisId: "amount" },
+        { id: "cost", kind: "line", xAxisId: "month", yAxisId: "amount" },
+    ],
+};
+
+export const data = createChartData<Types>();
+data.set("revenue", { x: [1, 2, 3, 4], y: [12, 18, 15, 21] });
+data.set("cost", { x: [1, 2, 3, 4], y: [9, 11, 10, 14] });
+
+export const model = createChartModel<Types>(chart, { data });
+
+model.run("series.hide", { seriesId: "cost" });
+model.is("series-hidden", { seriesId: "cost" }); // true
+model.get("visible-series").map((series) => series.id); // ["revenue"]
+
+const zoomed = model.run("viewport.zoom", { axisId: "month", domain: [2, 3] });
+if (!zoomed.ok) throw new Error(zoomed.error.message);
+model.get("viewport"); // { month: [2, 3] }
+
+export const saved = model.get("chart-json"); // a ChartDocument<Types> again
+```
+
+Every member is one verb, and each verb takes a key and a payload, the way a command does:
+
+| member | does |
+| --- | --- |
+| `run(command, payload, options?)` | **changes** the chart: runs a command through the middleware chain. The only way the state changes; never throws on bad input |
+| `can(command, payload)` | **answers** whether `run` would apply now: a `boolean`. The same rules and middleware, nothing changed |
+| `check(command, payload)` | returns what `run` would return (its value, or the reason it is refused), without changing anything |
+| `get(key, payload?)` | **reads** something: a descriptor, the viewport, the focus, the document ([Reading](#reading-get)) |
+| `is(key, payload?)` | **asks** a yes/no question ([Asking](#asking-is)) |
+| `dispatch(envelope, options?)` | `run` for a command given as untrusted JSON `{ command, payload }`: the envelope and the payload are validated first |
+| `use(middleware)` | adds a middleware around every command; returns the function that removes it |
+| `subscribe(listener)` | listens to every committed command; returns the function that removes it |
+
+Every method is bound: `const { run, get } = model` works, and the model object is frozen. Never
+change the state yourself: every change goes through a command
+([The model and commands](/docs/concepts/model-and-commands)). This page covers creating a model
+and reading it; `run`, `dispatch`, `can`, `check`, middleware and change events are on
+[The command bus](/docs/api/command-bus), the commands themselves on
+[Commands](/docs/api/commands), and the document format on [Chart JSON](/docs/api/json-document).
+
+## Creating a model
+
+```ts
+function createChartModel<T extends ChartTypes = ChartTypes>(
+    json: unknown,
+    options?: ChartModelOptions,
+): ChartModel<T>;
+```
+
+`createChartModel` validates the document, copies it, generates the ids it leaves out, fills
+the optional fields and freezes the result. The document is required: the smallest one is
+`{ version: 1, axes: [], series: [] }`, and axes and series are then added with `axis.add` and
+`series.add`. A document that is not valid throws a `ChartValidationError` listing every problem
+with its JSON path ([Validating a document](#validating-a-document)).
+
+The parameter is `unknown`, so a parsed file goes straight in. Annotate a document you write in
+code as `ChartDocument<T>` to have the compiler check it, as the example above does. `T` is your
+id registry ([Typed ids](#typed-ids)): pass it explicitly, and `get`, `is`, `run` and middleware
+are typed by it.
+
+### `ChartModelOptions`
+
+| option | type | description |
+| --- | --- | --- |
+| `createId` | `(kind: "axis" \| "series") => string` | the id of an axis or a series that a document or a command (`axis.add`, `series.add`) leaves without one. Default: the first free `axis-<n>` / `series-<n>`. An answer already taken (or empty) is asked for again, up to 64 times |
+| `now` | `() => number` | the clock, injectable as in every Fragiola model. No rule of the model reads the current time: ticks, domains and formats come from the data and the viewport |
+| `data` | `ChartData` | the chart's data store. The model keeps no values: it reads the store when a `focus.*` command walks a series' points, and for the axes' extents unless `extentOf` says otherwise. Without it the `focus.*` commands are refused |
+| `navigation` | `NavigationOptions` | how the `focus.*` commands move: whether they wrap, whether `focus.in` remembers ([Navigation](/docs/api/navigation)) |
+| `extentOf` | `(axisId: string, state: ChartState) => Range \| undefined` | an axis' full domain when its descriptor has no `extent`. Default: the data's extent (`dataExtentOf(data)`) when the model has `data`. Without either, such an axis has no bounds |
+
+```ts title="options.ts"
+import { createChartData, createChartModel } from "@fragiola/charts";
+
+const data = createChartData();
+let next = 0;
+
+const model = createChartModel(
+    { version: 1, axes: [], series: [] },
+    {
+        data,
+        createId: (kind) => `${kind}:${++next}`,
+        navigation: { wrap: true, remember: true },
+    },
+);
+
+const x = model.run("axis.add", { dimension: "x", scale: "time" });
+const y = model.run("axis.add", { dimension: "y", scale: "linear" });
+if (!x.ok || !y.ok) throw new Error("axis.add was refused");
+x.value.id; // "axis:1"
+
+model.run("series.add", {
+    kind: "line",
+    xAxisId: x.value.id,
+    yAxisId: y.value.id,
+});
+```
+
+### Ids
+
+Every axis and series has an explicit `id` in the state; reading never assigns one. An id is a
+string of at least one character, unique among the axes (and among the series), and stable: a
+command names what it changes by id, the data store keys a series' values by it, and a saved
+document carries it. Keep references by id, not by position: `series.move` changes a position,
+never an id.
+
+## Reading: `get`
+
+`model.get(key, payload)` reads the current state. The key says what it returns, and the payload
+says whose. A key that takes an id ends in `-by`, and its payload's field is `id` when it is the
+id of what the key returns (`model.get("series-by", { id })`), `<entity>Id` otherwise
+(`model.get("axis-extent-by", { axisId })`). A key that takes nothing has a plain name. An
+unknown id reads `undefined`.
+
+| key | payload | value | reads |
+| --- | --- | --- | --- |
+| `"chart-json"` | none | `ChartDocument<T>` | the state as a document: a writable copy, what an app saves beside its data ([Saving and restoring](#saving-and-restoring)) |
+| `"chart-state"` | none | `ChartState<T>` | the committed state itself: frozen, the same object while nothing changes ([The state](#the-state)) |
+| `"commands"` | none | `readonly CommandInfo[]` | every command with its description and JSON Schemas ([Listing the commands](#listing-the-commands)) |
+| `"series-by"` | `{ id }` | `SeriesDescriptor<T> \| undefined` | a series by its id |
+| `"axis-by"` | `{ id }` | `AxisDescriptor<T> \| undefined` | an axis by its id |
+| `"axis-extent-by"` | `{ axisId }` | `Range \| undefined` | an axis' whole domain, what zooming and panning stay within: its `extent`, else its data's (the `extentOf` option); a band axis' is its bands, `[0, count]`. `undefined`: no such axis, or no data |
+| `"visible-series"` | none | `readonly SeriesDescriptor<T>[]` | the series that are not hidden, in the document's order; the same array while the series do not change |
+| `"time-zone"` | none | `string` | the chart's time zone as a name `Intl` takes: the document's, else the host's (`"local"` resolved) |
+| `"viewport"` | none | `Viewport` | the zoomed domains, by axis id |
+| `"follow"` | none | `readonly T["axisId"][]` | the zoomed axes that follow the end of their extent as the data grows; empty when none does |
+| `"brush"` | none | `Brush<T> \| null` | the brush, `null` when there is none |
+| `"selection"` | none | `readonly PointRef<T>[]` | the selected points |
+| `"focused-point"` | none | `PointRef<T> \| null` | the focused point: the focus at the point level |
+| `"focus"` | none | `ChartFocus<T>` | where the keyboard's focus is: on the chart, on a series, or on a point; the same object while the state is the same |
+
+`Range` is `readonly [number, number]`, a closed interval in the axis' units (epoch milliseconds
+on a time axis).
+
+## Asking: `is`
+
+`model.is(key, payload)` answers a yes/no question about the current state. A key reads as the
+question after "is" (`series-hidden`: is the series hidden?), and its payload names the entity.
+An unknown id answers `false`, except `axis-following`, which is `true` for any axis that is not
+zoomed.
+
+| key | payload | answers |
+| --- | --- | --- |
+| `"series-hidden"` | `{ seriesId }` | the series is hidden |
+| `"point-selected"` | `{ seriesId, index }` (a `PointRef<T>`) | the point is in the selection |
+| `"point-focused"` | `{ seriesId, index }` (a `PointRef<T>`) | the point holds the focus |
+| `"series-focused"` | `{ seriesId }` | the focus is on this series itself (the series level), not on one of its points |
+| `"viewport-zoomed"` | none | any axis is zoomed |
+| `"axis-zoomed"` | `{ axisId }` | the axis has a zoomed domain in the viewport |
+| `"axis-following"` | `{ axisId }` | the axis shows the end of its data and will as it grows: it is not zoomed, or it is and follows (`viewport.follow`) |
+
+```ts title="reading.ts"
+import { model } from "./model";
+
+const revenue = model.get("series-by", { id: "revenue" });
+revenue?.kind; // "line"
+
+model.get("axis-extent-by", { axisId: "amount" }); // the data's extent on the axis
+model.is("axis-zoomed", { axisId: "month" }); // true: the example above zoomed it
+model.is("viewport-zoomed"); // true
+
+model.run("focus.in", {}); // from the chart to its first visible series
+const focus = model.get("focus");
+if (focus.level === "series") {
+    model.is("series-focused", { seriesId: focus.seriesId }); // true
+}
+```
+
+The keys are typed: an unknown key or a wrong payload field does not compile, and the value of
+`get` is typed by its key and your registry. The key types are exported: `ChartGetMap<T>` (every
+`get` key with its `payload` and `value`), `ChartIsMap<T>` (every `is` key with its payload),
+and their keys `ChartGetKey` and `ChartIsKey`.
+
+In React, read through the hooks, so a component renders again when what it reads changes
+([Hooks](/docs/api/hooks)).
+
+## The state
+
+`ChartState<T>` is what `model.get("chart-state")` returns and what a command's event carries as
+`before` and `after`: plain, frozen and JSON-shaped. A new object after every change, with the
+unchanged parts shared, so `===` tells whether a part moved.
+
+| field | type | description |
+| --- | --- | --- |
+| `version` | `1` | the format version |
+| `timeZone` | `string` | the chart's time zone: where its time axes put midnight, and what the formats write dates in. An IANA name, `"UTC"` or `"local"`; absent: the host's zone (`get("time-zone")` resolves it) |
+| `axes` | `readonly AxisDescriptor<T>[]` | the axes, each with its id |
+| `series` | `readonly SeriesDescriptor<T>[]` | the series, in drawing order, each with its id and its `hidden` flag |
+| `viewport` | `Viewport` | the zoomed domains by axis id; `{}` when nothing is zoomed |
+| `follow` | `readonly T["axisId"][]` | the zoomed axes whose domain follows the end of their extent as it grows (a stream). Absent: none. An axis that is not zoomed shows its whole extent, so it follows without being listed |
+| `brush` | `Brush<T> \| null` | the brush |
+| `selection` | `readonly PointRef<T>[]` | the selected points |
+| `focusedPoint` | `PointRef<T> \| null` | the focused point: the focus at the point level |
+| `focusedSeriesId` | `T["seriesId"]` | the focused series: the focus at the series level (absent at the other levels) |
+| `focusReturn` | `FocusReturn<T>` | where `focus.in` returns to; kept only by a model that remembers (`navigation.remember`) |
+
+The descriptors (`AxisDescriptor`, `SeriesDescriptor`), `Brush` and `PointRef` are described
+field by field on [Chart JSON](/docs/api/json-document): the state has the document's shape with
+the optional fields filled in. The smaller types of the state:
+
+| type | shape | description |
+| --- | --- | --- |
+| `Viewport` | `{ [axisId: string]: Range }` | the zoomed domains; an axis that is not zoomed is absent. Its keys are not typed by the registry: read it with a typed id (`viewport[axisId]`) |
+| `AxisRange<T>` | `{ axisId, range }` | a range on an axis, in the axis' units: one side of a brush, one entry of `viewport.fit` |
+| `PointRef<T>` | `{ seriesId, index }` | a point of a series: its index in the series' data |
+| `ChartFocus<T>` | `{ level: "chart" }`, `{ level: "series", seriesId }` or `{ level: "point", seriesId, index }` | where the keyboard's focus is, and the result of every `focus.*` command. No element holds it: it is model state, shown by the focus indicator and the announcements |
+| `FocusLevel` | `"chart" \| "series" \| "point"` | how deep the focus is |
+| `FocusReturn<T>` | `{ seriesId, index? }` | the series the focus left, and the point it left in it |
+
+A stream that drops its oldest points moves every index down: `points.shift` moves the
+selection, the focus and `focusReturn` with them
+([Time series and streaming](/docs/guides/time-series-and-streaming)).
+
+## Typed ids
+
+The model, its commands and the React parts are generic over one type, `ChartTypes`: the ids of
+the chart's series and axes, so a typo in a command, a key or a part's prop fails to compile
+([Typed ids](/docs/concepts/typed-ids)).
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `string` | the union of the series ids (`"revenue" \| "cost"`) |
+| `axisId` | `string` | the union of the axis ids (`"month" \| "amount"`) |
+
+Without a registry every id is a `string`. The registry is a compile-time promise: a document
+loaded at run time is validated for its references, never against the union.
+
+## Series kinds and scales
+
+| name | value | description |
+| --- | --- | --- |
+| `SeriesKind` | `CartesianSeriesKind \| "layout"` | the marks a series draws. A `"layout"` series is placed by the engine's own layout instead of two axes: it names none ([Layouts and marks](/docs/api/layouts-and-marks)) |
+| `CartesianSeriesKind` | `"line" \| "area" \| "scatter" \| "bar"` | the marks of a series drawn on two cartesian axes (it names both) |
+| `CARTESIAN_SERIES_KINDS` | `readonly CartesianSeriesKind[]` | the cartesian kinds as a frozen array: what a kind picker lists |
+| `isCartesianKind(kind)` | `kind is CartesianSeriesKind` | whether a series kind is drawn on two cartesian axes |
+| `ScaleKind` | `"linear" \| "time" \| "band" \| "log"` | how an axis maps its values ([Scales and ticks](/docs/api/scales-and-ticks)) |
+| `BarOrientation` | `"vertical" \| "horizontal"` | which way a bar grows: up and down from its band on x, or sideways from its band on y |
+| `barOrientation(series, axes)` | `BarOrientation` | a bar series' orientation: its own `orientation`, else horizontal when its y axis is a band axis and its x axis is not, else vertical |
+
+```ts title="kinds.ts"
+import {
+    barOrientation,
+    CARTESIAN_SERIES_KINDS,
+    createChartModel,
+    isCartesianKind,
+} from "@fragiola/charts";
+
+const model = createChartModel({
+    version: 1,
+    axes: [
+        { id: "total", dimension: "x", scale: "linear" },
+        { id: "team", dimension: "y", scale: "band", categories: ["Ana", "Rui"] },
+    ],
+    series: [{ id: "tickets", kind: "bar", xAxisId: "total", yAxisId: "team" }],
+});
+
+const { axes, series } = model.get("chart-state");
+const [tickets] = series;
+if (!tickets) throw new Error("no series");
+
+isCartesianKind(tickets.kind); // true
+barOrientation(tickets, axes); // "horizontal": its band axis is the y axis
+CARTESIAN_SERIES_KINDS; // ["line", "area", "scatter", "bar"]
+```
+
+## Validating a document
+
+```ts
+function validateChart(json: unknown): ValidationIssue[];
+```
+
+`validateChart` returns every issue of a chart document and never throws: its schema first, then
+what a schema cannot say (unique ids, references, ascending domains, time zones). An empty array
+means the document loads. The rules are listed on
+[Chart JSON](/docs/api/json-document#validation).
+
+`ChartValidationError` is what `createChartModel` (and `inferChart`) throws for a document that
+is not valid. It is an `Error` whose `name` is `"ChartValidationError"`, whose message is the
+first issue with the count of the others, and whose `issues` is the whole list
+(`readonly ValidationIssue[]`, each a `path` and a `message`).
+
+```ts title="validate.ts"
+import {
+    ChartValidationError,
+    createChartModel,
+    validateChart,
+} from "@fragiola/charts";
+
+const text = `{
+    "version": 1,
+    "axes": [{ "id": "x", "dimension": "x", "scale": "linear" }],
+    "series": [{ "kind": "line", "xAxisId": "x", "yAxisId": "price" }]
+}`;
+
+const issues = validateChart(JSON.parse(text));
+// [{ path: "/series/0/yAxisId", message: 'names no axis ("price")' }]
+if (issues.length !== 1) throw new Error("expected one issue");
+
+try {
+    createChartModel(JSON.parse(text));
+} catch (error) {
+    if (!(error instanceof ChartValidationError)) throw error;
+    error.issues; // the same list
+}
+```
+
+## Saving and restoring
+
+`model.get("chart-json")` is the state as a `ChartDocument<T>`: a writable copy with
+`version: 1`. `createChartModel(model.get("chart-json"))` gives an equal state, so the document
+is what an app stores, beside its data. A `"layout"` series is written without the axis ids it
+does not have.
+
+The document holds the descriptors and the interaction state together. To bring an existing
+model back to a view it had (an undo step, a shared link, a stored zoom) without creating a new
+model, ask `restoreCommands` for the commands that take it there and run them as one `batch`:
+middleware and listeners see them like any other change
+([The command bus](/docs/api/command-bus#restoring-a-view)).
+[Saving and restoring](/docs/guides/persistence) and [Undo and redo](/docs/guides/undo-redo)
+build on these.
+
+```ts title="restore.ts"
+import { createChartModel } from "@fragiola/charts";
+import { saved } from "./model";
+
+// the same chart, later or elsewhere: validated like any JSON
+const again = createChartModel<{ seriesId: string; axisId: string }>(
+    JSON.parse(JSON.stringify(saved)),
+);
+again.is("series-hidden", { seriesId: "cost" }); // true, as it was saved
+again.get("viewport"); // { month: [2, 3] }
+
+if (JSON.stringify(again.get("chart-json")) !== JSON.stringify(saved)) {
+    throw new Error("the document did not survive the round trip");
+}
+```
+
+## Listing the commands
+
+`model.get("commands")` returns every command as a `CommandInfo`, in the catalogue's order: a
+tool definition an assistant or a command palette reads
+([AI and automation](/docs/guides/ai-and-automation)). The list is frozen and the same object on
+every read.
+
+| field | type | description |
+| --- | --- | --- |
+| `name` | `CommandName` | the command's name, `<entity>.<verb>` |
+| `description` | `string` | what the command does and when to use it, written for an assistant choosing a tool |
+| `payloadSchema` | `JsonSchema` | the JSON Schema of its payload: what `run` and `dispatch` validate |
+| `resultSchema` | `JsonSchema` | the JSON Schema of the value a successful run returns |
+
+## `RunOptions`
+
+The third argument of `run` and the second of `dispatch`
+([The command bus](/docs/api/command-bus#runoptions)):
+
+| field | type | description |
+| --- | --- | --- |
+| `transient` | `boolean` | a step of a continuous gesture (a wheel zoom, a drag): listeners may skip it; default `false` |
+| `meta` | `Readonly<Record<string, unknown>>` | free-form data for middleware and listeners; default `{}` |

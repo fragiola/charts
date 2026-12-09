@@ -1,0 +1,379 @@
+---
+title: Data store
+description: The chart's data store keeps each series' values as typed arrays outside the model. Set them, append to a stream, update the last point and read extents.
+---
+
+`ChartData<T>` (from `createChartData`) holds the values of a chart's series: two
+`Float64Array`s per series, `x` and `y`, under the series' id. It is separate from the model on
+purpose: the model's state is a small JSON document that is copied, compared and saved, and the
+values are large arrays that are none of those
+([Data outside the model](/docs/concepts/data-outside-the-model)). The store validates what it
+is given, keeps each series' extent and revision current, and tells its listeners; the engine
+recomputes a series only when its revision or the view changed. Fetching the values, keeping
+them between sessions and deciding how many to keep stay your app's.
+
+```ts title="store.ts"
+import { createChartData } from "@fragiola/charts";
+
+export type Types = { seriesId: "price" | "volume"; axisId: "time" | "amount" };
+
+export const data = createChartData<Types>();
+
+const stored = data.set("price", {
+    x: [new Date("2026-01-05"), new Date("2026-01-06"), new Date("2026-01-07")],
+    y: [101.2, null, 103.9], // null: a gap
+});
+if (!stored.ok) throw new Error(stored.error.message);
+
+const price = data.get("price");
+price?.length; // 3
+price?.x; // Float64Array of epoch milliseconds
+price?.y[1]; // NaN: the gap
+price?.extent; // { x: [first day, last day], y: [101.2, 103.9] }
+```
+
+The store is not model state: changing it runs no command, and the model's listeners are not
+told. The model reads it for two things, when it is given one
+(`createChartModel(document, { data })`): the extents of the axes without an `extent`, and the
+points the `focus.*` commands walk. `Chart.Root` creates and wires both
+([Chart.Root](/docs/api/root)).
+
+## Creating a store
+
+```ts
+function createChartData<T extends ChartTypes = ChartTypes>(
+    options?: ChartDataOptions,
+): ChartData<T>;
+```
+
+A store starts empty. `T` types the series ids ([Typed ids](/docs/concepts/typed-ids)).
+
+`ChartDataOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `maxLength` | `number` | the most points every series keeps, unless `set` says otherwise for one; default: no limit |
+
+`ChartData<T>`:
+
+| member | returns | description |
+| --- | --- | --- |
+| `set(seriesId, values, options?)` | `CommandResult<{ seriesId, revision }>` | stores a series' values, replacing what it had; refused (never thrown) when they are not valid |
+| `append(seriesId, values)` | `CommandResult<AppendResult<T>>` | adds points to the end of a series, at a cost in proportion to the points appended; a series not stored yet is created |
+| `update(seriesId, point)` | `CommandResult<{ seriesId, revision }>` | replaces values of a series' last point (a bar still forming) |
+| `get(seriesId)` | `StoredSeries \| undefined` | the series as stored; `undefined` when the store has none under that id |
+| `delete(seriesId)` | `boolean` | removes a series' values; `false` when there were none |
+| `revision(seriesId?)` | `number` | a series' revision (0 when it has none); the store's own when no id is given |
+| `subscribe(listener)` | `() => void` | calls `listener(seriesId, change)` after every change; returns the function that removes it |
+
+The three writes return a `CommandResult`, as a command does
+([The command bus](/docs/api/command-bus#results-and-errors)): nothing is stored when one is
+refused, and none of them throws on bad values.
+
+## Setting a series
+
+```ts
+set(seriesId: T["seriesId"], values: SeriesInput, options?: SetOptions): CommandResult<{
+    readonly seriesId: T["seriesId"];
+    readonly revision: number;
+}>;
+```
+
+`SeriesInput` is a series' values, column by column:
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `ColumnInput` | the x values, one per point |
+| `y` | `ColumnInput` | the y values, of the same length; `NaN`, `null` or `undefined` is a gap |
+| `fields` | `{ [name: string]: ColumnInput }` | more values per point, by name, each of the same length ([Fields](#fields)) |
+
+A `ColumnInput` is an `ArrayLike<number | Date | null | undefined>`. A `Float64Array` is stored
+as it is, with no copy and no read: the fast path for large data, and the store never writes
+into an array it was given. Another typed array, or a plain array of numbers and `Date`s, is
+copied once into a `Float64Array`: a `Date` becomes its epoch milliseconds, `null` and
+`undefined` become `NaN`. Rows of objects and strings go through `createDataTable`
+([Tables and inference](/docs/api/tables-and-inference)).
+
+`SetOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `sorted` | `boolean` | `false` for a series whose x is not ascending (a scatter, a horizontal bar). Default `true`, and validated: lines and areas need an ascending x |
+| `maxLength` | `number` | the most points the series keeps: the oldest are dropped as newer ones are appended. Default: the store's, else no limit. A `set` with more points keeps the last ones |
+
+`set` is refused with `invalid_payload` when:
+
+| the values | `path` |
+| --- | --- |
+| `x` or `y` is not an array of numbers or dates | `/x` or `/y` |
+| `x` and `y` have different lengths | `/y` |
+| a field is not such an array, or has another length | `/fields/<name>` |
+| `x` is not ascending (or has a `NaN`) in a sorted series | `/x/<index>` |
+
+```ts title="set.ts"
+import { createChartData } from "@fragiola/charts";
+
+const data = createChartData();
+
+// a million points: typed arrays in, nothing copied
+const x = new Float64Array(1_000_000);
+const y = new Float64Array(1_000_000);
+for (let i = 0; i < x.length; i++) {
+    x[i] = i;
+    y[i] = Math.sin(i / 5000);
+}
+data.set("signal", { x, y });
+if (data.get("signal")?.x !== x) throw new Error("a Float64Array is stored as it is");
+
+// a scatter: x in any order
+const cloud = data.set("cloud", { x: [3, 1, 2], y: [9, 4, 7] }, { sorted: false });
+if (!cloud.ok) throw new Error(cloud.error.message);
+
+// refused, not thrown
+const wrong = data.set("line", { x: [1, 3, 2], y: [1, 2, 3] });
+if (wrong.ok) throw new Error("an unsorted line should be refused");
+wrong.error.path; // "/x/2"
+```
+
+## Streaming: `append` and `update`
+
+`append` adds points to the end of a series. Its cost follows the points appended, never the
+series' length: the columns have spare room, the extent grows with the new values, and a series
+with a `maxLength` drops its oldest points by moving where it starts.
+
+`AppendResult<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the series |
+| `revision` | `number` | the series' revision after the append |
+| `appended` | `number` | the points appended |
+| `dropped` | `number` | the points dropped from the head (`maxLength`): every index of the series moved down by this many |
+| `length` | `number` | the series' length now |
+
+`append` is refused, and nothing is appended, when the values are not arrays of numbers or
+dates, the columns have different lengths, or the fields are not exactly the series' own
+(`invalid_payload`); and, for a sorted series, when an x is older than the one before it
+(`refused`, with the index in `path`: `/x/0`). An x equal to the one before is accepted.
+
+`update` replaces values of the last point only. Its `PointInput`:
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `number \| Date` | the point's new x; absent: unchanged |
+| `y` | `number \| null` | the point's new y; `null`: a gap; absent: unchanged |
+| `fields` | `{ [name: string]: number \| null }` | new values of the series' fields, by name; a field left out is unchanged |
+
+It is refused with `not_found` when the series is unknown or empty, `refused` when the x would
+be older than the point before (a sorted series), and `invalid_payload` for a field the series
+does not have.
+
+```ts title="stream.ts"
+import { createChartData, createChartModel } from "@fragiola/charts";
+
+const data = createChartData({ maxLength: 4 });
+const model = createChartModel(
+    {
+        version: 1,
+        axes: [
+            { id: "time", dimension: "x", scale: "time" },
+            { id: "load", dimension: "y", scale: "linear" },
+        ],
+        series: [{ id: "cpu", kind: "line", xAxisId: "time", yAxisId: "load" }],
+    },
+    { data },
+);
+
+// the references into a series (selection, focus) follow the points a stream drops
+data.subscribe((seriesId, change) => {
+    if (change.dropped > 0) {
+        model.run("points.shift", { seriesId, by: -change.dropped });
+    }
+});
+
+const start = Date.UTC(2026, 0, 5);
+data.append("cpu", { x: [start, start + 1000, start + 2000], y: [0.31, 0.35, 0.4] });
+model.run("selection.set", { points: [{ seriesId: "cpu", index: 2 }] });
+
+// a tick arrives: the newest point changes until its second ends
+data.update("cpu", { y: 0.42 });
+
+const result = data.append("cpu", {
+    x: [start + 3000, start + 4000],
+    y: [0.38, 0.36],
+});
+if (!result.ok) throw new Error(result.error.message);
+result.value; // { seriesId: "cpu", revision: 3, appended: 2, dropped: 1, length: 4 }
+
+model.get("selection"); // [{ seriesId: "cpu", index: 1 }]: the same point, one place down
+if (model.get("selection")[0]?.index !== 1) throw new Error("the selection should follow");
+```
+
+`Chart.Root` and the engine do this wiring for the charts they own: the example is what an app
+that drives a model by itself writes
+([Time series and streaming](/docs/guides/time-series-and-streaming)).
+
+## Reading a series
+
+`get(seriesId)` returns a `StoredSeries`: the series' arrays with what the store knows about
+them. `StoredSeries` extends `SeriesData`, the bare columns (`x`, `y` and `fields`) that the
+scales, the downsamplers and the hit tests take.
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `Float64Array` | the x values (a time axis: epoch milliseconds) |
+| `y` | `Float64Array` | the y values, of the same length; `NaN` is a gap |
+| `fields` | `{ [name: string]: Float64Array }` | the series' named fields, each of the same length; absent for a series set without `fields` |
+| `length` | `number` | the number of points |
+| `revision` | `number` | the store's revision when the series last changed |
+| `sorted` | `boolean` | x is ascending (required for lines and areas) |
+| `extent` | `{ x: Range, y: Range } \| undefined` | the extents of x and y, gaps left out; `undefined` for a series with no finite value |
+| `first` | `number` | how many points left the head since the series was set (`maxLength`): point `index` is the `first + index`-th point the series was given |
+| `lineage` | `object` | the same object through `append` and `update`, a new one on every `set`: what a cache that extends itself for appended points is kept by |
+
+Read `get` again after a change: each change makes a new `StoredSeries`, and `x` and `y` are
+views of exactly the series' points. Treat the arrays as read-only; a change goes through `set`,
+`append` or `update`, so the extent, the revision and the listeners stay right.
+
+### Revisions and changes
+
+The store counts its changes: `revision()` is that count, and `revision(seriesId)` is the count
+at the series' last change (`0` for a series the store does not have). Two reads with the same
+revision saw the same values, so a cache keyed by it never goes stale.
+
+`subscribe(listener)` calls `listener(seriesId, change)` after every change. A `DataChange`:
+
+| field | type | description |
+| --- | --- | --- |
+| `kind` | `"set" \| "append" \| "update" \| "delete"` | what happened to the series |
+| `appended` | `number` | the points appended (0 for the other kinds) |
+| `dropped` | `number` | the points dropped from the head: every index of the series moved down by this many |
+
+```ts title="changes.ts"
+import { data } from "./store";
+
+const seen: string[] = [];
+const stop = data.subscribe((seriesId, change) => {
+    seen.push(`${seriesId}:${change.kind}`);
+});
+
+const before = data.revision();
+data.append("price", { x: [new Date("2026-01-08")], y: [104.4] });
+data.revision() === before + 1; // true
+data.revision("price") === data.revision(); // true: it changed last
+data.revision("volume"); // 0: not stored
+
+data.delete("price"); // true
+stop();
+if (seen.join() !== "price:append,price:delete") throw new Error(seen.join());
+```
+
+## Fields
+
+A series with more than two values per point carries the others as named fields: the open, high,
+low and close of a candle, a bubble's size, a cell's value. Each is a column of the series'
+length, set with the series and appended with it; an `append` names exactly the fields the
+series has.
+
+```ts title="fields.ts"
+import { createChartData } from "@fragiola/charts";
+
+const data = createChartData();
+data.set("btc", {
+    x: [1, 2],
+    y: [105, 103], // the close
+    fields: { open: [100, 105], high: [108, 106], low: [99, 101] },
+});
+
+const more = data.append("btc", {
+    x: [3],
+    y: [107],
+    fields: { open: [103], high: [109], low: [102] },
+});
+if (!more.ok) throw new Error(more.error.message);
+
+const missing = data.append("btc", { x: [4], y: [108] });
+if (missing.ok) throw new Error("the fields are required");
+missing.error.path; // "/fields/open"
+
+data.update("btc", { y: 107.5, fields: { high: 110 } });
+data.get("btc")?.fields?.high; // Float64Array [108, 106, 110]
+```
+
+A layout reads fields by name ([Layouts and marks](/docs/api/layouts-and-marks)); the built-in
+line, area, bar and scatter series read `x` and `y`.
+
+## Extents
+
+```ts
+function dataExtentOf(
+    data: ChartData,
+): (axisId: string, state: ChartState) => Range | undefined;
+```
+
+`dataExtentOf(data)` is the model's default `extentOf`: an axis' full domain when its descriptor
+has no `extent`, read from the store. A model created with `data` uses it by itself; call it to
+wrap it in your own rule (a floor, a margin) and pass the result as the `extentOf` option. An
+axis' extent is the union of the extents of the series drawn on it, hidden ones included, so
+hiding a series does not move the axis.
+
+| axis | its extent |
+| --- | --- |
+| a band axis | its categories, `[0, count]` |
+| a linear or time axis | the data's own ends for lines and scatters; bars and areas also reach zero on the axis they are measured on |
+| a value axis with stacks | the stacks count by their layers (the sums, or 0 to 1 when expanded), and reach zero |
+| a log axis | only the values above zero count, and bars and areas do not reach zero |
+| one value only (flat, all zero, a single point) | a domain around it |
+| no data | `undefined`: the axis has no bounds until values arrive |
+
+```ts title="extent.ts"
+import { createChartData, createChartModel, dataExtentOf } from "@fragiola/charts";
+
+const data = createChartData();
+data.set("temperature", { x: [1, 2, 3], y: [18.2, 21.4, 19.9] });
+
+const fromData = dataExtentOf(data);
+const model = createChartModel(
+    {
+        version: 1,
+        axes: [
+            { id: "day", dimension: "x", scale: "linear" },
+            { id: "celsius", dimension: "y", scale: "linear" },
+        ],
+        series: [{ id: "temperature", kind: "line", xAxisId: "day", yAxisId: "celsius" }],
+    },
+    {
+        data,
+        // the value axis always shows the freezing point
+        extentOf: (axisId, state) => {
+            const extent = fromData(axisId, state);
+            return extent && axisId === "celsius"
+                ? [Math.min(0, extent[0]), extent[1]]
+                : extent;
+        },
+    },
+);
+
+model.get("axis-extent-by", { axisId: "celsius" }); // [0, 21.4]
+model.get("axis-extent-by", { axisId: "day" }); // [1, 3]
+```
+
+## `floatColumn`
+
+```ts
+function floatColumn(input: unknown): Float64Array | undefined;
+```
+
+The conversion `set` and `append` apply to each column, exported for code that prepares columns
+ahead of the store (a worker, a loader). A `Float64Array` is returned itself. Another typed
+array, or a plain array of numbers, `Date`s, `null` and `undefined`, is copied once. Anything
+else gives `undefined`: an array holding a string, a `DataView`, a 64-bit integer array.
+
+```ts title="column.ts"
+import { floatColumn } from "@fragiola/charts";
+
+const column = floatColumn([1, null, new Date(5)]);
+// Float64Array [1, NaN, 5]
+if (column?.[2] !== 5) throw new Error("a date is its epoch milliseconds");
+if (floatColumn(["1", "2"]) !== undefined) throw new Error("strings are no column");
+```

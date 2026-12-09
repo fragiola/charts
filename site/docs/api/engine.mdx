@@ -1,0 +1,457 @@
+---
+title: Engine
+description: One chart on screen. The engine measures the plot, turns pointer and key input into commands, and computes the view every renderer draws.
+---
+
+The engine is one chart on screen. It measures the plot, turns the wheel, the pointer and the
+keys into commands, and computes the **view**: scales, ticks, each series' geometry in pixels,
+the point under the pointer. It holds view state only (the size, the hover, the gesture under
+way) and **changes the model only by running commands**, so your middleware sees every zoom, pan
+and selection a gesture makes. The words, the look and the drawing stay with the app and its
+renderer.
+
+In React you never create one: `Chart.Root` does, and `useChart()` gives you the engine of the
+chart your component renders in ([Hooks](/docs/api/hooks)). An engine has the model's verbs, for
+what depends on pixels: the model changes and reads the chart
+([Model](/docs/api/model), [Command bus](/docs/api/command-bus)), the engine acts on the screen
+and reads what is drawn.
+
+| member | does |
+| --- | --- |
+| `run(action, payload?)` | **performs** a screen action ([below](#running-screen-actions)); returns a `CommandResult<null>` |
+| `can(action, payload?)` | **answers** whether `run` would act now: a `boolean` |
+| `check(action, payload?)` | returns what `run` would return, with the reason when it would not act; nothing is done |
+| `get(key)` | **reads** a view fact ([below](#reading-view-facts)) |
+| `is(key)` | **asks** a yes/no question about the view ([below](#asking-about-the-view)) |
+| `subscribe(listener)` | calls `listener(change)` with an `EngineChange` on every change; returns the function that stops it |
+| `adapter` | what only a framework adapter calls ([For adapter authors](#for-adapter-authors-engineadapter)) |
+
+`ChartEngine<T>` takes the chart's id registry (`T extends ChartTypes`,
+[Typed ids](/docs/concepts/typed-ids)): it types the series and axis ids of what `get` returns.
+The engine object is frozen.
+
+## Creating one
+
+`createChartEngine<T>(options): ChartEngine<T>` creates the engine of one chart, over a model and
+the data store that holds its values. Its options are a `ChartEngineOptions<T>`:
+
+| option | type | description |
+| --- | --- | --- |
+| `model` | `ChartModel<T>` | the model the engine reads and runs commands on |
+| `data` | `ChartData<T>` | the data store of the model's series |
+| `host` | `ChartHost` | frames, timers, a clock and size observation ([below](#the-host)); default: the attached element's window |
+| `zoomAxisId` | `T["axisId"]` | the axis the wheel, the drag and the keyboard zoom act on; default: the first x axis that is not a band axis, else the first x axis (a band axis zooms and pans over its bands). A y axis follows the pointer's y |
+| `brushAxisIds` | `readonly T["axisId"][]` | the axes a brush drag ranges over: one, or an x axis and a y axis for a rectangle; default: the zoom axis alone. The brush only marks the region: zooming to it (`viewport.fit` with `to: "brush"`) or selecting what it holds (`pointsInBrush`) is the app's choice |
+| `dragAction` | `"pan" \| "brush"` | what a plain drag does; default `"pan"`. A drag with Shift held does the other |
+| `touchAction` | `TouchAction` | the plot's `touch-action` while attached: `"none"` (default) keeps every touch for the chart; `"pan-y"` or `"pan-x"` leaves the page's scroll in that direction to the browser, which then cancels the chart's drag when a touch turns into a scroll |
+| `layout` | `ChartLayout` | a family's layout (polar, hierarchy, …): it places the marks and answers hover, keys and gestures for them. Without one the chart is cartesian. See [Layouts and marks](/docs/api/layouts-and-marks) |
+| `keymap` | `(defaults, direction) => readonly KeymapEntry<T>[]` | the plot's keys, remapped: called with the default keymap of the page's direction, it returns the keymap the engine follows and `engine.get("keymap")` gives. An entry for Tab is never followed. See [Navigation and announcements](/docs/api/navigation) |
+| `announceData` | `number \| false` | appended and updated data is announced (a record of kind `"data"`) at most once per this many milliseconds: the first change at once, then the newest state when the interval ends. Default `5000`; `false`: never |
+
+`TouchAction` is `"none" | "pan-x" | "pan-y"`. It is the only style the core writes: the plot's
+`touch-action`, set by `attach` and removed by its cleanup.
+
+## Using the engine without React
+
+An engine needs no element to compute a view: give it a size with the `"measure"` action and read.
+This module runs in Node as it is. It listens to the model and the data from its first
+subscriber on, so it subscribes before it sends a key.
+
+```ts title="engine.ts"
+import {
+    type ChartDocument,
+    type EngineChange,
+    createChartData,
+    createChartEngine,
+    createChartModel,
+} from "@fragiola/charts";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "hour", dimension: "x", scale: "linear" },
+        { id: "load", dimension: "y", scale: "linear" },
+    ],
+    series: [{ id: "cpu", kind: "line", xAxisId: "hour", yAxisId: "load" }],
+};
+
+const data = createChartData();
+const model = createChartModel(document, { data });
+data.set("cpu", {
+    x: Float64Array.from({ length: 24 }, (_, hour) => hour),
+    y: Float64Array.from({ length: 24 }, (_, hour) => 40 + 30 * Math.sin(hour / 4)),
+});
+
+const engine = createChartEngine({ model, data });
+const changes: EngineChange[] = [];
+const stop = engine.subscribe((change) => changes.push(change));
+
+// the size of the measured element, and the room its axes take
+engine.adapter.setLayout({ insets: { top: 8, bottom: 24, start: 40, end: 8 } });
+engine.run("measure", { width: 640, height: 320 });
+
+const view = engine.get("view");
+const line = view.series[0];
+if (!line || !line.path.startsWith("M")) throw new Error("no line was computed");
+const ticks = view.axisBy.hour?.ticks ?? [];
+if (ticks.length < 2) throw new Error("no ticks were computed");
+
+// the pointer over the middle of the plot: the nearest point of the line
+const plot = engine.get("plot-rect");
+engine.run("hover-at", { x: plot.x + plot.width / 2, y: plot.y + plot.height / 2 });
+const target = engine.get("hover")?.target;
+if (!target || target.seriesId !== "cpu") throw new Error("nothing is hovered");
+
+// a key press, as the keyboard would send it: the focus enters the series
+if (!engine.can("key", { key: "ArrowRight" })) throw new Error("the key is not bound");
+engine.run("key", { key: "ArrowRight" });
+if (engine.get("announcement")?.kind !== "series") throw new Error("no announcement");
+
+// an unbound key is answered, never thrown
+const refused = engine.check("key", { key: "F9" });
+if (refused.ok || refused.error.code !== "not_found") throw new Error("F9 ran");
+
+stop();
+engine.adapter.destroy();
+```
+
+On a page, the engine takes its input from the element it is attached to. The element is yours
+(the React package attaches `Chart.Plot`'s); the renderer reads `engine.get("view")` on every
+`"view"` change.
+
+```ts title="attach.ts"
+import {
+    type ChartData,
+    type ChartModel,
+    createChartEngine,
+} from "@fragiola/charts";
+
+declare const model: ChartModel;
+declare const data: ChartData;
+declare const plot: HTMLElement;
+declare function draw(path: string, seriesId: string): void;
+
+const engine = createChartEngine({ model, data, dragAction: "brush" });
+engine.adapter.setLayout({
+    insets: { top: 8, bottom: 24, start: 40, end: 8 },
+    direction: "ltr",
+});
+const detach = engine.adapter.attach(plot);
+
+const render = () => {
+    for (const series of engine.get("view").series) {
+        draw(series.path, series.seriesId);
+    }
+};
+const stop = engine.subscribe((change) => {
+    if (change === "view") render();
+});
+render();
+
+export function dispose() {
+    stop();
+    detach();
+    engine.adapter.destroy();
+}
+```
+
+## Running screen actions
+
+`engine.run(action, payload)` performs what only the screen can do. An action's key has no dot,
+so it never reads as a command (`viewport.zoom`): a command changes the chart through
+[`model.run`](/docs/api/command-bus). `EngineActionMap` types each action's payload: an unknown
+action or a wrong payload does not compile, and at run time it is answered, never thrown.
+
+| action | payload | does |
+| --- | --- | --- |
+| `"measure"` | `Size` | sets the size of the measured element, in its pixels. `attach` runs it from the host's size observation; run it yourself for a chart with no element. A size that changed emits `"view"` |
+| `"hover-at"` | `{ x, y }` | hovers a pixel of the measured element, as a pointer there would: the hover and its target are computed again |
+| `"hover-at-value"` | `{ values: HoverValues }` | hovers a place given in values, one per axis id (the first x axis and the first y axis named count): the crosshair of another chart, whatever each chart's size and zoom. A dimension with no value is taken at the plot's middle; a place outside the plot clears the hover. See [Synced charts](/docs/guides/synced-charts) |
+| `"clear-hover"` | none | clears the hover |
+| `"key"` | `KeyPress` | a key press on the plot, as the keyboard would send it (`KeyboardEvent.key`): runs the keymap's entry for it, with the commit's meta `KEYBOARD_META` |
+
+Every action returns `{ ok: true, value: null }`, or `{ ok: false, error }` with a
+`CommandError`:
+
+| code | when |
+| --- | --- |
+| `unknown_command` | the action is not one of the five |
+| `invalid_payload` | the payload is not the action's shape (`path` names the field) |
+| `not_found` | `"hover-at-value"` names an axis the view does not have, or `"key"` a press the keymap has no entry for |
+
+`can` answers the same question as a boolean and `check` returns the result without acting:
+`engine.can("key", { key: "+" })` says whether a key is bound before a help screen lists it.
+
+## Reading view facts
+
+`engine.get(key)` reads what the screen knows and the model does not. `EngineGetMap<T>` types
+each key's value.
+
+| key | returns | reads |
+| --- | --- | --- |
+| `"view"` | `ChartView<T>` | everything a renderer draws ([The view](#the-view)). Computed when read and kept while nothing it is made from changes |
+| `"hover"` | `Hover<T> \| null` | the pointer over the plot and the point under it; `null` while nothing is hovered |
+| `"plot-rect"` | `PlotRect` | the plot area inside the measured element: the view's `plot` |
+| `"view-stats"` | `ViewStats` | what the last view computation cost: a report for a performance harness |
+| `"keymap"` | `readonly KeymapEntry<T>[]` | the keys the plot answers, for the page's direction and as the app remapped them: what the app's key help is written from |
+| `"focused-point"` | `FocusTarget<T> \| null` | the point with the keyboard focus, on a visible series, with its values and pixels |
+| `"focused-series"` | `SeriesFocusTarget<T> \| null` | the series with the keyboard focus (the series level), with the box its data takes in the plot |
+| `"announcement"` | `ChartAnnouncement<T> \| null` | the last announcement: a record the app's formatter turns into text ([Navigation and announcements](/docs/api/navigation)) |
+| `"hover-values"` | `HoverValues \| null` | the pointer's value on every axis (a band axis: its band place), or `null` while nothing is hovered: what another chart takes in `"hover-at-value"` to show the same place |
+| `"hover-points"` | `readonly HoverTarget<T>[]` | every visible series' point at the hover's place on its category or x axis: what a tooltip listing all the series shows. Empty while nothing is hovered; the same array while the hover and the view are the same |
+| `"summary"` | `ChartSummary<T>` | what the chart holds, for the app's own summary: the series with their kinds, point counts and extents, and the axes. Data, never a sentence. The same object while the series, the axes and the data are the same; read it again on a `"view"` change |
+
+`HoverValues` is `{ readonly [axisId: string]: number }`: a value per axis id, in each axis'
+units.
+
+## Asking about the view
+
+`engine.is(key)` answers a yes/no question. `EngineIsKey` is the union of the keys.
+
+| key | answers |
+| --- | --- |
+| `"hovering"` | the pointer is over the plot (`get("hover")` is not `null`) |
+| `"panning"` | a pan drag is under way (the press has moved) |
+| `"brushing"` | a brush drag is under way, on the plot or on a brush handle |
+| `"zooming"` | a wheel or pinch zoom is under way (it ends a moment after its last step) |
+| `"pressing"` | a layout's own drag is under way (a map's pan, a globe's turn, a node's drag), which the painters step as they step a pan |
+| `"focused"` | the plot has the DOM focus |
+| `"focus-visible"` | the plot has the focus from the keyboard (the browser's `:focus-visible`, or a key pressed after a click) |
+| `"hit-ready"` | the hit test can answer. A big scatter series' index is built in the page's idle time after the first frame; until then hover, click and the crosshair have no target, and the engine emits `"hover"` when it becomes ready |
+
+## Changes
+
+`engine.subscribe(listener)` calls the listener with an `EngineChange`, and returns the function
+that stops it. The engine listens to the model and the data while it has a subscriber or an
+attached element.
+
+| change | when |
+| --- | --- |
+| `"view"` | the view is to be read again: the model, the data, the size, the insets or the direction changed |
+| `"hover"` | the hover changed, or the hit test became ready |
+| `"gesture"` | a pan, a brush, a zoom or a layout's press started or ended (an `is` key changed) |
+| `"focus"` | the plot got or lost the DOM focus, or its focus became the keyboard's |
+| `"announcement"` | there is a new announcement to read with `get("announcement")` |
+
+## The view
+
+`ChartView<T>` is everything a renderer needs, computed by the engine: no pixel is decided by a
+renderer, so SVG, the canvas and WebGL draw the same picture
+([Renderers and layers](/docs/concepts/renderers-and-layers)). Pixels are those of the measured
+element, x from the left.
+
+| field | type | description |
+| --- | --- | --- |
+| `width` | `number` | the measured element's width |
+| `height` | `number` | the measured element's height |
+| `plot` | `PlotRect` | the plot area: the element less the insets |
+| `direction` | `"ltr" \| "rtl"` | the page's direction, as `setLayout` gave it: the x axes are mirrored in `"rtl"` |
+| `axes` | `readonly AxisView<T>[]` | the axes as drawn now, in the document's order |
+| `axisBy` | `{ [axisId]: AxisView<T> }` | the axes by id: read it with a typed id (`view.axisBy[axisId]`) |
+| `series` | `readonly SeriesView<T>[]` | the visible series as drawn now |
+| `layout` | `BufferView` | the marks of the engine's layout (polar, hierarchy, …), when it has one |
+
+`PlotRect` and `Size`:
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `number` | the plot's left edge inside the measured element (physical: from the left) |
+| `y` | `number` | the plot's top edge |
+| `width` | `number` | the plot's width; a `Size` has the same two fields for the element |
+| `height` | `number` | the plot's height |
+
+`Insets` is the space kept around the plot for the axes, in pixels. Its sides are logical:
+`start` is the left in `"ltr"` and the right in `"rtl"`.
+
+| field | type | description |
+| --- | --- | --- |
+| `top` | `number` | above the plot |
+| `bottom` | `number` | below the plot |
+| `start` | `number` | before the plot, in the page's direction |
+| `end` | `number` | after the plot |
+
+### AxisView
+
+An `AxisView<T>` is an axis as drawn now. `AxisScale` is `LinearScale | TimeScale | BandScale | LogScale`
+([Scales and ticks](/docs/api/scales-and-ticks)): tell them apart by `scale.kind`.
+
+| field | type | description |
+| --- | --- | --- |
+| `axisId` | `T["axisId"]` | the axis |
+| `dimension` | `"x" \| "y"` | the dimension it runs along |
+| `scale` | `AxisScale` | values to pixels and back, over the shown domain |
+| `domain` | `Range` | the shown domain (a band axis: the band places shown, `[0, categories]` when not zoomed) |
+| `zoomed` | `boolean` | the axis shows part of its extent |
+| `ticks` | `readonly Tick[]` | the ticks: by default one per 80 px along x and per 40 px along y, at least two, unless the axis' `tickCount` says how many |
+| `interval` | `TimeInterval` | a time axis' tick interval: the app picks its label format from it ([Format](/docs/api/format)) |
+
+A `Tick`:
+
+| field | type | description |
+| --- | --- | --- |
+| `value` | `number` | the tick's value: an instant, a number, or a band's index |
+| `position` | `number` | its pixel along the axis |
+
+`axisPixel(axis: AxisView, value: number): number` gives the pixel of any value on an axis,
+along its dimension: the scale's own map, and for a band axis the pixel of a band place (band `i`
+starts at `i`, so `2.5` is the middle of the third band's step). It is what a brush range or a
+crosshair on any axis is drawn at.
+
+### SeriesView
+
+A `SeriesView<T>` is a visible series as drawn now, with its geometry for any renderer: path data for SVG, pixel
+arrays for a canvas, buffers for the painters.
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the series |
+| `index` | `number` | its place among the document's series, from 1. Hidden ones count, so hiding a series moves no colour: it is the `<n>` of its tokens ([Tokens](/docs/concepts/tokens)) |
+| `kind` | `SeriesKind` | `"line"`, `"area"`, `"bar"`, `"scatter"`, or a layout's kind |
+| `xAxisId` | `T["axisId"]` | its x axis |
+| `yAxisId` | `T["axisId"]` | its y axis |
+| `points` | `Float32Array` | the drawn points' pixels, interleaved `[x0, y0, …]` |
+| `length` | `number` | how many points `points` holds |
+| `start` | `number` | the data index of the first drawn point |
+| `downsampled` | `boolean` | whether points were dropped: when not, drawn point `i` is data point `start + i` |
+| `path` | `string` | SVG path data: the line, or the area down to zero (a stacked area: down to the layer below), along the series' curve; empty for scatter and bars |
+| `line` | `string` | SVG path data of the line through the points (an area's top edge); empty for scatter and bars |
+| `base` | `Float32Array` | a stacked area's lower edge in pixels, interleaved as `points`; empty when the area's base is flat |
+| `baseLength` | `number` | how many points `base` holds |
+| `curve` | `Curve` | how the line joins its points (a downsampled line is drawn straight whatever it is) |
+| `connectGaps` | `boolean` | the line runs over its missing points |
+| `stack` | `StackedColumn` | the series' layer in its stack, per data index, in its value axis' units; absent: not stacked |
+| `bars` | `readonly BarRect[]` | a bar series' rectangles, in pixels ([Geometry and hit-testing](/docs/api/geometry-and-hit)) |
+| `orientation` | `BarOrientation` | which way a bar series' bars grow (`"vertical"` for the other kinds) |
+| `buffers` | `MarkBuffers` | the series' marks in data space, which the painters draw through `transform` ([Layouts and marks](/docs/api/layouts-and-marks)) |
+| `transform` | `ViewTransform` | the buffers' space to pixels: the series' axes |
+
+`pointPixels(view, series, stored, index)` gives the pixels a point of a cartesian series is
+drawn at, as `{ px, py }`: a bar's end, a stacked point's place in its stack, else its values
+through its axes (the middle of its band on a band axis). `series` is `{ id, xAxisId, yAxisId }`
+and `stored` the series' values from the data store. It returns `undefined` when the series' axes
+are not in the view.
+
+### Hover
+
+The pointer over the plot is view state, not a command. `Hover<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `number` | the pointer's pixel inside the measured element |
+| `y` | `number` | the pointer's pixel, from the top |
+| `target` | `HoverTarget<T> \| null` | the point under the pointer: a line's or an area's point nearest in x, a scatter point near the pointer, the bar that holds it |
+
+`HoverTarget<T>` and `FocusTarget<T>` name a point with its values and its pixels:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the point's series |
+| `index` | `number` | its index in the series' data |
+| `x` | `number` | its x value |
+| `y` | `number` | its y value |
+| `px` | `number` | its pixel along x |
+| `py` | `number` | its pixel along y |
+| `inPlot` | `boolean` | `FocusTarget` only: its pixels are inside the plot (a zoom may have left the focused point outside) |
+
+`SeriesFocusTarget<T>` is the series with the keyboard focus and the box its data takes in the
+plot: `seriesId`, and `x`, `y`, `width`, `height` in the measured element's pixels. The box is
+the span of the series' values through its axes, kept inside the plot (the plot's whole span
+along a band axis, and along the value axis of bars, areas and stacks).
+
+`hoverPoints(view, data, hover): HoverTarget[]` is the function behind `"hover-points"`: every
+visible series' point at the hover's place, in the view's series order. The place is the hovered
+point's own value on each series' category or x axis (the pointer's while no point is hovered); a
+bar series answers with the bar of the band there, a horizontal one along y. Scatter series are
+left out but for the hovered point itself: their points share no x.
+
+### ViewStats
+
+A report for a performance harness, read with `engine.get("view-stats")`.
+
+| field | type | description |
+| --- | --- | --- |
+| `computeMs` | `number` | the time the last view computation took, by the host's clock |
+| `recomputedSeries` | `number` | series whose geometry was recomputed in it (the others were reused) |
+| `computations` | `number` | how many views were computed so far |
+| `layoutRuns` | `number` | layouts run so far: series buffers made, and a family layout's marks placed. A viewport step runs none |
+
+## Gestures
+
+Attached to an element, the engine turns its events into commands. The steps of a gesture are
+gathered per frame of the host; a drag runs transient steps while it moves, then one commit.
+
+| input | runs |
+| --- | --- |
+| wheel, two-finger pinch | `viewport.zoom` on the zoom axis, around the pointer; `is("zooming")` while it lasts. An axis that follows its data's end zooms around that end |
+| drag | `viewport.pan` on the zoom axis; with `dragAction: "brush"`, or with Shift held, `brush.set` over the brush axes |
+| click on a point | `selection.set` with the point; with Ctrl, Command or Shift held, `selection.add` |
+| click on nothing | `selection.clear`, when something is selected |
+| double click | `viewport.reset` |
+| pointer move | the hover (no command); a mouse that leaves the plot clears it, a touch that lifts leaves what it tapped hovered |
+| key on the focused plot | the keymap's entry ([Navigation and announcements](/docs/api/navigation)); a key with Alt, or one that composes text, is left alone |
+
+A press that moves less than 3 px is a click. Every pointer the chart follows is captured, so a
+drag that leaves the plot still ends on it. When the data changes the engine keeps the viewport
+and the point references right by commands of its own, `viewport.follow` and `points.shift`,
+whose commits carry the meta `DATA_META`.
+
+## The host
+
+`ChartHost` is what the engine needs from the page, injected: by default it comes from the
+attached element's own window, never from globals, so the engine runs in an iframe or a popout.
+A test passes a host whose frames and timers run when the test says so.
+
+| member | type | description |
+| --- | --- | --- |
+| `requestFrame` | `(callback: (time: number) => void) => number` | the next animation frame |
+| `cancelFrame` | `(id: number) => void` | cancels a requested frame |
+| `setTimer` | `(callback: () => void, ms: number) => number` | a timer (the wheel's end, the data announcement's interval) |
+| `clearTimer` | `(id: number) => void` | cancels a timer |
+| `now` | `() => number` | a clock in milliseconds |
+| `requestIdle` | `(callback) => number` | optional: calls back when the page is idle, with the time left (`timeRemaining()`), for work no frame waits for, such as the hit test's indexes. Without it the engine waits a frame, then a timer |
+| `cancelIdle` | `(id: number) => void` | optional: cancels an idle callback |
+| `observeSize` | `(element, callback: (size: Size) => void) => () => void` | calls back with the element's content size now and on every change; returns the cleanup |
+
+`hostOf(element: Element): ChartHost` is the default: the host of an element's window
+(`requestAnimationFrame`, `setTimeout`, `performance.now`, `requestIdleCallback` where the window
+has it, a `ResizeObserver` on the element). It throws when the element is not in a window.
+
+## For adapter authors: `engine.adapter`
+
+`engine.adapter` is an `EngineAdapter`: what a framework adapter calls, and an app in React never
+does. The React package calls `attach` from `Chart.Plot`, `attachBrushHandle` from
+`Chart.BrushHandle` and `setLayout` from `Chart.Root`.
+
+| member | description |
+| --- | --- |
+| `attach(element)` | wires the measured element: the host's size observation (which runs `"measure"`), the gestures and keys above, the focus, and `touch-action`. Returns the cleanup, which removes all of it |
+| `attachBrushHandle(element, handle)` | wires a handle of the brush: the element drags one end of the brush's range on an axis, and, focused, moves it by the arrow keys, Home and End (Shift: a larger step), by `brush.set` (transient steps while it drags, then one commit). Its presses and keys stay its own: the plot neither pans nor navigates for them. Returns the cleanup |
+| `setLayout(layout)` | sets the space around the plot and the page's direction: `{ insets?: Insets, direction?: "ltr" \| "rtl" }`. A field left out keeps its value; a change emits `"view"` |
+| `destroy()` | ends the engine's life ([below](#life-cycle)) |
+
+A `BrushHandle` names an end of the brush's range on an axis:
+
+| field | type | description |
+| --- | --- | --- |
+| `axisId` | `string` | the axis of the range |
+| `edge` | `"start" \| "end"` | the end it moves: `start` is the lower value. An end never passes the other one, nor the plot's edge |
+
+The adapter's side of a render:
+
+1. create the engine once per chart, with the model and the data store;
+2. call `setLayout` with the insets its axes take and the page's direction;
+3. call `attach` with the plot's element when it mounts, and its cleanup when it unmounts;
+4. `subscribe`, and render again from `get("view")`, `get("hover")` and the rest on the changes
+   that concern each part.
+
+## Life cycle
+
+An engine holds listeners on the model and the data only while something uses it: a subscriber or
+an attached element. When the last one goes it lets them go, so an engine nobody reads costs
+nothing and needs no cleanup.
+
+`engine.adapter.destroy()` ends it at once: it stops listening to the model and the data, drops
+every subscriber, and detaches the elements still attached, with their listeners, their size
+observer, the frame and the timers they were waiting for. The cleanups `attach` and `subscribe`
+returned then do nothing, so the order an adapter calls them in does not matter. The model and
+the data store are not the engine's: they live on, and another engine may be created over them.
