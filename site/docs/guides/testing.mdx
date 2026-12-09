@@ -232,7 +232,9 @@ parts are real elements: each carries `data-charts-part`, the state attributes y
 
 One thing differs from a browser: **the chart needs a size, and a test DOM such as jsdom has no
 layout**. Every element measures 0 × 0 there, and there is no `ResizeObserver`. A chart with no
-size has an empty plot. Give it one through the root's `host` prop: the host is what the engine
+size has an empty plot. Where nothing can measure, the chart keeps the size it was given: the
+root's `initialSize`, or a `width` and a `height` in pixels. To drive the size from the test,
+give it through the root's `host` prop: the host is what the engine
 asks for frames, timers and its size, and a test passes one that answers with the size you want.
 
 ```ts title="test-host.ts"
@@ -386,9 +388,10 @@ What to select by, at this level and the next:
 
 ### What a test DOM lacks
 
-- **A size.** Pass a `host`, as above. When your test setup already installs a `ResizeObserver`
-  stand-in that never calls back, the root's `initialSize`, or a `width` and a `height` in pixels,
-  is the size the chart is drawn at instead.
+- **A size.** The root's `initialSize`, or a `width` and a `height` in pixels, is the size the
+  chart is drawn at where nothing measures: a DOM with no `ResizeObserver` (its one 0 × 0
+  measure is ignored), or one whose stand-in never calls back. Pass a `host`, as above, to
+  resize the chart from the test.
 - **Layout.** Every box is at 0, 0 with no size, so a tooltip is placed on its point, and
   pointer coordinates say little. Drive the chart with keys, with the legend, or with commands
   on a `model` your test creates and gives to the root; leave wheel, drag and hover to a browser.

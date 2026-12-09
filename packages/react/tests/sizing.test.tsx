@@ -219,6 +219,36 @@ describe("the chart's size", () => {
     });
 });
 
+describe("where nothing can measure (a test DOM: no ResizeObserver, every box 0 × 0)", () => {
+    it("keeps the size it was given: `initialSize`, or a width and a height in pixels", () => {
+        const into: { current: ChartContextValue | null } = { current: null };
+        const { unmount } = render(
+            <Sized into={into} initialSize={{ width: 640, height: 320 }} />,
+        );
+        expect(into.current?.engine.get("view")).toMatchObject({
+            width: 640,
+            height: 320,
+        });
+        unmount();
+
+        render(
+            <Chart.Root
+                document={LINES}
+                data={createData()}
+                width={500}
+                height={250}
+            >
+                <Chart.Plot />
+                <Capture into={into} />
+            </Chart.Root>,
+        );
+        expect(into.current?.engine.get("view")).toMatchObject({
+            width: 500,
+            height: 250,
+        });
+    });
+});
+
 describe("a server-rendered chart on the client", () => {
     it("hydrates without a mismatch, then takes its measured size", async () => {
         const observer = stubResizeObserver();

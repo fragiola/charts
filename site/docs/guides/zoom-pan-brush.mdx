@@ -77,8 +77,9 @@ pinch; more fingers change nothing. A tap hovers the point under it, and the cro
 tooltip stay when the finger lifts, until the next touch.
 
 With `touchAction="pan-y"` a vertical swipe scrolls the page: the browser takes the touch from
-the chart, and the chart ends its drag there. Use it for a chart in a scrolling page that zooms
-along x.
+the chart, and the chart ends its drag there: a pan keeps what was drawn and commits it, with
+no jump to where the finger went since. Use it for a chart in a scrolling page that zooms along
+x.
 
 ### Styling a gesture
 

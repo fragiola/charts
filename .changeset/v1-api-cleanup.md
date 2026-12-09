@@ -17,3 +17,8 @@ The API cleanup before v1: what writing the documentation showed. Nothing was pu
 **Painters**
 
 - `ChartWorkerCanvas` follows a new engine of its root (another document, model or data): it renders a new canvas for a new worker and stops the old one. It kept the old engine's painter; no `key` is needed now.
+
+**Engine and root**
+
+- A drag the browser cancels (`pointercancel` under `touchAction="pan-y"`) ends where its last drawn step left it: the pan's closing commit moves nothing more (it applied the moves no frame had drawn).
+- Where nothing can measure (no `ResizeObserver` and a 0 × 0 box, as in jsdom), the chart keeps `initialSize` or its pixel `width` / `height`; `hostOf(element).observeSize` no longer reports that 0 × 0 measure.

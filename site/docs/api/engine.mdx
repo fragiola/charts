@@ -410,11 +410,13 @@ A test passes a host whose frames and timers run when the test says so.
 | `now` | `() => number` | a clock in milliseconds |
 | `requestIdle` | `(callback) => number` | optional: calls back when the page is idle, with the time left (`timeRemaining()`), for work no frame waits for, such as the hit test's indexes. Without it the engine waits a frame, then a timer |
 | `cancelIdle` | `(id: number) => void` | optional: cancels an idle callback |
-| `observeSize` | `(element, callback: (size: Size) => void) => () => void` | calls back with the element's content size now and on every change; returns the cleanup |
+| `observeSize` | `(element, callback: (size: Size) => void) => () => void` | calls back with the element's content size now and on every change; returns the cleanup. A host that cannot measure never calls back, and the chart keeps the size it was given |
 
 `hostOf(element: Element): ChartHost` is the default: the host of an element's window
 (`requestAnimationFrame`, `setTimeout`, `performance.now`, `requestIdleCallback` where the window
-has it, a `ResizeObserver` on the element). It throws when the element is not in a window.
+has it, a `ResizeObserver` on the element). Where the window has no `ResizeObserver` it measures
+the element once, and a box with no size is not reported: the size the chart was given
+(`initialSize`, or a `measure` run by the app) stays. It throws when the element is not in a window.
 
 ## For adapter authors: `engine.adapter`
 

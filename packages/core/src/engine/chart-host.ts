@@ -20,12 +20,15 @@ export interface ChartHost {
     now(): number;
     /**
      * Calls back when the page is idle (after its frames), for work no frame waits for: the hit
-     * test's indexes, the density pyramid (Epic E). Optional: without it the engine waits a frame,
+     * test's indexes, the density pyramid. Optional: without it the engine waits a frame,
      * then a timer, and gives itself a few milliseconds.
      */
     requestIdle?(callback: (budget: IdleBudget) => void): number;
     cancelIdle?(id: number): void;
-    /** calls back with the element's content size now and on every change; returns the cleanup */
+    /**
+     * calls back with the element's content size now and on every change; returns the cleanup.
+     * A host that cannot measure never calls back: the chart keeps the size it was given
+     */
     observeSize(element: Element, callback: (size: Size) => void): () => void;
 }
 
@@ -49,12 +52,13 @@ export function hostOf(element: Element): ChartHost {
               }
             : {}),
         observeSize: (target, callback) => {
-            const measure = () => {
-                const rect = target.getBoundingClientRect();
-                callback({ width: rect.width, height: rect.height });
-            };
             if (!view.ResizeObserver) {
-                measure();
+                // one measure, and nothing to correct it later: a box with no size (a test
+                // DOM has no layout) says nothing, so the size the chart was given stays
+                const rect = target.getBoundingClientRect();
+                if (rect.width > 0 || rect.height > 0) {
+                    callback({ width: rect.width, height: rect.height });
+                }
                 return () => {};
             }
             const observer = new view.ResizeObserver((entries) => {
@@ -62,7 +66,7 @@ export function hostOf(element: Element): ChartHost {
                 if (box) callback({ width: box.width, height: box.height });
             });
             // its first observation comes after the frame's layout and before its paint: no
-            // layout forced in the middle of the page's own work (Epic H)
+            // layout forced in the middle of the page's own work
             observer.observe(target);
             return () => observer.disconnect();
         },
