@@ -4,7 +4,8 @@
 // straight lines (with a gap), every curve and `connectGaps`, a time axis zoomed to seconds, a
 // log axis, lines, an area and points over categories (a band axis), stacked areas (with a gap), 100 %
 // areas on a monotone curve, bars grouped, stacked with negatives, 100 %, and horizontal grouped
-// and stacked, and scatter points square and round. In the stacked cases the middle series is
+// and stacked, and scatter points square and round; and lines, areas, a log axis, categories and
+// bars on reversed axes. In the stacked cases the middle series is
 // drawn nearly white in both layers, so both of its edges count in the comparison.
 import {
     type BarRect,
@@ -351,6 +352,18 @@ function bandPoints(
     };
 }
 
+/** A case with every axis run against its usual direction (`reversed`, Issue #34). */
+function reversed(title: string, of: Case): Case {
+    return {
+        title,
+        data: of.data,
+        document: {
+            ...of.document,
+            axes: of.document.axes.map((axis) => ({ ...axis, reversed: true })),
+        },
+    };
+}
+
 const CASES: Record<string, (only: string | null) => Case> = {
     "band-line": () => bandPoints("A line over categories", ["line"]),
     "band-lines": () =>
@@ -404,6 +417,30 @@ const CASES: Record<string, (only: string | null) => Case> = {
             value: { stackOrder: "reverse" },
             horizontal: true,
         }),
+    "reversed-lines": (only) =>
+        reversed("Lines on reversed axes, with a gap", lines(only)),
+    "reversed-areas": () =>
+        reversed(
+            "Stacked areas on reversed axes",
+            areas("", {}, { curve: "monotone" }),
+        ),
+    "reversed-log-lines": () => reversed("A log axis, reversed", logLines()),
+    "reversed-band-line": () =>
+        reversed("A line over reversed categories", bandPoints("", ["line"])),
+    "reversed-stacked-bars": () =>
+        reversed(
+            "Stacked bars on reversed axes, with negatives",
+            bars("", { band: { barMode: "stacked" }, negatives: true }),
+        ),
+    "reversed-horizontal-bars": () =>
+        reversed(
+            "Horizontal bars bottom-up, their values right to left",
+            bars("", {
+                band: { barGap: 0.2 },
+                horizontal: true,
+                negatives: true,
+            }),
+        ),
 };
 
 type Shown = "both" | "canvas" | "svg";
@@ -443,6 +480,8 @@ const PILED = new Set([
     "stacked-bars",
     "expand-bars",
     "horizontal-stacked-bars",
+    "reversed-areas",
+    "reversed-stacked-bars",
 ]);
 const CANVAS_SECOND = {
     faint: "[--charts-series-two-color:#fff4f4]",

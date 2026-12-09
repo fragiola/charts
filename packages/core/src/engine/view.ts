@@ -317,6 +317,17 @@ function buildAxis(
     });
 }
 
+/**
+ * Whether an axis runs against the plot's own directions (x along the reading direction, y
+ * bottom-up): a band y axis does unless reversed (its categories read top-down), any other axis
+ * only when reversed.
+ */
+function runsBackwards(axis: AxisDescriptor): boolean {
+    return (
+        (axis.dimension === "y" && axis.scale === "band") !== !!axis.reversed
+    );
+}
+
 /** A rectangle of the bars' space, in pixels. */
 function barInPixels(bar: BarRect, transform: ViewTransform): BarRect {
     const x0 = transform.x.map(bar.x);
@@ -707,7 +718,10 @@ export function createViewComputer(
             if (axis.scale !== "band" && zoomedDomain === undefined) {
                 fullDomains.set(axis.id, domain);
             }
-            const range = axis.dimension === "x" ? xRange : yRange;
+            const along = axis.dimension === "x" ? xRange : yRange;
+            const range: Range = runsBackwards(axis)
+                ? [along[1], along[0]]
+                : along;
             const key = [
                 axis,
                 domain[0],

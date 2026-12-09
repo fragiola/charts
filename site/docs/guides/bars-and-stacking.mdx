@@ -225,6 +225,15 @@ indexes. `orientation: "horizontal"` or `"vertical"` on the series says it outri
 do not. Grouping and stacking work the same along the other dimension, and a bar carries
 `data-orientation`.
 
+The categories read top-down, in their order: a band y axis runs down the page, the first
+category on top and, in a group, the first series above the others. `reversed: true` on the
+band axis turns it bottom-up; on the value axis, the bars grow from the right. The data table
+lists the rows in the order the chart shows them (descending on a reversed axis).
+
+```json
+{ "id": "y", "dimension": "y", "scale": "band", "categories": ["Brazil", "Portugal"], "reversed": true }
+```
+
 ## The band's options
 
 Four options of the band axis place the bars in it. All are shares, not pixels, so they hold at

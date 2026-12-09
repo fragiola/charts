@@ -69,6 +69,8 @@ The same key does the same kind of move at every level:
 - **Right-to-left**: with `dir="rtl"` on the root the x axes are mirrored, and so are the keys.
   Left moves to the next point (towards larger x) and Right to the previous one, with and without
   Shift. See [Right-to-left](/docs/guides/rtl).
+- **A reversed x axis** (the zoom axis with `reversed: true`) mirrors the keys the same way, so an
+  arrow moves the way it points; in a right-to-left page the two cancel out.
 - **Tab is never bound**, even after a remap: it is how the keyboard leaves the chart.
 - Command counts as Ctrl. No default entry uses Alt, Insert or Caps Lock, the modifiers of screen
   readers, and none puts a modifier on Enter, Space or Escape.

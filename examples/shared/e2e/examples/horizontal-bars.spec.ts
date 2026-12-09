@@ -18,6 +18,13 @@ test("runs the countries down the chart and the bars along x", async ({
     // they share their start and get shorter with the visits
     for (const box of boxes) expect(box.x).toBeCloseTo(boxes[0]?.x ?? 0, 0);
     expect(boxes[0]?.width).toBeGreaterThan(boxes[5]?.width ?? 0);
+    // top-down, in the rows' order: the first country is the top bar
+    for (let i = 1; i < boxes.length; i++) {
+        expect(boxes[i]?.y ?? 0).toBeGreaterThan(boxes[i - 1]?.y ?? 0);
+    }
+    await expect(
+        part(stage, "axis", { "data-axis-id": "y" }).locator("text").first(),
+    ).toHaveText("Brazil");
     expect(boxes[0]?.width).toBeGreaterThan(boxes[0]?.height ?? 0);
     await expect(
         part(stage, "axis", { "data-axis-id": "y" }).locator("text"),

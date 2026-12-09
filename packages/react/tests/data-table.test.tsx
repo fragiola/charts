@@ -253,6 +253,65 @@ describe("Chart.DataTable: several series in one table", () => {
     });
 });
 
+describe("Chart.DataTable: a reversed axis", () => {
+    it("lists the rows as the chart shows them: descending on a reversed axis, until a sort is chosen", () => {
+        const data = createChartData();
+        data.set("h", { x: f(3, 5, 2), y: f(0, 1, 2) }, { sorted: false });
+        const document = (reversed: boolean): ChartDocument => ({
+            version: 1,
+            axes: [
+                {
+                    id: "month",
+                    dimension: "y",
+                    scale: "band",
+                    categories: ["jan", "feb", "mar"],
+                    ...(reversed ? { reversed } : {}),
+                },
+                { id: "amount", dimension: "x", scale: "linear" },
+            ],
+            series: [
+                { id: "h", kind: "bar", xAxisId: "amount", yAxisId: "month" },
+            ],
+        });
+        const table = (reversed: boolean) =>
+            render(
+                <Chart.Root
+                    document={document(reversed)}
+                    data={data}
+                    host={fakeHost()}
+                    format={chartFormat({ locale: "en-US" })}
+                >
+                    <Chart.DataTable rowHeight={20} />
+                </Chart.Root>,
+            ).container;
+        // top-down, as a band y axis reads by default
+        expect(grid(table(false)).map((row) => row[0])).toEqual([
+            "jan",
+            "feb",
+            "mar",
+        ]);
+        cleanup();
+        // bottom-up on screen: the first row is the top bar, the last category
+        const reversed = table(true);
+        expect(grid(reversed).map((row) => row[0])).toEqual([
+            "mar",
+            "feb",
+            "jan",
+        ]);
+        const header = all(reversed, "data-table-header")[0];
+        expect(header?.getAttribute("aria-sort")).toBe("descending");
+        // a sort chosen wins
+        act(() => {
+            fireEvent.click(all(reversed, "data-table-sort")[0] as HTMLElement);
+        });
+        expect(grid(reversed).map((row) => row[0])).toEqual([
+            "jan",
+            "feb",
+            "mar",
+        ]);
+    });
+});
+
 describe("Chart.DataTable: sorting", () => {
     const sorts = (container: Element) =>
         all(container, "data-table-header").map((header) =>

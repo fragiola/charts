@@ -105,8 +105,8 @@ export interface EngineGetMap<T extends ChartTypes = ChartTypes> {
     "plot-rect": PlotRect;
     "view-stats": ViewStats;
     /**
-     * the keys the plot answers, for the page's direction and as the app remapped them: what
-     * the app's key help is written from
+     * the keys the plot answers, for the page's direction (mirrored again when the zoom axis is
+     * a reversed x axis) and as the app remapped them: what the app's key help is written from
      */
     keymap: readonly KeymapEntry<T>[];
     /** the point with the keyboard focus, on a visible series, with its pixels */
@@ -266,8 +266,9 @@ export interface ChartEngineOptions<T extends ChartTypes = ChartTypes> {
      */
     readonly layout?: ChartLayout;
     /**
-     * The plot's keys, remapped: called with the default keymap of the page's direction (the
-     * family's, with a layout), it returns the keymap the engine follows and
+     * The plot's keys, remapped: called with the default keymap of the keys' direction (the
+     * page's, mirrored again when the zoom axis is a reversed x axis; the family's, with a
+     * layout), it returns the keymap the engine follows and
      * `engine.get("keymap")` gives. Drop, replace or add entries; an added one names a command
      * of its own (`{ key: "h", action: "command", command: { command: "series.hide", payload } }`).
      * An entry for Tab is never followed.
@@ -1186,21 +1187,38 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         return target;
     };
 
-    /** The keymap the engine follows: the direction's (the layout's), as the app remapped it. */
+    /**
+     * The direction the keys follow: the page's, mirrored again when the zoom axis is an x axis
+     * that runs reversed (its larger values are towards the reading direction's start), so an
+     * arrow moves the way it points on screen.
+     */
+    const keyDirection = (): Direction => {
+        const axis = zoomAxis();
+        const reversed =
+            axis?.dimension === "x" &&
+            model
+                .get("chart-state")
+                .axes.find((entry) => entry.id === axis.axisId)?.reversed ===
+                true;
+        if (!reversed) return layout.direction;
+        return layout.direction === "rtl" ? "ltr" : "rtl";
+    };
+
+    /** The keymap the engine follows: the keys' direction's, as the app remapped it. */
     let keymapCache:
         | { direction: Direction; keymap: readonly KeymapEntry[] }
         | undefined;
     const keymap = (): readonly KeymapEntry[] => {
-        if (keymapCache?.direction !== layout.direction) {
+        const direction = keyDirection();
+        if (keymapCache?.direction !== direction) {
             const defaults =
-                chartLayout?.keymap?.(layout.direction) ??
-                keymapFor(layout.direction);
+                chartLayout?.keymap?.(direction) ?? keymapFor(direction);
             const remap = (options as unknown as ChartEngineOptions).keymap;
             // the app's function is not trusted to return entries: what is not a list is the
             // defaults, and what is not an entry (an object with a key) is left out
-            const remapped: unknown = remap?.(defaults, layout.direction);
+            const remapped: unknown = remap?.(defaults, direction);
             keymapCache = {
-                direction: layout.direction,
+                direction,
                 keymap: Array.isArray(remapped)
                     ? Object.freeze(
                           remapped.filter(

@@ -197,9 +197,10 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      */
     navigation?: NavigationOptions;
     /**
-     * the plot's keys, remapped: called with the default keymap of the reading direction, it
-     * returns the keymap the plot follows (`engine.get("keymap")`). Pass a stable function: a
-     * new one makes a new engine
+     * the plot's keys, remapped: called with the default keymap of the keys' direction (the
+     * reading direction, mirrored again when the zoom axis is a reversed x axis), it returns the
+     * keymap the plot follows (`engine.get("keymap")`). Pass a stable function: a new one makes
+     * a new engine
      */
     keymap?: ChartEngineOptions<T>["keymap"];
     /**

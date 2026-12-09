@@ -88,7 +88,10 @@ export type ChartDataTableProps<T extends ChartTypes = ChartTypes> =
         overscan?: number;
         /** how the rows are sorted, when the app holds it (with `onSortChange`) */
         sort?: ChartTableSort<T>;
-        /** how the rows are sorted at first (default: by x, ascending) */
+        /**
+         * how the rows are sorted at first (default: by x, ascending; descending when the axis
+         * the first series is laid along is `reversed`, so the rows read as the chart does)
+         */
         defaultSort?: ChartTableSort<T>;
         /** a `Chart.DataTableSort` was activated: the sort it asks for */
         onSortChange?: (sort: ChartTableSort<T>) => void;
@@ -113,6 +116,9 @@ export type ChartDataTableProps<T extends ChartTypes = ChartTypes> =
 
 const DEFAULT_OVERSCAN = 8;
 const BY_X: ChartTableSort = Object.freeze({ direction: "ascending" });
+const BY_X_DESCENDING: ChartTableSort = Object.freeze({
+    direction: "descending",
+});
 const NO_SERIES: readonly string[] = Object.freeze([]);
 
 const selectSeries = (state: ChartState) => state.series;
@@ -213,10 +219,16 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
         return { join: joinSeries(columns), values };
     }, [data, sources, revision]);
 
-    const [ownSort, setOwnSort] = React.useState<ChartTableSort>(
-        defaultSort ?? BY_X,
+    const [ownSort, setOwnSort] = React.useState<ChartTableSort | undefined>(
+        defaultSort,
     );
-    const sort = controlledSort ?? ownSort;
+    // until a sort is chosen, the rows follow the axis the first series is laid along: a
+    // reversed axis reads from its larger values, and so does the table
+    const alongAxisId = sources[0]?.alongAxisId;
+    const alongReversed =
+        axes?.find((axis) => axis.id === alongAxisId)?.reversed === true;
+    const sort =
+        controlledSort ?? ownSort ?? (alongReversed ? BY_X_DESCENDING : BY_X);
     const sortColumn =
         sort.seriesId === undefined
             ? -1

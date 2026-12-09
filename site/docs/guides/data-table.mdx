@@ -243,8 +243,10 @@ ascending on the first press, descending on the next.
 - Rows with no point in the sorted column, or with a gap, come **last in both directions**. Rows
   with equal values keep their x order.
 
-The table starts sorted by x, ascending. `defaultSort` starts it otherwise, and `sort` with
-`onSortChange` makes the order yours, to keep it in the URL or to share it between two tables:
+The table starts sorted by x, ascending (descending when the axis its first series is laid
+along is `reversed`, so the rows read as the chart does). `defaultSort` starts it otherwise, and
+`sort` with `onSortChange` makes the order yours, to keep it in the URL or to share it between two
+tables:
 
 ```tsx title="sorted-table.tsx"
 import { Chart, type ChartTableSort } from "@fragiola/charts-react";

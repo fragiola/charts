@@ -45,7 +45,7 @@ the data store that holds its values. Its options are a `ChartEngineOptions<T>`:
 | `dragAction` | `"pan" \| "brush"` | what a plain drag does; default `"pan"`. A drag with Shift held does the other |
 | `touchAction` | `TouchAction` | the plot's `touch-action` while attached: `"none"` (default) keeps every touch for the chart; `"pan-y"` or `"pan-x"` leaves the page's scroll in that direction to the browser, which then cancels the chart's drag when a touch turns into a scroll |
 | `layout` | `ChartLayout` | a family's layout (polar, hierarchy, …): it places the marks and answers hover, keys and gestures for them. Without one the chart is cartesian. See [Layouts and marks](/docs/api/layouts-and-marks) |
-| `keymap` | `(defaults, direction) => readonly KeymapEntry<T>[]` | the plot's keys, remapped: called with the default keymap of the page's direction, it returns the keymap the engine follows and `engine.get("keymap")` gives. An entry for Tab is never followed. See [Navigation and announcements](/docs/api/navigation) |
+| `keymap` | `(defaults, direction) => readonly KeymapEntry<T>[]` | the plot's keys, remapped: called with the default keymap of the keys' direction (the page's, mirrored again when the zoom axis is a reversed x axis), it returns the keymap the engine follows and `engine.get("keymap")` gives. An entry for Tab is never followed. See [Navigation and announcements](/docs/api/navigation) |
 | `announceData` | `number \| false` | appended and updated data is announced (a record of kind `"data"`) at most once per this many milliseconds: the first change at once, then the newest state when the interval ends. Default `5000`; `false`: never |
 
 `TouchAction` is `"none" | "pan-x" | "pan-y"`. It is the only style the core writes: the plot's
@@ -193,7 +193,7 @@ each key's value.
 | `"hover"` | `Hover<T> \| null` | the pointer over the plot and the point under it; `null` while nothing is hovered |
 | `"plot-rect"` | `PlotRect` | the plot area inside the measured element: the view's `plot` |
 | `"view-stats"` | `ViewStats` | what the last view computation cost: a report for a performance harness |
-| `"keymap"` | `readonly KeymapEntry<T>[]` | the keys the plot answers, for the page's direction and as the app remapped them: what the app's key help is written from |
+| `"keymap"` | `readonly KeymapEntry<T>[]` | the keys the plot answers, for the page's direction (mirrored again when the zoom axis is a reversed x axis) and as the app remapped them: what the app's key help is written from |
 | `"focused-point"` | `FocusTarget<T> \| null` | the point with the keyboard focus, on a visible series, with its values and pixels |
 | `"focused-series"` | `SeriesFocusTarget<T> \| null` | the series with the keyboard focus (the series level), with the box its data takes in the plot |
 | `"announcement"` | `ChartAnnouncement<T> \| null` | the last announcement: a record the app's formatter turns into text ([Navigation and announcements](/docs/api/navigation)) |

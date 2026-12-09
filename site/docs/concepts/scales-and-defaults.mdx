@@ -276,6 +276,15 @@ Ticks are computed by the engine for the pixels there are, so they are never in 
 `nice: true` widens the unzoomed domain outward to tick steps, so the first and the last tick sit
 on the plot's edges. It applies to the whole extent, not to a zoomed view.
 
+## Direction
+
+An x axis runs along the reading direction (left to right, mirrored in a right-to-left page), a
+value y axis bottom-up, and a band y axis top-down: the first category on top, as horizontal bars
+are read. `reversed: true` runs an axis the other way, on every kind: an x axis from the reading
+direction's end, a value y axis from the top (bars hang from it), a band y axis bottom-up. Its
+ticks, the marks on every renderer, the hover, the brush, the arrow keys (they move the way they
+point) and the data table's default order follow. `axis.set` changes it at any time.
+
 ## The time zone
 
 A time axis needs a zone to know where a day starts. There are three places for it:

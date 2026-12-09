@@ -122,7 +122,7 @@ attributes of a `div`.
 | `data` | `ChartData<T>` | the chart's | the data store, for a table outside `Chart.Root` |
 | `overscan` | `number` | `8` | rows rendered past each edge of the scrolled view |
 | `sort` | `ChartTableSort<T>` | none | how the rows are sorted, when the app holds it (with `onSortChange`) |
-| `defaultSort` | `ChartTableSort<T>` | `{ direction: "ascending" }` | how the rows are sorted at first: by x, ascending |
+| `defaultSort` | `ChartTableSort<T>` | by x, ascending (descending on a reversed axis) | how the rows are sorted at first: by x, ascending; descending when the axis the first series is laid along is `reversed`, so the rows read as the chart does |
 | `onSortChange` | `(sort: ChartTableSort<T>) => void` | none | a `Chart.DataTableSort` was activated: the sort it asks for |
 | `caption` | `ReactNode` | none | the table's caption, your words: rendered in a `caption`, which names the table and the scrolling region around it |
 | `header` | `ReactNode` | a sortable header per column | the header row's cells: a `Chart.DataTableHeader` per column, or your own `th`; `null` for no header row |

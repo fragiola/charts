@@ -71,6 +71,13 @@ export interface AxisDescriptor<T extends ChartTypes = ChartTypes> {
     /** widen the unzoomed domain to tick steps */
     readonly nice?: boolean;
     /**
+     * run against the axis' usual direction. Usually an x axis runs along the reading direction
+     * (left to right, mirrored in a right-to-left page), a value y axis bottom-up, and a band y
+     * axis top-down (the first category on top, the reading order of horizontal bars); reversed,
+     * each runs the other way. Default false
+     */
+    readonly reversed?: boolean;
+    /**
      * a time axis' own zone, when it is not the chart's (`ChartState.timeZone`): `"UTC"`, an
      * IANA name, or `"local"` (the host's zone)
      */
