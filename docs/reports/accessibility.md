@@ -116,10 +116,10 @@ styled from outside, by `data-charts-part` and its state attributes. The cue per
 
 | cue | SVG | canvas 2D | WebGL | worker |
 | --- | --- | --- | --- | --- |
-| dash (`--charts-series-<n>-dash`) | the app's CSS (`stroke-dasharray` by `data-series-index`) | lines | not drawn | lines |
+| dash (`--charts-series-<n>-dash`) | the app's CSS (`stroke-dasharray` by `data-series-index`) | lines | not drawn: the line is solid, and `painter.get("unsupported")` lists it (`reason: "dash"`, `drawn: true`) | lines |
 | point shape (`--charts-series-<n>-point-shape`: square, circle, diamond, triangle, cross) | `shape` on `Chart.Point` / `Chart.Points` (`data-shape`) | points, at every density | points | points |
 
-Gaps: WebGL lines are never dashed; the marks painters (`MarkStyle`) take no dash; bars and areas
+Gaps: WebGL lines are never dashed (said by `unsupported`, never silent); the marks painters (`MarkStyle`) take no dash; bars and areas
 have no cue of their own (an outline's dash, in the app's CSS, is the recipe). The five example
 themes leave the lines solid and set both cues inside `@media (forced-colors: active)`, where the
 system leaves six colours or fewer.

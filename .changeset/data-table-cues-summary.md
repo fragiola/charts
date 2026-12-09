@@ -11,7 +11,7 @@ The data table joins every series, sorts and holds any number of rows; a series 
 - `caption` (yours) renders a `caption` and names the scroller, a `region`; the scroller is a tab stop. `header` takes your header cells (`null` for none). With no children the cells show the root's `format`.
 - Core, for another adapter: `joinSeries`, `orderRows`, `windowRows`, `storedColumn` (`SeriesJoin`, `RowOrder`, `RowWindow`, `TableColumn`, `SortDirection`).
 - The summary as data: `engine.get("summary")` and `useChartSummary()` give `ChartSummary` (each series' kind, points and extents, how many are shown, each axis' scale and extent; `chartSummary(state, data)`). You write the sentence and point `aria-describedby` at it.
-- A dash per series on canvas: `--charts-series-<id|n>-dash` (and `--charts-dash`), a list of lengths as in `stroke-dasharray`. The 2D and worker painters draw it; WebGL lines do not.
+- A dash per series on canvas: `--charts-series-<id|n>-dash` (and `--charts-dash`), a list of lengths as in `stroke-dasharray`. The 2D and worker painters draw it; WebGL lines do not, and say so: `painter.get("unsupported")` lists such a series with `reason: "dash"` and `drawn: true` (`WebglUnsupported.reason` is now `"point-size" | "dash"`).
 - Five point shapes on every painter (`--charts-point-shape`, `--charts-series-<id|n>-point-shape`): `square`, `circle`, `diamond`, `triangle`, `cross`. `Chart.Point` and `Chart.Points` take `shape` on SVG (`data-shape`). Core: `POINT_SHAPES`, `PointShape`, `pointShapeOf`, `pointShapePath`, `tracePointShape`, `pointShapeCovers`; `/canvas`: `shapeMask`, `parseDash`.
 
 Changed:

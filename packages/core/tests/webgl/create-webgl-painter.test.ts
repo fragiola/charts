@@ -105,8 +105,15 @@ describe("the WebGL painter", () => {
         expect(shaped("triangle")).toEqual([3]);
         expect(shaped("cross")).toEqual([4]);
         // the dash is a gap of the WebGL lines: the line is drawn, solid, by the same capsules
-        const { gl } = setup({ style: { "--charts-series-1-dash": "6 3" } });
+        const { gl, painter } = setup({
+            style: { "--charts-series-1-dash": "6 3" },
+        });
         expect(gl.named("drawArraysInstanced")[0]?.args[3]).toBe(999);
+        // and it says so: the series is drawn, without its dash
+        expect(painter.get("unsupported")).toEqual([
+            { seriesId: "l", reason: "dash", drawn: true },
+        ]);
+        expect(setup().painter.get("unsupported")).toEqual([]);
     });
 
     it("zooms by uniforms only: no upload, the axis' line in the uniforms", () => {
