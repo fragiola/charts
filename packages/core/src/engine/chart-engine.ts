@@ -1104,15 +1104,23 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 // an axis that follows its data's end zooms around that end, as the wheel does,
                 // so a live chart stays live; else around the focused point when it is in the
                 // plot (a band axis: its band's middle), else the middle
+                const value = !target
+                    ? 0
+                    : axis.dimension === "y"
+                      ? target.y
+                      : target.x;
+                // a bar is in the band of its index, any other point in its category's
+                const bar =
+                    target !== null &&
+                    model.get("series-by", { id: target.seriesId })?.kind ===
+                        "bar";
                 const around = model.get("follow").includes(axis.axisId)
                     ? (model.get("viewport")[axis.axisId]?.[1] ?? d1)
                     : !target?.inPlot
                       ? (d0 + d1) / 2
                       : axis.scale.kind === "band"
-                        ? target.index + 0.5
-                        : axis.dimension === "y"
-                          ? target.y
-                          : target.x;
+                        ? (bar ? target.index : value) + 0.5
+                        : value;
                 model.run(
                     "viewport.zoom",
                     {

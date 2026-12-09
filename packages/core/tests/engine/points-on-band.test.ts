@@ -278,4 +278,22 @@ describe("a line, an area and a scatter on a band axis", () => {
                 .map((point) => [point.seriesId, point.index]),
         ).toEqual([["s0", 2]]);
     });
+    it("a key zooms the bands around the focused point's category, not around its index", () => {
+        const { engine, model, data } = chart(["scatter"]);
+        // the points are not in the categories' order: the first one is April's
+        data.set(
+            "s0",
+            {
+                x: new Float64Array([3, 2, 1, 0]),
+                y: new Float64Array([2, 6, 5, 4]),
+            },
+            { sorted: false },
+        );
+        model.run("point.focus", { seriesId: "s0", index: 0 });
+        engine.run("key", { key: "+" });
+        const [from, to] = model.get("viewport").month ?? [0, 0];
+        // towards April's band (3 to 4), which stays whole in view
+        expect(to).toBeGreaterThan(3.5);
+        expect(from).toBeGreaterThan(4 - to);
+    });
 });
