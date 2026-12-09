@@ -58,6 +58,12 @@ export function createFakeHost() {
         resize(size: Size) {
             sizeCallback?.(size);
         },
+        /** what the host still holds for its users: frames and timers to come, a size observer */
+        pending: () => ({
+            frames: frames.size,
+            timers: timers.size,
+            observers: sizeCallback ? 1 : 0,
+        }),
     };
 }
 
@@ -65,6 +71,37 @@ export function createFakeHost() {
 export class FakeElement extends EventTarget {
     readonly style = new Map<string, string>();
     readonly captured = new Set<number>();
+    /** the listeners on the element now, by event type */
+    readonly listening = new Map<string, Set<unknown>>();
+
+    override addEventListener(
+        type: string,
+        listener: EventListenerOrEventListenerObject | null,
+        options?: AddEventListenerOptions | boolean,
+    ) {
+        if (listener) {
+            const known = this.listening.get(type) ?? new Set();
+            known.add(listener);
+            this.listening.set(type, known);
+        }
+        super.addEventListener(type, listener, options);
+    }
+
+    override removeEventListener(
+        type: string,
+        listener: EventListenerOrEventListenerObject | null,
+        options?: EventListenerOptions | boolean,
+    ) {
+        this.listening.get(type)?.delete(listener);
+        super.removeEventListener(type, listener, options);
+    }
+
+    /** how many listeners the element holds */
+    get listeners(): number {
+        let count = 0;
+        for (const known of this.listening.values()) count += known.size;
+        return count;
+    }
 
     getBoundingClientRect() {
         return { left: 0, top: 0, width: 1000, height: 400 };

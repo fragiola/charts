@@ -14,6 +14,17 @@ export function fakeGl(
     driver: Record<string, (...args: unknown[]) => unknown> = {},
 ) {
     const calls: GlCall[] = [];
+    const created = new Map<string, Set<unknown>>();
+    const deleted = new Map<string, Set<unknown>>();
+    const track = (
+        into: Map<string, Set<unknown>>,
+        kind: string,
+        object: unknown,
+    ) => {
+        const known = into.get(kind) ?? new Set();
+        known.add(object);
+        into.set(kind, known);
+    };
     let ids = 0;
     const constants: Record<string, number> = {};
     const answers: Record<string, (...args: unknown[]) => unknown> = {
@@ -37,7 +48,21 @@ export function fakeGl(
                 }
                 return (...args: unknown[]) => {
                     calls.push({ name: key, args });
-                    return answers[key]?.(...args);
+                    const answer = answers[key]?.(...args);
+                    const made =
+                        /^create(Buffer|VertexArray|Program|Shader)$/.exec(key);
+                    if (made && answer)
+                        track(created, made[1] as string, answer);
+                    const freed =
+                        /^delete(Buffer|VertexArray|Program|Shader)$/.exec(key);
+                    // (deleting what was never made, or twice, is counted once)
+                    if (
+                        freed &&
+                        created.get(freed[1] as string)?.has(args[0] as object)
+                    ) {
+                        track(deleted, freed[1] as string, args[0] as object);
+                    }
+                    return answer;
                 };
             },
         },
@@ -59,6 +84,30 @@ export function fakeGl(
                 ?.args.slice(1),
         clear: () => {
             calls.length = 0;
+        },
+        /**
+         * The objects the context holds now, by kind: every one created and not deleted since
+         * the test began (`clear` does not forget them); a lost context takes them all
+         * (`forget`).
+         */
+        live: () => {
+            const held = { buffers: 0, arrays: 0, programs: 0, shaders: 0 };
+            const kinds = {
+                Buffer: "buffers",
+                VertexArray: "arrays",
+                Program: "programs",
+                Shader: "shaders",
+            } as const;
+            for (const [kind, key] of Object.entries(kinds)) {
+                held[key] =
+                    (created.get(kind)?.size ?? 0) -
+                    (deleted.get(kind)?.size ?? 0);
+            }
+            return held;
+        },
+        forget: () => {
+            created.clear();
+            deleted.clear();
         },
     };
 }
