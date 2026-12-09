@@ -1,7 +1,9 @@
 // From Query Builder (fragiola/query-builder, scripts/check-dts.ts), itself from Calendar
 // (fragiola/calendar), itself from Dockable (fragiola/dockable, scripts/check-dts.ts), same author
 // and licence. Fails when a package's built declarations (`packages/*/dist/**/*.d.ts`) use `any`:
-// the public types are typed end to end. Run by `pnpm build`, after the packages built.
+// the public types are typed end to end. And (this repository's) when they declare a type that
+// no entry exports: a type a public signature names is one an app can name.
+// Run by `pnpm build`, after the packages built.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -38,27 +40,155 @@ export function anyUses(source: string): string[] {
         .map((line) => line.trim());
 }
 
+/** The entries of a package: `dist/<entry>.d.ts`. Every other declaration file is a shared chunk. */
+const ENTRIES = ["index", "canvas", "webgl", "worker", "format"];
+
+const DECLARED =
+    /^(export\s+)?(?:declare\s+)?(?:interface|type|class|function|const|enum)\s+([A-Za-z_$][\w$]*)/gm;
+
+/** The names of a specifier list (`a as B, type C`): what it takes (`a`, `C`) or gives (`B`, `C`). */
+function listed(list: string, side: "taken" | "given"): string[] {
+    return list
+        .split(",")
+        .map((raw) => raw.trim().replace(/^type\s+/, ""))
+        .filter((raw) => raw.length > 0)
+        .map((raw) => {
+            const [taken = "", given = taken] = raw.split(/\s+as\s+/);
+            return side === "taken" ? taken : given;
+        });
+}
+
+/**
+ * The names an entry's declaration file makes public: its exported declarations, its export
+ * lists, and the members of a namespace it exports (`export * as Chart`: `Chart.Area` is
+ * `ChartArea`).
+ */
+export function publicNames(entry: string): string[] {
+    const source = codeOnly(entry);
+    const names = new Set<string>();
+    for (const [, exported, name] of source.matchAll(DECLARED)) {
+        if (exported && name) names.add(name);
+    }
+    const namespaces = new Map<string, string[]>();
+    for (const [, name = "", body = ""] of source.matchAll(
+        /^declare namespace (\w+) \{([\s\S]*?)^\}/gm,
+    )) {
+        namespaces.set(
+            name,
+            [...body.matchAll(/export \{([^}]*)\}/g)].flatMap(([, list = ""]) =>
+                listed(list, "taken"),
+            ),
+        );
+    }
+    for (const [, list = ""] of source.matchAll(
+        /^export (?:type )?\{([^}]*)\}/gm,
+    )) {
+        for (const name of listed(list, "given")) names.add(name);
+        for (const name of listed(list, "taken")) {
+            for (const member of namespaces.get(name) ?? []) names.add(member);
+        }
+    }
+    return [...names];
+}
+
+/** Every declaration of a declaration file, exported or not (a bundler's `Name$1` is `Name`). */
+export function declaredNames(source: string): string[] {
+    return [...codeOnly(source).matchAll(DECLARED)].map(([, , name = ""]) =>
+        name.replace(/\$\d+$/, ""),
+    );
+}
+
+/**
+ * Declarations that may stay local: they only shape another exported type, and nobody names
+ * them. Everything else a public signature names is exported, so an app can name it too.
+ */
+const LOCAL_HELPERS = new Set([
+    // the mapped types `FromSchema` is made of
+    "Simplify",
+    "KnownKey",
+    "ObjectFrom",
+    "TupleFrom",
+    // the argument list of `engine.run`, `can` and `check`
+    "ActionArgs",
+    // a member of `TypedChart`: a component of its props
+    "Part",
+]);
+
+/** A part's own props: named through its exported `Chart…Props`, which adds the common ones. */
+const OWN_PROPS = /^Chart\w+OwnProps$/;
+
+/**
+ * The declarations of a package's built types that no entry exports. The bundler keeps only
+ * what an exported declaration reaches, so each one is a type a public signature names and an
+ * app cannot. `inherited` are the public names of a package the entries re-export whole.
+ */
+export function unexportedNames(
+    files: ReadonlyMap<string, string>,
+    inherited: readonly string[] = [],
+): string[] {
+    const exported = new Set(inherited);
+    for (const [file, source] of files) {
+        if (!ENTRIES.some((entry) => file === `${entry}.d.ts`)) continue;
+        for (const name of publicNames(source)) exported.add(name);
+    }
+    const problems: string[] = [];
+    for (const [file, source] of files) {
+        for (const name of declaredNames(source)) {
+            if (exported.has(name)) continue;
+            if (LOCAL_HELPERS.has(name) || OWN_PROPS.test(name)) continue;
+            problems.push(`${file}: ${name}`);
+        }
+    }
+    return problems;
+}
+
 function main() {
     const problems: string[] = [];
-    for (const pkg of readdirSync(join(root, "packages"))) {
+    const unexported: string[] = [];
+    let inherited: string[] = [];
+    // the core first: the adapters re-export it whole
+    const packages = readdirSync(join(root, "packages")).sort(
+        (a, b) => Number(b === "core") - Number(a === "core"),
+    );
+    for (const pkg of packages) {
         const dist = join(root, "packages", pkg, "dist");
         if (!existsSync(dist)) {
             problems.push(`packages/${pkg}: not built (no dist)`);
             continue;
         }
+        const files = new Map<string, string>();
         for (const file of listFiles(dist).filter((f) => f.endsWith(".d.ts"))) {
-            for (const line of anyUses(readFileSync(file, "utf8"))) {
+            const source = readFileSync(file, "utf8");
+            files.set(file.slice(dist.length + 1), source);
+            for (const line of anyUses(source)) {
                 problems.push(`${file.slice(root.length + 1)}: ${line}`);
             }
+        }
+        for (const problem of unexportedNames(files, inherited)) {
+            unexported.push(`packages/${pkg}/dist/${problem}`);
+        }
+        if (pkg === "core") {
+            inherited = [...files]
+                .filter(([file]) => ENTRIES.includes(file.replace(".d.ts", "")))
+                .flatMap(([, source]) => publicNames(source));
         }
     }
     if (problems.length > 0) {
         console.error(
             `The public declarations use \`any\`:\n${problems.join("\n")}`,
         );
+    }
+    if (unexported.length > 0) {
+        console.error(
+            `A public signature names a type no entry exports:\n${unexported.join("\n")}`,
+        );
+    }
+    if (problems.length > 0 || unexported.length > 0) {
         process.exit(1);
     }
-    console.log("check-dts: no `any` in the built declarations");
+    console.log(
+        "check-dts: no `any` in the built declarations, and every type they name is exported",
+    );
 }
 
 // only when run, not when a test imports it (`import.meta.main` holds through a symlinked path)

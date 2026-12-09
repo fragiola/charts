@@ -79,6 +79,16 @@ function formatter(voice: Voice): AnnounceFormatter {
                 return announcement.domain
                     ? `Showing ${voice.x(announcement.domain[0])} to ${voice.x(announcement.domain[1])}.`
                     : "Showing everything.";
+            case "data":
+                // a stream's new points: said at most once per interval, the newest only
+                return announcement.series
+                    .filter((series) => series.appended > 0)
+                    .map((series) =>
+                        series.x === undefined || series.y === undefined
+                            ? `${voice.seriesName(series.seriesId)}: ${COUNT.format(series.appended)} new points.`
+                            : `${voice.seriesName(series.seriesId)}: ${COUNT.format(series.appended)} new points, now ${voice.y(series.y)} at ${voice.x(series.x)}.`,
+                    )
+                    .join(" ");
             case "clear":
                 return announcement.what === "brush"
                     ? "Brush cleared."

@@ -18,6 +18,7 @@ import {
 import type { Rgba } from "../canvas/raster-points.ts";
 import {
     type ChartTokens,
+    INHERITED_COLOR,
     readChartTokens,
 } from "../canvas/read-chart-tokens.ts";
 import type { CommandResult } from "../commands/command-types.ts";
@@ -268,7 +269,10 @@ export function createWorkerPainter(
     /** the canvas' size in device pixels, as the browser laid it out (where it tells) */
     let device: DeviceSize | undefined;
     const post = (message: ToWorker, transferList?: Transferable[]) =>
-        port.postMessage(message, transferList);
+        port.postMessage(
+            message,
+            transferList ? { transfer: transferList } : undefined,
+        );
     post({ type: "canvas", canvas: offscreen }, [
         offscreen as unknown as Transferable,
     ]);
@@ -312,8 +316,9 @@ export function createWorkerPainter(
         let color = colors.get(seriesId);
         if (color === undefined) {
             color =
-                host.parseColor(current.series[seriesId]?.color ?? "#000") ??
-                null;
+                host.parseColor(
+                    current.series[seriesId]?.color ?? INHERITED_COLOR,
+                ) ?? null;
             colors.set(seriesId, color);
         }
         return color ?? undefined;

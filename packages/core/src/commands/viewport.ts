@@ -184,34 +184,53 @@ export const viewportZoom = defineCommand({
     description:
         "Zoom an axis: to a domain ([start, end] in the axis' units: epoch ms on a time axis, band places on a band axis, where band i is i to i + 1), or by a factor around a value (factor < 1 zooms in, > 1 out; by ratios on a log axis). The domain stays inside the axis' extent and above its minimum span (one band on a band axis); zooming out to the whole extent resets the axis.",
     payloadSchema: {
-        oneOf: [
-            {
-                type: "object",
-                properties: {
-                    axisId: { type: "string", minLength: 1 },
-                    domain: rangeSchema,
-                },
-                required: ["axisId", "domain"],
-                additionalProperties: false,
+        type: "object",
+        properties: {
+            axisId: { type: "string", minLength: 1 },
+            domain: {
+                ...rangeSchema,
+                description:
+                    "the domain to show, [start, end] in the axis' units; give either this or `factor` with `around`",
             },
-            {
-                type: "object",
-                properties: {
-                    axisId: { type: "string", minLength: 1 },
-                    factor: { type: "number", exclusiveMinimum: 0 },
-                    around: { type: "number" },
-                },
-                required: ["axisId", "factor", "around"],
-                additionalProperties: false,
+            factor: {
+                type: "number",
+                exclusiveMinimum: 0,
+                description:
+                    "how much of the current domain to show (< 1 zooms in, > 1 out); with `around`, instead of `domain`",
             },
-        ],
+            around: {
+                type: "number",
+                description:
+                    "the value that keeps its place while the axis zooms by `factor`",
+            },
+        },
+        required: ["axisId"],
+        additionalProperties: false,
+    },
+    payloadIssues: (payload) => {
+        const has = (field: string) => payload[field] !== undefined;
+        const issue = (field: string, message: string) => ({
+            path: `/${field}`,
+            message,
+        });
+        if (has("domain")) {
+            return ["factor", "around"]
+                .filter(has)
+                .map((field) => issue(field, "cannot go with a domain"));
+        }
+        if (!has("factor") && !has("around")) {
+            return [issue("domain", "is required, or a factor and around")];
+        }
+        return ["factor", "around"]
+            .filter((field) => !has(field))
+            .map((field) => issue(field, "is required"));
     },
     resultSchema,
     reduce: (state, payload, context) => {
-        if ("domain" in payload) {
-            return plain(
-                applyDomain(state, payload.axisId, payload.domain, context),
-            );
+        // a field given as `undefined` is a field left out, as the schema reads it
+        const domain = "domain" in payload ? payload.domain : undefined;
+        if (domain !== undefined) {
+            return plain(applyDomain(state, payload.axisId, domain, context));
         }
         const current =
             state.viewport[payload.axisId] ??
@@ -223,7 +242,11 @@ export const viewportZoom = defineCommand({
                 "/axisId",
             );
         }
-        const { factor, around } = payload;
+        // `payloadIssues` left the other form
+        const { factor, around } = payload as Extract<
+            typeof payload,
+            { factor: number }
+        >;
         const log =
             state.axes.find((axis) => axis.id === payload.axisId)?.scale ===
                 "log" &&
@@ -295,26 +318,30 @@ export const viewportFit = defineCommand({
     description:
         "Zoom several axes at once, as one step: to the given ranges (one per axis, [start, end] in the axis' units, in either order), or to the brush with `to: \"brush\"` (refused when nothing is brushed; the brush stays, clear it with `brush.clear`). Each range follows the rules of `viewport.zoom`: kept inside the axis' extent and above its minimum span. All apply or none does.",
     payloadSchema: {
-        oneOf: [
-            {
-                type: "object",
-                properties: {
-                    ranges: {
-                        type: "array",
-                        items: axisRangeSchema,
-                        minItems: 1,
-                    },
-                },
-                required: ["ranges"],
-                additionalProperties: false,
+        type: "object",
+        properties: {
+            ranges: {
+                type: "array",
+                items: axisRangeSchema,
+                minItems: 1,
+                description: "one range per axis; give either this or `to`",
             },
-            {
-                type: "object",
-                properties: { to: { const: "brush" } },
-                required: ["to"],
-                additionalProperties: false,
+            to: {
+                const: "brush",
+                description: "zoom to the brush, instead of `ranges`",
             },
-        ],
+        },
+        additionalProperties: false,
+    },
+    payloadIssues: (payload) => {
+        if (payload.ranges === undefined) {
+            return payload.to === undefined
+                ? [{ path: "/ranges", message: 'is required, or to: "brush"' }]
+                : [];
+        }
+        return payload.to === undefined
+            ? []
+            : [{ path: "/to", message: "cannot go with ranges" }];
     },
     resultSchema: {
         type: "object",
@@ -323,11 +350,13 @@ export const viewportFit = defineCommand({
         additionalProperties: false,
     },
     reduce: (state, payload, context) => {
-        const toBrush = "to" in payload;
+        // a field given as `undefined` is a field left out, as the schema reads it
+        const given = "ranges" in payload ? payload.ranges : undefined;
+        const toBrush = given === undefined;
         if (toBrush && !state.brush) {
             return fail("refused", "There is no brush to fit", "/to");
         }
-        const ranges = toBrush ? (state.brush?.ranges ?? []) : payload.ranges;
+        const ranges = given ?? state.brush?.ranges ?? [];
         const seen = new Set<string>();
         const axes: ViewportResult[] = [];
         let working = state;

@@ -73,7 +73,6 @@ function FocusMark(
     const seriesIndex = useSeriesOf(target.seriesId)?.index ?? 0;
     const shared = {
         "charts-part": "focus-indicator",
-        focused: true,
         level: point ? "point" : "series",
         "series-id": target.seriesId,
         "series-index": seriesIndex || undefined,

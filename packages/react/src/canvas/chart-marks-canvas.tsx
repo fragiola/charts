@@ -1,8 +1,7 @@
-import type { Mark } from "@fragiola/charts";
+import type { Mark, MarkStyle } from "@fragiola/charts";
 import {
     type CanvasHost,
     createMarksPainter,
-    type MarkStyle,
     type MarksPainter,
 } from "@fragiola/charts/canvas";
 import * as React from "react";
@@ -82,7 +81,7 @@ export function ChartMarksCanvas(
 
     React.useEffect(() => {
         void markStyle;
-        painterHolder.current?.repaint();
+        painterHolder.current?.run("repaint");
     }, [markStyle]);
 
     const gesture = useChartGesture();

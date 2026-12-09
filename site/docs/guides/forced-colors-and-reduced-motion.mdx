@@ -1,0 +1,245 @@
+---
+title: Forced colours and reduced motion
+description: Map your chart to system colours under a contrast theme, tell series apart by dash and point shape when colours collapse, and respect reduced motion.
+---
+
+Some people replace every site's colours with their own: a Windows contrast theme, or a browser's
+forced colours. The browser then repaints text, borders and backgrounds by itself, but **not what
+a chart draws**: the strokes and fills of the marks, and the pixels of a canvas, stay as your CSS
+left them.
+
+The library ships no colour, so there is nothing of its own to map, and no forced-colours
+stylesheet to override. The mapping is **your CSS**, inside `@media (forced-colors: active)`.
+What the library gives are the cues that do not depend on colour: a dash and a point shape per
+series, on every renderer, and painters that follow the change.
+
+<Example id="time-lines" />
+
+## Map every colour to a system colour
+
+Under forced colours, the only colours that are safe are the **system colours**: keywords the
+user's theme defines. Whatever your chart draws should resolve to one of them.
+
+| System colour | Use it for |
+| --- | --- |
+| `CanvasText` | The first series, axis lines, tick labels |
+| `LinkText`, `VisitedText`, `ActiveText` | More series |
+| `Highlight` | A series, the focus ring, the crosshair, the brush |
+| `ButtonText` | A series |
+| `GrayText` | Gridlines |
+| `Canvas` | The inside of a ring-shaped marker |
+
+When your colours are custom properties, the mapping is one block that redefines them:
+
+```css title="forced-colors.css"
+@media (forced-colors: active) {
+    :root {
+        /* series colours, by place: read by your CSS and by the painters */
+        --charts-series-1-color: CanvasText;
+        --charts-series-2-color: LinkText;
+        --charts-series-3-color: Highlight;
+        --charts-series-4-color: VisitedText;
+        --charts-series-5-color: ActiveText;
+        --charts-series-6-color: ButtonText;
+
+        /* your own properties for the rest of the chart */
+        --app-grid: GrayText;
+        --app-axis: CanvasText;
+        --app-label: CanvasText;
+        --app-crosshair: Highlight;
+        --app-ring: Highlight;
+    }
+}
+```
+
+SVG parts and painted marks read the same block: the SVG through your rules
+(`stroke: var(--series)`), a canvas through its [tokens](/docs/concepts/tokens). A system colour
+is a valid token value: the painter takes the colour as the browser resolves it.
+
+## When colours collapse: dash and shape
+
+A contrast theme has four or five distinct colours. Six series cannot be told apart by colour
+alone there, and for some readers they never could. Give each series a second cue.
+
+### On a canvas: tokens
+
+The painters read a dash and a point shape per series, by the same index as the colour. Set them
+in the same block, with a point size the shape can be read at:
+
+```css title="cues.css"
+@media (forced-colors: active) {
+    :root {
+        --charts-series-1-dash: none;
+        --charts-series-2-dash: 6 3;
+        --charts-series-3-dash: 2 3;
+        --charts-series-4-dash: 10 3 2 3;
+
+        --charts-series-1-point-shape: circle;
+        --charts-series-2-point-shape: square;
+        --charts-series-3-point-shape: diamond;
+        --charts-series-4-point-shape: triangle;
+
+        --charts-point-size: 7;
+    }
+}
+```
+
+| Cue | Token | `ChartCanvas` | `ChartWorkerCanvas` | `ChartWebgl` |
+| --- | --- | --- | --- | --- |
+| Dash | `--charts-dash`, or per series | Lines and areas' edges | Lines and areas' edges | Draws the line solid, and lists the series in `painter.get("unsupported")` with `reason: "dash"` |
+| Point shape | `--charts-point-shape`, or per series | Scatter points | Scatter points | Scatter points |
+
+When dashes carry meaning in your chart, draw its lines with the canvas or the worker painter, or
+in SVG.
+
+### In SVG: your CSS and the `shape` prop
+
+A line is an element, so its dash is a CSS rule on `data-series-index`. Reading the same token
+keeps one source for both renderers:
+
+```css title="svg-cues.css"
+.chart [data-series-index="1"] { --dash: var(--charts-series-1-dash, none); }
+.chart [data-series-index="2"] { --dash: var(--charts-series-2-dash, none); }
+.chart [data-series-index="3"] { --dash: var(--charts-series-3-dash, none); }
+
+.chart [data-charts-part="line"] {
+    stroke-dasharray: var(--dash);
+}
+```
+
+A point's shape is geometry, not style: the `shape` prop of `Chart.Point` (or of `Chart.Points`,
+for its default points) draws a `square`, `diamond`, `triangle` or `cross` instead of a circle,
+and the element carries `data-shape`. Choosing shapes only under forced colours takes the media
+query in script:
+
+```tsx title="shaped-points.tsx"
+import {
+    Chart,
+    type ChartPointDatum,
+    type PointShape,
+} from "@fragiola/charts-react";
+import { useCallback, useSyncExternalStore } from "react";
+
+const QUERY = "(forced-colors: active)";
+
+function subscribe(onChange: () => void) {
+    const media = window.matchMedia(QUERY);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+}
+
+function useForcedColors(): boolean {
+    return useSyncExternalStore(
+        subscribe,
+        () => window.matchMedia(QUERY).matches,
+        () => false,
+    );
+}
+
+// one shape per series, by its id
+const SHAPES: Record<string, PointShape> = {
+    north: "circle",
+    east: "square",
+    south: "diamond",
+    west: "triangle",
+};
+
+export function Points() {
+    const forced = useForcedColors();
+    const drawPoint = useCallback(
+        (point: ChartPointDatum) => (
+            <Chart.Point
+                point={point}
+                r={forced ? 5 : 3}
+                shape={forced ? (SHAPES[point.seriesId] ?? "circle") : "circle"}
+                className="point"
+            />
+        ),
+        [forced],
+    );
+    return <Chart.Points>{drawPoint}</Chart.Points>;
+}
+```
+
+Shapes that are always on are simpler, and help more readers: drop the hook and pass the shape.
+
+An area's edge takes the dash; a bar has no cue token. Where two bar series must differ without
+colour, the recipe is an outline in your CSS: a `stroke-dasharray` on the bars of one series.
+
+## The rest of the chart
+
+- **Focus.** `outline: 2px solid Highlight` on `[data-charts-part="plot"][data-focus-visible]`
+  and a `Highlight` stroke on the focus indicator keep the keyboard's focus visible.
+- **State that was a colour.** A hovered bar that only changed opacity, a hidden legend item
+  that only greyed out: give each a cue that survives, such as a stroke on `[data-hovered]` and
+  `text-decoration: line-through` on `[data-hidden]`.
+- **HTML parts.** The tooltip and the legend are HTML: the browser forces their text and
+  backgrounds itself. Give the tooltip a `border`, since a `box-shadow` is removed. A marker
+  drawn as a `background` needs `forced-color-adjust: none` to keep its series colour:
+
+```css title="markers.css"
+@media (forced-colors: active) {
+    .chart [data-charts-part="legend-marker"],
+    .chart [data-charts-part="tooltip-marker"] {
+        forced-color-adjust: none;
+        background: var(--series);
+    }
+    .chart [data-charts-part="tooltip"] {
+        border: 1px solid CanvasText;
+    }
+}
+```
+
+## A canvas follows the change
+
+Turning a contrast theme on or off changes no attribute of the page, so nothing would tell a
+canvas to repaint. The painters watch for it: a change of `forced-colors`, `prefers-contrast` or
+`prefers-color-scheme` makes each of them read its tokens again and repaint, with no code of
+yours. The tokens are read once per such change, never per frame.
+
+## Test it
+
+Every browser can emulate the mode, and so can Playwright:
+
+```ts
+test.use({ forcedColors: "active" });
+```
+
+Two checks are worth automating, as this site's examples do: the chart is free of accessibility
+violations in the mode, and every colour it draws is a system colour there. Then look at it
+once in a real contrast theme: only a person can say whether six dashes are six things.
+
+## Reduced motion
+
+The parts animate nothing. A zoom or a pan is applied in the next frame and never tweened, a
+series does not grow in, a tooltip does not slide: there is no transition for
+`prefers-reduced-motion` to switch off in the SVG renderer, in the WebGL painter or in the
+worker painter.
+
+One painter effect is motion. During a zoom or a pan of a dense chart, `ChartCanvas` and
+`ChartMarksCanvas` draw the steps from a coarser picture and, when the gesture rests, **fade**
+the exact frame in over it. Under `prefers-reduced-motion: reduce` they skip the fade: the exact
+frame replaces the coarse one at once. The preference is read when the frame lands, so a change
+applies from the next gesture, with no setting to pass.
+
+Any transition in your own CSS is yours to guard:
+
+```css title="motion.css"
+@media (prefers-reduced-motion: no-preference) {
+    .chart [data-charts-part="legend-item"] {
+        transition: background-color 150ms;
+    }
+    .chart [data-charts-part="bar"] {
+        transition: fill-opacity 150ms;
+    }
+}
+```
+
+Avoid transitions on geometry (`d`, `x`, `width`, `transform`) of the marks: the engine writes
+those on every frame of a gesture, and a transition would make the marks trail the pointer.
+
+<Cards>
+<Card title="Tokens for canvas and WebGL" href="/docs/concepts/tokens" description="The dash and point shape tokens, and when a painter reads them." />
+<Card title="Theming" href="/docs/guides/theming" description="Where the forced-colours block lives in a theme file." />
+<Card title="Accessible names" href="/docs/getting-started/accessible-names" description="The names and descriptions a chart needs from you." />
+</Cards>

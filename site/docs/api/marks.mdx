@@ -1,0 +1,389 @@
+---
+title: Marks and guides
+description: The generic parts that draw whatever a chart's layout places. A path per mark with its state as attributes, and a path per guide around them.
+---
+
+A cartesian chart draws its series with [lines, areas, bars and points](/docs/api/series). A chart
+whose marks do not come from two axes alone has a **layout** instead: an object that places a
+mark (a shape, and the data point it stands for) per point, in any arrangement, and guides (rings,
+spokes, a baseline) around them. You give the layout to
+[`Chart.Root`](/docs/api/root#chartroot), and the engine stays the same one: it measures, takes
+the pointer and the keys, and runs commands.
+
+The four parts on this page draw what the layout placed, in SVG, inside
+[`Chart.Plot`](/docs/api/plot#chartplot). `Chart.Marks` and `Chart.Guides` are the layers;
+`Chart.Mark` and `Chart.Guide` are one `path` each. They know nothing about the layout's family:
+the same parts draw any of them, and their look is your CSS, from the state each mark exposes.
+The contract a layout implements is on [Layouts and marks](/docs/api/layouts-and-marks).
+
+All four take the [common props](/docs/api/root#common-props).
+
+## Chart.Marks
+
+A `g` with one `Chart.Mark`, or what your function returns, per mark of the chart's layout, in
+drawing order (the last on top).
+
+The example below is a whole chart from a small layout: a column per point and a baseline under
+them. The series has the kind `"layout"`, which names no axes: the layout places it.
+
+```ts title="columns-layout.ts"
+import {
+    type ChartLayout,
+    type Guide,
+    type Mark,
+    marksToBuffers,
+} from "@fragiola/charts";
+
+/** A column per point of every visible series, over one baseline. */
+export function createColumnsLayout(): ChartLayout {
+    return {
+        family: "columns",
+        buffers: ({ state, data, plot }) => {
+            const bottom = plot.y + plot.height;
+            const marks: Mark[] = [];
+            for (const series of state.series) {
+                const stored = data.get(series.id);
+                if (series.hidden || !stored) continue;
+                const column = plot.width / Math.max(1, stored.length);
+                const largest = Math.max(1, ...stored.y);
+                for (let index = 0; index < stored.length; index++) {
+                    const value = stored.y[index] ?? 0;
+                    const height = (value / largest) * plot.height;
+                    const x = plot.x + index * column;
+                    marks.push({
+                        seriesId: series.id,
+                        index,
+                        value,
+                        shape: {
+                            type: "rect",
+                            x: x + column * 0.1,
+                            y: bottom - height,
+                            width: column * 0.8,
+                            height,
+                        },
+                        // where the focus indicator and the tooltip go
+                        x: x + column / 2,
+                        y: bottom - height,
+                    });
+                }
+            }
+            const guides: Guide[] = [
+                {
+                    kind: "baseline",
+                    index: 0,
+                    shape: {
+                        type: "polyline",
+                        points: Float64Array.of(
+                            plot.x,
+                            bottom,
+                            plot.x + plot.width,
+                            bottom,
+                        ),
+                        width: 1,
+                    },
+                    x: plot.x,
+                    y: bottom,
+                    value: 0,
+                },
+            ];
+            return {
+                buffers: marksToBuffers(marks),
+                guides,
+                frame: { ...plot, cx: 0, cy: 0, radius: 0, innerRadius: 0 },
+            };
+        },
+    };
+}
+```
+
+```tsx title="columns-chart.tsx"
+import {
+    Chart,
+    type ChartDocument,
+    createChartData,
+    type Mark,
+} from "@fragiola/charts-react";
+import { createColumnsLayout } from "./columns-layout";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [],
+    series: [{ id: "share", kind: "layout" }],
+};
+
+const data = createChartData();
+data.set("share", {
+    x: Float64Array.of(0, 1, 2, 3),
+    y: Float64Array.of(12, 30, 18, 24),
+});
+
+// one layout per chart, kept outside the component
+const layout = createColumnsLayout();
+
+const drawMark = (mark: Mark) => <Chart.Mark mark={mark} className="column" />;
+
+export function ColumnsChart() {
+    return (
+        <Chart.Root
+            document={document}
+            data={data}
+            layout={layout}
+            className="chart"
+        >
+            <Chart.Plot
+                aria-label="Share per region"
+                aria-roledescription="column chart"
+            >
+                <Chart.Guides className="guides" />
+                <Chart.Marks>{drawMark}</Chart.Marks>
+                <Chart.FocusIndicator r={6} className="focus" />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+```css title="columns-chart.css"
+.column {
+    fill: royalblue;
+}
+.column[data-hovered] {
+    fill: mediumblue;
+}
+.column[data-selected] {
+    stroke: CanvasText;
+    stroke-width: 2;
+}
+.guides {
+    fill: none;
+    stroke: GrayText;
+}
+```
+
+Hover, selection and the keyboard work as on a cartesian chart: the engine answers which mark is
+under the pointer from the layout's marks, a click selects its point, and the keyboard's focus
+moves among the points the marks stand for.
+
+**Filters.** `seriesId` and `part` keep some of the marks, so a chart can style or stack its
+layers apart. `selected` and `hovered` render only those marks: that is how a layout painted on a
+canvas shows its selection and its hover in the DOM, over the canvas.
+
+```tsx
+<Chart.Marks part={null} />
+<Chart.Marks part="outlier" className="outliers" />
+<Chart.Marks selected className="selected-marks" />
+<Chart.Marks hovered className="hovered-mark" />
+```
+
+**During a gesture.** When the layout expresses its viewport as a transform, a zoom or a pan
+does not render the marks again: the marks drawn at rest stay, the layer takes one `transform`
+that follows the viewport, and the marks are drawn again when the gesture rests. The `selected`
+and `hovered` layers are always drawn in place.
+
+**Large sets.** An element per mark is right for hundreds or a few thousand marks. Past that,
+paint them with [`ChartMarksCanvas`](/docs/api/painter-components#chartmarkscanvas) or
+[`ChartMarksWebgl`](/docs/api/painter-components#chartmarkswebgl) and keep `Chart.Marks selected`
+and `Chart.Marks hovered` over the canvas.
+
+### Props
+
+`ChartMarksProps<T>` extends the [common props](/docs/api/root#common-props) and the attributes
+of a `g`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | every series | only this series' marks |
+| `part` | `string \| null` | every part | only the marks of this part (`"volume"`, `"outlier"`); `null`: only the marks that name no part |
+| `selected` | `boolean` | `false` | only the selected marks: the main mark of each selected point |
+| `hovered` | `boolean` | `false` | only the hovered mark |
+| `children` | `(mark: Mark) => ReactNode` | a bare `Chart.Mark` | called per mark. Pass a stable function, declared at module level or with `useCallback`: a mark is then rendered again only when it changes |
+
+With `hovered` or `selected`, the `seriesId` and `part` filters are not applied.
+
+A `Mark` is what the layout placed:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `string` | the series of the point it stands for |
+| `index` | `number` | the point's index in the series' data |
+| `shape` | `MarkShape` | its geometry, in the pixels of the plot's element: an arc, a rect, a circle, a polygon, a polyline, a ribbon, a candle or a box |
+| `x`, `y` | `number` | its anchor: where the focus indicator and the tooltip go |
+| `value` | `number` | its value: what a tooltip says and a colour scale reads |
+| `part` | `string \| undefined` | the part of its series it draws, when a point has several marks |
+| `depth` | `number \| undefined` | its depth in a hierarchy (the root's children are 1) |
+| `tone` | `number \| undefined` | its value on a sequential colour scale, from 0 to 1, when the layout colours by value |
+| `fields` | `{ [name: string]: number } \| undefined` | more named values, for the tooltip and the announcement |
+
+### State
+
+`ChartMarksState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `count` | `number` | how many marks the layer draws |
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"marks"` |
+| `transform` | during a zoom, a pan or a drag the layout took: the one transform that follows the viewport |
+
+## Chart.Mark
+
+One mark as a `path`: a slice, a bar, a cell, a node, a link, a region. The core writes its `d`
+from the mark's shape; its look is yours.
+
+```tsx
+<Chart.Mark mark={mark} className="mark" />
+```
+
+A polygon is filled with `fill-rule="evenodd"`, so its inner rings are holes, as the canvas and
+WebGL painters fill it. It is an attribute: a class can override it.
+
+### Props
+
+`ChartMarkProps` extends the [common props](/docs/api/root#common-props) and the attributes of a
+`path`, except `d`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `mark` | `Mark` | required | the mark, as `Chart.Marks` gives it |
+
+### State
+
+`ChartMarkState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `mark` | `Mark` | the mark |
+| `selected` | `boolean` | its point is selected |
+| `hovered` | `boolean` | the pointer is over it |
+| `focused` | `boolean` | its point is the keyboard's focused point |
+
+```tsx title="toned-mark.tsx"
+import { Chart, type ChartMarkState, type Mark } from "@fragiola/charts-react";
+
+// a class per tone step, for a layout that colours by value
+const markClass = (state: ChartMarkState) =>
+    `cell cell-${Math.round((state.mark.tone ?? 0) * 4)}`;
+
+export const drawCell = (mark: Mark) => (
+    <Chart.Mark mark={mark} className={markClass} />
+);
+```
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"mark"` |
+| `data-series-id` | its series' id |
+| `data-index` | its point's index in the series' data |
+| `data-shape` | the shape's type: `"arc"`, `"rect"`, `"circle"`, `"polygon"`, `"polyline"`, `"ribbon"`, `"candle"` or `"box"` |
+| `data-part` | the part it draws, when it names one |
+| `data-depth` | its depth in a hierarchy, when it has one |
+| `data-selected` | present while its point is selected |
+| `data-hovered` | present while the pointer is over it |
+| `data-focused` | present while its point is the keyboard's focused point |
+
+## Chart.Guides
+
+A `g` with one `Chart.Guide`, or what your function returns, per guide of the layout. A guide is
+what a layout draws around its marks that stands for no data point: a radar's rings and spokes, a
+gauge's bands, a baseline, a tick.
+
+```tsx title="labelled-guides.tsx"
+import { Chart, type Guide } from "@fragiola/charts-react";
+
+const number = new Intl.NumberFormat("en");
+
+// a guide gives the place for its label; the text is yours
+const ring = (guide: Guide) => (
+    <>
+        <Chart.Guide guide={guide} className="ring" />
+        <text x={guide.x} y={guide.y} className="ring-label">
+            {number.format(guide.value)}
+        </text>
+    </>
+);
+
+export function Rings() {
+    return (
+        <>
+            <Chart.Guides kind="spoke" className="spokes" />
+            <Chart.Guides kind="ring">{ring}</Chart.Guides>
+        </>
+    );
+}
+```
+
+Like `Chart.Marks`, the layer follows a zoom or a pan with one `transform` when the layout has
+one, and draws the guides again at rest.
+
+### Props
+
+`ChartGuidesProps` extends the [common props](/docs/api/root#common-props) and the attributes of
+a `g`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `kind` | `string` | every kind | only the guides of this kind (`"ring"`, `"spoke"`, …): the layout names them |
+| `children` | `(guide: Guide) => ReactNode` | a bare `Chart.Guide` | called per guide. Its labels are yours |
+
+A `Guide` has a `kind`, an `index` among the guides of its kind, a `shape`, the place for a label
+(`x`, `y`), the `value` it marks, and the `seriesId` it belongs to when it has one.
+
+### State
+
+`ChartGuidesState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `count` | `number` | how many guides the layer draws |
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"guides"` |
+| `transform` | during a zoom, a pan or a drag the layout took: the one transform that follows the viewport |
+
+## Chart.Guide
+
+One guide as a `path`. It is unstyled: a ring or a spoke needs a stroke and `fill: none` from
+your CSS.
+
+```tsx
+<Chart.Guide guide={guide} className="guide" />
+```
+
+### Props
+
+`ChartGuideProps` extends the [common props](/docs/api/root#common-props) and the attributes of a
+`path`, except `d`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `guide` | `Guide` | required | the guide, as `Chart.Guides` gives it |
+
+### State
+
+`ChartGuideState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `guide` | `Guide` | the guide |
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"guide"` |
+| `data-kind` | the guide's kind, as the layout names it |
+| `data-index` | its index among the guides of its kind |
+| `data-series-id` | the series it belongs to, when it has one |
+
+For your own elements over a layout (a label in the middle of a ring, a legend from the marks),
+[`useChartLayout`](/docs/api/hooks#usechartlayout) gives the marks, the guides and the frame the
+layout drew in.

@@ -21,8 +21,8 @@ and Flow (`../flow`: a viewport as a transform, pan and zoom gestures).
 | `packages/react` | `@fragiola/charts-react` | the `Chart.*` primitives over the core's view (with the keyboard parts: focus indicator, live region, data table), the part hooks, and the whole core re-exported; the painter components at `/canvas`, `/webgl`, `/worker` | the core; peers `react`, `react-dom` (^19) |
 | `fixtures/datasets` | `charts-datasets` (private) | seeded synthetic data: random walks, clustered scatter (300 k to 10 M points), small categorical sets | none |
 | `apps/playground` | private | the dev app (`pnpm dev`): scenarios at `/<scenario>`, and its Playwright suite (`e2e/`: behaviour, contract, alignment, accessibility) | the packages, the datasets |
-| `apps/perf` | private, local only | the same scenarios in ECharts, ECharts GL and uPlot, and the performance harness (presented frames read from a Chromium trace); never in CI | the baseline libraries, as its devDependencies only |
-| `examples/shared`, `examples/react`, `site` | private | the examples (metadata, five themes, embed protocol, shared Playwright specs), the React embed app, and the pages exported for fragiola.com | |
+| `apps/perf` | private, local only | the same scenarios in ECharts, ECharts GL, uPlot, lightweight-charts and Recharts, and the performance harness (presented frames read from a Chromium trace); never in CI | the baseline libraries, as its devDependencies only |
+| `examples/shared`, `examples/react`, `site` | private | the examples (metadata in six levels, five themes, embed protocol, shared Playwright specs and the golden screenshots, which are made and compared only in CI's Playwright image), the React embed app, and the pages exported for fragiola.com | |
 
 ## Non-negotiable rules
 
@@ -47,8 +47,10 @@ an implementation detail. The decisions behind them are in [`docs/decisions.md`]
    - no global `document`, `window`, `requestAnimationFrame`, `ResizeObserver` (only through an
      injected host or the root's `ownerDocument.defaultView`);
    - style written only in `src/engine/structural-style.ts`, and only the properties it pins;
-   - no `any` in exported declarations;
-   - no CSS class names, no text.
+   - no `any` in exported declarations.
+
+   The core also writes no CSS class name and no text: that is held by the contract tests of
+   rule 4 (the adapter's unit contract and the playground's contract e2e), not by the guard.
 4. **The headless primitive contract** (`../guidelines/components/primitives.md`):
    - one namespace (`Chart.*`) and part hooks (`{ state, props }`);
    - `render`, never `asChild`; `ref` as a prop; forwarded props, internal handlers first;
@@ -116,8 +118,9 @@ no-copy rule below (its `AGENTS.md`, rule 6).
   probes.
 
 Code reused from another Fragiola project carries the header
-`// From <Project> (fragiola/<repo>, <path>), same author and licence.` (the time-zone math is
-Calendar's, the layout check Dockable's).
+`// From <Project> (fragiola/<repo>, <path>), same author and licence.` (the time-zone math and
+`typedChart` are Calendar's; the layout check, `merge-props`, `use-render` and `check-package` are
+Dockable's; the examples and site infrastructure is Pivot Table's, Query Builder's and Calendar's).
 
 **The references are read-only behaviour references** under `../references/`. Their features,
 behaviour, edge cases and tests are studied. **Nothing is copied from them**: no code, no files,
@@ -156,12 +159,12 @@ the root of a package's `src/`.
   (`createLinearScale` → `create-linear-scale.ts`, `ChartLine` → `chart-line.tsx`). Tool suffixes
   stay (`.test.ts`, `.perf.ts`, `.config.ts`).
 - **A package's `src/` is never flat.** Its root holds only its entries (`index.ts`, `parts.ts`,
-  `canvas.ts`, `webgl.ts`, `worker.ts`).
+  `canvas.ts`, `webgl.ts`, `worker.ts`, `format.ts`).
 
   | workspace | folders |
   | --- | --- |
-  | `core` | one per domain: `scale/`, `tick/`, `time-zone/`, `downsample/`, `transform/`, `geometry/`, `hit/`, `data/`, `defaults/`, `format/`, `model/`, `commands/`, `schema/`, `engine/`, `keyboard/`, `navigation/`, `density/`, `coord/`, `marks/`, `canvas/`, `webgl/`, `worker/` |
-  | `react` | `components/`, `hooks/`, `utils/`, `canvas/`, `webgl/`, `worker/`; the namespace in `parts.ts` |
+  | `core` | one per domain: `scale/`, `tick/`, `time-zone/`, `downsample/`, `curve/`, `stack/`, `table/`, `transform/`, `geometry/`, `hit/`, `data/`, `defaults/`, `format/`, `model/`, `commands/`, `schema/`, `engine/`, `keyboard/`, `navigation/`, `density/`, `coord/`, `marks/`, `canvas/`, `webgl/`, `worker/` |
+  | `react` | `components/`, `hooks/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; the namespace in `parts.ts` |
 
 - **One public function, component or hook per file**, with its types beside it. Functions used
   only together may share a file.
@@ -186,14 +189,14 @@ caches go under `~/.cache`. The machine is shared: stop only your own processes,
 
 | script | does |
 | --- | --- |
-| `pnpm check` / `check:fix` | Biome lint and format, then `check:layout` |
+| `pnpm check` / `check:fix` | Biome lint and format, then `check:layout`, `check:schemas` and `check:commands` (the published schema files and the generated commands page are current; `pnpm generate:schemas` / `generate:commands` rewrite them) |
 | `pnpm typecheck` | every workspace's TypeScript |
 | `pnpm test` | Vitest: the repository's own tests and every workspace's |
 | `pnpm build` | the packages (tsdown) and the apps, then `scripts/check-dts.ts` |
 | `pnpm check:package` | pack, check `exports`, `publint`, `attw --profile esm-only`, smoke-install the tarballs in a scratch app |
 | `pnpm e2e` | Playwright against production builds of the playground and the examples app |
 | `pnpm dev` | the playground |
-| `pnpm site:export` / `site:dev` | the pages and embeds for fragiola.com (dev port 5201) |
+| `pnpm site:export --base <path> --out <dir>` / `site:dev` | the pages and embeds for fragiola.com (dev port 5201) |
 | `pnpm changeset` / `release:version` | Changesets; the packages are one `fixed` group |
 | `pnpm size`, `pnpm bench` | reports, never gates (they rewrite JSON under `docs/reports/data`: commit it only with a report) |
 | `pnpm perf`, `pnpm perf:profile` | the performance harness and V8 profiles → `docs/reports/data/`; local only, reports. `pnpm perf <scenario>` narrows a run (no `--`: it would run everything); a narrowed run writes `<scenario>.partial.json`, untracked |
@@ -204,16 +207,19 @@ caches go under `~/.cache`. The machine is shared: stop only your own processes,
 ## CI
 
 `.github/workflows/ci.yml` (`../guidelines/repository.md#ci`) runs on pull requests and on a
-manual run: Checks (`check`, `typecheck`, `test`, `build`, with `size` and `bench` as reports),
+manual run: Checks (`check`, `typecheck`, `test`, `build`),
 Package, Changesets, Changes (only the E2E suites a change can affect), E2E in
 `mcr.microsoft.com/playwright:v<version>-noble` (the exact pinned `@playwright/test`; no
-`playwright install`), Site export. The perf scripts never run in CI.
+`playwright install`), Site export. The `size`, `bench` and perf scripts never run in CI (a guard test).
 
 ## What needs a person
 
 - The screen reader pass (NVDA, VoiceOver, TalkBack): [`docs/screen-reader-pass.md`](docs/screen-reader-pass.md).
 - Touch on real devices: [`docs/touch-devices-pass.md`](docs/touch-devices-pass.md).
 - The real-GPU performance run: [`docs/perf-gpu.md`](docs/perf-gpu.md).
+
+[`docs/reports/final-v1.md`](docs/reports/final-v1.md) maps every guarantee of v1 to its test and lists what
+comes after the maintainer validates the library (the release workflow, npm, the www registration).
 
 Known gaps are tracked locally in `~/organizations/fragiola/todo/charts.md`, never on a public
 page.

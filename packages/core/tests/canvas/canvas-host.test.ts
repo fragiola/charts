@@ -120,6 +120,63 @@ describe("the canvas host of an element's window", () => {
         expect(page.armed()).toEqual([]);
     });
 
+    it("calls back when a theme attribute changes on the root, on the canvas or on one of its ancestors", () => {
+        const page = fakeWindow(1);
+        const observed = new Map<unknown, readonly string[]>();
+        let deliver: (() => void) | undefined;
+        class Observer {
+            constructor(callback: () => void) {
+                deliver = callback;
+            }
+            observe(target: unknown, options: { attributeFilter: string[] }) {
+                observed.set(target, options.attributeFilter);
+            }
+            disconnect() {
+                observed.clear();
+            }
+        }
+        // html > body > section[data-theme] > #shadow-root > div > canvas
+        const node = (name: string, parent: object | null, host?: object) => ({
+            name,
+            nodeType: name === "#shadow-root" ? 11 : 1,
+            parentNode: parent,
+            ...(host ? { host } : {}),
+        });
+        const html = node("html", null);
+        const body = node("body", html);
+        const section = node("section", body);
+        const shadow = node("#shadow-root", null, section);
+        const wrapper = node("div", shadow);
+        const canvas = {
+            ...node("canvas", wrapper),
+            ownerDocument: {
+                defaultView: { ...page.view, MutationObserver: Observer },
+                documentElement: html,
+            },
+        };
+        let changes = 0;
+        const stop = canvasHostOf(canvas as unknown as Element).observeTheme(
+            () => {
+                changes += 1;
+            },
+        );
+        const names = [...observed.keys()].map(
+            (target) => (target as { name: string }).name,
+        );
+        // elements only, through a shadow root to its host, up to the root
+        expect(names.sort()).toEqual(
+            ["body", "canvas", "div", "html", "section"].sort(),
+        );
+        // the root's inline style is a theme's; an ancestor's is written by a drag or a resize
+        expect(observed.get(html)).toEqual(["data-theme", "class", "style"]);
+        expect(observed.get(section)).toEqual(["data-theme", "class"]);
+        expect(observed.get(canvas)).toEqual(["data-theme", "class"]);
+        deliver?.();
+        expect(changes).toBe(1);
+        stop();
+        expect(observed.size).toBe(0);
+    });
+
     it("observes the canvas' device pixel box through its own window's ResizeObserver", () => {
         const page = fakeWindow(1.5);
         const observed: { target: unknown; options: unknown }[] = [];

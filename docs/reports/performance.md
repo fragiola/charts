@@ -19,7 +19,9 @@ The canvas pans in two modes at 4×, the `line-10m` pan's p95 and the `scatter-3
 [Issue #13's section](#epic-16-issue-13-three-open-causes-of-the-canvas-painter-each-looked-at-once).
 The whole cartesian matrix rerun beside ECharts, uPlot and lightweight-charts, bars at volume, and the WebGL line's level of detail:
 [Issue #15's section](#epic-16-issue-15-the-cartesian-matrix-bars-at-volume-and-the-webgl-lines-levels);
-it is the newest verdict, and [which renderer when](#which-renderer-when) is written from it.
+it is the newest full verdict, and [which renderer when](#which-renderer-when) is written from it.
+What v1's last Issue ran again on the final code, and what it carried over:
+[the final rerun](#epic-25-issue-24-the-final-rerun-narrowed).
 
 - **Q7 — partly** (Epic C; Epic E turned its 11 worse cases at 5 M and 10 M to better or equal on
   the CPU paths, leaving A, D and E, and WebGL on a GPU open). Up to 1 M points Fragiola's best renderer is **better or equal** than the best
@@ -40,6 +42,106 @@ it is the newest verdict, and [which renderer when](#which-renderer-when) is wri
   so every WebGL number here is SwiftShader, a software rasterizer: 0.4–17 fps for Fragiola's
   WebGL painter, 0.1–3.1 fps for ECharts GL. On a real GPU a WebGL frame costs the CPU next to
   nothing (it is uniforms), so the WebGL rows say nothing about WebGL on users' machines.
+
+## Epic #25, Issue #24: the final rerun, narrowed
+
+The last Issue of v1 measured again what the Epics after the matrix above could have changed for
+the cartesian marks (the React parts of Epic #19, the keyboard layer, the table and the cue tokens
+of Epic #22, the API cleanup of Epic #25), and carried the rest over. `pnpm perf …` on 9 December
+2026, working tree on `93747a3`, same machine and method as the section below: headless Chromium
+159 on SwiftShader, unthrottled and at 4× CPU, 5 s per run, alone on the machine. **Every number
+is software, and a report: nothing in the repository asserts one of them.** `pnpm perf:gpu` was
+not run (it is the maintainer's: [perf-gpu.md](../perf-gpu.md)).
+
+### What ran, and what is carried over
+
+| run | scenarios | repeats | took |
+| --- | --- | --- | --- |
+| 1 | `line-1m`, `scatter-300k`, `streaming`, `streaming-tail` | 2 | 51 min |
+| 2 | `bars-2k` | 2 | 5 min |
+| 3 | the small pages: `bars-composition`, `a11y-line`, `a11y-scatter`, `ai-driven`, `cross-filter`, `undo`, `url-state`, `custom-render`, `synced-charts`, `live-feed`, `scatter-1m-worker`, `hybrid-alignment` | 1 | 20 min |
+
+- **Rerun:** one scenario per mark and painter path that the later Epics touched: lines in SVG at
+  a million points, scatter on every painter at 300 k, bars at 2 000, the append path in both
+  views, and every page built from the React parts. Their JSON under [`data/`](data/) is this
+  run's.
+- **Carried over from the run of the section below** (Issue #15, working tree on `acc22cf`),
+  untouched: `bars-20k`, `gpu-marks`, `line-1m-area`, `line-1m-canvas`, `line-10m`, `scatter-1m`,
+  `scatter-5m`, `scatter-10m`. Nothing merged since changes the painters or the engine paths they
+  measure; their rows in the matrix below stand as they are.
+- **Carried over from earlier still:** `hover-crosshair` (Issue #11), `model-api`, the CPU
+  profiles.
+- **Not run:** every real-GPU run.
+
+### What changed in the rerun's rows
+
+By the [comparison rule](#the-comparison-rule), `node scripts/perf-matrix.ts --all <the 17
+files>`: 128 cases, **six worse**, as in the earlier run of the same files; five of the six are
+the same cases.
+
+| scenario | case | CPU | Fragiola | best other | earlier run |
+| --- | --- | --- | --- | --- | --- |
+| `line-1m` | hover | 1× | 2 dropped (SVG) | 0 dropped (uPlot) | worse, 2 against 0 |
+| `bars-2k` | hover | 1× | 11.5 dropped (SVG) | 0 dropped (ECharts) | worse, 14 against 0 |
+| `bars-2k` | hover | 4× | 43 dropped (canvas) | 0 dropped (ECharts) | worse, 33 against 0 |
+| `streaming` | stream | 1× | 10 fps, 30–43 dropped (SVG) | 10 fps (uPlot) | worse, the same way |
+| `streaming-tail` | first render | 4× | 1 043 ms (SVG) | 342 ms (uPlot) | worse, 1 026 against 335 |
+| `streaming-tail` | stream | 1× | 10 fps (SVG) | 10 fps (uPlot) | not worse |
+
+- `line-1m` first render at 4× left the list (831 ms against uPlot's 784; it was 823 against 783,
+  inside the rule's margin both times: the two runs differ by less than the rule can tell).
+- `streaming-tail` at 1× entered it with both sides at 10 presented frames a second, every tick
+  shown: with both at the feed's rate the rule falls back to the spread of two runs, which is
+  noise here. The table below has the frames.
+- Everything else moved inside the spread of the runs: zoom and pan on `line-1m` (57.9 and 29.0
+  fps on a wheel zoom at 1× and 4×, 57.5 and 29.9 before), `scatter-300k` (58.4 and 57.7 on a
+  wheel zoom, 58.3 and 57.8 before), `bars-2k` (58.3 and 44.9, 58.3 and 45.0 before), and the
+  small pages. **Nothing the later Epics added shows in a frame.** The hover rows of `bars-2k`
+  are the open cause the section below names (dropped compositor frames over many rectangles),
+  unchanged.
+
+### Streaming, again
+
+`pnpm perf streaming.perf` in run 1 ([streaming.json](data/streaming.json),
+[streaming-tail.json](data/streaming-tail.json)): the same pages and feed as
+[the streaming section](#streaming-dataappend-beside-uplot-lightweight-charts-and-echarts) (a
+line of 1 M points, 100 more every 100 ms, the window sliding), two runs a side. Ten presented
+frames a second is every tick shown.
+
+**`streaming`: the whole 1 M in view**
+
+| | CPU | presented fps (2 runs) | frame p95, ms | dropped frames | first render, ms | heap, MB |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fragiola (SVG) | 1× | 9.98 / 9.98 | 114–115 | 30–43 | 144 | 15 |
+| uPlot | 1× | 9.99 / 9.99 | 125–129 | 72 | 155 | 22 |
+| lightweight-charts | 1× | 0.90 / 0.84 | 1 234–1 428 | 331–352 | 2 007 | 1 635 |
+| ECharts | 1× | 3.03 / 3.19 | 352–368 | 301–304 | 810 | 146 |
+| Fragiola (SVG) | 4× | 9.99 / 9.99 | 101 | 0 | 1 054 | 25 |
+| uPlot | 4× | 9.99 / 9.99 | 102 | 104–153 | 379 | 29 |
+| lightweight-charts | 4× | 0.19 / 0.18 | 5 294–5 502 | 600 | 6 997 | 689 |
+| ECharts | 4× | 0.71 / 0.72 | 1 397–1 404 | 327–335 | 3 408 | 115 |
+
+**`streaming-tail`: the last 2 000 points in view, following**
+
+| | CPU | presented fps (2 runs) | frame p95, ms | dropped frames | first render, ms | heap, MB |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fragiola (SVG) | 1× | 9.98 / 9.98 | 105–107 | 0 | 127 | 15 |
+| uPlot | 1× | 9.99 / 9.99 | 103–112 | 0–51 | 140 | 15 |
+| lightweight-charts | 1× | 0.75 / 1.07 | 1 217–1 349 | 332–393 | 2 000 | 1 060 |
+| ECharts | 1× | 3.03 / 3.15 | 365–401 | 302–308 | 835 | 133 |
+| Fragiola (SVG) | 4× | 9.99 / 9.99 | 101–112 | 0 | 1 043 | 141 |
+| uPlot | 4× | 9.99 / 9.99 | 101–102 | 0 | 342 | 26 |
+| lightweight-charts | 4× | 0.19 / 0.22 | 4 664–5 416 | 551–594 | 6 527 | 1 166 |
+| ECharts | 4× | 0.70 / 0.71 | 1 413–1 433 | 332–338 | 3 173 | 103 |
+
+- **Fragiola and uPlot show every tick** in both views, at 1× and 4×, as on 8 December;
+  lightweight-charts and ECharts do not at this size, for the reasons that section gives.
+- **The first render at 4× is the one row that differs from 8 December** (1 054 and 1 043 ms
+  against 368 and 412 then). It is not new in this run: the run of Issue #15 had it (1 029 and
+  1 026 ms), and its table of worse rows names it: the first load at 4× is slow, the warm ones
+  are not, and it was not looked at. It stays open, and it is the `streaming-tail` row above.
+- The dropped frames with the whole window in view at 1× are the vsyncs counted while a tick's
+  frame is rastered in software (about 42 ms a frame), as before: every tick is presented.
 
 ## Epic #16, Issue #15: the cartesian matrix, bars at volume, and the WebGL line's levels
 

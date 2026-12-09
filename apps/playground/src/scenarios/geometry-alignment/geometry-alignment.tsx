@@ -422,9 +422,12 @@ const CANVAS_COLORS =
 /**
  * `?look=`: the painter's layer in other colours, for the tests of what a painter does with a
  * token. `theme`: the app's palette (system colours under forced colours); `translucent`: a wide
- * half-transparent stroke, whose joins must not show.
+ * half-transparent stroke, whose joins must not show; `inherited`: no colour token at all, so the
+ * marks take the text colour the layer inherits.
  */
 const LOOKS: Record<string, string> = {
+    inherited:
+        "[--charts-line-width:2] [--charts-area-opacity:1] [--charts-point-size:6]",
     theme: "[--charts-series-one-color:var(--palette-series-1)] [--charts-series-two-color:var(--palette-series-2)] [--charts-series-three-color:var(--palette-series-3)] [--charts-line-width:2] [--charts-area-opacity:1] [--charts-point-size:6]",
     translucent:
         "[--charts-color:rgb(255_0_0/0.5)] [--charts-line-width:8] [--charts-area-opacity:1] [--charts-bar-opacity:1] [--charts-point-size:6]",

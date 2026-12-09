@@ -240,8 +240,8 @@ async function mdxProblem(source: string): Promise<string | undefined> {
 
 describe("the MDX pages", () => {
     it("every page under site/docs compiles", async () => {
-        // the landing, the three Getting started pages and the generated command reference
-        expect(site.pages.size).toBe(5);
+        // the landing and every page of the sidebar
+        expect(site.pages.size).toBeGreaterThan(55);
         for (const [path, source] of site.pages) {
             expect(await mdxProblem(source), `${path}.mdx`).toBeUndefined();
         }
@@ -508,13 +508,15 @@ describe("the landing", () => {
 });
 
 describe("the sidebar", () => {
-    // Dockable's information architecture (guidelines docs/site.md) has Concepts, Guides and the
-    // rest of the API section too: they come with the documentation Epic (#25). The command
-    // reference is here already, generated from the registry (`pnpm generate:commands`).
-    it("has Getting started, the generated API reference and More", () => {
+    // The information architecture of the guidelines (docs/site.md), Dockable's: Getting started,
+    // Concepts, Guides, the API of the primitives, the API of the core, More.
+    it("follows the guidelines' sections, and ends with the issues link", () => {
         expect(site.config.sections.map((section) => section.label)).toEqual([
             "Getting started",
-            "API",
+            "Concepts",
+            "Guides",
+            "API: primitives (@fragiola/charts-react)",
+            "API: core (@fragiola/charts)",
             "More",
         ]);
         const more = site.config.sections.at(-1)?.pages ?? [];
@@ -527,18 +529,47 @@ describe("the sidebar", () => {
         ]);
     });
 
-    it("lists the Epic's pages", () => {
+    it("lists every page exactly once, and nothing that is not a page", () => {
         const paths = site.config.sections.flatMap((section) =>
             section.pages.flatMap((entry) =>
                 "path" in entry ? [entry.path] : [],
             ),
         );
-        expect(paths).toEqual([
+        expect(paths.length).toBeGreaterThan(55);
+        expect(new Set(paths).size).toBe(paths.length);
+        expect([...paths].sort()).toEqual(
+            [...site.pages.keys()].filter((path) => path !== "index").sort(),
+        );
+    });
+
+    it("starts with the pages a first user needs, in the guidelines' order", () => {
+        expect(
+            site.config.sections[0]?.pages.map((entry) =>
+                "path" in entry ? entry.path : "",
+            ),
+        ).toEqual([
             "getting-started/introduction",
             "getting-started/installation",
             "getting-started/first-chart",
-            "api/commands",
+            "getting-started/sizing",
+            "getting-started/accessible-names",
         ]);
+    });
+
+    it("has the guides the Issue names: accessibility, and AI and automation", () => {
+        for (const path of [
+            "guides/keyboard",
+            "guides/data-table",
+            "guides/forced-colors-and-reduced-motion",
+            "guides/large-data",
+            "guides/ai-and-automation",
+        ]) {
+            expect(site.pages.has(path), path).toBe(true);
+        }
+        // the renderer is the app's choice: the page that helps choose says so
+        expect(site.pages.get("guides/large-data")).toMatch(
+            /never switches renderer/,
+        );
     });
 
     it("says the one package on the installation page", () => {

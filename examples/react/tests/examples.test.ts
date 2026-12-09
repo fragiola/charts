@@ -68,7 +68,13 @@ const ALLOWED = [
 const SITE_FILES = [/\.generated\.ts$/, /\.md$/, /\.css$/];
 
 /** What `_kit/` may hold: demo content and app logic, never a chart assembly or a style layer. */
-const KIT_FILES = ["announce.ts", "data.ts", "format.ts"];
+const KIT_FILES = [
+    "announce.ts",
+    "data.ts",
+    "format.ts",
+    "undo.ts",
+    "url-state.ts",
+];
 
 /**
  * Where an example's `.tsx` styles itself instead of reading `styles.ts`: a class string on a

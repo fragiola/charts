@@ -6,10 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chart } from "../src/index.ts";
 import {
     ChartWorkerCanvas,
+    type WorkerPainter,
     type WorkerPainterHost,
     type WorkerPort,
 } from "../src/worker.ts";
-import { createData, fakeHost, LINES } from "./fixtures/chart.tsx";
+import { BARS, createData, fakeHost, LINES } from "./fixtures/chart.tsx";
 
 afterEach(() => {
     cleanup();
@@ -82,5 +83,42 @@ describe("ChartWorkerCanvas (@fragiola/charts-react/worker)", () => {
             vi.runAllTimers();
         });
         expect(counts).toEqual({ transfers: 1, started: 1, stopped: 1 });
+    });
+
+    it("follows a new chart under the mounted root: a new canvas goes to a new worker", () => {
+        vi.useFakeTimers();
+        const { counts, worker } = workers();
+        const data = createData();
+        const painter: { current: WorkerPainter | null } = { current: null };
+        const chart = (document: typeof LINES) => (
+            <Chart.Root document={document} data={data} host={fakeHost()}>
+                <ChartWorkerCanvas
+                    worker={worker}
+                    host={host}
+                    painterRef={painter}
+                />
+            </Chart.Root>
+        );
+        const { rerender, container } = render(chart(LINES));
+        act(() => {
+            vi.runAllTimers();
+        });
+        const first = painter.current;
+        const canvas = container.querySelector("canvas");
+        expect(first?.get("unsupported")).toEqual([]);
+
+        // another document: `Chart.Root` makes another model and engine
+        rerender(chart(BARS));
+        act(() => {
+            vi.runAllTimers();
+        });
+        expect(painter.current).not.toBe(first);
+        // the painter reads the chart shown now: its bars are another renderer's
+        expect(
+            painter.current?.get("unsupported").map((entry) => entry.seriesId),
+        ).toEqual(["p", "q"]);
+        // a canvas is handed over once, so the new painter has a new one
+        expect(container.querySelector("canvas")).not.toBe(canvas);
+        expect(counts).toEqual({ transfers: 2, started: 2, stopped: 1 });
     });
 });

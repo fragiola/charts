@@ -8,11 +8,13 @@ import { styles } from "./styles";
 const cells = (row: ChartDataTableRow) => (
     <>
         <th scope="row" className={styles.rowHeader}>
-            {format.day(row.x)}
+            {format.day(row.key)}
         </th>
         {row.cells.map((cell) => (
             <td key={cell.seriesId} className={styles.numericCell}>
-                {cell.index === undefined ? "" : `${format.number(cell.y)} °C`}
+                {cell.index === undefined
+                    ? ""
+                    : `${format.number(cell.value)} °C`}
             </td>
         ))}
     </>

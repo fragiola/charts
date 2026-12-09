@@ -106,7 +106,7 @@ function TooltipElement(
         scope = "point",
         side: wanted = "right",
         align = "center",
-        offset = 8,
+        offset,
         children,
         ...rest
     } = props;
@@ -144,7 +144,8 @@ function TooltipElement(
         bounds: plot,
         side: wanted,
         align,
-        offset,
+        // the gap's default is the core's: one default for the part and the function
+        ...(offset === undefined ? {} : { offset }),
     });
     const state: ChartTooltipState = {
         target,

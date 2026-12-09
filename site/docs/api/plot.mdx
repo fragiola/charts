@@ -1,0 +1,234 @@
+---
+title: Chart.Plot and Chart.Layer
+description: The plot is the svg that takes the pointer and the keyboard and is the chart's one tab stop. A layer is an inert svg for parts drawn under a canvas.
+---
+
+`Chart.Plot` is the `svg` the chart draws in. It covers the whole root, the engine measures it,
+and it is where the pointer and the keyboard meet the chart. `Chart.Layer` is the same `svg`
+without any input, for the SVG parts that go under a canvas. Neither has a colour, a cursor or a
+focus ring of its own: those are your CSS, from the state each one exposes.
+
+Both take the [common props](/docs/api/root#common-props).
+
+## Chart.Plot
+
+The plot holds the SVG parts of the chart: the gridlines, the series, the axes, the crosshair,
+the brush and the focus indicator, stacked in document order.
+
+```tsx title="plot.tsx"
+import { Chart, type ChartPlotState } from "@fragiola/charts-react";
+
+const plotClass = (state: ChartPlotState) =>
+    state.focusVisible ? "plot plot-focus" : "plot";
+
+const drawLine = () => <Chart.Line className="line" />;
+
+export function Plot() {
+    return (
+        <Chart.Plot
+            aria-label="Daily output of the solar farm in 2025"
+            aria-roledescription="line chart"
+            className={plotClass}
+        >
+            <Chart.Gridlines axisId="output" lineClassName="gridline" />
+            <Chart.Series>{drawLine}</Chart.Series>
+            <Chart.Axis axisId="day" />
+            <Chart.Axis axisId="output" />
+            <Chart.FocusIndicator r={6} className="focus" />
+        </Chart.Plot>
+    );
+}
+```
+
+```css title="plot.css"
+.plot {
+    outline: none;
+    cursor: crosshair;
+}
+.plot[data-panning] {
+    cursor: grabbing;
+}
+.plot[data-focus-visible] {
+    outline: 2px solid Highlight;
+}
+```
+
+**The one tab stop.** The plot has `tabIndex={0}` and `role="group"`. The series and the points
+have no element to focus: the keyboard's focus among them is model state, at one of three levels
+(the chart, a series, a point), which `data-focus-level` says, `Chart.FocusIndicator` shows and
+`Chart.LiveRegion` says. Tab and Shift+Tab are never the chart's: they always leave it. Tab order
+is document order: the plot, then the tab stops inside it (the brush's handles), then what you
+render after it (the legend's items, the data table).
+
+**The name.** The plot's accessible name and role description are your text: give it an
+`aria-label` (or `aria-labelledby`) and an `aria-roledescription` in your language. Pass another
+`role` when your screen reader testing asks for one. See
+[Accessible names](/docs/getting-started/accessible-names).
+
+### Props
+
+`ChartPlotProps` extends the [common props](/docs/api/root#common-props) and the attributes of an
+`svg`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | none | the SVG parts of the chart, and any SVG of your own |
+
+### State
+
+`ChartPlotState`, passed to the plot's `render`, `className` and `style` functions.
+
+| field | type | description |
+| --- | --- | --- |
+| `zoomed` | `boolean` | an axis is zoomed or panned away from its full extent |
+| `panning` | `boolean` | a pan drag is under way |
+| `brushing` | `boolean` | a brush drag is under way |
+| `zooming` | `boolean` | a wheel or pinch zoom is under way |
+| `hovering` | `boolean` | the pointer is over the plot |
+| `focused` | `boolean` | the plot has the DOM focus |
+| `focusVisible` | `boolean` | it has the focus from the keyboard: `:focus-visible`, or a key pressed after a click |
+| `focusLevel` | `"chart" \| "series" \| "point"` | how deep the keyboard's focus is inside the plot: on the chart itself, on a series, or on a point |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"plot"` |
+| `data-zoomed` | present while an axis is zoomed or panned away from its full extent |
+| `data-hovering` | present while the pointer is over the plot |
+| `data-focused` | present while the plot has the DOM focus |
+| `data-focus-visible` | present while it has the focus from the keyboard |
+| `data-focus-level` | `"chart"`, `"series"` or `"point"` |
+| `data-panning` | present during a pan drag |
+| `data-brushing` | present during a brush drag |
+| `data-zooming` | present during a wheel or pinch zoom |
+| `role` | `"group"`, unless you pass another |
+| `tabIndex` | `0`, unless you pass another |
+| `aria-label`, `aria-roledescription` | none of its own: pass yours |
+
+The plot also renders a `defs` element (`data-charts-part="defs"`) with the clip path of the plot
+area (`"plot-clip"`, around a `rect` that is `"plot-clip-rect"`). `Chart.Series` and
+`Chart.SelectedPoints` clip to it, so a zoomed line stops at the plot area's edge and never runs
+over the axes.
+
+### Structural style
+
+`position: absolute`, `inset: 0`, `width: 100%`, `height: 100%` and `overflow: hidden`: the plot
+covers the root. The engine writes its `touch-action` (the `touchAction` prop of
+[`Chart.Root`](/docs/api/root#chartroot)). These keys win over your `style`.
+
+### Gestures and commands
+
+The engine listens on the plot's element. Every gesture ends in a command on the model, so
+middleware sees it, and undo and persistence record it like any other change.
+
+| gesture | what it does | command |
+| --- | --- | --- |
+| Wheel, pinch | zooms the zoom axis around the pointer | `viewport.zoom`, as transient steps while the wheel turns, then one finished command |
+| Drag | pans the zoom axis (with `dragAction="brush"`: brushes) | `viewport.pan`, as transient steps, then one finished command on release |
+| Shift and drag | brushes (with `dragAction="brush"`: pans) | `brush.set`, as transient steps, then one finished command on release |
+| Click on a point | selects it; with Shift, Ctrl or Cmd, adds it to the selection | `selection.set`, `selection.add` |
+| Click on no point | clears the selection | `selection.clear` |
+| Double click | shows the whole range again | `viewport.reset` |
+| Pointer move | hovers the nearest point: the crosshair and the tooltip follow | none: the hover is the engine's view state |
+
+A transient step is a commit with `event.transient` set: undo and persistence usually skip those
+and record the finished one. The axis the gestures act on is `zoomAxisId` of the root, and the
+brush's axes are `brushAxisIds`. See [Zoom, pan and brush](/docs/guides/zoom-pan-brush).
+
+### Keyboard
+
+The plot follows the engine's keymap, which `engine.get("keymap")` gives as data and the `keymap`
+prop of the root changes.
+
+| key | on the chart or a series | on a point |
+| --- | --- | --- |
+| Left, Right | the previous or next series | the previous or next point |
+| Up, Down | the previous or next series | the same place in the previous or next series |
+| Home, End | the first or last series | the first or last point in view |
+| Ctrl+Home, Ctrl+End | the first or last series | the first or last point of the series |
+| Page Up, Page Down | the previous or next series | a tenth of the view back or forward |
+| Enter, Space | opens the series: its points | selects the point, or adds it to the selection |
+| Escape | back to the chart | back to the series |
+
+`+` and `-` zoom, Shift with an arrow pans, and `?` emits the keymap as an announcement record,
+for your app to say or show. The moves run the focus
+commands (`focus.next`, `focus.previous`, `focus.in`, `focus.out`, …), so a script moves the focus
+the same way, and `model.get("focus")` says where it is. See [Keyboard](/docs/guides/keyboard) and
+[Navigation](/docs/api/navigation).
+
+## Chart.Layer
+
+A layer is an `svg` over the whole root, like the plot, that takes no pointer input and is hidden
+from assistive technology. It is for the SVG parts that go **under** a canvas: gridlines, bands,
+anything decorative the painted marks should cover.
+
+The layers of a chart stack in document order. A chart whose marks are painted has three: a
+`Chart.Layer`, then the canvas, then `Chart.Plot` on top, which takes the gestures and holds the
+axes, the crosshair, the brush and the selection over the marks.
+
+```tsx title="layers.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+
+export function Layers() {
+    return (
+        <>
+            <Chart.Layer>
+                <Chart.Gridlines axisId="x" lineClassName="gridline" />
+                <Chart.Gridlines axisId="y" lineClassName="gridline" />
+            </Chart.Layer>
+            <ChartCanvas className="marks" />
+            <Chart.Plot
+                aria-label="Weight against height"
+                aria-roledescription="scatter plot"
+            >
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.SelectedPoints />
+                <Chart.FocusIndicator r={6} />
+            </Chart.Plot>
+        </>
+    );
+}
+```
+
+See [Renderers and layers](/docs/concepts/renderers-and-layers) and the
+[painter components](/docs/api/painter-components#chartcanvas).
+
+### Props
+
+`ChartLayerProps` extends the [common props](/docs/api/root#common-props) and the attributes of
+an `svg`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | none | the SVG parts drawn under the canvas |
+
+### State
+
+`ChartLayerState` is the gesture under way, the `ChartGesture` that
+[`useChartGesture`](/docs/api/hooks#usechartgesture) returns.
+
+| field | type | description |
+| --- | --- | --- |
+| `panning` | `boolean` | a pan drag is under way |
+| `brushing` | `boolean` | a brush drag is under way |
+| `zooming` | `boolean` | a wheel or pinch zoom is under way |
+| `pressing` | `boolean` | a drag that the chart's layout took is under way (`engine.is("pressing")`) |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"layer"` |
+| `aria-hidden` | `true` |
+
+A layer writes no state attribute: style its parts from the root's or the plot's (`data-panning`
+on the root, for example). Like the plot it renders a `defs` with the plot area's clip path, so a
+`Chart.Series` inside a layer is clipped the same way.
+
+### Structural style
+
+`position: absolute`, `inset: 0`, `width: 100%`, `height: 100%`, `overflow: hidden` and
+`pointer-events: none`.

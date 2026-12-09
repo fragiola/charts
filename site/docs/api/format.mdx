@@ -1,0 +1,424 @@
+---
+title: Formats
+description: The opt-in format entry writes tick labels, tooltip values and table cells with Intl, in your locale and the chart's time zone, and nothing else.
+---
+
+A chart computes values; it writes no text. The `/format` entry is the opt-in exception: a few
+functions that turn a tick, a number or an instant into a string through `Intl.NumberFormat` and
+`Intl.DateTimeFormat`, in the locale you name and the chart's time zone. Every character they
+return is `Intl`'s: no word, unit or separator is the library's. The main entries never import
+them, so an app that writes its own labels ships none of this. Which locale, which notation and
+any unit around a number stay yours.
+
+Both packages have the entry. `@fragiola/charts/format` holds the functions;
+`@fragiola/charts-react/format` re-exports them all and adds what renders them: `chartFormat`
+and `ChartAxisTickLabels`.
+
+```ts title="formats.ts"
+import { formatDate, formatNumber, formatNumberTicks } from "@fragiola/charts/format";
+
+formatNumber(1234567.891, { locale: "en" }); // "1,234,567.891"
+formatNumber(1234567.891, { locale: "de" }); // "1.234.567,891"
+formatNumber(1234567.891, { locale: "en", notation: "compact" }); // "1.2M"
+
+formatNumberTicks([0, 0.5, 1, 1.5], { locale: "en" }); // ["0.0", "0.5", "1.0", "1.5"]
+
+const at = Date.UTC(2026, 2, 9, 14, 30);
+formatDate(at, { locale: "en", timeZone: "UTC" }); // "Mar 9, 2026, 2:30 PM"
+formatDate(at, { locale: "en", timeZone: "Asia/Tokyo", unit: "day" }); // "Mar 9, 2026"
+```
+
+The formatters are cached: an `Intl` formatter is built once per locale, zone and options and
+kept, because constructing one costs far more than using it and an axis asks for the same one on
+every frame. Call these functions freely in a render.
+
+## Common options
+
+`FormatOptions` is what every format takes: whose conventions, and which wall clock.
+
+| option | type | description |
+| --- | --- | --- |
+| `locale` | `string \| readonly string[]` | a BCP 47 tag or a list of them; default: the runtime's locale |
+| `timeZone` | `string` | the zone dates are written in: an IANA name or `"UTC"` (the chart's is `model.get("time-zone")`); default, and `"local"`: the runtime's zone |
+
+`NumberNotation` is how a number is written:
+
+| notation | writes | example |
+| --- | --- | --- |
+| `"standard"` | the number in full | `1,234,567.891` |
+| `"compact"` | shortened with the locale's units | `1.2M` |
+| `"percent"` | the value as a share | `0.256` is `25.6%` |
+
+A chart rendered on a server names both `locale` and `timeZone`: the server's are not the
+browser's, and the text would differ when the page hydrates.
+
+## Numbers
+
+### `formatNumber`
+
+```ts
+function formatNumber(value: number, options?: NumberFormatOptions): string;
+```
+
+A value as a tooltip or a data table shows it. A value that is `NaN` (a gap) is an empty string.
+
+`NumberFormatOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `locale` | `string \| readonly string[]` | as in `FormatOptions` |
+| `notation` | `NumberNotation` | default `"standard"` |
+| `maximumFractionDigits` | `number` | default 3 (1 for `"compact"` and `"percent"`) |
+
+### `formatNumberTicks`
+
+```ts
+function formatNumberTicks(values: readonly number[], options?: NumberTickOptions): string[];
+```
+
+The labels of an axis' number ticks, one per value, with just enough fraction digits to tell the
+ticks apart. Ticks are formatted together because the precision belongs to the set: `0.5` beside
+`1` reads as `0.5` and `1.0`.
+
+`NumberTickOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `locale` | `string \| readonly string[]` | as in `FormatOptions` |
+| `notation` | `NumberNotation` | default `"standard"` |
+| `step` | `number` | the step between ticks; default: read from the values |
+
+| notation | digits |
+| --- | --- |
+| `"standard"` | the digits of the step, on every tick (`0.0`, `0.5`, `1.0`). Ticks that are not evenly spaced (a log axis) each take their own (`0.01`, `0.1`, `1`, `10`) |
+| `"percent"` | the same, of the values as shares (`0.125` is `12.5%`) |
+| `"compact"` | the digits each tick needs, up to three (`1K`, `1.5K`, `1.25M`), and more only while two ticks read the same |
+
+### `tickFractionDigits`
+
+```ts
+function tickFractionDigits(step: number): number;
+```
+
+The fraction digits that write a tick step exactly, so two ticks a step apart never read the
+same: 0 for a step of 1 or 500, 1 for 0.5, 2 for 0.25, 3 for 0.001; at most 20. It is what
+`formatNumberTicks` uses, exported for an app that builds its own `Intl.NumberFormat` (a
+currency, a unit) and wants the same precision.
+
+```ts title="numbers.ts"
+import { linearTicks } from "@fragiola/charts";
+import { formatNumberTicks, tickFractionDigits } from "@fragiola/charts/format";
+
+formatNumberTicks([0, 0.25, 0.5], { locale: "en", notation: "percent" });
+// ["0%", "25%", "50%"]
+formatNumberTicks([0, 500_000, 1_000_000, 1_500_000], { locale: "en", notation: "compact" });
+// ["0", "500K", "1M", "1.5M"]
+
+// the app's own formatter, at the precision of the ticks
+const ticks = linearTicks(0, 2, 4); // [0, 0.5, 1, 1.5, 2]
+const digits = tickFractionDigits(0.5); // 1
+const euros = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+});
+export const labels = ticks.map((tick) => euros.format(tick)); // "€0.0", "€0.5", …
+```
+
+## Dates
+
+### `formatDate`
+
+```ts
+function formatDate(value: number, options?: DateFormatOptions): string;
+```
+
+An instant (epoch milliseconds) as a tooltip or a data table shows it: the whole date down to
+`unit`, in the locale and the zone. A value that is not finite (a gap) is an empty string.
+
+`DateFormatOptions` is `FormatOptions` (`locale`, `timeZone`) plus:
+
+| option | type | description |
+| --- | --- | --- |
+| `unit` | `TimeUnit` | how fine the date is written: down to this unit; default `"minute"` |
+
+| unit | writes | example (`en`) |
+| --- | --- | --- |
+| `"year"` | the year | `2026` |
+| `"month"` | the month and the year | `Mar 2026` |
+| `"week"`, `"day"` | the date | `Mar 9, 2026` |
+| `"hour"`, `"minute"` | the date and the time to the minute | `Mar 9, 2026, 2:30 PM` |
+| `"second"` | with seconds | `Mar 9, 2026, 2:30:05 PM` |
+| `"millisecond"` | with seconds and three fraction digits | `Mar 9, 2026, 2:30:05.000 PM` |
+
+### `formatTimeTicks`
+
+```ts
+function formatTimeTicks(
+    values: readonly number[],
+    interval: TimeInterval,
+    options?: FormatOptions,
+): TimeTickLabel[];
+```
+
+The labels of a time axis' ticks, as lines. Each tick says its fine part (the hour, the day), and
+the coarse part it belongs to (the day, the month and year) is said once: on the first tick, and
+where it changes. So an axis of hours reads `12:00 AM / Jan 30`, `12:00 PM`,
+`12:00 AM / Jan 31`, without repeating the day on every tick. `interval` is the one the ticks
+follow: an axis view's `interval`, or the `interval` that `timeTicks` returns
+([Scales and ticks](/docs/api/scales-and-ticks)).
+
+| the interval's unit | first line | second line, where it changes |
+| --- | --- | --- |
+| `millisecond` | minute, second and milliseconds | the date and the time |
+| `second` | the time with seconds | the date |
+| `minute`, `hour` | the time | the date |
+| `day`, `week` | the day of the month | the month and the year |
+| `month` | the month | the year |
+| `year` | the year | none |
+
+`TimeTickLabel`:
+
+| field | type | description |
+| --- | --- | --- |
+| `value` | `number` | the tick's instant (epoch milliseconds) |
+| `lines` | `readonly string[]` | the fine part, then the coarse part when this tick is the first or starts a new one (a new day under the hours, a new year under the months) |
+
+```ts title="time-ticks.ts"
+import { timeTicks } from "@fragiola/charts";
+import { formatTimeTicks } from "@fragiola/charts/format";
+
+const { values, interval } = timeTicks(
+    Date.UTC(2025, 9, 1),
+    Date.UTC(2026, 2, 1),
+    6,
+    "UTC",
+);
+interval; // { unit: "month", step: 1 }
+
+const labels = formatTimeTicks(values, interval, { locale: "en", timeZone: "UTC" });
+labels.map((label) => label.lines);
+// [["Oct", "2025"], ["Nov"], ["Dec"], ["Jan", "2026"], ["Feb"], ["Mar"]]
+if (labels[3]?.lines.length !== 2) throw new Error("the year is said where it changes");
+```
+
+Render the lines one under the other; `Chart.AxisTickLabel` does when it is given `lines`
+([Chart.AxisTickLabel](/docs/api/axis#chartaxisticklabel)).
+
+## An axis of any scale
+
+Two functions take an axis as the engine drew it (an `AxisView`, from the view's `axisBy`) and
+pick the format by its scale, so the same code labels a time, a linear, a log and a band axis.
+
+### `formatAxisTicks`
+
+```ts
+function formatAxisTicks(axis: AxisView, options?: AxisTickOptions): AxisTickLabel[];
+```
+
+The labels of the axis' ticks, one per tick, in order: a time axis' multi-line labels
+(`formatTimeTicks`), a band axis' categories (the app's own strings), a linear or a log axis'
+numbers at the precision of their step (`formatNumberTicks`).
+
+`AxisTickOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `locale` | `string \| readonly string[]` | as in `FormatOptions` |
+| `timeZone` | `string` | the zone a time axis' dates are written in; default: the axis' own, the wall clock its ticks were placed on |
+| `categories` | `readonly string[]` | a band axis' categories (its descriptor's): a tick's label is its category. Without them a band tick's label is empty |
+| `notation` | `NumberNotation` | how a linear or a log axis' numbers are written; default `"standard"` |
+
+`AxisTickLabel`:
+
+| field | type | description |
+| --- | --- | --- |
+| `value` | `number` | the tick's value |
+| `position` | `number` | the tick's pixel along the axis |
+| `lines` | `readonly string[]` | the label, as lines the app renders one under the other |
+
+### `formatAxisValue`
+
+```ts
+function formatAxisValue(axis: AxisView, value: number, options?: AxisValueOptions): string;
+```
+
+One value of an axis as a tooltip or a data table shows it: a band axis' category, a time axis'
+instant as a whole date in the axis' zone (`formatDate`), a linear or a log axis' number
+(`formatNumber`). A value that is not finite (a gap) is an empty string.
+
+`AxisValueOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `locale` | `string \| readonly string[]` | as in `FormatOptions` |
+| `timeZone` | `string` | the zone a time axis' instant is written in; default: the axis' own |
+| `categories` | `readonly string[]` | a band axis' categories (its descriptor's): a value is its category |
+| `notation` | `NumberNotation` | how a linear or a log axis' number is written; default `"standard"` |
+| `unit` | `TimeUnit` | how fine a time axis' instant is written. Default: as fine as the instant is: a midnight of the zone is a day, a whole minute a minute, then seconds and milliseconds |
+
+```ts title="axis-labels.ts"
+import type { ChartModel, ChartView } from "@fragiola/charts";
+import { formatAxisTicks, formatAxisValue } from "@fragiola/charts/format";
+
+declare const model: ChartModel;
+declare const view: ChartView; // engine.get("view")
+
+export function describeAxis(axisId: string, locale: string): string[] {
+    const axis = view.axisBy[axisId];
+    if (!axis) return [];
+    const categories = model.get("axis-by", { id: axisId })?.categories;
+    return formatAxisTicks(axis, {
+        locale,
+        ...(categories ? { categories } : {}),
+    }).map((label) => label.lines.join(" "));
+}
+
+export function describeValue(axisId: string, value: number, locale: string): string {
+    const axis = view.axisBy[axisId];
+    return axis ? formatAxisValue(axis, value, { locale }) : "";
+}
+```
+
+## `chartFormat`
+
+```ts
+function chartFormat(options?: ChartFormatOptions): ChartFormat;
+```
+
+From `@fragiola/charts-react/format`. It makes the `format` of `Chart.Root`: what the default
+parts write values with, the tick labels of a `Chart.Axis` with no children and the values of a
+`Chart.Tooltip` with none. Ticks go through `formatAxisTicks` and values through
+`formatAxisValue`, with the options given here: numbers at the precision of their tick step,
+dates as fine as they are, a band axis' categories as the document names them. The result is
+frozen; make it once, at module level or in `useMemo`, so a render does not make a new one.
+
+`ChartFormatOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `locale` | `string \| readonly string[]` | a BCP 47 tag or a list of them; default: the runtime's locale. Give one to a chart rendered on a server |
+| `timeZone` | `string` | the zone a time axis' dates are written in; default: the axis' own, the chart's (a chart with none is in the runtime's zone, which a server and a browser do not share) |
+| `notation` | `NumberNotation` | how a linear or a log axis' numbers are written; default `"standard"` |
+
+A `ChartFormat` is two functions, `ticks` and `value`
+([useChartFormat](/docs/api/hooks#usechartformat)), so an app may write its own, or wrap this
+one:
+
+```tsx title="format.tsx"
+import { Chart, type ChartFormat } from "@fragiola/charts-react";
+import { chartFormat, formatNumber } from "@fragiola/charts-react/format";
+
+const readings = [
+    { day: new Date(2026, 0, 5), energy: 1840 },
+    { day: new Date(2026, 0, 6), energy: 2210 },
+    { day: new Date(2026, 0, 7), energy: 1975 },
+];
+const series = [{ kind: "line", x: "day", y: "energy" }] as const;
+
+const compact = chartFormat({ locale: "en", notation: "compact" });
+
+// short ticks, and the tooltip's value in full with the app's unit
+const format: ChartFormat = {
+    ticks: compact.ticks,
+    value: (axis, value, options) =>
+        axis.dimension === "y"
+            ? `${formatNumber(value, { locale: "en" })} kWh`
+            : compact.value(axis, value, options),
+};
+
+export function Energy() {
+    return (
+        <Chart.Root rows={readings} series={series} format={format} aspect={2}>
+            <Chart.Plot aria-label="Energy per day" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.Crosshair />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+Without a `format`, the default parts render their marks and no text.
+
+## ChartAxisTickLabels
+
+From `@fragiola/charts-react/format`. `ChartAxisTickLabels` is `Chart.AxisTicks` with every
+tick's value formatted by `Intl`, for one axis: it goes inside `Chart.Axis`, beside
+`Chart.AxisLine`. Use it when one axis needs another locale, zone or notation than the chart's
+`format`, or when the chart has no `format` at all. It renders no element of its own: per tick,
+a `Chart.AxisTick` holding a `Chart.AxisTickMark` and a `Chart.AxisTickLabel` with the tick's
+lines ([Chart.AxisTicks](/docs/api/axis#chartaxisticks)). A band axis' categories are read from
+its descriptor.
+
+```tsx title="tick-labels.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { ChartAxisTickLabels } from "@fragiola/charts-react/format";
+
+const visits = [
+    { day: new Date(2026, 0, 5), total: 1_240_000 },
+    { day: new Date(2026, 0, 6), total: 1_810_000 },
+    { day: new Date(2026, 0, 7), total: 1_560_000 },
+];
+const series = [{ kind: "line", x: "day", y: "total" }] as const;
+
+export function Visits() {
+    return (
+        <Chart.Root rows={visits} series={series} aspect={2}>
+            <Chart.Plot aria-label="Visits per day" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.Axis axisId="x">
+                    <Chart.AxisLine />
+                    <ChartAxisTickLabels locale="pt-BR" />
+                </Chart.Axis>
+                <Chart.Axis axisId="y">
+                    <ChartAxisTickLabels locale="pt-BR" notation="compact" />
+                </Chart.Axis>
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+### Props
+
+`ChartAxisTickLabelsProps`:
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `locale` | `string \| readonly string[]` | the runtime's locale | a BCP 47 tag or a list of them |
+| `timeZone` | `string` | the axis' own, the chart's | the zone a time axis' dates are written in |
+| `notation` | `NumberNotation` | `"standard"` | how a linear or a log axis' numbers are written |
+
+It takes no `className`, `render` or children: the elements are the tick parts', styled by
+their own part names ([Chart.AxisTick](/docs/api/axis#chartaxistick)).
+
+### Your own tick markup
+
+For labels that `Intl` alone does not write (a unit, a shorter date), give `Chart.AxisTicks` a
+`format`: a function of the axis that returns the lines of every tick. `formatAxisTicks` is one,
+and wraps well:
+
+```tsx title="unit-ticks.tsx"
+import { Chart, type ChartTickFormatter } from "@fragiola/charts-react";
+import { formatAxisTicks } from "@fragiola/charts-react/format";
+
+// declared once: a stable function
+const celsius: ChartTickFormatter = (axis, options) =>
+    formatAxisTicks(axis, { ...options, locale: "en" }).map((label) => ({
+        lines: label.lines.map((line) => `${line} °C`),
+    }));
+
+export function TemperatureAxis() {
+    return (
+        <Chart.Axis axisId="y">
+            <Chart.AxisLine />
+            <Chart.AxisTicks format={celsius} />
+        </Chart.Axis>
+    );
+}
+```

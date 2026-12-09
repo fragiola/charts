@@ -1,0 +1,357 @@
+---
+title: Chart.DataTable
+description: The chart's series as one table, joined on x, sortable and virtualised. The accessible alternative to the marks, with your caption, headers and cells.
+---
+
+`Chart.DataTable` renders the chart's series as an HTML `table` in a scrolling `div`: a row per x
+value, a column per series. It is the alternative to the marks for whoever reads a table better
+than a line, and it is the same table whatever draws the chart, because it reads the data store
+and not a painter. `Chart.DataTableHeader` is a column header and `Chart.DataTableSort` is the
+button in it that sorts by that column.
+
+The library joins, sorts and windows the rows and writes the ARIA of a table of any size. The
+height, the caption, the column names and every cell's text are yours.
+
+```tsx title="data-table.tsx"
+import { Chart, type ChartDataTableRow } from "@fragiola/charts-react";
+
+const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
+const seriesIds = ["lisbon", "porto"] as const;
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// a row's cells: called for the rows in view only; stable, at module level
+const cells = (row: ChartDataTableRow) => (
+    <>
+        <th scope="row">{day.format(row.key)}</th>
+        {row.cells.map((cell) => (
+            <td key={cell.seriesId}>
+                {cell.index === undefined ? "" : `${number.format(cell.value)} °C`}
+            </td>
+        ))}
+    </>
+);
+
+const header = (
+    <>
+        <Chart.DataTableHeader>
+            <Chart.DataTableSort className="sort">Day</Chart.DataTableSort>
+        </Chart.DataTableHeader>
+        {seriesIds.map((id) => (
+            <Chart.DataTableHeader key={id} seriesId={id}>
+                <Chart.DataTableSort className="sort">{names[id]}</Chart.DataTableSort>
+            </Chart.DataTableHeader>
+        ))}
+    </>
+);
+
+// inside Chart.Root, after Chart.Plot
+export function TemperatureTable() {
+    return (
+        <Chart.DataTable
+            seriesIds={seriesIds}
+            rowHeight={28}
+            caption="Daily mean temperature in Lisbon and Porto in 2025"
+            header={header}
+            className="table"
+        >
+            {cells}
+        </Chart.DataTable>
+    );
+}
+```
+
+```css title="data-table.css"
+/* the scrolling region needs a height: the rows in view are the ones rendered */
+.table {
+    height: 240px;
+}
+.table thead th {
+    position: sticky;
+    top: 0;
+    background: canvas;
+}
+.sort[data-sorted="ascending"]::after {
+    content: " ↑";
+}
+.sort[data-sorted="descending"]::after {
+    content: " ↓";
+}
+```
+
+The [data table guide](/docs/guides/data-table) covers a table beside the chart, a toggle to show
+it and formats per column.
+
+## Chart.DataTable
+
+A `div` that scrolls (`overflow: auto`), holding one `table`.
+
+**The join.** Several series are joined on x: a row per x value, a column per series, a cell
+with no point where a series has none at that x, and a row per point where a series has several
+at one x. Bars are joined on their categories, and a horizontal bar's value is its `x`.
+
+**The window.** Only the rows in view are rendered, plus `overscan` rows past each edge, whatever
+the number of points. Every row has the same height, `rowHeight`, and two spacer rows keep the
+scroll height. `aria-rowcount` on the table and `aria-rowindex` on each row give the real size and
+places. **Give the element a height** (a class, a style): the window is measured from it.
+
+**The sort.** The rows start sorted by x, ascending. A `Chart.DataTableSort` sorts by its column;
+rows with no point in the sorted column stay last in both directions. The sort is the table's own
+state (`defaultSort`), or yours (`sort` with `onSortChange`).
+
+**Where it reads.** Inside `Chart.Root` it reads the chart's data store and its document, and
+follows both. Beside a chart, give it the same store through `data` and the series through
+`seriesIds`; with neither a root nor `data` it throws.
+
+```tsx
+<Chart.DataTable rowHeight={28} caption="Revenue per month" className="table" />
+<Chart.DataTable data={data} seriesIds={["revenue", "cost"]} rowHeight={28} header={header}>
+    {cells}
+</Chart.DataTable>
+```
+
+### Props
+
+`ChartDataTableProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `div`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `rowHeight` | `number` | required | every row's height in pixels: the rows are virtualised, so it is fixed |
+| `seriesIds` | `readonly T["seriesId"][]` | every series of the document, in order | the series that are the table's columns, in the order given. Required beside a chart, with `data`. Keep the array stable, or its content the same |
+| `data` | `ChartData<T>` | the chart's | the data store, for a table outside `Chart.Root` |
+| `overscan` | `number` | `8` | rows rendered past each edge of the scrolled view |
+| `sort` | `ChartTableSort<T>` | none | how the rows are sorted, when the app holds it (with `onSortChange`) |
+| `defaultSort` | `ChartTableSort<T>` | `{ direction: "ascending" }` | how the rows are sorted at first: by x, ascending |
+| `onSortChange` | `(sort: ChartTableSort<T>) => void` | none | a `Chart.DataTableSort` was activated: the sort it asks for |
+| `caption` | `ReactNode` | none | the table's caption, your words: rendered in a `caption`, which names the table and the scrolling region around it |
+| `header` | `ReactNode` | a sortable header per column | the header row's cells: a `Chart.DataTableHeader` per column, or your own `th`; `null` for no header row |
+| `children` | `(row: ChartDataTableRow<T>) => ReactNode` | the default cells | a row's cells, with your formatted values. Pass a stable function |
+
+`ChartTableSort<T>` is how a table is sorted:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the series whose values order the rows; absent: the x column |
+| `direction` | `SortDirection` | `"ascending"` or `"descending"` |
+
+The children function gets a `ChartDataTableRow<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `row` | `number` | the row's place in the table as it is sorted, from 0 |
+| `key` | `number` | the value the series are joined on: their `x`, or their `y` for horizontal bars (bars: their category's index) |
+| `cells` | `readonly ChartDataTableCell<T>[]` | a cell per series, in the table's column order |
+
+and each of its cells is a `ChartDataTableCell<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the cell's series |
+| `index` | `number \| undefined` | the index of the series' point on this row; undefined: it has none at this x |
+| `value` | `number` | the point's value: its `y`, or its `x` for a horizontal bar; `NaN` when there is no point, and for a gap in the data |
+
+### Default structure
+
+The part renders the table's skeleton, and each element carries a `data-charts-part` name:
+
+| part | element | what it is |
+| --- | --- | --- |
+| `data-table` | `div` | the scrolling region, the part's own element |
+| `data-table-table` | `table` | the table, with `aria-rowcount` |
+| `data-table-caption` | `caption` | your `caption`; rendered only when you give one |
+| `data-table-head` | `thead` | the header's group; rendered unless there is no header row |
+| `data-table-header-row` | `tr` | the header row, `aria-rowindex="1"`, holding `header` |
+| `data-table-body` | `tbody` | the rows |
+| `data-table-spacer` | `tr` | two rows with no cell, hidden from assistive technology (`aria-hidden`): one before and one after the rendered rows, as tall as the rows that are not rendered |
+| `data-table-row` | `tr` | a rendered row, with `data-row`, `aria-rowindex` and a `height` of `rowHeight` |
+
+With no `children`, a row's cells are:
+
+| part | element | what it is |
+| --- | --- | --- |
+| `data-table-row-header` | `th` with `scope="row"` | the row's x value (a date, a category) |
+| `data-table-cell` | `td` | one per series, with `data-series-id`, `data-series-index`, `data-index` (the point's index) and `data-empty` where the series has no point on the row |
+
+Their text is written by the `format` of `Chart.Root`, and by nothing else: without a `format`, or
+beside a chart, the default cells are empty, and a cell with no point or with a gap is empty with
+one. With no `header`, inside `Chart.Root`, each column gets a `Chart.DataTableHeader` holding a
+`Chart.DataTableSort`, labelled with your own strings: each series' id, and for the x column the x
+field of a chart made from rows, else the x axis' id. Beside a chart there is no default header:
+pass `header`.
+
+```tsx title="default-table.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+interface Sale {
+    month: Date;
+    revenue: number;
+    cost: number;
+}
+declare const sales: readonly Sale[];
+
+const series = [
+    { kind: "line", x: "month", y: "revenue" },
+    { kind: "line", x: "month", y: "cost" },
+] as const;
+const format = chartFormat({ locale: "en" });
+
+// headers "month", "revenue" and "cost"; dates and numbers written by `format`
+export function SalesWithTable() {
+    return (
+        <Chart.Root rows={sales} series={series} format={format} aspect={2}>
+            <Chart.Plot aria-label="Revenue and cost per month" aria-roledescription="line chart">
+                <Chart.Series />
+            </Chart.Plot>
+            <Chart.DataTable rowHeight={28} caption="Revenue and cost per month" className="table" />
+        </Chart.Root>
+    );
+}
+```
+
+### State
+
+`ChartDataTableState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesIds` | `readonly T["seriesId"][]` | the series that are its columns, in order |
+| `rowCount` | `number` | the rows there are, rendered or not |
+| `start` | `number` | the first rendered row |
+| `end` | `number` | one past the last rendered row |
+| `sort` | `ChartTableSort<T>` | how the rows are sorted now |
+
+### Data attributes and ARIA
+
+| attribute | on | value |
+| --- | --- | --- |
+| `data-charts-part` | the region | `"data-table"` |
+| `tabIndex` | the region | `0`: a scrolling region is reached and scrolled with the keyboard |
+| `role` | the region | `"region"` when there is a `caption`; none without one |
+| `aria-labelledby` | the region | the caption's id, when there is a `caption`: the caption names the region and the table |
+| `aria-rowcount` | the table | every row there is, plus the header row |
+| `aria-rowindex` | a row | the row's place in the whole table, from 1, the header row counted: the first data row is `2` under a header |
+| `data-row` | a row | the row's place among the data rows as sorted, from 0 |
+
+Without a caption, name the region yourself (`aria-label` and `role="region"`): your props win
+over the part's.
+
+### Structural style
+
+`overflow: auto` on the region, and a `height` on each row and each spacer. Nothing else: the
+region's height, the sticky header, the borders and the column widths are your CSS.
+
+## Chart.DataTableHeader
+
+A column header of the table: a `th` with `scope="col"`, placed in the table's `header`. It says
+how the table is sorted by its column (`aria-sort`), and which series and which axis its column
+is. Leave `seriesId` out for the x column. Outside the `header` of a `Chart.DataTable` it throws.
+
+```tsx
+<Chart.DataTableHeader>Day</Chart.DataTableHeader>
+<Chart.DataTableHeader seriesId="lisbon" className="numeric">
+    <Chart.DataTableSort>Lisbon</Chart.DataTableSort>
+</Chart.DataTableHeader>
+```
+
+### Props
+
+`ChartDataTableHeaderProps<T>` extends the [common part props](/docs/api/root#common-props) and
+the attributes of a `th`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | none: the x column | the series this column holds |
+| `children` | `ReactNode` | none | your column name, and a `Chart.DataTableSort` around it to sort by it |
+
+### State
+
+`ChartDataTableHeaderState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"] \| undefined` | the series it heads; undefined: the x column |
+| `seriesIndex` | `number \| undefined` | the series' place among the chart's series, from 1; undefined for the x column and beside a chart |
+| `axisId` | `T["axisId"] \| undefined` | the axis the column's values are on, when the table is in a chart: the x column's is the axis the series are joined on |
+| `sorted` | `SortDirection \| undefined` | how the table is sorted by this column; undefined: it is sorted by another |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"data-table-header"` |
+| `data-series-id` | the column's series; absent on the x column |
+| `data-series-index` | the series' place among the chart's series, from 1 |
+| `data-axis-id` | the axis the column's values are on, in a chart |
+| `data-sorted` | `"ascending"` or `"descending"` while the table is sorted by this column |
+| `scope` | `"col"` |
+| `aria-sort` | `"ascending"` or `"descending"` while the table is sorted by this column; absent otherwise |
+
+## Chart.DataTableSort
+
+The `button` (`type="button"`) in a `Chart.DataTableHeader` that sorts the table by that column:
+ascending on the first press, descending on the next, then ascending again. Its content is the
+column's name, which is the button's accessible name. The header says the order to a screen
+reader; the button carries `data-sorted` for your arrow. Outside a `Chart.DataTableHeader` it
+throws.
+
+A press calls the table's `onSortChange` with the sort it asks for. It runs no command: the order
+of a table's rows is the table's view, not the chart's state.
+
+```tsx
+<Chart.DataTableSort className="sort">Lisbon</Chart.DataTableSort>
+```
+
+### Props
+
+`ChartDataTableSortProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `button`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | none | your column name: the button's accessible name |
+
+### State
+
+`ChartDataTableSortState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"] \| undefined` | the series whose column it sorts; undefined: the x column |
+| `sorted` | `SortDirection \| undefined` | how the table is sorted by its column; undefined: it is sorted by another |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"data-table-sort"` |
+| `data-series-id` | the column's series; absent on the x column |
+| `data-sorted` | `"ascending"` or `"descending"` while the table is sorted by its column |
+| `type` | `"button"` |
+
+### A sort the app holds
+
+Hold the sort to keep it across a remount, or to put it in the URL:
+
+```tsx title="sorted-table.tsx"
+import { Chart, type ChartTableSort } from "@fragiola/charts-react";
+import { useState } from "react";
+
+export function SortedTable() {
+    // by one series' values, the highest first
+    const [sort, setSort] = useState<ChartTableSort>({
+        seriesId: "lisbon",
+        direction: "descending",
+    });
+    return (
+        <Chart.DataTable
+            rowHeight={28}
+            sort={sort}
+            onSortChange={setSort}
+            caption="Daily mean temperature, sorted"
+            className="table"
+        />
+    );
+}
+```

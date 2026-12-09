@@ -41,16 +41,22 @@ export interface ChartDataTableCell<T extends ChartTypes = ChartTypes> {
     readonly seriesId: T["seriesId"];
     /** the index of the series' point on this row; undefined: it has none at this x */
     readonly index: number | undefined;
-    /** the point's value (a horizontal bar's: its `x`); `NaN` when there is no point */
-    readonly y: number;
+    /**
+     * the point's value: its `y`, or its `x` for a horizontal bar (whose categories are on y);
+     * `NaN` when there is no point
+     */
+    readonly value: number;
 }
 
-/** A row of the data table: one x, and each series' point there. */
+/** A row of the data table: one key, and each series' point there. */
 export interface ChartDataTableRow<T extends ChartTypes = ChartTypes> {
     /** the row's place in the table as it is sorted, from 0 */
     readonly row: number;
-    /** the value the series are joined on: their x (bars: their category's index) */
-    readonly x: number;
+    /**
+     * the value the series are joined on: their `x`, or their `y` for horizontal bars (bars: their
+     * category's index)
+     */
+    readonly key: number;
     /** a cell per series, in the table's column order */
     readonly cells: readonly ChartDataTableCell<T>[];
 }
@@ -311,7 +317,7 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
             return {
                 seriesId: source.seriesId,
                 index: index < 0 ? undefined : index,
-                y:
+                value:
                     index < 0
                         ? Number.NaN
                         : ((joined.values[column]?.[index] as
@@ -321,7 +327,7 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
         });
         const row: ChartDataTableRow = {
             row: position,
-            x: join.keys[at] as number,
+            key: join.keys[at] as number,
             cells,
         };
         rows.push(

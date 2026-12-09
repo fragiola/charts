@@ -1,0 +1,608 @@
+---
+title: Persistence and URL state
+description: Save the chart's document, load it back with validation, restore a saved view onto a chart that exists, and keep the zoom and the selection in the URL.
+---
+
+The model gives you the chart as JSON and takes it back; where it is kept, when it is written and
+what a link carries are your app's decisions. The package reads no storage and no URL. It gives
+four pieces:
+
+- `model.get("chart-json")`: the chart as a `version: 1` document, with its interaction state;
+- `createChartModel(json)` and `validateChart(json)`: loading, with every problem of a stored
+  document named;
+- `model.subscribe`: one event per commit, to save when something changed;
+- `restoreCommands(state, target)`: the commands that take a chart that exists to a saved view.
+
+The series' values are not in the document. They are your data, beside it: saved by you, or
+fetched again.
+
+<Example id="url-state" />
+
+## What is saved
+
+`model.get("chart-json")` returns a copy of the whole state as a `ChartDocument`: plain JSON you
+can stringify.
+
+```ts title="chart.ts"
+import {
+    type ChartDocument,
+    createChartData,
+    createChartModel,
+} from "@fragiola/charts";
+
+export type Types = { seriesId: "solar" | "wind"; axisId: "day" | "output" };
+
+export const initial: ChartDocument<Types> = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear" },
+        { id: "output", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" },
+        { id: "wind", kind: "line", xAxisId: "day", yAxisId: "output" },
+    ],
+};
+
+/** The app's values, one point per day of the year. */
+export function createData() {
+    const data = createChartData<Types>();
+    const days = Float64Array.from({ length: 365 }, (_, day) => day + 1);
+    data.set("solar", { x: days, y: days.map((day) => 40 + 20 * Math.sin(day / 58)) });
+    data.set("wind", { x: days, y: days.map((day) => 35 + 15 * Math.cos(day / 40)) });
+    return data;
+}
+
+export const data = createData();
+export const model = createChartModel<Types>(initial, { data });
+
+// what a person did: zoomed into the spring, hid a series, selected a point
+model.run("viewport.zoom", { axisId: "day", domain: [60, 150] });
+model.run("series.hide", { seriesId: "wind" });
+model.run("selection.set", { points: [{ seriesId: "solar", index: 99 }] });
+
+export const saved = model.get("chart-json");
+```
+
+```json
+{
+    "version": 1,
+    "axes": [
+        { "id": "day", "dimension": "x", "scale": "linear" },
+        { "id": "output", "dimension": "y", "scale": "linear", "nice": true }
+    ],
+    "series": [
+        {
+            "id": "solar",
+            "kind": "line",
+            "xAxisId": "day",
+            "yAxisId": "output",
+            "hidden": false
+        },
+        {
+            "id": "wind",
+            "kind": "line",
+            "xAxisId": "day",
+            "yAxisId": "output",
+            "hidden": true
+        }
+    ],
+    "viewport": { "day": [60, 150] },
+    "brush": null,
+    "selection": [{ "seriesId": "solar", "index": 99 }],
+    "focusedPoint": null
+}
+```
+
+| field | holds |
+| --- | --- |
+| `axes`, `series`, `timeZone` | the descriptors: what the chart is. A hidden series is `hidden: true` on its descriptor |
+| `viewport` | the zoomed domains by axis id, in the axis' units; an axis that shows its whole extent is absent |
+| `follow` | the zoomed axes that follow the end of their extent as a stream grows |
+| `brush` | the brushed ranges, or `null` |
+| `selection` | the selected points, each a series id and an index in the series' data |
+| `focusedPoint`, `focusedSeriesId`, `focusReturn` | where the keyboard's focus is and where it returns to |
+
+The hover is not there (it is the engine's, and gone when the pointer leaves), and neither is
+anything about pixels: the same document draws at any size.
+
+Save all of it, or the part that should survive. The keyboard's focus rarely should: a chart that
+opens with a point focused surprises. Leave those fields out of what you store:
+
+```ts title="storable.ts"
+import type { ChartDocument, ChartTypes } from "@fragiola/charts";
+import { model } from "./chart";
+
+/** The document without the keyboard's focus: what this app keeps between visits. */
+export function storable<T extends ChartTypes>(
+    json: ChartDocument<T>,
+): ChartDocument<T> {
+    const { focusedPoint, focusedSeriesId, focusReturn, ...kept } = json;
+    return kept;
+}
+
+model.run("point.focus", { seriesId: "solar", index: 99 });
+if ("focusedPoint" in storable(model.get("chart-json"))) {
+    throw new Error("the focus is left out");
+}
+model.run("point.blur", {});
+```
+
+## Saving on every change
+
+`model.subscribe` calls back once per commit. A wheel zoom or a drag commits many steps marked
+`transient`, then one last commit that is not: skip the transient ones and you write once per
+gesture.
+
+```ts title="save.ts"
+import type { ChartModel, ChartTypes } from "@fragiola/charts";
+import { model } from "./chart";
+import { storable } from "./storable";
+
+/** The two methods of `localStorage` this page uses: any store with them does. */
+export interface TextStore {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+}
+
+export const KEY = "energy-chart";
+
+/** Writes the document after each finished commit; returns the function that stops it. */
+export function saveOnCommit<T extends ChartTypes>(
+    model: ChartModel<T>,
+    store: TextStore,
+): () => void {
+    return model.subscribe((event) => {
+        if (event.transient) return; // a gesture still moving: its last commit follows
+        store.setItem(KEY, JSON.stringify(storable(model.get("chart-json"))));
+    });
+}
+
+// in the browser: saveOnCommit(model, localStorage). Here, a store that counts its writes
+const entries = new Map<string, string>();
+export const memory: TextStore & { writes: number } = {
+    writes: 0,
+    getItem: (key) => entries.get(key) ?? null,
+    setItem(key, value) {
+        this.writes += 1;
+        entries.set(key, value);
+    },
+};
+
+const stop = saveOnCommit(model, memory);
+// a wheel zoom: two steps of the gesture, then its final commit
+model.run("viewport.zoom", { axisId: "day", factor: 0.9, around: 100 }, { transient: true });
+model.run("viewport.zoom", { axisId: "day", factor: 0.9, around: 100 }, { transient: true });
+model.run("viewport.zoom", { axisId: "day", domain: [70, 140] });
+stop();
+
+if (memory.writes !== 1) throw new Error("one write per gesture");
+```
+
+Every commit reaches the listener, including the ones that change nothing you store (a focus
+move). Compare the string with the last one written, or debounce the write, when the store is
+slow or remote. In React, the root's `onCommit` prop receives the same events.
+
+## Loading a saved chart
+
+`createChartModel(json)` validates what it is given and throws a `ChartValidationError` when it is
+not a valid document; the error's `issues` say what is wrong and where. A stored document is
+input like any other: it may be from an older release of your app, edited by hand, or cut short.
+`validateChart` returns the same issues without throwing, so a load can fall back:
+
+```ts title="load.ts"
+import {
+    type ChartData,
+    type ChartModel,
+    createChartModel,
+    type ValidationIssue,
+    validateChart,
+} from "@fragiola/charts";
+import { createData, initial, type Types } from "./chart";
+import { KEY, memory, type TextStore } from "./save";
+
+export interface Loaded {
+    model: ChartModel<Types>;
+    /** why the stored document was not used, when it was not */
+    issues: readonly ValidationIssue[];
+}
+
+/** The stored chart when it is valid, the initial one otherwise. */
+export function loadChart(store: TextStore, data: ChartData<Types>): Loaded {
+    const text = store.getItem(KEY);
+    if (text === null) return { model: createChartModel(initial, { data }), issues: [] };
+    let json: unknown;
+    try {
+        json = JSON.parse(text);
+    } catch {
+        json = undefined; // not JSON: validateChart says so
+    }
+    const issues = validateChart(json);
+    return {
+        model: createChartModel(issues.length > 0 ? initial : json, { data }),
+        issues,
+    };
+}
+
+// what save.ts stored comes back as it was
+const restored = loadChart(memory, createData());
+if (restored.issues.length > 0) throw new Error("the stored chart is valid");
+if (!restored.model.is("series-hidden", { seriesId: "wind" })) {
+    throw new Error("the hidden series is still hidden");
+}
+
+// a stored chart that names an axis the document does not have
+const stale = { ...initial, viewport: { week: [1, 20] } };
+memory.setItem(KEY, JSON.stringify(stale));
+export const rejected = loadChart(memory, createData());
+if (rejected.issues[0]?.path !== "/viewport/week") {
+    throw new Error("the issue points at the field");
+}
+if (rejected.model.is("viewport-zoomed")) {
+    throw new Error("the initial chart was loaded instead");
+}
+```
+
+```json
+[{ "path": "/viewport/week", "message": "names no axis" }]
+```
+
+Validation covers the document against itself: its schema, ids that are unique, series on axes
+that exist, a viewport, a brush and a selection that name axes and series of the document. It
+knows nothing of your data. A selection's indexes are checked by nobody until they are read, so a
+stored selection needs the same data it was made on (see
+[Point references and new data](/docs/guides/persistence#point-references-and-new-data)).
+
+The document is `version: 1`, and a document that loads today keeps loading. What you add around
+it (a name, the id of a data set, your own settings) is yours to version: store the document as
+one field of your own record.
+
+### In React
+
+Create the model once from what was stored and give it to the root, with the data store beside
+it. A model the app creates outlives a remount of the chart.
+
+```tsx title="saved-chart.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { useEffect, useState } from "react";
+import { createData } from "./chart";
+import { loadChart } from "./load";
+import { saveOnCommit } from "./save";
+
+const drawLine = () => <Chart.Line />;
+
+export function SavedChart() {
+    const [data] = useState(createData);
+    const [{ model }] = useState(() => loadChart(localStorage, data));
+    useEffect(() => saveOnCommit(model, localStorage), [model]);
+    return (
+        <Chart.Root model={model} data={data} height={320}>
+            <Chart.Plot aria-label="Daily output of the solar and wind farms">
+                <Chart.Series>{drawLine}</Chart.Series>
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+## Restoring a view onto a chart that exists
+
+Loading a document makes a new model. To bring a chart that is already on screen back to a view
+it had (a named view, a shared link, an undo step), change it with commands instead: the chart
+keeps its model, its middleware sees the change, and its listeners hear it.
+
+A view is a `ChartInteraction`: any of `viewport`, `brush`, `selection` and `hidden` (the ids of
+the hidden series). `restoreCommands(state, target)` compares a state with a view and returns the
+commands that close the gap, as entries of a `batch`:
+
+| field of the target | commands returned |
+| --- | --- |
+| `hidden` | `series.show` for each series hidden now and not in the list, `series.hide` for each one in the list and shown now |
+| `viewport` | `viewport.zoom` for each axis whose domain differs, `viewport.reset` for each axis zoomed now and absent from it |
+| `brush` | `brush.set` when it differs, `brush.clear` for `null` |
+| `selection` | `selection.set` when the points differ |
+
+A field left out of the target is left as it is on the chart. The entries come in an order that
+applies: series are shown before their points are selected, and hidden last. A chart already
+there gets an empty list. The focus, the `follow` flags and the descriptors are not part of a
+view: restore those by loading the document.
+
+```ts title="views.ts"
+import {
+    type ChartInteraction,
+    type ChartModel,
+    type ChartState,
+    type CommandResult,
+    createChartModel,
+    restoreCommands,
+} from "@fragiola/charts";
+import { createData, initial, type Types } from "./chart";
+
+/** The view of a state: what this app saves under a name. */
+export function viewOf(state: ChartState<Types>): ChartInteraction<Types> {
+    return {
+        viewport: state.viewport,
+        brush: state.brush,
+        selection: state.selection,
+        hidden: state.series.filter((series) => series.hidden).map((series) => series.id),
+    };
+}
+
+/** Takes the chart to a view, as one step. */
+export function applyView(
+    model: ChartModel<Types>,
+    view: ChartInteraction<Types>,
+): CommandResult {
+    const commands = restoreCommands(model.get("chart-state"), view);
+    if (commands.length === 0) return { ok: true, value: { results: [] } };
+    return model.run("batch", { commands }, { meta: { source: "view" } });
+}
+
+const model = createChartModel<Types>(initial, { data: createData() });
+model.run("viewport.zoom", { axisId: "day", domain: [60, 150] });
+model.run("series.hide", { seriesId: "wind" });
+model.run("selection.set", { points: [{ seriesId: "solar", index: 99 }] });
+const spring = viewOf(model.get("chart-state"));
+
+// the person moves on: the whole year, the other series, nothing selected
+model.run("viewport.reset", {});
+model.run("series.toggle", { seriesId: "wind" });
+model.run("series.toggle", { seriesId: "solar" });
+model.run("selection.clear", {});
+
+export const commands = restoreCommands(model.get("chart-state"), spring);
+
+let events = 0;
+model.subscribe(() => events++);
+const result = applyView(model, spring);
+
+if (!result.ok || events !== 1) throw new Error("the view is restored in one commit");
+if (JSON.stringify(viewOf(model.get("chart-state"))) !== JSON.stringify(spring)) {
+    throw new Error("the chart is back on the saved view");
+}
+if (restoreCommands(model.get("chart-state"), spring).length > 0) {
+    throw new Error("a chart already there needs no command");
+}
+```
+
+```json
+[
+    { "command": "series.show", "payload": { "seriesId": "solar" } },
+    {
+        "command": "viewport.zoom",
+        "payload": { "axisId": "day", "domain": [60, 150] }
+    },
+    {
+        "command": "selection.set",
+        "payload": { "points": [{ "seriesId": "solar", "index": 99 }] }
+    },
+    { "command": "series.hide", "payload": { "seriesId": "wind" } }
+]
+```
+
+The batch is atomic and follows the chart's rules like any command. A domain past the axis'
+extent is brought inside it; a view that names a series or an axis the chart no longer has is
+refused whole (`not_found`, with the entry's place in `path`), and the chart stays as it was.
+Read the result and decide: show the chart as it is, or drop the stale part of the view and try
+again. The `meta` marks the commit, so a listener that saves on commit, or an undo history, can
+tell a restored view from a person's change.
+
+## State in the URL
+
+A link that reopens the chart on the same view needs the view as text. The format is yours; the
+one below writes `?view=day:60~150&hidden=wind&select=solar.99` (`URLSearchParams` percent-encodes
+the `:` and the `~`). Reading it back is parsing untrusted text, so parse loosely and let the model validate: `dispatch` checks the batch and
+every command in it, and answers with a result.
+
+```ts title="url-state.ts"
+import {
+    type ChartInteraction,
+    type ChartModel,
+    type ChartState,
+    type CommandResult,
+    createChartModel,
+    type PointRef,
+    type Range,
+    restoreCommands,
+} from "@fragiola/charts";
+import { createData, initial } from "./chart";
+
+/** The view of a state as a query string ("" when there is nothing to say). */
+export function encode(state: ChartState): string {
+    const params = new URLSearchParams();
+    const view = Object.entries(state.viewport)
+        .map(([axisId, [start, end]]) => `${axisId}:${start}~${end}`)
+        .join(",");
+    if (view) params.set("view", view);
+    const hidden = state.series.filter((series) => series.hidden).map((series) => series.id);
+    if (hidden.length > 0) params.set("hidden", hidden.join(","));
+    if (state.selection.length > 0) {
+        params.set(
+            "select",
+            state.selection.map((point) => `${point.seriesId}.${point.index}`).join(","),
+        );
+    }
+    const search = params.toString();
+    return search ? `?${search}` : "";
+}
+
+/** A query string as a view. Nothing is trusted: what does not parse is left out. */
+export function decode(search: string): ChartInteraction {
+    const params = new URLSearchParams(search);
+    const viewport: Record<string, Range> = {};
+    for (const entry of (params.get("view") ?? "").split(",")) {
+        const match = /^([^:]+):(-?[\d.e+-]+)~(-?[\d.e+-]+)$/.exec(entry);
+        if (match?.[1]) viewport[match[1]] = [Number(match[2]), Number(match[3])];
+    }
+    const selection: PointRef[] = [];
+    for (const entry of (params.get("select") ?? "").split(",")) {
+        const at = entry.lastIndexOf(".");
+        if (at > 0) {
+            selection.push({ seriesId: entry.slice(0, at), index: Number(entry.slice(at + 1)) });
+        }
+    }
+    return {
+        viewport,
+        hidden: (params.get("hidden") ?? "").split(",").filter(Boolean),
+        selection,
+    };
+}
+
+export const URL_META = { source: "url" } as const;
+
+/** Takes the chart to the view a query string describes. */
+export function restoreFromUrl(model: ChartModel, search: string): CommandResult {
+    const commands = restoreCommands(model.get("chart-state"), decode(search));
+    if (commands.length === 0) return { ok: true, value: { results: [] } };
+    // untrusted: `dispatch` validates the batch and each command's payload
+    return model.dispatch({ command: "batch", payload: { commands } }, { meta: URL_META });
+}
+
+const model = createChartModel(initial, { data: createData() });
+export const opened = restoreFromUrl(model, "?view=day:60~150&hidden=wind&select=solar.99");
+export const search = encode(model.get("chart-state"));
+if (!opened.ok || search !== "?view=day%3A60%7E150&hidden=wind&select=solar.99") {
+    throw new Error(`the URL round-trips: ${search}`);
+}
+
+// a link somebody edited: an axis this chart does not have
+export const refused = restoreFromUrl(model, "?view=week:1~20");
+if (refused.ok || refused.error.code !== "not_found") {
+    throw new Error("a view the chart cannot show is refused");
+}
+if (encode(model.get("chart-state")) !== search) {
+    throw new Error("and the chart stays where it was");
+}
+```
+
+```json
+{
+    "ok": false,
+    "error": {
+        "code": "not_found",
+        "message": "No axis \"week\"",
+        "path": "/payload/commands/1/payload/axisId"
+    }
+}
+```
+
+A view with no `view` parameter decodes to an empty viewport, which means "not zoomed": opening
+the bare URL resets the zoom, shows every series and clears the selection. That is what back and
+forward need.
+
+Wiring it to the address bar is a listener each way. Write on each finished commit, except the
+ones the URL itself caused; read on load and on `popstate`:
+
+```ts title="url-sync.ts"
+import type { ChartModel, CommandError } from "@fragiola/charts";
+import { encode, restoreFromUrl, URL_META } from "./url-state";
+
+/** Keeps the chart and the address bar on the same view; returns the cleanup. */
+export function syncUrl(
+    model: ChartModel,
+    onRefusal: (error: CommandError | null) => void,
+): () => void {
+    const restore = () => {
+        const result = restoreFromUrl(model, window.location.search);
+        onRefusal(result.ok ? null : result.error);
+    };
+    restore();
+    window.addEventListener("popstate", restore);
+    const stop = model.subscribe((event) => {
+        if (event.transient || event.meta.source === URL_META.source) return;
+        const search = encode(event.after);
+        if (search !== window.location.search) {
+            window.history.pushState(null, "", `${window.location.pathname}${search}`);
+        }
+    });
+    return () => {
+        window.removeEventListener("popstate", restore);
+        stop();
+    };
+}
+```
+
+`pushState` makes each view a history entry, so the browser's back button steps through the
+zooms; use `replaceState` when a link should only ever hold the latest view. In React, call
+`syncUrl` in an effect with the model, and return its cleanup.
+
+A time axis' domain is in epoch milliseconds, which makes a long URL. Encode it your way (ISO
+dates, seconds, a named range): only `encode` and `decode` change.
+
+## Point references and new data
+
+A selected point is a series id and an **index** in that series' data. The index means something
+only with the data it was made on: store a selection, load other rows, and the same index is
+another point. The model keeps references in step in one case, a stream: when a data store with
+a `maxLength` drops its oldest points, the engine runs `points.shift`, and the selection and the
+focus move with their points.
+
+When your app replaces a series' data itself, it knows what the rows are, so it carries the
+selection across. Keep what identifies a point in your data (its x value below, an id of yours
+otherwise), and select again by it:
+
+```ts title="reselect.ts"
+import {
+    type ChartData,
+    type ChartModel,
+    createChartData,
+    createChartModel,
+    nearestByX,
+    type PointRef,
+} from "@fragiola/charts";
+
+/** The selection by value: what survives a change of data. */
+export function selectedKeys(model: ChartModel, data: ChartData) {
+    return model.get("selection").flatMap((point) => {
+        const x = data.get(point.seriesId)?.x[point.index];
+        return x === undefined ? [] : [{ seriesId: point.seriesId, x }];
+    });
+}
+
+/** Selects the points that have those x values now; the others are let go. */
+export function reselect(
+    model: ChartModel,
+    data: ChartData,
+    keys: readonly { seriesId: string; x: number }[],
+) {
+    const points: PointRef[] = [];
+    for (const { seriesId, x } of keys) {
+        const stored = data.get(seriesId);
+        if (!stored) continue;
+        const index = nearestByX(stored.x, x); // x is ascending in a line's data
+        if (stored.x[index] === x) points.push({ seriesId, index });
+    }
+    return model.run("selection.set", { points });
+}
+
+const data = createChartData();
+const model = createChartModel(
+    {
+        version: 1,
+        axes: [
+            { id: "day", dimension: "x", scale: "linear" },
+            { id: "output", dimension: "y", scale: "linear" },
+        ],
+        series: [{ id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" }],
+    },
+    { data },
+);
+data.set("solar", { x: [1, 2, 3, 4, 5], y: [10, 12, 9, 14, 11] });
+model.run("selection.set", { points: [{ seriesId: "solar", index: 3 }] }); // day 4
+
+// the app loads another window of days: day 4 is now the second point
+const keys = selectedKeys(model, data);
+data.set("solar", { x: [3, 4, 5, 6, 7, 8], y: [9, 14, 11, 13, 15, 12] });
+reselect(model, data, keys);
+
+if (model.get("selection")[0]?.index !== 1) {
+    throw new Error("the selection followed day 4 to its new index");
+}
+```
+
+The same holds for what you store: a saved selection or a `select` parameter in a URL is safe
+when the data behind it is the same on the way back. When it may differ, store your keys beside
+the document and select again after the data is set.
+
+A viewport has no such concern: its domains are values on the axes, not indexes, so a zoom
+restored onto other data shows the same range of them.

@@ -1,0 +1,204 @@
+---
+title: The primitive contract
+description: What every part accepts and what none writes. render, ref, className and style from the state, forwarded props, structural style, no text, no colour.
+---
+
+Every part of the `Chart` namespace, and every painter component, follows the same rules. They
+are what makes the parts headless: a part gives an element, its geometry, its state and its
+behaviour, and leaves the element's look, its words and its accessible name to you. The
+package's tests enforce each rule on every part.
+
+<Example id="custom-render" />
+
+## `render`, never `asChild`
+
+A part renders one element by default (a `g`, a `path`, a `rect`, a `div`, a `button`). `render`
+replaces it. There is no `asChild`.
+
+**An element**: its props are merged with the part's.
+
+```tsx title="legend-section.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+export function LegendSection() {
+    return <Chart.Legend render={<section className="legend" />} />;
+}
+```
+
+**A function**: it receives the props to spread and the part's state.
+
+```tsx title="legend-item.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+export function CostItem() {
+    return (
+        <Chart.LegendItem
+            seriesId="cost"
+            render={(props, state) => (
+                <button {...props} title={state.hidden ? "Show cost" : "Hide cost"}>
+                    Cost
+                </button>
+            )}
+        />
+    );
+}
+```
+
+The function form must spread `props`: they carry the ref, the ARIA, the `data-*` attributes, the
+handlers and the structural style. `props.ref` is a callback ref, so it fits any element.
+
+Keep the element's kind when the part has geometry: a `Chart.Bar` writes `x`, `y`, `width` and
+`height`, which mean something on a `rect` and nothing on a `div`.
+
+## `ref` is a plain prop
+
+React 19 style: `ref` is an ordinary prop, merged with the part's own ref (the plot's registers
+the element with the engine). Object refs, callback refs and inline functions all work, and a ref
+that changes on a mounted element is detached and attached again as React does for a host
+element.
+
+```tsx title="plot-ref.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { useRef } from "react";
+
+export function Plot() {
+    const plot = useRef<SVGSVGElement>(null);
+    return (
+        <>
+            <button type="button" onClick={() => plot.current?.focus()}>
+                Go to the chart
+            </button>
+            <Chart.Plot ref={plot} aria-label="Revenue per month" />
+        </>
+    );
+}
+```
+
+## Props are forwarded, internal handlers run first
+
+Anything else you pass lands on the element: `id`, `aria-*`, `data-*`, `title`, event handlers.
+A plain prop of yours wins over the part's. An event handler is **composed** with the part's own
+for the same event: the internal one runs first, then yours.
+
+```tsx title="plot-handlers.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+export function Plot(props: { onKey: (key: string) => void }) {
+    return (
+        <Chart.Plot
+            aria-label="Revenue per month"
+            data-testid="revenue"
+            // the plot has already handled the key when this runs
+            onKeyDown={(event) => props.onKey(event.key)}
+        />
+    );
+}
+```
+
+A few props are the part's own, because the part computes them: a bar's `x`, `y`, `width` and
+`height`, a point's `cx` and `cy`, a legend item's `aria-pressed`. The types leave them out.
+
+## `className` and `style`: a value or a function of the state
+
+Both take a value, or a function of the part's state that returns one.
+
+```tsx title="bar-state.tsx"
+import { type BarRect, Chart } from "@fragiola/charts-react";
+
+export const drawBar = (bar: BarRect) => (
+    <Chart.Bar
+        bar={bar}
+        className={(state) => (state.selected ? "bar bar-selected" : "bar")}
+        style={(state) => ({ opacity: state.hovered ? 1 : 0.85 })}
+    />
+);
+```
+
+Each part's state is on its reference page. The same values are on the element as `data-*`
+attributes, so a static class with attribute selectors is usually simpler:
+[State and part attributes](/docs/concepts/state-attributes).
+
+## Structural inline style only
+
+A part's inline style holds only what places it. Nothing cosmetic is ever written inline, so your
+CSS never fights an inline rule over a colour, a font or a border.
+
+| Part | Structural style |
+| --- | --- |
+| `Chart.Root` | `position: relative`; `aspect-ratio`, `width` and `height` when you give `aspect`, `width` or `height` |
+| `Chart.Plot` | `position: absolute`, `inset: 0`, `width: 100%`, `height: 100%`, `overflow: hidden`, and `touch-action` |
+| `Chart.Layer` | The plot's, plus `pointer-events: none` |
+| `ChartCanvas`, `ChartWebgl`, `ChartWorkerCanvas`, `ChartCrosshairCanvas` | `position: absolute`, `inset: 0`, `width: 100%`, `height: 100%`, `pointer-events: none` |
+| `Chart.Tooltip` | `position: absolute`, `left: 0`, `top: 0`, a `transform` that places it, `pointer-events: none` |
+| `Chart.Empty` | `position: absolute` and the plot's `left`, `top`, `width` and `height` |
+| `Chart.DataTable` | `overflow: auto`, and the heights of its windowed rows |
+| Every other part | None: SVG parts are placed by geometry attributes |
+
+Your `style` is merged **under** the structural style: when both set the same key, the part's
+value wins.
+
+## `data-charts-part` on every element
+
+Every element a part renders carries `data-charts-part` with the part's name (`plot`, `line`,
+`bar`, `axis-tick-label`, `tooltip-item`), including the elements of a default structure that
+have no component of their own. Series parts add `data-series-id` and `data-series-index`, point
+and bar parts `data-index`, axis parts `data-axis-id`. Selectors and tests never depend on a
+class name.
+
+State reaches the element the same way: through `data-*` and ARIA, with booleans present or
+absent. [State and part attributes](/docs/concepts/state-attributes) lists them.
+
+## No text, no accessible names
+
+A part renders only its children. It sets no `aria-label` of its own and writes no word: no
+"Legend", no "Loading", no unit, no summary. Every name comes from you, as an `aria-label`, as
+children, or through `render`.
+
+Two things a part may write are **data**, not text of the library's:
+
+- **A value formatted by `Intl`** with your locale and time zone. A default tick label or tooltip
+  value is a number or a date written by the `format` you gave the root; without a `format`, no
+  value is written.
+- **A series' id**, in a default legend or tooltip: your own string.
+
+Announcements follow the same rule. The chart emits typed **records** (a point was focused, a
+range is shown), and `Chart.LiveRegion` renders the sentence your formatter returns for each.
+
+[Accessible names](/docs/getting-started/accessible-names) shows where each name goes.
+
+## No colour
+
+No part writes a colour, a stroke, a font or a size, as an attribute or as a style. A bare chart
+is drawn with the browser's own defaults (black fills, no strokes) until your CSS says
+otherwise. Painted marks follow the same rule: a painter reads
+[tokens](/docs/concepts/tokens) you set, and a series with no colour token is painted in the
+canvas element's own `color`.
+
+## What a bare part may write
+
+The contract test renders every part with no class and no children, and fails on any attribute
+outside this list:
+
+| Kind | Attributes |
+| --- | --- |
+| State and names | `data-*`, `aria-*` |
+| Structure and semantics | `style` (structural properties only), `role`, `tabindex`, `type`, `dir`, `id` |
+| Geometry | `d`, `x`, `y`, `x1`, `y1`, `x2`, `y2`, `cx`, `cy`, `r`, `dy`, `width`, `height`, `transform`, `clip-path`, `pointer-events` |
+| Presentation attributes, each pinned to one part | `fill` on a line; `text-anchor` and `dominant-baseline` on a tick label |
+
+The three presentation attributes are structure, not look. A `Chart.Line` carries `fill="none"`
+because a path is filled black by default, which would paint an area under every line; a tick
+label is anchored on its tick. A presentation attribute has the lowest priority in the cascade:
+**any CSS rule of yours overrides it**, with no `!important`.
+
+The same holds for the default radii: a `Chart.Point` has `r="3"`, a `Chart.CrosshairMarker`
+`r="4"` and a point-level `Chart.FocusIndicator` `r="5"`, as attributes. Pass `r` as a prop, or
+set `r` in CSS.
+
+Text appears only as described above: an `Intl` value in a tick label or a default tooltip, and
+a series' id in a default legend or tooltip.
+
+<Cards>
+<Card title="Chart.Root and the common props" href="/docs/api/root#common-props" description="PartProps, RenderProp and RenderedProps: the types behind this page." />
+<Card title="Composition" href="/docs/concepts/composition" description="Default structure, children, and where each part goes." />
+</Cards>

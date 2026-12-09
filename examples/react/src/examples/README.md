@@ -8,9 +8,10 @@ src/examples/
   <slug>/index.tsx     the example (default export, "use client")
   <slug>/styles.ts     how it looks: one class string per part
   <slug>/*.ts(x)       optional sibling files, shown in the code panel
-  _kit/                shared demo content: the data sets (`data.ts`), the number and date
-                       formats (`format.ts`), the announcements and the keys in words
-                       (`announce.ts`); no chart assembly, no styles
+  _kit/                shared demo content and app policy: the data sets (`data.ts`), the number
+                       and date formats (`format.ts`), the announcements and the keys in words
+                       (`announce.ts`), an undo history (`undo.ts`) and the view as a query string
+                       (`url-state.ts`); no chart assembly, no styles
 ```
 
 What every framework's examples share, and no reader copies, lives once in `examples/shared`
@@ -24,10 +25,10 @@ examples/shared/
   src/themes/          the five themes (one CSS file each, values only) and their list
   src/embed/messages.ts  the embed's messages to the site (`fragiola:example:*`)
   scripts/             the examples finder, the manifest builder, the loader generator
-  e2e/                 every Playwright spec (smoke with axe, themes, iframe,
-                       examples/<slug>.spec.ts), run against each framework's embed
-                       (`examplesE2eConfig`)
-  tests/               the metadata, themes, contrast and e2e-helper checks
+  e2e/                 every Playwright spec (smoke with axe, themes, iframe, forced colours,
+                       examples/<slug>.spec.ts, the visual layer and its golden screenshots),
+                       run against each framework's embed (`examplesE2eConfig`)
+  tests/               the metadata, themes, contrast, visual-list and e2e-helper checks
 ```
 
 An example of this app is a folder `src/examples/<slug>/` with an `index.tsx`, and its metadata is
@@ -42,9 +43,11 @@ in sidebar order; the site export contract calls a category a `level`).
 | category | what belongs in it |
 |---|---|
 | `basics` | a chart in a few lines: rows and a `series` list on the root, every part drawing its default structure (lines, bars, areas, scatters, two value axes, an empty state) |
-| `composition` | the same charts with their parts replaced: a document and a data store, the app's own ticks, tooltip, legend and controls |
-| `renderers` | the same chart drawn another way: the canvas layer under the SVG parts, for many points |
-| `accessibility` | what a person reaches without a pointer or without sight: the keys, the announcements, the data table |
+| `styling` | recipes for the look: the same charts with their parts replaced (your own ticks, tooltip, legend), through children functions, `render`, `className` from the state and the hooks |
+| `interaction` | what a pointer does and what the app does with it: zoom, pan, the brush and its handles, selection, charts synced by value |
+| `data` | volume and time: a stream appended to the store, a million points in SVG, and the same scatter on a canvas, in a worker and with WebGL |
+| `accessibility` | what a person reaches without a pointer or without sight: the keys and the keymap, the announcements, the data table |
+| `model-api` | the model as an API: undo and redo, the view in the URL, an assistant driving the chart by JSON, typed ids |
 
 ## Adding an example
 
@@ -57,6 +60,7 @@ in sidebar order; the site export contract calls a category a `level`).
    behaviour in `examples/shared/e2e/examples/<slug>.spec.ts`: it reaches the example only through
    `data-charts-part`, the state attributes (`data-series-id`, `data-selected`, …), roles,
    accessible names, text and test ids, so every framework's embed runs it unchanged.
+   A `basics` or `styling` example also joins the visual layer (see "Golden screenshots").
 4. A framework of `COMPLETE_FRAMEWORKS` (`examples/shared/e2e/available.ts`: React) that lacks it
    fails its spec.
 
@@ -71,7 +75,7 @@ example's files, the shared demo content it imports and nothing else.
   (`tests/examples.test.ts`). Each example is whole on its own: a reader copies one folder (and the
   `_kit/` files it imports), never another example's.
 - **Copyable imports only**: `react`, `@fragiola/charts-react` and its subpaths (`/canvas`,
-  `/format`),
+  `/webgl`, `/worker`, `/format`),
   Fragiola UI through `#/components/ui/*` and `#/components/atoms/*`, `#/lib/cn`, and relative
   files.
 - **A few-lines example styles the default structure from outside**: a part with no children
@@ -89,7 +93,45 @@ example's files, the shared demo content it imports and nothing else.
   canvas layer reads the same tokens from its computed style.
 - **The children functions are stable**: tick and item renderers are declared outside the
   component.
+- **App policy is `_kit/` code, not a package feature**: what counts as an undo step
+  (`_kit/undo.ts`) and what a link carries (`_kit/url-state.ts`) are files a reader copies and
+  changes. They use the model's public API only, as the reader's copy will.
+- **A worker is a sibling file**: an example that paints in a worker starts it with
+  `new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" })`; the examples
+  finder follows that URL, so the code panel shows the worker's file too.
 - **Text and formats are the app's**: the library ships no text. Numbers and dates come from
   `_kit/format.ts` (`Intl`), announcements and key names from `_kit/announce.ts`.
 - **Names are the app's**: the chart's `aria-label`, the legend's, the data table's, every
   control's.
+
+## Golden screenshots
+
+`examples/shared/e2e/visual.spec.ts` compares every `basics` and `styling` example, in each of the
+five themes, with the images of `examples/shared/e2e/screenshots/<framework>/` (and the two
+tooltip recipes once more with their tooltip open). The list is `VISUAL_EXAMPLES`
+(`e2e/visual-examples.ts`); `examples/shared/tests/visual.test.ts` fails when an example of those
+categories is missing from it, or an image is missing or left over.
+
+The images are made and compared **in CI's Playwright image only**: the visual tests are skipped
+unless `CI` or `VISUAL=1` is set, because another machine's fonts and rasteriser draw other
+pixels. Never write them on the host. To create or update them, run the suite's browser in the
+image the `E2E` jobs use (its tag is the pinned `@playwright/test` version). The image has no pnpm,
+so the embed is built and served on the host, and the container's Playwright reuses that server:
+
+```sh
+pnpm --filter "./packages/*" build
+cd examples/react
+EMBED_BASE=/charts/embed/react/ EMBED_OUT_DIR=.e2e/dist-5312 pnpm run build
+node ../shared/e2e/serve.ts 5312 .e2e/dist-5312 /charts/embed/react/ &   # stop it afterwards
+docker run --rm --ipc=host --network host --user "$(id -u):$(id -g)" \
+  -e VISUAL=1 -e HOME=/tmp -v "$PWD/../..":/work -w /work/examples/react \
+  mcr.microsoft.com/playwright:v1.65.1-noble \
+  node_modules/.bin/playwright test visual --update-snapshots
+```
+
+Without `--update-snapshots` the same command compares. In CI nothing is needed: the `E2E
+(examples react)` job runs in that image with `CI` set, so the visual tests run with the rest.
+
+Review the changed images before committing them: a picture that changed without a reason is the
+regression this layer is for. In CI a failed comparison is in the job's
+`playwright-report-examples-react` artifact, with the expected image, the actual one and their difference.

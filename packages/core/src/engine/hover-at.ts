@@ -18,8 +18,8 @@ const SCATTER_RADIUS = 24;
 /**
  * From this many scatter points in the view (all series together) the scatter indexes are not
  * built on the first hover: the engine builds them in the page's idle time after the first frame,
- * and the hover answers "not ready" (no target) until every visible one is built (Epic E, decision
- * 57). Fewer build on the first query, in well under a frame.
+ * and the hover answers "not ready" (no target) until every visible one is built.
+ * Fewer build on the first query, in well under a frame.
  */
 export const DEFERRED_INDEX_LENGTH = 500_000;
 

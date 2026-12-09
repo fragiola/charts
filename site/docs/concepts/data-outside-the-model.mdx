@@ -1,0 +1,320 @@
+---
+title: Data outside the model
+description: A series' values live in a data store of typed arrays, not in the chart's state. Set, append, update and a sliding window, and what a point reference means.
+---
+
+A chart's document says a series exists; it does not hold its values. Those live beside the model,
+in a **data store**: two `Float64Array`s per series, keyed by the series id. The store is yours
+to fill and to change, at any pace, and the chart follows it.
+
+## Why values are not state
+
+The model's state is small, frozen and JSON-shaped, and every change to it is a command that
+middleware sees and listeners receive with the state before and after. That is right for a zoom or
+a selection. It would be wrong for a million readings:
+
+- **A command would carry the data.** Appending a tick to a stream would mean a new immutable
+  state holding every point, and an event comparing two of them.
+- **Saving the chart would save the data.** A document is what an app stores, puts in a URL or
+  hands to an assistant. It stays small because the values are elsewhere.
+- **Typed arrays are not JSON.** The store keeps numbers in the form the engine and the painters
+  read without a copy.
+
+So the two are separate, with one link: the series id. The model has the series' descriptor, the
+store has its values under the same id, and a series with a descriptor and no values simply draws
+nothing.
+
+## The store
+
+`createChartData()` makes an empty store. `set` stores a series: an `x` and a `y` column of the
+same length, and optionally named `fields` for other values per point.
+
+```ts title="store.ts"
+import { createChartData } from "@fragiola/charts";
+
+export const data = createChartData();
+
+const x = new Float64Array([1, 2, 3]);
+const y = new Float64Array([10, 20, 30]);
+
+const stored = data.set("requests", { x, y });
+if (!stored.ok) throw new Error(stored.error.message);
+
+// a Float64Array is stored as it is: no copy
+const series = data.get("requests");
+if (series?.x !== x) throw new Error("the same array");
+series.length; // 3
+series.extent; // { x: [1, 3], y: [10, 30] }
+series.sorted; // true
+
+// plain arrays, dates and gaps are copied once into Float64Arrays
+data.set("errors", {
+    x: [new Date("2025-01-01"), new Date("2025-01-02"), new Date("2025-01-03")],
+    y: [4, null, 7],
+});
+```
+
+| A column may be | Stored as |
+| --- | --- |
+| A `Float64Array` | Itself, with no copy |
+| Another typed array, or an array of numbers | A `Float64Array` copy |
+| An array of `Date`s | Their epoch milliseconds |
+| `null`, `undefined` or `NaN` in a column | `NaN`: a gap in `y` breaks a line there |
+
+Rows of objects, and strings for categories, go through `createDataTable` first: see
+[Scales and defaults](/docs/concepts/scales-and-defaults).
+
+`set` never throws. Columns of different lengths, a column that is not numbers or dates, or an `x`
+that is not ascending is an `{ ok: false, error }` result with the `path` of the field at fault,
+and nothing is stored. Lines and areas need an ascending `x`; a scatter does not, so it says so:
+
+```ts title="scatter.ts"
+import { createChartData } from "@fragiola/charts";
+
+const data = createChartData();
+
+const unsorted = data.set("samples", { x: [3, 1, 2], y: [5, 9, 4] });
+if (unsorted.ok || unsorted.error.path !== "/x/1") throw new Error("refused at index 1");
+
+const scatter = data.set("samples", { x: [3, 1, 2], y: [5, 9, 4] }, { sorted: false });
+if (!scatter.ok) throw new Error(scatter.error.message);
+```
+
+**The arrays you give are never written.** The store reads them and, when the series later grows,
+copies them once into columns of its own. You may keep using your array; and because the store
+does not watch it, changing a value in place is not seen: call `set` again, or `update`.
+
+## Appending
+
+`append` adds points to the end of a series, at a cost in proportion to what is appended, not to
+what is already there: the columns have spare capacity, and the extent and the downsampling index
+grow with the new values. A million-point series takes one more point for the price of one point.
+
+```ts title="append.ts"
+import { createChartData } from "@fragiola/charts";
+
+const data = createChartData();
+data.set("price", { x: [1, 2, 3], y: [10, 20, 30] });
+
+const appended = data.append("price", { x: [4, 5], y: [40, 50] });
+if (!appended.ok) throw new Error(appended.error.message);
+appended.value; // { seriesId: "price", revision: 2, appended: 2, dropped: 0, length: 5 }
+
+// an x older than the last one is refused, and nothing is added
+const late = data.append("price", { x: [3], y: [35] });
+if (late.ok || late.error.code !== "refused") throw new Error("refused");
+late.error.path; // "/x/0": the index among the appended points
+if (data.get("price")?.length !== 5) throw new Error("nothing was added");
+
+// a series the store does not have yet is created
+const created = data.append("volume", { x: [5], y: [1200] });
+if (!created.ok || created.value.length !== 1) throw new Error("created");
+```
+
+An out-of-order point is a fact about your feed, not a programming error, so it is an answer: the
+result says which point, and the series is as it was. Sort or drop the late point in your own
+code; the store never reorders silently, since a point's index is its identity.
+
+## Updating the last point
+
+A bar still forming, or a last reading being corrected, is `update`: it rewrites values of the
+series' last point in place. What you leave out stays as it is, and `y: null` makes it a gap.
+
+```ts title="update.ts"
+import { createChartData } from "@fragiola/charts";
+
+const data = createChartData();
+data.set("price", { x: [1, 2, 3], y: [10, 20, 30] });
+
+const updated = data.update("price", { y: 33 });
+if (!updated.ok || data.get("price")?.y[2] !== 33) throw new Error("rewritten");
+
+// no such series, or an empty one
+const missing = data.update("volume", { y: 1 });
+if (missing.ok || missing.error.code !== "not_found") throw new Error("not_found");
+```
+
+## A sliding window
+
+`maxLength` is the most points a series keeps. As newer points are appended the oldest are dropped
+from the head, exactly, so a stream shows its last hour and its memory stays flat. Set it for the
+whole store, or for one series in `set`.
+
+```ts title="window.ts"
+import { createChartData } from "@fragiola/charts";
+
+const data = createChartData({ maxLength: 5 });
+data.set("load", { x: [1, 2, 3, 4, 5], y: [10, 20, 30, 40, 50] });
+// one series keeps more than the others
+data.set("daily", { x: [1], y: [10] }, { maxLength: 365 });
+
+const result = data.append("load", { x: [6, 7], y: [60, 70] });
+if (!result.ok || result.value.dropped !== 2) throw new Error("two points left the head");
+
+const load = data.get("load");
+if (load?.length !== 5 || load.x[0] !== 3) throw new Error("it starts at 3 now");
+load.first; // 2: how many points left the head since the series was set
+```
+
+After a drop every index of the series is lower by `dropped`: the point that was at index 2 is at
+index 0. A `maxLength` is floored to a whole number, and a value that is not finite means no
+limit.
+
+## Revisions, snapshots and listeners
+
+Each change gives the series a new **revision** and a new stored object. `data.get(seriesId)`
+returns that object: its arrays, `length`, `extent`, `sorted`, `first` and `revision`. Read the
+arrays up to `length`: a column that grows has spare room after it.
+
+```ts title="listen.ts"
+import { createChartData, type DataChange } from "@fragiola/charts";
+
+const data = createChartData();
+const changes: [string, DataChange["kind"]][] = [];
+
+const stop = data.subscribe((seriesId, change) => {
+    changes.push([seriesId, change.kind]);
+});
+
+data.set("load", { x: [1, 2], y: [10, 20] });
+const before = data.get("load");
+data.append("load", { x: [3], y: [30] });
+data.update("load", { y: 31 });
+data.delete("load");
+
+if (changes.map(([, kind]) => kind).join() !== "set,append,update,delete") {
+    throw new Error("one call per change");
+}
+// an earlier snapshot keeps its own length and extent
+if (before?.length !== 2 || before.extent?.y[1] !== 20) throw new Error("a snapshot");
+
+data.revision("load"); // 0: the series is gone
+data.revision(); // the store's own, which counts every change
+stop();
+```
+
+| Method | Does |
+| --- | --- |
+| `get(seriesId)` | The stored series, or `undefined` |
+| `revision(seriesId?)` | A series' revision (0 when it has none), or the store's own |
+| `subscribe(listener)` | Calls back with the series id and `{ kind, appended, dropped }`; returns the function that stops it |
+| `delete(seriesId)` | Removes a series' values; `true` when there was one |
+
+The engine is a subscriber like any other: it recomputes a series' geometry only when that
+series' revision changed, so appending to one series leaves the others as they were. `update`
+writes the last point in place, so the last point of a snapshot taken before it shows the new
+value; every point before the last is stable.
+
+## Point references
+
+A point is named by `{ seriesId, index }`: its index in the series' data. The selection, the
+focused point and the hover all use it. No element exists per point, and no id is stored per
+point: the index is the reference.
+
+That holds while indexes hold, so two changes need care:
+
+- **A head drop** (`maxLength`). The engine handles it: when a stream drops points, it runs
+  `points.shift` on the model with `by: -dropped`, once, so the focused and selected points keep
+  their points. A reference to a point that was dropped is let go. The commit carries
+  `meta: { source: "data" }`, for an undo stack or a URL writer to skip. The engine does it while
+  it listens to the store: while a chart is mounted on it, or something has subscribed to it
+  ([Engine: life cycle](/docs/api/engine#life-cycle)). With a model and no engine, run the command
+  yourself.
+- **A `set` that replaces the values.** The store cannot know how the new points relate to the old
+  ones, so this one is yours: clear the selection, or run `points.shift` yourself when you know
+  the offset (you prepended history, say).
+
+```ts title="shift.ts"
+import { createChartData, createChartEngine, createChartModel } from "@fragiola/charts";
+
+const data = createChartData({ maxLength: 4 });
+data.set("load", { x: [1, 2, 3, 4], y: [10, 20, 30, 40] });
+
+const model = createChartModel(
+    {
+        version: 1,
+        axes: [
+            { id: "time", dimension: "x", scale: "linear" },
+            { id: "value", dimension: "y", scale: "linear" },
+        ],
+        series: [{ id: "load", kind: "line", xAxisId: "time", yAxisId: "value" }],
+    },
+    { data },
+);
+const engine = createChartEngine({ model, data });
+engine.run("measure", { width: 400, height: 200 });
+const stop = engine.subscribe(() => {}); // a renderer is listening
+
+// the first and the last point are selected
+model.run("selection.set", {
+    points: [
+        { seriesId: "load", index: 0 },
+        { seriesId: "load", index: 3 },
+    ],
+});
+
+// two points arrive, two leave the head
+data.append("load", { x: [5, 6], y: [50, 60] });
+
+// the point at x = 4 is still selected, at its new index; the dropped one is let go
+const selection = model.get("selection");
+if (selection.length !== 1 || selection[0]?.index !== 1) throw new Error("remapped");
+
+// after a set that prepends history, the remap is the app's, with the same command
+data.set("load", { x: [-1, 0, 3, 4, 5, 6], y: [1, 2, 30, 40, 50, 60] }, { maxLength: 6 });
+model.run("points.shift", { seriesId: "load", by: 2 });
+
+stop();
+engine.adapter.destroy();
+```
+
+## With React
+
+A chart given as a `document` or a `model` takes your store as the root's `data` prop; keep it in
+state or at module level. A chart made from `rows` keeps a store of its own, which
+`useChart().data` returns. Either way the parts redraw when the store changes: there is no state
+to set and nothing to re-render by hand.
+
+```tsx title="live-chart.tsx"
+import { Chart, type ChartDocument, createChartData } from "@fragiola/charts-react";
+import { useEffect, useState } from "react";
+
+declare const document: ChartDocument;
+declare function subscribeToLoad(listener: (time: number, value: number) => void): () => void;
+
+export function LiveLoad() {
+    // one store for the component's life, keeping the last ten thousand points
+    const [data] = useState(() => createChartData({ maxLength: 10_000 }));
+
+    useEffect(
+        () => subscribeToLoad((time, value) => data.append("load", { x: [time], y: [value] })),
+        [data],
+    );
+
+    return (
+        <Chart.Root document={document} data={data} aspect={3}>
+            <Chart.Plot aria-label="Server load, live">
+                <Chart.Series />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+## Saving a chart
+
+A saved chart is two things: its **document** (`model.get("chart-json")`: the axes, the series,
+the zoom, the selection) and **your data**, wherever it already lives. The library does not
+serialise the store, because the values are yours and usually come from the same API on the next
+load. Load the data, fill a store, create the model from the document, and the chart is back with
+its view. A selection in the document refers to points by index, so it is right when the data
+loaded is the data it was made over.
+
+## Where to go next
+
+<Cards>
+<Card title="Time series and streaming" href="/docs/guides/time-series-and-streaming" description="Appending live, following the newest data and announcing it." />
+<Card title="Large data: which renderer when" href="/docs/guides/large-data" description="Downsampling, and when to paint on a canvas." />
+<Card title="Persistence" href="/docs/guides/persistence" description="Saving the document and restoring a view." />
+<Card title="The data store" href="/docs/api/data-store" description="Every method, option and result of the store." />
+</Cards>

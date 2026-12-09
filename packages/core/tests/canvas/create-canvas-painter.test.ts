@@ -639,6 +639,12 @@ describe("the canvas painter", () => {
         expect(model.get("viewport").x).toEqual([903_000, 1_011_000]);
     });
 
+    it("answers `unsupported` as the other series painters do: it draws every series, so none", () => {
+        const { painter } = setup();
+        expect(painter.get("unsupported")).toEqual([]);
+        expect(painter.get("unsupported")).toBe(painter.get("unsupported"));
+    });
+
     it("repaints on request, and stops listening when destroyed", () => {
         const { model, painter, canvasHost } = setup();
         expect(painter.run("repaint").ok).toBe(true);

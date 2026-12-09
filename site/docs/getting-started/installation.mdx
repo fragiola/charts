@@ -37,19 +37,26 @@ other runtime dependency, and ships ES modules only, with their type declaration
 import { Chart, createChartData, useChart } from "@fragiola/charts-react";
 import type { ChartDocument, Tick } from "@fragiola/charts-react";
 
+// the Intl formats and the default tick labels
+import { chartFormat, ChartAxisTickLabels } from "@fragiola/charts-react/format";
+
 // the painters: each one is its own entry, so an SVG chart never downloads them
 import { ChartCanvas } from "@fragiola/charts-react/canvas";
 import { ChartWebgl } from "@fragiola/charts-react/webgl";
 import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
 ```
 
-| entry | gives |
+| Entry | Gives |
 | --- | --- |
-| `@fragiola/charts-react` | the `Chart.*` parts, the part hooks (`useChart`, `useChartAxis`, `useChartHover`, …) and everything the core exports |
-| `@fragiola/charts-react/canvas` | `ChartCanvas`, the 2D canvas painter |
-| `@fragiola/charts-react/webgl` | `ChartWebgl`, the WebGL painter |
+| `@fragiola/charts-react` | The `Chart.*` parts, `typedChart`, the part hooks (`useChart`, `useChartAxis`, `useChartHover`, …) and everything the core's main entry exports |
+| `@fragiola/charts-react/format` | `chartFormat` (the `format` of `Chart.Root`), `ChartAxisTickLabels` (the default tick labels) and the core's `Intl` functions (`formatAxisTicks`, `formatNumber`, `formatDate`) |
+| `@fragiola/charts-react/canvas` | `ChartCanvas`, `ChartMarksCanvas` and `ChartCrosshairCanvas`, over the core's 2D canvas painters |
+| `@fragiola/charts-react/webgl` | `ChartWebgl` and `ChartMarksWebgl`, over the core's WebGL painters |
 | `@fragiola/charts-react/worker` | `ChartWorkerCanvas`, the canvas painter in a worker |
-| `@fragiola/charts-react/format` | the `Intl` formats (`formatAxisTicks`, `formatNumber`, `formatDate`) and `ChartAxisTickLabels`, the default tick labels |
+
+Each sub-entry also re-exports the core entry of the same name, so `createCanvasPainter` comes
+from `@fragiola/charts-react/canvas` and `formatNumber` from `@fragiola/charts-react/format`.
+The main entry imports none of them: a chart drawn in SVG ships no painter and no formatter.
 
 The keyboard parts (`Chart.FocusIndicator`, `Chart.LiveRegion`, `Chart.DataTable`) are in the main
 entry: accessibility is not an option to turn on.
@@ -62,9 +69,24 @@ There is nothing else to import: the package ships no CSS. A part renders an ele
 ## The core alone
 
 `@fragiola/charts` runs without React or a DOM: the document and its JSON Schemas, the model and
-its commands (`createChartModel`), the data store (`createChartData`) and the engine
-(`createChartEngine`). Install it by itself for a server, a worker or a test that only needs the
-model; in a React app, import the same names from `@fragiola/charts-react`.
+its commands (`createChartModel`), the data store (`createChartData`), the inference from rows
+(`createDataTable`, `inferChart`) and the engine (`createChartEngine`). Install it by itself for a
+server, a worker or a test that only needs the model; in a React app, import the same names from
+`@fragiola/charts-react`.
+
+```sh
+pnpm add @fragiola/charts
+```
+
+| Entry | Gives |
+| --- | --- |
+| `@fragiola/charts` | The model and its commands, the data store, tables and inference, the engine, scales, ticks, geometry, hit-testing and the keyboard's navigation |
+| `@fragiola/charts/format` | The `Intl` functions: `formatAxisTicks`, `formatAxisValue`, `formatNumber`, `formatDate` |
+| `@fragiola/charts/canvas` | `createCanvasPainter`, `createMarksPainter`, `createCrosshairPainter` and the token reader `readChartTokens` |
+| `@fragiola/charts/webgl` | `createWebglPainter` and `createMarksWebglPainter` |
+| `@fragiola/charts/worker` | `createWorkerPainter` for the page and `serveWorkerPainter` for the worker |
+| `@fragiola/charts/schema/chart.json` | The JSON Schema of a chart document (`version: 1`) |
+| `@fragiola/charts/schema/commands.json` | Every command with its description and the JSON Schemas of its payload and result: what `model.get("commands")` returns |
 
 ```ts title="server.ts"
 import { createChartModel } from "@fragiola/charts";
@@ -80,8 +102,24 @@ const model = createChartModel({
 
 // a command never throws: it returns { ok: true, value } or { ok: false, error }
 const result = model.run("series.hide", { seriesId: "solar" });
+if (!result.ok) throw new Error(result.error.message);
 ```
 
+The two schema files are plain JSON, published with the package: point a validator, an editor or
+an assistant's tool definitions at them without running the library.
+
+```ts title="schemas.ts"
+import chartSchema from "@fragiola/charts/schema/chart.json" with { type: "json" };
+import commands from "@fragiola/charts/schema/commands.json" with { type: "json" };
+
+// the document's schema, and one entry per command
+export const tools = { chartSchema, commands };
+```
+
+## Where to go next
+
 <Cards>
-<Card title="Your first chart" href="/docs/getting-started/first-chart" description="A document, a data store, and the parts of a line chart with your labels." />
+<Card title="Your first chart" href="/docs/getting-started/first-chart" description="A line chart from rows in a few lines, then each part replaced with your own." />
+<Card title="Sizing the chart" href="/docs/getting-started/sizing" description="The container's width, an aspect or a height, and the size a server renders." />
+<Card title="Core and view" href="/docs/concepts/core-and-view" description="What the core computes, and which object to go to for what." />
 </Cards>

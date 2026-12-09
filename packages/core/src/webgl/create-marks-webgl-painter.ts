@@ -6,6 +6,7 @@
 // `style` function, as `createMarksPainter`'s; the hovered, focused and selected marks stay in
 // the SVG overlay (`Chart.Marks hovered`, `selected`).
 
+import type { CommandResult } from "../commands/command-types.ts";
 import {
     hasLogSpace,
     identityTransform,
@@ -48,7 +49,7 @@ export interface MarksWebglPainterOptions {
     readonly canvas: WebglCanvas;
     /**
      * a mark's look, or null to skip it; keep the returned objects few (they key the batches).
-     * Called once per mark when the buffers or the style change (Epic G), with one cursor moved
+     * Called once per mark when the buffers or the style change, with one cursor moved
      * from mark to mark: read its fields (series, index, part, value, depth, tone, fields), never
      * keep it or compare it by identity; its places are the layout's own units, not pixels.
      */
@@ -75,14 +76,35 @@ export interface MarksWebglPaintStats {
     readonly supported: boolean;
 }
 
+/** Every `painter.get` key and its value. */
+export interface MarksWebglPainterGetMap {
+    "paint-stats": MarksWebglPaintStats;
+}
+
+/**
+ * Every `painter.run` action and its payload: paint now, reading the style function again (its
+ * looks may have changed), or take another style function and paint with it.
+ */
+export interface MarksWebglPainterActionMap {
+    repaint: undefined;
+    "set-style": { readonly style: MarksWebglPainterOptions["style"] };
+}
+
+export type MarksWebglPainterAction = keyof MarksWebglPainterActionMap;
+
 export interface MarksWebglPainter {
-    repaint(): void;
-    setStyle(style: MarksWebglPainterOptions["style"]): void;
-    stats(): MarksWebglPaintStats;
+    get<K extends keyof MarksWebglPainterGetMap>(
+        key: K,
+    ): MarksWebglPainterGetMap[K];
+    run<A extends MarksWebglPainterAction>(
+        ...args: MarksWebglPainterActionMap[A] extends undefined
+            ? [action: A, payload?: undefined]
+            : [action: A, payload: MarksWebglPainterActionMap[A]]
+    ): CommandResult<null>;
     destroy(): void;
 }
 
-/** floats uploaded per chunk (4 MB), a frame at a time past it (decision 59) */
+/** floats uploaded per chunk (4 MB), a frame at a time past it */
 const UPLOAD_CHUNK = 1 << 20;
 const STENCIL_IDS = 127;
 const FILL_ATTRIBUTES = [
@@ -708,16 +730,43 @@ export function createMarksWebglPainter(
     paint(true);
 
     return {
-        repaint: () => {
-            // the app's style read again (an adapter's stable wrapper over a new function)
-            looks = undefined;
+        get: ((key: keyof MarksWebglPainterGetMap) =>
+            key === "paint-stats"
+                ? stats
+                : undefined) as MarksWebglPainter["get"],
+        run: ((action: MarksWebglPainterAction, payload?: unknown) => {
+            if (action === "set-style") {
+                const next = (
+                    payload as Partial<
+                        MarksWebglPainterActionMap["set-style"]
+                    > | null
+                )?.style;
+                if (typeof next !== "function") {
+                    return {
+                        ok: false,
+                        error: {
+                            code: "invalid_payload",
+                            message: "/style must be a function",
+                            path: "/style",
+                        },
+                    };
+                }
+                style = next;
+            } else if (action === "repaint") {
+                // the app's style read again (an adapter's stable wrapper over a new function)
+                looks = undefined;
+            } else {
+                return {
+                    ok: false,
+                    error: {
+                        code: "unknown_command",
+                        message: `No painter action "${action as string}"`,
+                    },
+                };
+            }
             paint(true);
-        },
-        setStyle(next) {
-            style = next;
-            paint(true);
-        },
-        stats: () => stats,
+            return { ok: true, value: null };
+        }) as MarksWebglPainter["run"],
         destroy() {
             stopEngine();
             stopRatio();

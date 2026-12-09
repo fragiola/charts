@@ -86,6 +86,10 @@ for (const deviceScaleFactor of [1, 2]) {
         test("a dense line drawn from a level of detail coincides with the SVG stroke, and a zoom uploads nothing", async ({
             page,
         }) => {
+            // three captures of the plot and 44 wheel steps over 200 000 points: on a software
+            // GPU shared with other workers this takes longer than the default time, never less
+            // work, so it gets three times the timeout; no assertion changes
+            test.slow();
             await page.goto(
                 `${PLAYGROUND}/hybrid-alignment?renderer=webgl&points=200000`,
             );

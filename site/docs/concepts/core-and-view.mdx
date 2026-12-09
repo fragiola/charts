@@ -1,0 +1,192 @@
+---
+title: Core and view
+description: The framework-free core computes everything but pixels. The model, the data store, the engine and the view every renderer draws, and which one to ask for what.
+---
+
+`@fragiola/charts` is a core with no framework and no DOM in it. It holds a chart as three
+objects, and computes from them one plain value, the **view**, that says where everything is in
+pixels. A renderer only draws that view: the React parts as SVG elements, a painter on a canvas.
+No renderer decides a pixel, so the same chart looks the same in SVG, on a canvas, in WebGL and in
+a worker, and the core runs by itself on a server or in a test.
+
+## Three objects and a view
+
+| Object | Holds | Changes by |
+| --- | --- | --- |
+| The **model** (`createChartModel`) | The document: axes, series, and the interaction state (zoom, brush, selection, focus, hidden series) | Commands: `model.run("viewport.zoom", …)` |
+| The **data store** (`createChartData`) | Each series' values, as typed arrays keyed by series id | `data.set`, `data.append`, `data.update` |
+| The **engine** (`createChartEngine`) | What depends on a size: scales, ticks, downsampled geometry, the hover, the gestures and the keys | Screen actions: `engine.run("measure", …)`, and by following the other two |
+| The **view** (`ChartView`) | The result: the plot's rectangle, each axis with its scale and ticks, each visible series with its pixels and path | It is computed, never written |
+
+The model and the data store know nothing about pixels. The engine reads both, takes a size, and
+answers every question that needs one.
+
+```ts title="core.ts"
+import { createChartData, createChartEngine, createChartModel } from "@fragiola/charts";
+
+const DAY = 86_400_000;
+const start = Date.UTC(2025, 0, 1);
+
+// the data: typed arrays, keyed by series id
+export const data = createChartData();
+data.set("solar", {
+    x: Float64Array.from({ length: 365 }, (_, day) => start + day * DAY),
+    y: Float64Array.from({ length: 365 }, (_, day) => 40 + 20 * Math.sin(day / 58)),
+});
+
+// the model: the document, and the state commands change
+export const model = createChartModel(
+    {
+        version: 1,
+        axes: [
+            { id: "day", dimension: "x", scale: "time", timeZone: "UTC" },
+            { id: "output", dimension: "y", scale: "linear", nice: true },
+        ],
+        series: [{ id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" }],
+    },
+    { data },
+);
+
+// the engine: both of them at a size
+export const engine = createChartEngine({ model, data });
+engine.adapter.setLayout({ insets: { top: 16, bottom: 32, start: 48, end: 16 } });
+engine.run("measure", { width: 640, height: 320 });
+
+// the view: everything a renderer draws
+const view = engine.get("view");
+const [solar] = view.series;
+const day = view.axisBy.day;
+if (!solar || !day) throw new Error("the view has the series and the axis");
+
+view.plot; // { x: 48, y: 16, width: 576, height: 272 }
+day.ticks; // [{ value, position }, …]: instants and their pixels
+day.interval; // { unit: "month", step: 2 }: pick a date format from it
+solar.path; // "M48,…": the line's SVG path data
+solar.points; // Float32Array of pixels, [x0, y0, x1, y1, …]: what a canvas draws
+```
+
+This file has no React in it and runs in Node as it is. `Chart.Root` does the same three calls and
+gives the result to its parts.
+
+## What the engine computes
+
+Everything between the data and the pixels is the engine's, so that no renderer repeats it and
+none can disagree:
+
+- **Scales and ticks.** Each axis' shown domain, its scale (`time`, `linear`, `log`, `band`), its
+  ticks at a density that follows the plot's pixels, and a time axis' tick interval.
+- **Series geometry.** Each visible series downsampled to the pixels there are, as path data for
+  SVG and as pixel arrays and mark buffers for the painters; bar rectangles and stacks.
+- **Hit-testing.** The point under the pointer (`engine.get("hover")`), and every series' point at
+  that place (`"hover-points"`).
+- **Gestures.** Wheel zoom, drag pan, brush drag, click to select. Each one ends as commands on
+  the model; while it lasts, its steps are marked `transient`.
+- **Keys.** The keymap as data (`engine.get("keymap")`), the focused point or series with its
+  pixels, and an announcement record for each move.
+- **The summary.** What the chart holds, as counts and extents (`engine.get("summary")`).
+
+The engine recomputes a series only when its data's revision or the view changed, and a view
+change is one notification: `engine.subscribe` calls back with `"view"`, `"hover"`, `"gesture"`,
+`"focus"` or `"announcement"`.
+
+## Which object to ask
+
+The three share the same verbs (`run`, `get`, `is`, and `can` / `check` on the model and the
+engine), so the question is only where a fact lives.
+
+| You want | Ask | With |
+| --- | --- | --- |
+| To zoom, pan, brush, select, hide a series, move the focus | The model | `model.run("viewport.zoom", …)`, `"series.toggle"`, `"selection.set"`, `"focus.next"` |
+| To know whether that would work, and why not | The model | `model.can(…)`, `model.check(…)` |
+| The zoom, the selection, the focus, a series' descriptor | The model | `model.get("viewport")`, `"selection"`, `"focus"`, `"series-by"` |
+| The document to save | The model | `model.get("chart-json")` |
+| To hear of every change of state | The model | `model.subscribe` |
+| To replace, append or update values | The data store | `data.set`, `data.append`, `data.update` |
+| A series' raw values or extent | The data store | `data.get(seriesId)` |
+| Where something is in pixels: ticks, paths, the plot's rectangle | The engine | `engine.get("view")`, `"plot-rect"` |
+| What is under the pointer | The engine | `engine.get("hover")`, `"hover-points"` |
+| Whether a gesture is under way | The engine | `engine.is("panning")`, `"brushing"`, `"zooming"` |
+| To show a hover from another chart, or send a key | The engine | `engine.run("hover-at-value", …)`, `engine.run("key", …)` |
+
+The rule behind the table: **state a person would want back after a reload is in the model**;
+values are in the data store; anything that changes when the element is resized is the engine's.
+The hover is the one piece of interaction that is not model state: it changes on every pointer
+move and means nothing without a size.
+
+An engine action never throws either: `engine.run` returns `{ ok: true, value: null }` or
+`{ ok: false, error }`, as a command does.
+
+## In React
+
+`Chart.Root` creates the model and the engine and keeps them across renders. `useChart()` returns
+the three objects from any component inside the root; the part hooks (`useChartSeries`,
+`useChartAxis`, `useChartHover`, …) subscribe to the slice a part needs.
+
+```tsx title="reset-zoom.tsx"
+import { useChart, useChartSelector } from "@fragiola/charts-react";
+
+/** A button of the app's, anywhere inside `Chart.Root`. */
+export function ResetZoom() {
+    const { model } = useChart();
+    // re-renders only when the answer changes
+    const zoomed = useChartSelector((state) => Object.keys(state.viewport).length > 0);
+    return (
+        <button
+            type="button"
+            disabled={!zoomed}
+            onClick={() => model.run("viewport.reset", {})}
+        >
+            Reset zoom
+        </button>
+    );
+}
+```
+
+To own the model (to share it between two roots, add middleware, or keep it across remounts),
+create it yourself and pass it as the root's `model` prop with its `data`. For a component outside
+the root, `useChartRef` holds the same three objects.
+
+## The core alone
+
+Because the core needs no DOM, the same code serves places where there is none:
+
+- **A server** validates a document, runs commands an assistant sent, or computes a view at a
+  given size to draw an image or an email.
+- **A test** drives the model with commands and reads state back, with no rendering at all. Add an
+  engine and `measure` when the test is about pixels.
+- **A worker** holds a painter and receives the view's buffers; the page keeps the model.
+
+```ts title="model-test.ts"
+import { createChartModel } from "@fragiola/charts";
+
+const model = createChartModel({
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "time", extent: [0, 1000] },
+        { id: "output", dimension: "y", scale: "linear" },
+    ],
+    series: [{ id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" }],
+});
+
+const zoomed = model.run("viewport.zoom", { axisId: "day", domain: [200, 400] });
+if (!zoomed.ok) throw new Error(zoomed.error.message);
+
+if (!model.is("axis-zoomed", { axisId: "day" })) throw new Error("the axis is zoomed");
+if (model.get("viewport").day?.[0] !== 200) throw new Error("to the domain asked for");
+
+// a bad command is an answer, never a throw
+const bad = model.run("viewport.zoom", { axisId: "week", domain: [0, 1] });
+if (bad.ok || bad.error.code !== "not_found") throw new Error("no such axis");
+```
+
+When an engine is no longer needed outside React, call `engine.adapter.destroy()`: it stops
+listening to the model and the data.
+
+## Where to go next
+
+<Cards>
+<Card title="The model and commands" href="/docs/concepts/model-and-commands" description="The five verbs, results, middleware and events." />
+<Card title="Data outside the model" href="/docs/concepts/data-outside-the-model" description="Why values are not state, and how a stream appends." />
+<Card title="Renderers and layers" href="/docs/concepts/renderers-and-layers" description="SVG parts, canvas, WebGL and a worker over the same view." />
+<Card title="The engine" href="/docs/api/engine" description="Every key and action of the engine, and the view's fields." />
+</Cards>

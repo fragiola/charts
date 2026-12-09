@@ -1,0 +1,556 @@
+---
+title: Layouts and mark buffers
+description: A chart family is a layout the one engine runs. The ChartLayout contract, marks as typed-array buffers, and the viewport as a transform.
+---
+
+A **layout** is a chart family: the code that says where the marks of a chart go. The engine
+stays one. It measures the element, takes the pointer and the keys and runs commands; a layout
+answers what depends on a coordinate system or an algorithm: where the marks are, and optionally
+what a key or a gesture does. The package ships the cartesian family (lines, areas, bars and
+scatter on two axes), which the engine runs when it is given no layout. This page is the contract
+for writing another.
+
+A layout hands the engine **mark buffers**: its marks as typed arrays, in a space of the layout's
+own, with a **view transform** that maps that space to pixels. The library gives the contract, the
+buffers, the hit index and the transforms. The placement algorithm, the styles of the marks and
+every label are the app's.
+
+## A layout of your own
+
+A layout is an object with a `family` name and a `buffers` function. This one draws a lollipop
+per point of every visible series: a stem (a rectangle) and a head (a circle, the part `"head"`),
+each series in its own row of the plot, with a baseline guide per row.
+
+```ts title="lollipop-layout.ts"
+import {
+    type ChartLayout,
+    createMarkBuffersBuilder,
+    type Guide,
+} from "@fragiola/charts";
+
+export function createLollipopLayout(): ChartLayout {
+    return {
+        family: "lollipop",
+        buffers: ({ state, data, plot }) => {
+            const builder = createMarkBuffersBuilder();
+            const guides: Guide[] = [];
+            const visible = state.series.filter((series) => !series.hidden);
+            const row = plot.height / Math.max(1, visible.length);
+
+            visible.forEach((series, at) => {
+                // a series can be in the document before its data: draw nothing for it
+                const stored = data.get(series.id);
+                if (!stored) return;
+                const bottom = plot.y + (at + 1) * row;
+                const column = plot.width / Math.max(1, stored.length);
+                let largest = 1;
+                for (let index = 0; index < stored.length; index++) {
+                    largest = Math.max(largest, stored.y[index] ?? 0);
+                }
+                const place = (index: number) => {
+                    const value = stored.y[index] ?? Number.NaN;
+                    const x = plot.x + (index + 0.5) * column;
+                    return { value, x, top: bottom - (value / largest) * row * 0.8 };
+                };
+                // marks of one kind after the other share a run: the stems, then the heads on top
+                for (let index = 0; index < stored.length; index++) {
+                    const { value, x, top } = place(index);
+                    if (Number.isNaN(value)) continue;
+                    builder
+                        .mark(series.id, index, x, top, value, { part: "stem" })
+                        .rect(x - 1, top, 2, bottom - top);
+                }
+                for (let index = 0; index < stored.length; index++) {
+                    const { value, x, top } = place(index);
+                    if (Number.isNaN(value)) continue;
+                    builder
+                        .mark(series.id, index, x, top, value, { part: "head" })
+                        .circle(x, top, 5);
+                }
+                guides.push({
+                    kind: "baseline",
+                    index: at,
+                    shape: {
+                        type: "polyline",
+                        points: Float64Array.of(plot.x, bottom, plot.x + plot.width, bottom),
+                        width: 1,
+                    },
+                    x: plot.x,
+                    y: bottom,
+                    value: 0,
+                    seriesId: series.id,
+                });
+            });
+
+            return {
+                buffers: builder.finish(),
+                guides,
+                frame: { ...plot, cx: 0, cy: 0, radius: 0, innerRadius: 0 },
+            };
+        },
+    };
+}
+```
+
+A series a layout places has the kind `"layout"` in the document and names no axes. Give the
+layout to `Chart.Root`, and draw its marks with [Chart.Marks](/docs/api/marks) and its guides with
+`Chart.Guides`:
+
+```css title="lollipop.css"
+.chart {
+    height: 240px;
+}
+.chart [data-charts-part="mark"] {
+    fill: var(--charts-series-1-color);
+}
+```
+
+```tsx title="lollipop-chart.tsx"
+import { Chart, type ChartDocument, createChartData } from "@fragiola/charts-react";
+import { useMemo } from "react";
+import { createLollipopLayout } from "./lollipop-layout";
+import "./lollipop.css";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [],
+    series: [{ id: "visits", kind: "layout" }],
+};
+
+const data = createChartData();
+data.set("visits", { x: [0, 1, 2, 3], y: [12, 30, 21, 26] });
+
+export function LollipopChart() {
+    // one layout per chart: two roots never share one
+    const layout = useMemo(createLollipopLayout, []);
+    return (
+        <Chart.Root document={document} data={data} layout={layout} className="chart">
+            <Chart.Plot aria-label="Visits per week">
+                <Chart.Guides />
+                <Chart.Marks />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+Hover, focus, selection, the tooltip's anchor and the keyboard work on these marks as on a
+cartesian series: each mark carries the point it stands for. Outside React, pass the layout to the
+engine: `createChartEngine({ layout })` ([Engine](/docs/api/engine)). To paint the marks on a
+canvas or with WebGL instead of SVG, see
+[Painter components](/docs/api/painter-components).
+
+A layout runs without an element, so it is tested as a function:
+
+```ts title="lollipop-layout.test.ts"
+import { createBufferView, createChartData, createChartModel } from "@fragiola/charts";
+import { createLollipopLayout } from "./lollipop-layout";
+
+const data = createChartData();
+data.set("visits", { x: [0, 1, 2, 3], y: [12, 30, 21, 26] });
+const model = createChartModel(
+    { version: 1, axes: [], series: [{ id: "visits", kind: "layout" }] },
+    { data },
+);
+
+const laidOut = createLollipopLayout().buffers({
+    state: model.get("chart-state"),
+    data,
+    plot: { x: 0, y: 0, width: 400, height: 200 },
+    direction: "ltr",
+    axisBy: {},
+});
+
+// the view the engine makes of it: marks on demand, one hit index
+const view = createBufferView(laidOut);
+// a point's main mark is its first in drawing order: the stem, anchored at its top
+const main = view.markOf({ seriesId: "visits", index: 1 });
+const under = view.hit(150, 100);
+
+if (laidOut.buffers.count !== 8) throw new Error("a stem and a head per point");
+if (laidOut.buffers.runs.length !== 2) throw new Error("one run of stems, one of heads");
+if (main?.part !== "stem" || main.y !== 40) throw new Error("the largest value is 160 px tall");
+if (under?.index !== 1 || under.part !== "stem") throw new Error("the stem of the second point");
+```
+
+## The ChartLayout contract
+
+`ChartLayout`. Only `family` and `buffers` are required; each optional member falls back to the
+cartesian behaviour.
+
+| member | description |
+| --- | --- |
+| `family` | the family's name, for the app (`"lollipop"`) |
+| `buffers(input)` | the marks as a `BufferLayout`, in the layout's own space. Called again only when the series, the axes, the data, the plot, the direction, `revision()` or `layoutKey()` change: never on a viewport step |
+| `layoutKey(input)` | what else makes `buffers` run again, as a list of values compared by identity: the **discrete** values that change the marks (a level of detail), never a continuous one such as the viewport's bounds. Called on every view computation: keep it to arithmetic |
+| `transform(input)` | the viewport as a `ViewTransform` from the layout's space to pixels (default: the identity, the layout draws in pixels) |
+| `keymap(direction)` | the family's keys, as `KeymapEntry`s (default: the cartesian keymap). See [Navigation](/docs/api/navigation) |
+| `key(context)` | a key's action: the point to focus, `null` when the key was handled and moves no focus, `undefined` to let the engine do its own |
+| `announce(event, data)` | the announcement of a commit the engine cannot word by itself, as data; `undefined` for the engine's own, `null` for none |
+| `extent(axisId, state, data)` | an axis' full domain when the data's extent is not it |
+| `wheel(context, x, y, delta)` | the wheel, once a frame with the delta gathered since; `true` when taken (no cartesian zoom then) |
+| `wheelEnd(context)` | the wheel gesture ended: commit its last step |
+| `press(context, x, y, hit)` | a press the layout takes as a drag, as a `LayoutPress`, or `null` for the engine's own |
+| `activate(context, mark)` | a double click on a mark; `true` when taken, else the viewport resets |
+| `step()` | an animated layout: one step on a host frame; `true` while it moves |
+| `revision()` | a number the layout bumps when its marks moved by themselves |
+
+A layout is an object the engine reads. It holds no listener, timer or frame of its own, no
+reference to the engine or the element, and it never writes the state: every change goes through
+a command (`context.run`).
+
+### What a layout receives
+
+`LayoutInput`, given to every call. A layout is not called while the element has no size.
+
+| field | type | description |
+| --- | --- | --- |
+| `state` | `ChartState` | the document as the model holds it: series, axes, viewport, selection, focus |
+| `data` | `ChartData` | the data store: `data.get(seriesId)` gives the stored columns, or `undefined` |
+| `plot` | `PlotRect` | the plot rectangle in the element's pixels: `{ x, y, width, height }` |
+| `direction` | `Direction` | `"ltr"` or `"rtl"` |
+| `axisBy` | `{ [axisId]: AxisView }` | the cartesian axes as drawn now; empty when the document has none |
+
+### What a layout returns
+
+`BufferLayout` is `BufferViewOptions` without its transform:
+
+| field | type | default | description |
+| --- | --- | --- | --- |
+| `buffers` | `MarkBuffers` | required | the marks, as runs in drawing order: the last is on top |
+| `frame` | `LayoutFrame` | required | the space the layout drew in: the plot, and a radial layout's centre and radii (zeros otherwise) |
+| `guides` | `readonly Guide[]` | none | what is drawn around the marks and stands for no point |
+| `slop` | `number` | `4` | how far from a thin mark a pixel still hits it, in pixels |
+| `hittable` | `(run, i) => boolean` | every mark | whether a mark answers a hit |
+| `cull` | `boolean` | `false` | `marks` lists only the marks whose bounds meet the frame; `markOf`, `hit` and the painters still see every mark |
+| `space` | `object` | none | an object shared by layouts whose buffers are in the same units, so a picture of one maps onto the other by their transforms |
+| `hitFallback` | `(x, y, transform) => PointRef \| null` | none | the point under a pixel when no mark of the index is: a family's own hit for marks the index leaves out |
+| `transform` | `ViewTransform` | the identity | on `BufferViewOptions` only: a layout returns it from `ChartLayout.transform` instead |
+
+When `buffers` runs again and the marks are the same, return the **same** `MarkBuffers` object:
+the engine then keeps its hit index. Return new buffers when the data changed.
+
+### Keys and gestures
+
+`LayoutKeyContext`, given to `key`:
+
+| field | description |
+| --- | --- |
+| `action` | the `KeyAction` the key means |
+| `focused` | the focused point as a `PointRef`, or `null` |
+| `view` | the `BufferView` on screen |
+| `input` | the `LayoutInput` |
+| `run(command, payload)` | runs a command as the keyboard: its commit carries the keyboard's meta |
+
+`LayoutGestureContext`, given to `wheel`, `wheelEnd`, `press` and `activate`, has `view`, `input`
+and `run(command, payload, options?)`. A gesture runs transient steps while it moves and one
+finished command at its end, as the engine's own zoom does
+([Zoom, pan and brush](/docs/guides/zoom-pan-brush)).
+
+`LayoutPress` is a press the layout took:
+
+| member | description |
+| --- | --- |
+| `move(x, y)` | the pointer moved: a transient step |
+| `end(x, y)` | the press ended: one finished command |
+| `cancel()` | optional. The browser cancelled the press: undo the steps and commit nothing. Without it, a cancel ends the press |
+
+## Marks and guides
+
+A `Mark` is one shape and the data point it stands for. A layout does not make them: the buffer
+view makes a mark as an object when something reads it.
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `string` | the mark's series |
+| `index` | `number` | its index in the series' data |
+| `shape` | `MarkShape` | its geometry, in the element's pixels |
+| `x`, `y` | `number` | its anchor: where the focus indicator and the tooltip go |
+| `value` | `number` | what a tooltip says and a colour scale reads |
+| `part` | `string` | optional: the part of its series it draws, when a point has several marks |
+| `depth` | `number` | optional: its depth in a hierarchy (the root's children are 1) |
+| `tone` | `number` | optional: its place on a sequential colour scale, 0 to 1 |
+| `fields` | `{ [name]: number }` | optional: more named values, for the tooltip and the announcement |
+
+`MarkShape` is a union by `type`. Angles are radians, clockwise from 12 o'clock.
+
+| `type` | fields | draws |
+| --- | --- | --- |
+| `"rect"` | `x`, `y`, `width`, `height` | a rectangle |
+| `"circle"` | `cx`, `cy`, `r` | a circle |
+| `"arc"` | `cx`, `cy`, `innerRadius`, `outerRadius`, `startAngle`, `endAngle` | a sector or a ring's slice |
+| `"polygon"` | `rings` | closed rings `[x0, y0, x1, y1, ...]`, filled even-odd: a hole is a ring |
+| `"polyline"` | `points`, `width` | an open line `[x0, y0, ...]` of a width |
+| `"ribbon"` | `x0`, `y0`, `x1`, `y1`, `thickness` | a band between two vertical edges, joined by curves with horizontal tangents |
+| `"candle"` | `x`, `width`, `open`, `high`, `low`, `close`, `style` | a body from open to close and a wick from high to low; `style: "ohlc"` draws ticks instead of a body |
+| `"box"` | `x`, `width`, `min`, `q1`, `median`, `q3`, `max` | a box from `q1` to `q3`, a median line and whiskers |
+
+A `Guide` is what a layout draws around its marks that stands for no data point: `kind` (a name
+for the app's styling), `index`, `shape`, `x` and `y` (where a label for it goes), `value` (the
+value it marks) and an optional `seriesId`.
+
+`LayoutFrame` is `{ x, y, width, height, cx, cy, radius, innerRadius }`: the plot, and for a
+radial layout its centre and radii.
+
+`markPath(shape)` returns the SVG path data of any shape (`""` for an empty one): what
+`Chart.Mark` writes as `d`.
+
+## Mark buffers
+
+`MarkBuffers` is what a layout hands the engine instead of an array of objects. The marks are
+**runs** in drawing order; a run holds marks of one shape kind as a struct of columns.
+
+| field | type | description |
+| --- | --- | --- |
+| `runs` | `readonly MarkRun[]` | the runs, in drawing order: the last is on top |
+| `seriesIds` | `readonly string[]` | the series the runs' `series` columns index |
+| `parts` | `readonly string[]` | the part names the runs' `part` columns index |
+| `count` | `number` | the marks of every run |
+
+A `Column` is a typed array with a value per mark (`Float64Array`, `Float32Array` or
+`Int32Array`), or one `number` for every mark of the run. A run of one series with consecutive
+indexes sets `series` and `index` as numbers: a point's mark is then found by arithmetic, and the
+run can point at the data store's own arrays without copying them.
+
+Every run (`MarkRun`) carries, beside its geometry, the columns of a `MarkRunBase`:
+
+| column | description |
+| --- | --- |
+| `kind` | the run's `MarkKind`: `"rect"`, `"circle"`, `"arc"`, `"polygon"`, `"polyline"`, `"ribbon"`, `"candle"` or `"box"` |
+| `length` | how many marks |
+| `series` | each mark's series, an index into `seriesIds` |
+| `index` | each mark's data index; as a number, the first mark's, the others following it |
+| `anchorX`, `anchorY` | each mark's anchor, in layout units |
+| `value` | each mark's value |
+| `part` | each mark's part, an index into `parts` plus one (0: none) |
+| `depth`, `tone`, `fields` | optional: as on `Mark` |
+| `yInPixels` | optional: the run's y columns are pixels and only x follows the view transform. Such a run is drawn and never hit |
+
+Its geometry, by run type:
+
+| run | geometry columns |
+| --- | --- |
+| `RectRun` | `x`, `y`, `width`, `height` |
+| `CircleRun` | `cx`, `cy`, `r` (pixels) |
+| `ArcRun` | `cx`, `cy`, `innerRadius`, `outerRadius`, `startAngle`, `endAngle` |
+| `PolygonRun` | `xs`, `ys` (every ring's vertices), `ringStart` (ring `j` is vertices `ringStart[j]` to `ringStart[j + 1]`), `markStart` (mark `i` is rings `markStart[i]` to `markStart[i + 1]`) |
+| `PolylineRun` | `xs`, `ys`, `markStart` (mark `i` is vertices `markStart[i]` to `markStart[i + 1]`), `width` (pixels). A cartesian series' run also sets `curve`, `connectGaps` and `base` (an area's lower edge); a layout's polylines are straight and set none of the three |
+| `RibbonRun` | `x0`, `y0`, `x1`, `y1`, `thickness` |
+| `CandleRun` | `x`, `width`, `open`, `high`, `low`, `close`, `ohlc` (0: a body, 1: ticks) |
+| `BoxRun` | `x`, `width`, `min`, `q1`, `median`, `q3`, `max` |
+
+**Sizes.** A circle's radius and a polyline's width are pixels: a point stays a point when
+zoomed. Every other length is in layout units and scales with the transform.
+
+### Writing buffers
+
+`createMarkBuffersBuilder()` returns a `MarkBuffersBuilder`:
+
+| member | description |
+| --- | --- |
+| `mark(seriesId, index, x, y, value, extras?)` | starts a mark: its series, data index, anchor (layout units) and value. Returns a `MarkShapeWriter`: call exactly one of its methods for the mark's shape |
+| `finish()` | the `MarkBuffers` of every mark written. The builder can be used again |
+
+`MarkExtras` is the optional values of a mark: `part`, `depth`, `tone`, `fields`, and `yInPixels`
+(the mark's y values are pixels, as the run's column of that name says). The `MarkShapeWriter` has a method per shape, with
+the shape's fields as arguments in the order of the table above (`rect(x, y, width, height)`,
+`circle(cx, cy, r)`, `arc(…)`, `polygon(rings)`, `polyline(points, width)`, `ribbon(…)`,
+`candle(…)`, `box(…)`), and `shape(shape)` for a `MarkShape` as it is.
+
+A run is as long as the marks written one after the other with the same shape kind and the same
+optional columns (`depth`, `tone`, the names of `fields`, `yInPixels`); a different `part` does
+not start a run. So write a series' marks kind by kind rather than point by point, as the
+lollipop layout does.
+
+`marksToBuffers(marks)` turns an array of `Mark` objects into buffers, in the marks' own pixels:
+the short way for a small layout. A builder that wrote nothing builds the buffers with no mark.
+
+### Reading buffers
+
+| function | returns |
+| --- | --- |
+| `shapeAt(run, i, transform?)` | mark `i` of a run as a `MarkShape`, in pixels |
+| `materializeMark(buffers, run, i, transform?)` | mark `i` of a run as a `Mark`, in pixels |
+| `createMarkCursor(buffers, transform?)` | a `MarkCursor`: one reusable object with `Mark`'s fields read in place, moved with `at(run, i)`. Its `shape` and `fields` are made when read. For a loop that hands every mark to a style function without making an object per mark |
+
+The transform defaults to the identity in all three.
+
+### Measuring shapes
+
+The hit index measures marks with these, and they are exported for a hit test of your own:
+
+| function | returns |
+| --- | --- |
+| `shapeBounds(shape)` | the shape's bounding box as `[left, top, right, bottom]` |
+| `shapeDistance(shape, x, y)` | how far `(x, y)` is from the shape in pixels: 0 inside or on it. Sectors by angle and radius, polygons by even-odd crossing, polylines by the distance to their segments less half their width |
+
+## The buffer view
+
+`createBufferView(options, previous?)` makes what the engine, the painters and the parts read: a
+`BufferView` over the buffers under one transform. Given the `previous` view of the same buffers
+and the same `hittable`, it keeps that view's index and point lookup.
+
+`BufferViewOptions` is the `BufferLayout` table above with its `transform`. A `BufferView` is a
+`LayoutView` with the buffers behind it:
+
+| member | description |
+| --- | --- |
+| `marks` | the marks, in drawing order, made as objects when read |
+| `guides` | the guides, in pixels |
+| `frame` | the `LayoutFrame` |
+| `markOf(point)` | the mark of a point, if it is drawn: its first in drawing order |
+| `hit(x, y)` | the mark under a pixel, or within the slop of a thin one, the topmost first; `null` for none |
+| `buffers` | the `MarkBuffers` |
+| `transform` | the layout space to the element's pixels |
+| `index` | the `BufferIndex` over the buffers ([Geometry and hit-testing](/docs/api/geometry-and-hit)) |
+| `space` | the layout's named space, when it has one |
+| `allMarks` | every mark, also those a culled view leaves out of `marks` |
+| `materialize(ref)` | a mark of the buffers as an object, in this view's pixels |
+| `marksIn(left, top, right, bottom)` | the marks whose bounds meet a pixel box, as objects |
+| `withTransform(transform)` | the same buffers under another transform: a viewport step |
+| `materialized()` | how many marks were made as objects so far, by every view over these buffers: for a test |
+
+`isBufferView(view)` narrows a `LayoutView` to a `BufferView`. `sameLayoutSpace(a, b)` answers
+whether two buffer views place their marks in the same units (the same buffers, or the same
+`space`): a picture of one then maps onto the other by `relativeTransform`.
+
+## Why zoom and pan run no layout
+
+The marks are placed **once**, in the layout's space, and a `ViewTransform` maps that space to
+pixels when drawing. A zoom or a pan changes the transform and nothing else: the buffers, the hit
+index and the point lookup stay, and a step builds one small view object. A canvas painter folds
+a straight transform into its matrix and a WebGL painter into a uniform, so neither uploads a
+vertex. The cartesian family works the same way: a series' buffers are in data units, and its two
+axes as drawn now are the transform.
+
+```ts title="viewport.ts"
+import {
+    createBufferView,
+    createLinearScale,
+    createMarkBuffersBuilder,
+    relativeTransform,
+    scaleTransform,
+} from "@fragiola/charts";
+
+// three points placed in data units: hours and degrees
+const builder = createMarkBuffersBuilder();
+builder.mark("temperature", 0, 6, 12, 12).circle(6, 12, 4);
+builder.mark("temperature", 1, 12, 21, 21).circle(12, 21, 4);
+builder.mark("temperature", 2, 18, 17, 17).circle(18, 17, 4);
+const buffers = builder.finish();
+
+const frame = { x: 0, y: 0, width: 480, height: 300, cx: 0, cy: 0, radius: 0, innerRadius: 0 };
+const degrees = createLinearScale({ domain: [0, 30], range: [300, 0] });
+
+// the whole day, then zoomed to the afternoon
+const day = scaleTransform(createLinearScale({ domain: [0, 24], range: [0, 480] }), degrees);
+const afternoon = scaleTransform(createLinearScale({ domain: [12, 24], range: [0, 480] }), degrees);
+
+const view = createBufferView({ buffers, frame, transform: day });
+const zoomed = view.withTransform(afternoon);
+
+const noon = { seriesId: "temperature", index: 1 };
+if (zoomed.buffers !== view.buffers || zoomed.index !== view.index) {
+    throw new Error("a viewport step keeps the buffers and the index");
+}
+if (view.markOf(noon)?.x !== 240 || zoomed.markOf(noon)?.x !== 0) {
+    throw new Error("noon moved from the middle to the left edge");
+}
+if (zoomed.hit(240, 130)?.index !== 2) throw new Error("18:00 is under the pointer now");
+
+// what a renderer applies to the picture already drawn, to preview the step
+export const preview = relativeTransform(day, afternoon); // x: twice as wide, moved 480 px left
+if (preview?.x.k !== 2 || preview.x.t !== -480) throw new Error("one transform for the layer");
+```
+
+In a layout, return the viewport from `transform(input)` whenever the picture under a zoom or a
+pan is the same marks moved. For marks placed in the data units of two cartesian axes that is one
+line: `cartesianTransform(input.axisBy, xAxisId, yAxisId)`. What the transform cannot express (a
+level of detail that changes which marks there are) goes in `layoutKey`.
+
+### View transforms
+
+A `ViewTransform` is `{ x, y }`: one `AxisTransform` per dimension. Each dimension maps on its
+own.
+
+| field | type | description |
+| --- | --- | --- |
+| `straight` | `boolean` | the map is `k · value + t` for every value; `false` for a curved map (a log axis) |
+| `k` | `number` | pixels per layout unit (a curved map: at its domain's start, for sizes only) |
+| `t` | `number` | the offset of `k · value + t` |
+| `anchor` | `number` | a layout value whose pixel is `pixel`: a straight map is `pixel + k · (value - anchor)`, which keeps its precision far from zero |
+| `pixel` | `number` | the pixel of `anchor` |
+| `map(value)` | method | a layout value's pixel |
+| `invert(pixel)` | method | a pixel's layout value |
+| `log` | `LogAxis` | optional, on a log axis: the map as a straight one over the values' logarithms (`base`, `sign`, `k`, `anchor`, `pixel`), which a GPU painter reads |
+
+| function | returns |
+| --- | --- |
+| `identityTransform()` | the transform of a layout drawn in pixels already |
+| `affineTransform(kx, tx, ky, ty)` | `x · kx + tx`, `y · ky + ty` |
+| `scaleTransform(x, y)` | the transform of two scales, for marks placed by their edges: on a band scale, band `i` starts at `i` and is a step wide (a bar's rectangle) |
+| `pointTransform(x, y)` | the transform of two scales for points: on a band scale, the middle of each band (a line's, an area's or a scatter's point) |
+| `cartesianTransform(axisBy, xAxisId, yAxisId)` | the transform of the data space of two axes to the pixels they are drawn at now; the identity when either axis is missing or is a band axis |
+| `relativeTransform(from, to)` | the straight transform that takes the pixels of `from` to the pixels of `to`; `undefined` when either is curved or degenerate |
+| `sameTransform(a, b)` | whether two transforms map every point the same |
+| `isStraight(transform)` | whether both dimensions are straight: a painter can fold the transform into one matrix |
+
+## Coordinate systems
+
+A `CoordinateSystem` maps a pair of data values to a pixel and back, for a layout that places its
+marks through scales.
+
+| member | description |
+| --- | --- |
+| `kind` | `"cartesian"`: the one system v1 has, the one `createCartesian` returns |
+| `project(a, b)` | the pixel of `(a, b)`, as `[x, y]` |
+| `invert(x, y)` | the values at a pixel, or `null` where the system maps nothing |
+
+`createCartesian(x, y)` returns the frozen cartesian system over two linear, time or band
+scales. On a band scale a value is a category's index: it projects to the middle of its band, and
+a pixel in the padding or outside the bands inverts to `null`.
+
+## Density grids
+
+`densityGrid(region, series, scaleX, scaleY, size, reuse?)` aggregates square points into a grid
+of device pixels, so what a painter draws for a dense scatter is bounded by the plot's pixels and
+not by the data. The points themselves are untouched: hit-testing and the keyboard keep using
+the real ones. How the painters use it: [Large data](/docs/guides/large-data).
+
+| argument | description |
+| --- | --- |
+| `region` | a `DensityRegion`: the part of the canvas the grid covers, in device pixels, as `{ x, y, width, height }` |
+| `series` | the series in drawing order, at most 255, each a `DensitySeries`: `{ points, length }`, projected points in CSS pixels, interleaved, `NaN` for a gap |
+| `scaleX`, `scaleY` | device pixels per CSS pixel, across and down |
+| `size` | a point's side in CSS pixels |
+| `reuse` | a grid of the same size to clear and fill instead of allocating |
+
+`DensityGrid`:
+
+| field | type | description |
+| --- | --- | --- |
+| `width`, `height` | `number` | cells across and down: the region's device pixels plus a square's overhang |
+| `side`, `sideY` | `number` | a square's side in device pixels, across and down |
+| `top` | `Uint8Array` | per cell: 1 + the index of the last series with a point there, 0 for none |
+| `count` | `Uint32Array` | per cell: how many points start there |
+| `occupied` | `number` | the cells with at least one point |
+
+Stamping every occupied cell once with its last series paints the same pixels as stamping every
+opaque square, series after series.
+
+## Also exported
+
+| name | what it is |
+| --- | --- |
+| `ChartLayout`, `BufferLayout`, `LayoutInput` | the contract, what it returns and what it receives |
+| `LayoutKeyContext`, `LayoutGestureContext`, `LayoutPress` | what a layout's key and gesture handlers get and give |
+| `LayoutView`, `LayoutFrame` | a layout's view, and the space it drew in |
+| `Mark`, `MarkShape`, `Guide` | a mark, its geometry, and a guide |
+| `MarkBuffers`, `MarkRun`, `MarkKind`, `Column` | the buffers, a run, its kind and a column |
+| `RectRun`, `CircleRun`, `ArcRun`, `PolygonRun`, `PolylineRun`, `RibbonRun`, `CandleRun`, `BoxRun` | the run of each shape kind |
+| `MarkBuffersBuilder`, `MarkShapeWriter`, `MarkExtras` | the builder, its shape methods and a mark's optional values |
+| `BufferView`, `BufferViewOptions` | the view over buffers, and its options |
+| `MarkCursor` | the reusable mark of `createMarkCursor` |
+| `ViewTransform`, `AxisTransform` | a transform, and one of its dimensions |
+| `CoordinateSystem` | a pair of values to a pixel and back |
+| `DensityGrid`, `DensityRegion`, `DensitySeries` | the result and the inputs of `densityGrid` |

@@ -126,6 +126,71 @@ for (const [renderer, id] of [
     });
 }
 
+// the worker painter draws no bars: its case is the areas
+for (const [renderer, id] of [
+    ["canvas", "grouped-bars"],
+    ["webgl", "grouped-bars"],
+    ["worker", "stacked-areas"],
+] as const) {
+    test(`${renderer}: with no colour token, the marks take the text colour the layer inherits, in light, in dark and under a scoped class`, async ({
+        page,
+    }) => {
+        await page.emulateMedia({ colorScheme: "light", forcedColors: "none" });
+        const plot = await open(
+            page,
+            `case=${id}&renderer=${renderer}&look=inherited`,
+        );
+        const layer = page.getByTestId("chart").locator("canvas").first();
+        // no colour token reaches the layer: its colour is the page's text colour
+        expect(
+            await layer.evaluate((element) => {
+                const style = getComputedStyle(element);
+                return [
+                    "",
+                    "series-one-",
+                    "series-two-",
+                    "series-1-",
+                    "series-2-",
+                ]
+                    .map((scope) =>
+                        style.getPropertyValue(`--charts-${scope}color`).trim(),
+                    )
+                    .filter((value) => value !== "");
+            }),
+        ).toEqual([]);
+        const inherited = async () => {
+            const [r, g, b] =
+                (
+                    await layer.evaluate(
+                        (element) => getComputedStyle(element).color,
+                    )
+                ).match(/\d+/g) ?? [];
+            return `${r},${g},${b}`;
+        };
+        const count = async (colour: string) =>
+            (await colours(page, plot)).counts[colour] ?? 0;
+        const light = await inherited();
+        expect(await count(light)).toBeGreaterThan(200);
+
+        await page.emulateMedia({ colorScheme: "dark", forcedColors: "none" });
+        const dark = await inherited();
+        expect(dark).not.toBe(light);
+        await expect.poll(() => count(dark)).toBeGreaterThan(200);
+        expect(await count(light)).toBe(0);
+
+        // a theme scoped to a part of the page: a class on an ancestor of the layer
+        await page.addStyleTag({
+            content: ".scoped-ink { color: rgb(12, 120, 200); }",
+        });
+        await page
+            .getByTestId("chart")
+            .evaluate((element) => element.classList.add("scoped-ink"));
+        expect(await inherited()).toBe("12,120,200");
+        await expect.poll(() => count("12,120,200")).toBeGreaterThan(200);
+        expect(await count(dark)).toBe(0);
+    });
+}
+
 for (const [renderer, query] of [
     ["canvas", "case=curves&only=two"],
     ["webgl", "case=curves&only=two"],

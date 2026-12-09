@@ -1,0 +1,352 @@
+---
+title: Styling with Tailwind
+description: Style a chart with utility classes. Data variants for each part's state, arbitrary variants for default structure, and series colours by data-series-index.
+---
+
+The parts take a `className` and render their state as `data-*` attributes, which is all Tailwind
+needs: a utility on the part, a `data-*` variant for its state. Nothing in the packages depends
+on Tailwind, and no preset or plugin is involved. The classes below are Tailwind 4.
+
+You write the classes. The library gives the elements, their geometry and the attributes the
+variants match.
+
+<Example id="selectable-bars" />
+
+## One object of classes
+
+A chart has a dozen parts. Keeping their classes in one object beside the component, as the
+examples do, keeps the markup readable and the look in one place:
+
+```ts title="styles.ts"
+import type { ChartSeriesState } from "@fragiola/charts-react";
+
+// whole class names: Tailwind finds classes by scanning the source, so never build one from parts
+const SERIES_COLOR: Record<string, string> = {
+    orders: "text-blue-600",
+    returns: "text-orange-600",
+};
+
+export const styles = {
+    root: "relative h-80 w-full select-none rounded-xl border border-zinc-200 bg-white text-zinc-900",
+    plot: "cursor-crosshair rounded-xl outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-blue-600 data-panning:cursor-grabbing",
+    gridline: "stroke-zinc-200",
+    // the series' group sets the colour: its marks draw in `currentColor`
+    series: (state: ChartSeriesState) => SERIES_COLOR[state.seriesId] ?? "",
+    bar: "fill-current opacity-85 [rx:3px] data-hovered:opacity-100 data-selected:stroke-zinc-900 data-selected:stroke-2 data-negative:opacity-60",
+    line: "stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]",
+    area: "fill-current opacity-20",
+    point: "fill-current [r:4px] data-hovered:[r:6px] data-selected:fill-none data-selected:stroke-current data-selected:stroke-2",
+    axisLine: "stroke-zinc-400",
+    tickMark: "stroke-zinc-400",
+    tickLabel: "fill-zinc-600 text-[11px] tabular-nums",
+    crosshairLine: "stroke-zinc-400 [stroke-dasharray:3_3]",
+    crosshairMarker: "fill-white stroke-zinc-900 stroke-2 [r:4px]",
+    brush: "fill-blue-600/10 stroke-blue-600",
+    focus: "fill-none stroke-blue-600 stroke-2 data-[level=point]:[r:7px]",
+    tooltip: "flex flex-col gap-0.5 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs shadow-md",
+    legend: "absolute end-3 top-2 flex gap-1",
+    legendItem: "flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-0.5 text-xs hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-blue-600 data-hidden:text-zinc-500 data-hidden:line-through",
+    swatch: (seriesId: string) =>
+        `size-2.5 rounded-full bg-current ${SERIES_COLOR[seriesId] ?? ""}`,
+};
+```
+
+Three things to read in it:
+
+- **`data-hovered:`, `data-selected:`, `data-hidden:`** are Tailwind's variants for a boolean
+  attribute that is present. A state with a value uses the bracket form:
+  `data-[level=point]:`, `data-[orientation=horizontal]:`, `data-[side=left]:`.
+- **An arbitrary property** sets what has no utility: `[rx:3px]` for a bar's corners, `[r:4px]`
+  for a point's radius (the CSS `r` property wins over the part's `r` attribute),
+  `[stroke-dasharray:3_3]`.
+- **`fill-current` and `stroke-current`** let one text colour on the series' group colour every
+  mark inside it.
+
+## The composed chart
+
+Each part takes its class. The children functions are declared at module level, so a part
+re-renders only what changed.
+
+```tsx title="orders.tsx"
+import {
+    type BarRect,
+    Chart,
+    type ChartDocument,
+    type ChartData,
+    type HoverTarget,
+    type SeriesDescriptor,
+    type Tick,
+} from "@fragiola/charts-react";
+import { styles } from "./styles";
+
+declare const data: ChartData;
+declare const months: readonly string[];
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "month", dimension: "x", scale: "band", categories: months },
+        { id: "count", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "orders", kind: "bar", xAxisId: "month", yAxisId: "count" },
+        { id: "returns", kind: "bar", xAxisId: "month", yAxisId: "count" },
+    ],
+};
+
+const insets = { top: 40, bottom: 32, start: 48, end: 16 };
+const names: Record<string, string> = { orders: "Orders", returns: "Returns" };
+const number = new Intl.NumberFormat("en");
+
+const drawBar = (bar: BarRect) => <Chart.Bar bar={bar} className={styles.bar} />;
+const drawBars = () => <Chart.Bars>{drawBar}</Chart.Bars>;
+
+// a band axis' tick value is its category's index
+const monthTick = (tick: Tick) => (
+    <Chart.AxisTick tick={tick}>
+        <Chart.AxisTickLabel className={styles.tickLabel}>
+            {months[tick.value]}
+        </Chart.AxisTickLabel>
+    </Chart.AxisTick>
+);
+
+const countTick = (tick: Tick) => (
+    <Chart.AxisTick tick={tick}>
+        <Chart.AxisTickMark className={styles.tickMark} />
+        <Chart.AxisTickLabel className={styles.tickLabel}>
+            {number.format(tick.value)}
+        </Chart.AxisTickLabel>
+    </Chart.AxisTick>
+);
+
+const tooltipContent = (target: HoverTarget) => (
+    <>
+        <span className="font-medium">{names[target.seriesId]}</span>
+        <span className="tabular-nums">
+            {months[target.index]}: {number.format(target.y)}
+        </span>
+    </>
+);
+
+const legendItem = (series: SeriesDescriptor) => (
+    <Chart.LegendItem seriesId={series.id} className={styles.legendItem}>
+        <span aria-hidden="true" className={styles.swatch(series.id)} />
+        {names[series.id]}
+    </Chart.LegendItem>
+);
+
+export function Orders() {
+    return (
+        <Chart.Root
+            document={document}
+            data={data}
+            insets={insets}
+            className={styles.root}
+        >
+            <Chart.Plot
+                aria-label="Orders and returns per month"
+                aria-roledescription="bar chart"
+                className={styles.plot}
+            >
+                <Chart.Gridlines axisId="count" lineClassName={styles.gridline} />
+                <Chart.Series itemClassName={styles.series}>{drawBars}</Chart.Series>
+                <Chart.Axis axisId="month">
+                    <Chart.AxisLine className={styles.axisLine} />
+                    <Chart.AxisTicks>{monthTick}</Chart.AxisTicks>
+                </Chart.Axis>
+                <Chart.Axis axisId="count">
+                    <Chart.AxisTicks>{countTick}</Chart.AxisTicks>
+                </Chart.Axis>
+                <Chart.Brush className={styles.brush} />
+                <Chart.Crosshair>
+                    <Chart.CrosshairLine className={styles.crosshairLine} />
+                    <Chart.CrosshairMarker className={styles.crosshairMarker} />
+                </Chart.Crosshair>
+                <Chart.FocusIndicator className={styles.focus} />
+            </Chart.Plot>
+            <Chart.Tooltip offset={12} className={styles.tooltip}>
+                {tooltipContent}
+            </Chart.Tooltip>
+            <Chart.Legend aria-label="Series" className={styles.legend}>
+                {legendItem}
+            </Chart.Legend>
+        </Chart.Root>
+    );
+}
+```
+
+`itemClassName` is the class of each series' `g`, and takes a function of the series' state, as
+every part's `className` does. `lineClassName` is the class of each gridline.
+
+The tooltip places itself with a structural `transform`: leave `translate-*`, `left-*` and
+`top-*` off it. The legend has no position of its own: `absolute end-3 top-2` puts it over the
+plot, in the room the top inset leaves.
+
+## Lines, areas and points
+
+The same pattern for the other marks. A `Chart.Line` has no stroke until a class gives it one,
+and carries `fill="none"` as a presentation attribute, which any `fill-*` utility overrides.
+
+```tsx title="marks.tsx"
+import { Chart, type ChartPointDatum } from "@fragiola/charts-react";
+import { styles } from "./styles";
+
+export const drawArea = () => (
+    <>
+        <Chart.Area className={styles.area} />
+        <Chart.Line className={styles.line} />
+    </>
+);
+
+const drawPoint = (point: ChartPointDatum) => (
+    <Chart.Point point={point} className={styles.point} />
+);
+export const drawPoints = () => <Chart.Points>{drawPoint}</Chart.Points>;
+```
+
+A point given a `shape` other than a circle is a `path`: size it with the `r` prop instead of
+`[r:…]`.
+
+## Styling a default structure
+
+A part with no children renders bare elements you have no `className` on: a default legend's
+markers, a default tooltip's items, a default axis' ticks. Reach them from the part's own class
+with an **arbitrary variant** on `data-charts-part`:
+
+```ts title="defaults.ts"
+export const defaults = {
+    // set once on the root: every element of series n reads --series
+    root: [
+        "relative h-80 w-full",
+        "[&_[data-series-index='1']]:[--series:var(--color-blue-600)]",
+        "[&_[data-series-index='2']]:[--series:var(--color-orange-600)]",
+    ].join(" "),
+    series: [
+        "[&_[data-charts-part=bar]]:[fill:var(--series)]",
+        "[&_[data-charts-part=bar][data-hovered]]:opacity-80",
+        "[&_[data-charts-part=line]]:[stroke:var(--series)]",
+        "[&_[data-charts-part=point]]:[fill:var(--series)]",
+        "[&_[data-charts-part=point]]:[r:4px]",
+    ].join(" "),
+    axis: [
+        "[&_[data-charts-part=axis-line]]:stroke-zinc-400",
+        "[&_[data-charts-part=axis-tick-mark]]:stroke-zinc-400",
+        "[&_[data-charts-part=axis-tick-label]]:fill-zinc-600",
+        "[&_[data-charts-part=axis-tick-label]]:text-[11px]",
+    ].join(" "),
+    tooltip: [
+        "flex min-w-28 flex-col gap-0.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs shadow-md",
+        "[&_[data-charts-part=tooltip-title]]:text-zinc-500",
+        "[&_[data-charts-part=tooltip-item]]:flex",
+        "[&_[data-charts-part=tooltip-item]]:items-center",
+        "[&_[data-charts-part=tooltip-item]]:gap-1.5",
+        "[&_[data-charts-part=tooltip-marker]]:size-2",
+        "[&_[data-charts-part=tooltip-marker]]:rounded-full",
+        "[&_[data-charts-part=tooltip-marker]]:[background:var(--series)]",
+        "[&_[data-charts-part=tooltip-value]]:ms-auto",
+        "[&_[data-charts-part=tooltip-value]]:ps-3",
+        "[&_[data-charts-part=tooltip-value]]:tabular-nums",
+    ].join(" "),
+    legend: [
+        "absolute end-3 top-2 flex gap-1",
+        "[&_[data-charts-part=legend-item]]:flex",
+        "[&_[data-charts-part=legend-item]]:items-center",
+        "[&_[data-charts-part=legend-item]]:gap-1.5",
+        "[&_[data-charts-part=legend-item]]:text-xs",
+        "[&_[data-charts-part=legend-item][data-hidden]]:line-through",
+        "[&_[data-charts-part=legend-marker]]:size-2.5",
+        "[&_[data-charts-part=legend-marker]]:rounded-full",
+        "[&_[data-charts-part=legend-marker]]:[background:var(--series)]",
+    ].join(" "),
+};
+```
+
+```tsx title="few-lines.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+import { defaults } from "./defaults";
+
+const rows = [
+    { month: "Jan", orders: 310, returns: 24 },
+    { month: "Feb", orders: 420, returns: 31 },
+    { month: "Mar", orders: 390, returns: 28 },
+];
+const series = [
+    { kind: "bar", x: "month", y: "orders" },
+    { kind: "bar", x: "month", y: "returns" },
+] as const;
+const format = chartFormat({ locale: "en" });
+const insets = { top: 40 };
+
+export function FewLines() {
+    return (
+        <Chart.Root
+            rows={rows}
+            series={series}
+            format={format}
+            insets={insets}
+            className={defaults.root}
+        >
+            <Chart.Plot aria-label="Orders and returns per month">
+                <Chart.Series className={defaults.series} />
+                <Chart.Axis axisId="x" className={defaults.axis} />
+                <Chart.Axis axisId="y" className={defaults.axis} />
+            </Chart.Plot>
+            <Chart.Tooltip scope="axis" className={defaults.tooltip} />
+            <Chart.Legend aria-label="Series" className={defaults.legend} />
+        </Chart.Root>
+    );
+}
+```
+
+`data-series-index` is on each series' group, on the default tooltip's items and on the default
+legend's items, so the one `--series` property set on the root colours all three.
+
+When the list of variants grows long, a few rules of plain CSS in a layer say the same with less:
+[Styling with plain CSS](/docs/guides/styling-css) has the whole sheet.
+
+## Classes from the state
+
+For what an attribute cannot say, `className` takes a function of the part's state:
+
+```tsx title="threshold.tsx"
+import { type BarRect, Chart } from "@fragiola/charts-react";
+
+const TARGET = 400;
+
+export const drawBar = (bar: BarRect) => (
+    <Chart.Bar
+        bar={bar}
+        className={(state) =>
+            state.bar.value >= TARGET ? "fill-emerald-600" : "fill-zinc-400"
+        }
+    />
+);
+```
+
+## Painted marks
+
+A canvas has no element per mark, so utilities cannot reach a painted series. Its look is CSS
+custom properties on the canvas element, and Tailwind sets those too:
+
+```tsx title="painted.tsx"
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+
+const tokens = [
+    "[--charts-series-1-color:var(--color-blue-600)]",
+    "[--charts-series-2-color:var(--color-orange-600)]",
+    "[--charts-point-size:3]",
+    "[--charts-point-shape:circle]",
+].join(" ");
+
+export function Marks() {
+    return <ChartCanvas className={tokens} />;
+}
+```
+
+[Tokens for canvas and WebGL](/docs/concepts/tokens) lists them all.
+
+<Cards>
+<Card title="State and part attributes" href="/docs/concepts/state-attributes" description="Every attribute a data variant can match." />
+<Card title="Theming" href="/docs/guides/theming" description="Move the values into a theme file and keep the classes." />
+</Cards>

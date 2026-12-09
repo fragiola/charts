@@ -1,0 +1,503 @@
+---
+title: Painter components
+description: The canvas, WebGL and worker components that paint a chart's marks under the SVG plot, each from its own opt-in entry of the React package.
+---
+
+When a chart has more marks than the DOM should hold, a **painter** draws them on a `canvas`
+instead, and the SVG plot stays on top for everything a person or a screen reader meets: the axes,
+the crosshair, the brush, the selection, the focus. The painters are in the core
+([Painters](/docs/api/painters)); the components on this page mount one on a `canvas` element
+inside [`Chart.Root`](/docs/api/root#chartroot).
+
+Each renderer is an opt-in entry, so a chart that draws only SVG ships none of them:
+
+| entry | components |
+| --- | --- |
+| `@fragiola/charts-react/canvas` | `ChartCanvas`, `ChartMarksCanvas`, `ChartCrosshairCanvas` |
+| `@fragiola/charts-react/webgl` | `ChartWebgl`, `ChartMarksWebgl` |
+| `@fragiola/charts-react/worker` | `ChartWorkerCanvas` |
+
+All six share the same shape:
+
+- **A `canvas` over the whole root**, with `position: absolute`, `inset: 0`, `width: 100%`,
+  `height: 100%` and `pointer-events: none` as structural style. It takes no input and is
+  `aria-hidden`.
+- **Layer order is document order.** Put the canvas before `Chart.Plot`, and what goes under the
+  painted marks (gridlines) in a [`Chart.Layer`](/docs/api/plot#chartlayer) before the canvas. The
+  plot on top takes the gestures and draws the hovered, selected and focused points in SVG.
+- **No React render per frame.** The painter listens to the engine and paints on its changes
+  itself: a zoom, a pan or new data repaints the canvas without rendering a component.
+- **`painterRef`** receives the core painter when the canvas mounts, and `null` when it
+  unmounts.
+- **`host`** replaces the canvas' window as the source of frames, the pixel ratio, the theme and
+  the computed style. A test gives a fake one.
+- They take the [common props](/docs/api/root#common-props) and the attributes of a `canvas`.
+
+Which renderer suits which chart is on [Renderers and layers](/docs/concepts/renderers-and-layers)
+and [Large data](/docs/guides/large-data).
+
+## ChartCanvas
+
+The series of a cartesian chart painted with the 2D canvas painter: lines, areas, bars and
+scatter points.
+
+```tsx title="canvas-chart.tsx"
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type ChartPointDatum,
+} from "@fragiola/charts-react";
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const insets = { top: 16, bottom: 28, start: 48, end: 16 };
+
+const selectedPoint = (point: ChartPointDatum) => (
+    <Chart.Point point={point} r={5} className="selected-point" />
+);
+
+export function CanvasChart() {
+    return (
+        <Chart.Root document={document} data={data} insets={insets} className="chart">
+            <Chart.Layer>
+                <Chart.Gridlines axisId="x" lineClassName="gridline" />
+                <Chart.Gridlines axisId="y" lineClassName="gridline" />
+            </Chart.Layer>
+            <ChartCanvas className="marks" />
+            <Chart.Plot
+                aria-label="Six clusters of measurements"
+                aria-roledescription="scatter plot"
+            >
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.SelectedPoints>{selectedPoint}</Chart.SelectedPoints>
+                <Chart.Crosshair />
+                <Chart.FocusIndicator r={6} className="focus" />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+**Token mode** is the default: a canvas has no CSS for its pixels, so the painter reads the look
+from CSS custom properties on the canvas element. Set them with a class, like any style, and a
+theme change repaints the canvas from the new values. Every token is on
+[Tokens for canvas and WebGL](/docs/concepts/tokens).
+
+```css title="canvas-chart.css"
+.marks {
+    --charts-series-1-color: royalblue;
+    --charts-series-2-color: darkorange;
+    --charts-point-size: 3;
+    --charts-unselected-opacity: 0.25;
+}
+```
+
+**Paint function mode.** Give `paint` to draw each series yourself. The function is called once
+per series with a 2D context already in CSS pixels, clipped to the plot area, and saved and
+restored around the call. `paintMark`, from the same entry, is what token mode draws: call it for
+the series you do not want to change.
+
+```tsx title="paint-function.tsx"
+import {
+    ChartCanvas,
+    type PaintFunction,
+    paintMark,
+} from "@fragiola/charts-react/canvas";
+
+// scatter series as small crosses; every other kind as token mode draws it
+const paint: PaintFunction = (context, mark, state) => {
+    if (mark.kind !== "scatter") {
+        paintMark(context, mark, state);
+        return;
+    }
+    context.strokeStyle = state.tokens.color;
+    context.beginPath();
+    for (let index = 0; index < mark.length; index++) {
+        const x = mark.points[index * 2] ?? 0;
+        const y = mark.points[index * 2 + 1] ?? Number.NaN;
+        if (Number.isNaN(y)) continue;
+        context.moveTo(x - 3, y);
+        context.lineTo(x + 3, y);
+        context.moveTo(x, y - 3);
+        context.lineTo(x, y + 3);
+    }
+    context.stroke();
+};
+
+export function Crosses() {
+    return <ChartCanvas paint={paint} />;
+}
+```
+
+Keep the function stable (module level, or `useCallback`): a new function repaints at once, a
+stable one never repaints by itself.
+
+**Some kinds on the canvas, the rest in SVG.** `kind` keeps the canvas to the series of some
+kinds; draw the others with a `Chart.Series` of the other kinds in the plot.
+
+```tsx
+<ChartCanvas kind="scatter" />
+<Chart.Plot aria-label="Measurements and their trend">
+    <Chart.Series kind="line" />
+</Chart.Plot>
+```
+
+### Props
+
+`ChartCanvasProps` extends the [common props](/docs/api/root#common-props) and the attributes of
+a `canvas`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `paint` | `PaintFunction`: `(context: CanvasRenderingContext2D, mark: PaintMark, state: PaintState) => void` | token mode | draws each series. A new function repaints; leaving it out goes back to token mode |
+| `kind` | `SeriesKind \| readonly SeriesKind[]` | every series | only the series of these kinds. Read on mount |
+| `host` | `CanvasHost` | the canvas' window | frames, pixel ratio, theme and style. Read on mount |
+| `painterRef` | `Ref<CanvasPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.get("paint-stats")` reports what the last paints did, `painter.run("refresh-tokens")` reads the tokens again after a style change the page's theme does not announce |
+| `progressive` | `number \| false` | `2000000` | from how many scatter points the painter paints progressively: the exact frame a chunk of points at a time across frames, and a gesture's steps from a density pyramid built in idle time. `false`: never. Read on mount |
+
+### State
+
+`ChartCanvasState` is the gesture under way, the `ChartGesture` that
+[`useChartGesture`](/docs/api/hooks#usechartgesture) returns. It is the state of every component
+on this page except `ChartCrosshairCanvas`.
+
+| field | type | description |
+| --- | --- | --- |
+| `panning` | `boolean` | a pan drag is under way |
+| `brushing` | `boolean` | a brush drag is under way |
+| `zooming` | `boolean` | a wheel or pinch zoom is under way |
+| `pressing` | `boolean` | a drag that the chart's layout took is under way |
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"canvas"` |
+| `data-mode` | `"tokens"`, or `"paint"` while a `paint` function is given |
+| `aria-hidden` | `true` |
+
+<Example id="scatter-canvas" />
+
+## ChartMarksCanvas
+
+The marks of a chart's [layout](/docs/api/layouts-and-marks) painted on a 2D canvas: a large
+network, a dense heatmap. It is the painted counterpart of
+[`Chart.Marks`](/docs/api/marks#chartmarks), and goes in the same place in the layer order: before
+`Chart.Plot`.
+
+The look is your `markStyle`: a function from a mark to its fill, stroke, line width and
+opacity, or `null` to skip the mark. The hovered, selected and focused marks stay in SVG over the
+canvas, with `Chart.Marks hovered`, `Chart.Marks selected` and `Chart.FocusIndicator`.
+
+```tsx title="marks-canvas.tsx"
+import { Chart, type Mark, type MarkStyle } from "@fragiola/charts-react";
+import { ChartMarksCanvas } from "@fragiola/charts-react/canvas";
+
+// few distinct looks: the painter draws the marks of one look in one path
+const quiet: MarkStyle = { fill: "#93c5fd" };
+const strong: MarkStyle = { fill: "#2563eb" };
+
+const markStyle = (mark: Mark) => (mark.value > 20 ? strong : quiet);
+
+export function PaintedMarks() {
+    return (
+        <>
+            <ChartMarksCanvas markStyle={markStyle} />
+            <Chart.Plot aria-label="Share per region">
+                <Chart.Marks selected className="selected-mark" />
+                <Chart.Marks hovered className="hovered-mark" />
+                <Chart.FocusIndicator r={6} className="focus" />
+            </Chart.Plot>
+        </>
+    );
+}
+```
+
+`markStyle` is called once per mark when the marks or the function change, never per frame. Read
+the mark's fields (`seriesId`, `index`, `part`, `value`, `depth`, `tone`, `fields`) and return one
+of a few style objects; do not keep the mark.
+
+### Props
+
+`ChartMarksCanvasProps` extends the [common props](/docs/api/root#common-props) and the
+attributes of a `canvas`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `markStyle` | `(mark: Mark) => MarkStyle \| null` | required | a mark's look (`{ fill?, stroke?, lineWidth?, opacity? }`), or `null` to skip it. A new function repaints, a stable one never does |
+| `host` | `CanvasHost` | the canvas' window | frames and pixel ratio. Read on mount |
+| `painterRef` | `Ref<MarksPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.get("paint-stats")` reports what the last paints did |
+
+### State
+
+`ChartMarksCanvasState` is the gesture under way: see [ChartCanvas](#chartcanvas).
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"marks-canvas"` |
+| `aria-hidden` | `true` |
+
+## ChartCrosshairCanvas
+
+The crosshair on a canvas of its own: the lines through the hovered point and a ring on it,
+painted straight from the engine's hover, with no React render and no DOM change per pointer move.
+It is for charts whose marks are painted and whose hover follows a fast pointer.
+[`Chart.Crosshair`](/docs/api/crosshair#chartcrosshair) is the SVG one, styled by CSS.
+
+Put it **after** `Chart.Plot`, so it is drawn over the plot; it takes no pointer input, so the
+plot under it still gets every gesture. It is decoration: the tooltip, the focus and everything a
+screen reader meets stay in the DOM.
+
+```tsx title="crosshair-canvas.tsx"
+import { Chart } from "@fragiola/charts-react";
+import {
+    ChartCanvas,
+    ChartCrosshairCanvas,
+} from "@fragiola/charts-react/canvas";
+
+export function Layers() {
+    return (
+        <>
+            <ChartCanvas className="marks" />
+            <Chart.Plot aria-label="Six clusters of measurements">
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+            <ChartCrosshairCanvas lines="both" className="crosshair" />
+            <Chart.Tooltip />
+        </>
+    );
+}
+```
+
+Its look is tokens on its own element, or a `paint` function:
+
+```css title="crosshair-canvas.css"
+.crosshair {
+    --charts-crosshair-color: GrayText;
+    --charts-crosshair-width: 1;
+    --charts-crosshair-marker-size: 10;
+    --charts-crosshair-marker-color: CanvasText;
+    --charts-crosshair-marker-width: 2;
+}
+```
+
+The other crosshair tokens are `--charts-crosshair-dash` and `--charts-crosshair-marker-fill`: see
+[Tokens for canvas and WebGL](/docs/concepts/tokens).
+
+### Props
+
+`ChartCrosshairCanvasProps` extends the [common props](/docs/api/root#common-props) and the
+attributes of a `canvas`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `lines` | `"x" \| "y" \| "both" \| "none"` | `"x"` | the lines through the hovered point: the vertical one (`"x"`), the horizontal one (`"y"`), both or none. Read on mount |
+| `marker` | `boolean` | `true` | a ring on the hovered point. Read on mount |
+| `paint` | `CrosshairPaintFunction`: `(context: CanvasRenderingContext2D, state: CrosshairPaintState) => void` | token mode | draws the crosshair instead of the tokens. The context is in CSS pixels and the canvas is cleared before each call; the state has the hover, the plot area, the tokens and the pixel ratio. A new function repaints, a stable one never does |
+| `host` | `CanvasHost` | the canvas' window | frames, pixel ratio, theme and style. Read on mount |
+| `painterRef` | `Ref<CrosshairPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.get("paint-stats")`, `painter.run("repaint")` |
+
+### State
+
+`ChartCrosshairCanvasState` has no field: a pointer move never renders the component, so there
+is nothing for a `className` function to follow. Style the canvas with a plain class.
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"crosshair-canvas"` |
+| `aria-hidden` | `true` |
+
+## ChartWebgl
+
+The series of a cartesian chart painted with WebGL: scatter points, lines, areas and bars, from
+the chart's data uploaded once and zoomed by the GPU. It goes where `ChartCanvas` goes, before
+`Chart.Plot`, and is styled by the same tokens as the canvas' token mode.
+
+```tsx title="webgl-chart.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { ChartWebgl, type WebglPainter } from "@fragiola/charts-react/webgl";
+import { useRef } from "react";
+
+export function WebglLayers() {
+    const painter = useRef<WebglPainter | null>(null);
+    // the series the painter leaves to another renderer, or draws without a part of their look
+    const report = () => {
+        for (const entry of painter.current?.get("unsupported") ?? []) {
+            console.warn(entry.seriesId, entry.reason, entry.drawn);
+        }
+    };
+    return (
+        <>
+            <button type="button" onClick={report}>
+                Log what WebGL left out
+            </button>
+            <ChartWebgl className="marks" painterRef={painter} />
+            <Chart.Plot aria-label="Six clusters of measurements">
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.SelectedPoints />
+            </Chart.Plot>
+        </>
+    );
+}
+```
+
+The WebGL painter never draws a series wrong. It draws a line solid, and lists a series whose
+`dash` token asks for a dashed stroke in `painter.get("unsupported")` with the reason `"dash"`; a
+scatter whose points are larger than the driver's largest point is left out, with the reason
+`"point-size"`, for another renderer of the chart to draw. See [Painters](/docs/api/painters).
+
+### Props
+
+`ChartWebglProps` extends the [common props](/docs/api/root#common-props) and the attributes of a
+`canvas`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `kind` | `SeriesKind \| readonly SeriesKind[]` | every kind | only the series of these kinds. Read on mount |
+| `host` | `WebglHost` | the canvas' window | frames, pixel ratio, theme, style and the WebGL context. Read on mount |
+| `painterRef` | `Ref<WebglPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.get("paint-stats")`, `painter.get("unsupported")`, `painter.run("refresh-tokens")` |
+
+### State
+
+`ChartWebglState` is the gesture under way: see [ChartCanvas](#chartcanvas).
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"webgl"` |
+| `aria-hidden` | `true` |
+
+## ChartMarksWebgl
+
+The marks of a chart's [layout](/docs/api/layouts-and-marks) painted with WebGL, from the
+layout's mark buffers: a viewport step moves them on the GPU without building them again. It takes
+the same `markStyle` as `ChartMarksCanvas` and goes in the same place, before `Chart.Plot`, with
+`Chart.Marks hovered`, `Chart.Marks selected` and `Chart.FocusIndicator` in SVG over it.
+
+```tsx title="marks-webgl.tsx"
+import type { Mark, MarkStyle } from "@fragiola/charts-react";
+import { ChartMarksWebgl } from "@fragiola/charts-react/webgl";
+
+const node: MarkStyle = { fill: "#2563eb" };
+const link: MarkStyle = { stroke: "#94a3b8", lineWidth: 1, opacity: 0.6 };
+
+const markStyle = (mark: Mark) => (mark.part === "link" ? link : node);
+
+export function Network() {
+    return <ChartMarksWebgl markStyle={markStyle} />;
+}
+```
+
+### Props
+
+`ChartMarksWebglProps` extends the [common props](/docs/api/root#common-props) and the attributes
+of a `canvas`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `markStyle` | `(mark: Mark) => MarkStyle \| null` | required | a mark's look, or `null` to skip it. A new function repaints, a stable one never does |
+| `host` | `WebglHost` | the canvas' window | frames, pixel ratio and the WebGL context. Read on mount |
+| `painterRef` | `Ref<MarksWebglPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.get("paint-stats")` reports what the last paints did |
+
+### State
+
+`ChartMarksWebglState` is the gesture under way: see [ChartCanvas](#chartcanvas).
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"marks-webgl"` |
+| `aria-hidden` | `true` |
+
+## ChartWorkerCanvas
+
+A canvas handed to a **worker** that paints the scatter, line and area series, so the main
+thread keeps only the engine, the SVG parts and one small message per frame. It goes where
+`ChartCanvas` goes, and is styled by the canvas' token mode: the main thread reads the tokens and
+sends the worker each series' look.
+
+The worker is your script: a module that calls `serveWorkerPainter` with its own scope. The
+`/worker` entry is a plain module, so the worker's bundle holds the painter and nothing of React.
+
+```ts title="paint-worker.ts"
+import { serveWorkerPainter } from "@fragiola/charts-react/worker";
+
+// the worker's global scope is the port the page posts to
+serveWorkerPainter(self, {
+    now: () => performance.now(),
+});
+```
+
+The `worker` prop is a factory that starts it. How a worker script is bundled is your build
+tool's: the `new URL(…, import.meta.url)` form below is the one bundlers follow.
+
+```tsx title="worker-chart.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
+
+// a stable factory: the component calls it once, when the canvas mounts
+const startWorker = () =>
+    new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
+
+export function WorkerLayers() {
+    return (
+        <>
+            <ChartWorkerCanvas worker={startWorker} className="marks" />
+            <Chart.Plot aria-label="Six clusters of measurements">
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.SelectedPoints />
+                <Chart.FocusIndicator r={6} />
+            </Chart.Plot>
+        </>
+    );
+}
+```
+
+- **Where a worker cannot paint**, the canvas painter paints on the main thread instead: when the
+  browser has no `OffscreenCanvas`, or when the factory returns `undefined`. The chart is the same
+  either way.
+- **Bars stay with another renderer.** The worker painter draws scatter, line and area series; a
+  bar series is listed in `painter.get("unsupported")` with the reason `"bars"`. Draw it with
+  `Chart.Series kind="bar"` in the plot.
+- **A canvas is handed to a worker once**, so the painter belongs to its element: it is kept when
+  React detaches and attaches the same element again in the same task (Strict Mode), and the
+  worker is stopped when the canvas unmounts. When you replace the chart under a mounted root
+  (another `document`, `model` or `data`), the part renders a new canvas for a new worker and
+  stops the old one, so a `ref` to the element changes with the chart.
+
+### Props
+
+`ChartWorkerCanvasProps` extends the [common props](/docs/api/root#common-props) and the
+attributes of a `canvas`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `worker` | `() => WorkerPort \| undefined` | required | starts the worker: a script calling `serveWorkerPainter(self)`. A `Worker` is a `WorkerPort`. Return `undefined` to paint on the main thread. Read on mount |
+| `kind` | `SeriesKind \| readonly SeriesKind[]` | every kind the painter draws | only the series of these kinds. Read on mount |
+| `host` | `WorkerPainterHost` | the canvas' window | frames, pixel ratio, theme, style and colours. Read on mount |
+| `painterRef` | `Ref<WorkerPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.get("paint-stats")`, `painter.get("unsupported")`, `painter.run("refresh-tokens")` |
+
+### State
+
+`ChartWorkerCanvasState` is the gesture under way: see [ChartCanvas](#chartcanvas).
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"worker-canvas"` |
+| `aria-hidden` | `true` |

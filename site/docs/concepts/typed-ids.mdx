@@ -1,0 +1,242 @@
+---
+title: Typed ids
+description: Declare your chart's series and axis ids once, and a typo in a command, a key, a prop or a hook fails to compile. Types only, with no cost at run time.
+---
+
+A chart is wired by ids: a series names its axes, a command names a series, `Chart.Axis` names
+the axis it draws. By default every id is a `string`, and a typo is found when the chart is empty
+or a command answers `not_found`. Declare the ids once and the compiler finds it instead. This is
+types only: nothing is checked, wrapped or added at run time.
+
+<Example id="typed-ids" />
+
+## The registry
+
+`ChartTypes` is the shape of the declaration: the union of your series ids and the union of your
+axis ids.
+
+```ts title="types.ts"
+import type { ChartDocument } from "@fragiola/charts";
+
+export type Types = {
+    seriesId: "revenue" | "cost";
+    axisId: "month" | "amount";
+};
+
+// the document is checked against it: an axis a series names must be one of the registry's
+export const document: ChartDocument<Types> = {
+    version: 1,
+    axes: [
+        { id: "month", dimension: "x", scale: "time", timeZone: "UTC" },
+        { id: "amount", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "revenue", kind: "line", xAxisId: "month", yAxisId: "amount" },
+        { id: "cost", kind: "line", xAxisId: "month", yAxisId: "amount" },
+    ],
+};
+```
+
+Every type that carries an id takes the registry as a parameter that defaults to plain strings:
+`ChartDocument<Types>`, `ChartModel<Types>`, `ChartData<Types>`, `PointRef<Types>`,
+`ChartView<Types>`. Leave it out and everything works as before.
+
+## The model, the data and the engine
+
+`createChartModel<Types>()` and `createChartData<Types>()` take the registry; the engine takes it
+from the model it is given. From there it threads through everything they accept and return.
+
+```ts title="typed-model.ts"
+import { createChartData, createChartEngine, createChartModel } from "@fragiola/charts";
+import { document, type Types } from "./types";
+
+export const data = createChartData<Types>();
+data.set("revenue", { x: [0, 1, 2], y: [42, 48, 45] });
+data.set("cost", { x: [0, 1, 2], y: [30, 31, 36] });
+
+export const model = createChartModel<Types>(document, { data });
+
+// commands: the payload's ids are the registry's
+model.run("series.hide", { seriesId: "cost" });
+model.run("viewport.zoom", { axisId: "month", domain: [0, 1] });
+
+// results carry them back
+const toggled = model.run("series.toggle", { seriesId: "cost" });
+if (toggled.ok) {
+    const id: "revenue" | "cost" = toggled.value.seriesId;
+    if (id !== "cost") throw new Error("the series toggled");
+}
+
+// keys: payloads and values
+const series = model.get("series-by", { id: "revenue" });
+const axisId: "month" | "amount" | undefined = series?.xAxisId;
+model.is("axis-zoomed", { axisId: "month" });
+
+// a batch's entries are typed like run
+model.run("batch", {
+    commands: [
+        { command: "series.show", payload: { seriesId: "revenue" } },
+        { command: "viewport.reset" },
+    ],
+});
+
+// the engine returns the same ids: a view's series can go straight back into a command
+export const engine = createChartEngine({ model, data, zoomAxisId: "month" });
+engine.run("measure", { width: 600, height: 300 });
+for (const drawn of engine.get("view").series) {
+    model.is("series-hidden", { seriesId: drawn.seriesId });
+}
+if (axisId !== "month") throw new Error("the series' x axis");
+```
+
+Each of these lines is a compile error with the registry, and compiles without it:
+
+```ts
+model.run("series.hide", { seriesId: "revenu" }); // not a series of the registry
+model.run("viewport.zoom", { axisId: "mnth", domain: [0, 1] }); // not an axis
+model.get("series-by", { id: "costs" });
+data.set("revenu", { x: [0], y: [1] });
+```
+
+The command's name, the shape of its payload and its result were already typed; the registry adds
+the ids inside them. Middleware and events are typed the same way: `Middleware<Types>` narrows
+`context.payload` when you check `context.command`, and a listener's `event.result.value` carries
+the registry's ids.
+
+```ts title="typed-middleware.ts"
+import { type Middleware, veto } from "@fragiola/charts";
+import { model } from "./typed-model";
+import type { Types } from "./types";
+
+const keepRevenue: Middleware<Types> = (context, next) => {
+    // checking the command narrows the payload: seriesId is "revenue" | "cost" here
+    if (context.command === "series.hide" && context.payload.seriesId === "revenue") {
+        return veto("Revenue is always shown");
+    }
+    return next();
+};
+
+model.use(keepRevenue);
+if (model.can("series.hide", { seriesId: "revenue" })) throw new Error("vetoed");
+```
+
+## The parts and the hooks
+
+In React every part, state and hook takes the same parameter. `typedChart<Types>()` binds it once:
+it returns the `Chart` namespace with the registry applied to every part, so no part needs a type
+argument.
+
+```tsx title="typed-chart.tsx"
+import {
+    type ChartAxisState,
+    createChartData,
+    type SeriesDescriptor,
+    type Tick,
+    typedChart,
+    useChart,
+    useChartLegendItem,
+} from "@fragiola/charts-react";
+import { document, type Types } from "./types";
+
+const Chart = typedChart<Types>();
+const data = createChartData<Types>();
+
+const names: Record<Types["seriesId"], string> = { revenue: "Revenue", cost: "Cost" };
+const number = new Intl.NumberFormat("en");
+
+// what a children function receives is typed too
+const amountTick = (tick: Tick, axis: ChartAxisState<Types>) => (
+    <Chart.AxisTick tick={tick}>
+        <Chart.AxisTickLabel>
+            {axis.axisId === "amount" ? number.format(tick.value) : ""}
+        </Chart.AxisTickLabel>
+    </Chart.AxisTick>
+);
+
+// names[series.id] is a string, not string | undefined: the record covers the registry
+const legendItem = (series: SeriesDescriptor<Types>) => (
+    <Chart.LegendItem seriesId={series.id}>{names[series.id]}</Chart.LegendItem>
+);
+
+/** A hook with the registry: its argument is checked, and so is what it returns. */
+function CostSwitch() {
+    const { model } = useChart<Types>();
+    const { state } = useChartLegendItem<Types>("cost");
+    return (
+        <button type="button" onClick={() => model.run("series.toggle", { seriesId: "cost" })}>
+            {state.hidden ? "Show cost" : "Hide cost"}
+        </button>
+    );
+}
+
+export function Finance() {
+    return (
+        <Chart.Root document={document} data={data} zoomAxisId="month" aspect={2}>
+            <Chart.Plot aria-label="Revenue and cost per month">
+                <Chart.Gridlines axisId="amount" />
+                <Chart.Series />
+                <Chart.Axis axisId="month" />
+                <Chart.Axis axisId="amount">
+                    <Chart.AxisTicks>{amountTick}</Chart.AxisTicks>
+                </Chart.Axis>
+            </Chart.Plot>
+            <Chart.Legend aria-label="Series">{legendItem}</Chart.Legend>
+            <CostSwitch />
+        </Chart.Root>
+    );
+}
+```
+
+With it, these do not compile:
+
+```tsx
+<Chart.Axis axisId="amuont" />
+<Chart.LegendItem seriesId="revenu" />
+<Chart.Root document={document} data={data} zoomAxisId="mnth" />
+```
+
+`typedChart` wraps nothing: it returns the same components under another type, so
+`typedChart<Types>().Series` and `Chart.Series` are one function, and there is no extra element or
+render. Call it once per registry, at module level, and export the result for the files that draw
+that chart.
+
+You can also type one part at a time (`<Chart.Axis<Types> axisId="amount" />`), which is useful in
+a file that draws several charts with different registries.
+
+## Where it reaches
+
+| Surface | Typed by the registry |
+| --- | --- |
+| The document and the state | Axis and series ids, a series' `xAxisId` / `yAxisId`, the selection, the brush ranges, `follow`, the focus |
+| Commands | Every `seriesId` and `axisId` of a payload and of a result, in `run`, `can`, `check` and inside a `batch` |
+| `get` and `is` | The payloads (`"series-by"`, `"axis-zoomed"`) and the values (`"selection"`, `"focus"`, `"follow"`) |
+| Middleware and events | `context.payload`, `event.payload`, `event.result`, the states before and after |
+| The data store | The series id of `set`, `append`, `update`, `get`, `delete` and of a listener |
+| The engine | The view's series and axes, the hover, the focused point, the keymap's own commands |
+| React parts | Every `seriesId`, `axisId`, `seriesIds`, `zoomAxisId`, `brushAxisIds`, the controlled props and their callbacks |
+| States and hooks | What a `className` function, a `render` function and a children function receive; a hook's argument and result |
+
+## What stays a string
+
+Three places take any string, by design:
+
+- **`Viewport` keys.** The viewport is a record of zoomed domains by axis id
+  (`{ month: [0, 1] }`) with a plain string index, as is the view's `axisBy`. Read them with a
+  typed id (`model.get("viewport").month`, `view.axisBy[axis.axisId]`): the value is the range or
+  `undefined`, since an axis that is not zoomed is absent.
+- **`dispatch`.** It takes `unknown` on purpose: it is the door for JSON that no compiler saw, and
+  it validates at run time instead.
+- **A spec's field names.** With `rows` and `series`, the fields a series reads
+  (`x: "month"`) are checked against the rows when the chart is built, and reported through
+  `onIssues`.
+
+The registry describes the chart you wrote. When a user or an assistant adds a series at run time
+(`series.add`), its id is outside the union: type that chart with the default, `string`.
+
+## Where to go next
+
+<Cards>
+<Card title="The model and commands" href="/docs/concepts/model-and-commands" description="The verbs, results and middleware the registry types." />
+<Card title="Hooks" href="/docs/api/hooks" description="Every useChart hook and typedChart, with what they return." />
+<Card title="The model" href="/docs/api/model" description="ChartTypes, the document's types and every key." />
+</Cards>

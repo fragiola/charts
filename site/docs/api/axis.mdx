@@ -1,0 +1,438 @@
+---
+title: Axes, ticks and gridlines
+description: The parts that draw an axis on an edge of the plot. Its line, a group per tick with a mark and a label, and gridlines across the plot.
+---
+
+An axis is drawn by small parts, inside [`Chart.Plot`](/docs/api/plot#chartplot). `Chart.Axis` is
+one axis on an edge of the plot area; `Chart.AxisLine` and `Chart.AxisTicks` go inside it;
+`Chart.AxisTick` moves a group to each tick, where `Chart.AxisTickMark` and `Chart.AxisTickLabel`
+draw its mark and its text. `Chart.Gridlines` draws a line across the plot at each tick.
+
+The engine decides where the ticks are: about one per 80 pixels along x and one per 40 along y,
+unless the axis' `tickCount` says otherwise; a band axis has a tick per category (see
+[Scales and ticks](/docs/api/scales-and-ticks)). A tick gives a number and a pixel. The text
+is yours: you format it, or you give a formatter. None of these parts has a stroke, a fill or a
+font of its own.
+
+Every part here that renders an element takes the [common props](/docs/api/root#common-props).
+
+## Chart.Axis
+
+An axis' `g`, around its line and its ticks.
+
+```tsx title="axes.tsx"
+import { Chart, type ChartAxisState, type Tick } from "@fragiola/charts-react";
+
+const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+const day = new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+});
+const number = new Intl.NumberFormat("en");
+
+// a time axis says which interval its ticks are on: pick the format from it
+const dayTick = (tick: Tick, axis: ChartAxisState) => (
+    <Chart.AxisTick tick={tick}>
+        <Chart.AxisTickMark className="tick-mark" />
+        <Chart.AxisTickLabel className="tick-label">
+            {(axis.interval?.unit === "month" ? month : day).format(tick.value)}
+        </Chart.AxisTickLabel>
+    </Chart.AxisTick>
+);
+
+const outputTick = (tick: Tick) => (
+    <Chart.AxisTick tick={tick}>
+        <Chart.AxisTickLabel className="tick-label">
+            {number.format(tick.value)}
+        </Chart.AxisTickLabel>
+    </Chart.AxisTick>
+);
+
+export function Axes() {
+    return (
+        <>
+            <Chart.Gridlines axisId="output" lineClassName="gridline" />
+            <Chart.Axis axisId="day">
+                <Chart.AxisLine className="axis-line" />
+                <Chart.AxisTicks>{dayTick}</Chart.AxisTicks>
+            </Chart.Axis>
+            <Chart.Axis axisId="output" edge="end">
+                <Chart.AxisTicks>{outputTick}</Chart.AxisTicks>
+            </Chart.Axis>
+        </>
+    );
+}
+```
+
+```css title="axes.css"
+.axis-line,
+.tick-mark {
+    stroke: GrayText;
+}
+.gridline {
+    stroke: GrayText;
+    stroke-opacity: 0.25;
+}
+.tick-label {
+    fill: GrayText;
+    font-size: 11px;
+}
+```
+
+**Edges.** An axis is drawn on one edge of the plot area. An x axis takes `"bottom"` (its
+default) or `"top"`; a y axis takes `"start"` (its default) or `"end"`. The y edges are logical:
+in a right-to-left chart `"start"` is the right edge. The axis' labels are drawn outside the plot
+area, in the room the `insets` of [`Chart.Root`](/docs/api/root#chartroot) keep.
+
+**Default structure.** With no children, `Chart.Axis` draws a `Chart.AxisLine` and the default
+`Chart.AxisTicks` itself. The ticks have their labels when `Chart.Root` has a `format`; without
+one they are marks only.
+
+```tsx
+<Chart.Axis axisId="x" />
+```
+
+An axis has no title of its own. Render yours as a child (an SVG `text`) or beside the chart.
+
+### Props
+
+`ChartAxisProps<T>` extends the [common props](/docs/api/root#common-props) and the attributes of
+a `g`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `axisId` | `T["axisId"]` | required | the axis of the document to draw |
+| `edge` | `"top" \| "bottom" \| "start" \| "end"` | `"bottom"` for an x axis, `"start"` for a y axis | the edge of the plot area it is drawn on (`AxisEdge`) |
+| `children` | `ReactNode` | a `Chart.AxisLine` and the default `Chart.AxisTicks` | the axis' parts: `Chart.AxisLine`, `Chart.AxisTicks`, your own title |
+
+### State
+
+`ChartAxisState`, which [`useChartAxis`](/docs/api/hooks#usechartaxis) also returns: the axis' id
+and dimension, its ticks, its edge and the edge's pixel, the plot area, the direction, a time
+axis' tick interval, and the axis as the engine drew it.
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"axis"` |
+| `data-axis-id` | the axis' id |
+| `data-dimension` | `"x"` or `"y"` |
+| `data-edge` | `"top"`, `"bottom"`, `"start"` or `"end"` |
+| `data-zoomed` | present while the axis is zoomed or panned away from its full extent |
+
+## Chart.AxisLine
+
+The axis' `line` along its edge of the plot area, from one end of the plot to the other. Inside
+`Chart.Axis`. It has no stroke until you give one.
+
+```tsx
+<Chart.AxisLine className="axis-line" />
+```
+
+### Props
+
+`ChartAxisLineProps<T>` are the [common props](/docs/api/root#common-props) and the attributes of
+a `line`, except `x1`, `x2`, `y1` and `y2`. It has no prop of its own.
+
+### State
+
+`ChartAxisState`, the state of its axis: see [`useChartAxis`](/docs/api/hooks#usechartaxis).
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"axis-line"` |
+| `data-axis-id` | the axis' id |
+| `data-dimension` | `"x"` or `"y"` |
+
+## Chart.AxisTicks
+
+An axis' ticks, inside `Chart.Axis`. It renders no element of its own: a `Chart.AxisTick` per
+tick, yours (the children function) or the default one.
+
+**With a children function**, it calls the function once per tick with the tick and the axis'
+state. A `Tick` is `{ value, position }`: the value is an instant in milliseconds on a time axis,
+a number on a linear or a log axis, and the category's index on a band axis; the position is its
+pixel along the axis. Pass a stable function, declared at module level or with `useCallback`: a
+tick is then rendered again only when it or its axis changes, where an inline function calls
+every tick again on each render of the app.
+
+**Without children**, every tick is a `Chart.AxisTick` holding a `Chart.AxisTickMark` and, when
+`format` is given, a `Chart.AxisTickLabel` with its value.
+
+**The `format` prop** is a `ChartTickFormatter`: a function of the axis that returns one entry
+per tick of `axis.ticks`, in order, each with its label as `lines`. The main entry formats nothing
+itself, so the formatter is yours or one of the `/format` entry: `formatAxisTicks` is one, and
+[`ChartAxisTickLabels`](/docs/api/format) is this part with the `Intl` formatter in place.
+
+```tsx title="share-axis.tsx"
+import { Chart, type ChartTickFormatter } from "@fragiola/charts-react";
+
+const percent = new Intl.NumberFormat("en", { style: "percent" });
+
+const percentTicks: ChartTickFormatter = (axis) =>
+    axis.ticks.map((tick) => ({ lines: [percent.format(tick.value)] }));
+
+export function ShareAxis() {
+    return (
+        <Chart.Axis axisId="share">
+            <Chart.AxisLine />
+            <Chart.AxisTicks format={percentTicks} />
+        </Chart.Axis>
+    );
+}
+```
+
+### Props
+
+`ChartAxisTicksProps<T>` are the part's own props: it renders no element, so it takes none of the
+common props.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `(tick: Tick, axis: ChartAxisState<T>) => ReactNode` | the default tick | called per tick; return a `Chart.AxisTick` with your mark and text |
+| `format` | `ChartTickFormatter<T>` | none | the default ticks' labels. Not used with `children` |
+
+`ChartTickFormatter<T>` is
+`(axis: AxisView<T>, options: ChartTickFormatOptions) => readonly { lines: readonly string[] }[]`.
+`AxisView` is the axis as the engine drew it (its scale, its shown domain, its ticks): see
+[The engine](/docs/api/engine).
+
+`ChartTickFormatOptions` is what the formatter is given beside the axis:
+
+| field | type | description |
+| --- | --- | --- |
+| `categories` | `readonly string[] \| undefined` | a band axis' categories, from the document: a band tick's label is the category at its value. Absent for the other scales |
+
+## Chart.AxisTick
+
+A `g` moved to the tick, on the axis' edge: its `transform` is the tick's position along the axis
+and the edge's pixel across it. Inside `Chart.Axis`, usually returned by the children function of
+`Chart.AxisTicks`.
+
+Draw the tick's mark and text from `0, 0` yourself (the axis' `data-edge` says which way is
+out), or use `Chart.AxisTickMark` and `Chart.AxisTickLabel`, which point away from the plot by
+themselves.
+
+```tsx title="plain-tick.tsx"
+import { Chart, type Tick } from "@fragiola/charts-react";
+
+const number = new Intl.NumberFormat("en");
+
+// a tick of a bottom axis, drawn with plain SVG
+export const plainTick = (tick: Tick) => (
+    <Chart.AxisTick tick={tick}>
+        <line y2={5} className="tick-mark" />
+        <text y={18} textAnchor="middle" className="tick-label">
+            {number.format(tick.value)}
+        </text>
+    </Chart.AxisTick>
+);
+```
+
+### Props
+
+`ChartAxisTickProps<T>` extends the [common props](/docs/api/root#common-props) and the
+attributes of a `g`, except `transform`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `tick` | `Tick` | required | the tick, as `Chart.AxisTicks` gives it |
+| `children` | `ReactNode` | none | the tick's mark and label: `Chart.AxisTickMark`, `Chart.AxisTickLabel`, your own SVG |
+
+### State
+
+`ChartAxisTickState<T>`, which the mark and the label of the tick share:
+
+| field | type | description |
+| --- | --- | --- |
+| `tick` | `Tick` | the tick: its `value` and its `position` |
+| `axis` | `ChartAxisState<T>` | the state of its axis |
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"axis-tick"` |
+| `data-axis-id` | the axis' id |
+| `data-dimension` | `"x"` or `"y"` |
+| `data-value` | the tick's value |
+
+## Chart.AxisTickMark
+
+A tick's `line`, from the axis' edge away from the plot: down on a bottom axis, up on a top one,
+towards the inline start on a start axis and the inline end on an end axis, mirrored in a
+right-to-left chart. Inside `Chart.AxisTick`. It has no stroke until you give one.
+
+```tsx
+<Chart.AxisTickMark length={4} className="tick-mark" />
+```
+
+### Props
+
+`ChartAxisTickMarkProps<T>` extends the [common props](/docs/api/root#common-props) and the
+attributes of a `line`, except `x1`, `x2`, `y1` and `y2`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `length` | `number` | `6` | how far it reaches away from the plot, in pixels. A negative length points into the plot |
+
+### State
+
+`ChartAxisTickState`: see [Chart.AxisTick](#chartaxistick).
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"axis-tick-mark"` |
+| `data-axis-id` | the axis' id |
+| `data-dimension` | `"x"` or `"y"` |
+
+## Chart.AxisTickLabel
+
+A tick's `text`, placed beside the axis' edge away from the plot and anchored on the tick:
+centred under a bottom axis and over a top one, ending at a start axis and starting at an end one,
+mirrored in a right-to-left chart. Inside `Chart.AxisTick`. It renders the `lines` or the children
+you give it, and no text of its own.
+
+```tsx
+<Chart.AxisTickLabel offset={10} className="tick-label">
+    {number.format(tick.value)}
+</Chart.AxisTickLabel>
+```
+
+**Lines.** `lines` is a label as lines, one under the other: what a `ChartTickFormatter` returns
+for a tick. A time axis formatted by `formatAxisTicks` has two where the coarser part changes (the
+hour, and the day under it). Several lines are rendered as `tspan` elements, kept beside the edge:
+they run down from a bottom axis, up to a top one, and around the tick's middle beside a start or
+an end one. One line is the text itself.
+
+```tsx title="formatted-ticks.tsx"
+import { Chart, useChartAxis } from "@fragiola/charts-react";
+import { formatAxisTicks } from "@fragiola/charts-react/format";
+import { useMemo } from "react";
+
+const options = { locale: "en" };
+
+// your own tick markup around the formatted lines
+function TimeTicks() {
+    const { state: axis } = useChartAxis("time");
+    // one entry per tick of the axis, in order
+    const labels = useMemo(
+        () => (axis.axis ? formatAxisTicks(axis.axis, options) : []),
+        [axis.axis],
+    );
+    return (
+        <>
+            {axis.ticks.map((tick, index) => (
+                <Chart.AxisTick key={tick.value} tick={tick}>
+                    <Chart.AxisTickLabel
+                        lines={labels[index]?.lines ?? []}
+                        className="tick-label"
+                    />
+                </Chart.AxisTick>
+            ))}
+        </>
+    );
+}
+
+export function TimeAxis() {
+    return (
+        <Chart.Axis axisId="time">
+            <Chart.AxisLine />
+            <TimeTicks />
+        </Chart.Axis>
+    );
+}
+```
+
+### Props
+
+`ChartAxisTickLabelProps<T>` extends the [common props](/docs/api/root#common-props) and the
+attributes of a `text`, except `x` and `y`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `offset` | `number` | `8` | its distance from the axis' edge, away from the plot, in pixels |
+| `lines` | `readonly string[]` | none | the label as lines, one under the other: a tick's formatted value |
+| `children` | `ReactNode` | none | your own label, instead of `lines` |
+
+### State
+
+`ChartAxisTickState`: see [Chart.AxisTick](#chartaxistick).
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"axis-tick-label"`; each line of a label of several lines is a `tspan` with `"axis-tick-label-line"` |
+| `data-axis-id` | the axis' id |
+| `data-dimension` | `"x"` or `"y"` |
+| `text-anchor` | `"middle"` on an x axis, `"end"` on a start axis, `"start"` on an end axis |
+| `dominant-baseline` | `"hanging"` on a bottom axis, `"auto"` on a top one, `"middle"` on a start or an end one |
+
+`text-anchor` and `dominant-baseline` are presentation attributes: any CSS rule overrides them.
+The label's position is the `x` and `y` that `offset` gives.
+
+## Chart.Gridlines
+
+A `g` with a `line` across the plot area at each tick of an axis: vertical lines for an x axis,
+horizontal ones for a y axis. It is not inside `Chart.Axis`: put it before the series, so the
+lines are under them, or in a [`Chart.Layer`](/docs/api/plot#chartlayer) under a canvas.
+
+```tsx
+<Chart.Gridlines axisId="output" lineClassName="gridline" />
+```
+
+The lines have no stroke until you give one, through `lineClassName` or a selector on
+`data-charts-part`.
+
+### Props
+
+`ChartGridlinesProps<T>` extends the [common props](/docs/api/root#common-props) and the
+attributes of a `g`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `axisId` | `T["axisId"]` | required | the axis whose ticks the lines follow |
+| `lineClassName` | `string \| ((state: ChartGridlineState<T>) => string \| undefined)` | none | each gridline's class name, or a function of its state |
+
+### State
+
+The `g` has its axis' state, `ChartAxisState`: see
+[`useChartAxis`](/docs/api/hooks#usechartaxis). Each line has a `ChartGridlineState<T>`, which
+`lineClassName` receives:
+
+| field | type | description |
+| --- | --- | --- |
+| `tick` | `Tick` | the tick the line is at: its `value` and its `position` |
+| `axis` | `ChartAxisState<T>` | the state of its axis |
+
+```tsx title="zero-line.tsx"
+import { Chart, type ChartGridlineState } from "@fragiola/charts-react";
+
+// a stronger line at zero
+const lineClass = (state: ChartGridlineState) =>
+    state.tick.value === 0 ? "gridline gridline-zero" : "gridline";
+
+export function Grid() {
+    return <Chart.Gridlines axisId="output" lineClassName={lineClass} />;
+}
+```
+
+### Data attributes
+
+The `g`:
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"gridlines"` |
+| `data-axis-id` | the axis' id |
+| `data-dimension` | `"x"` or `"y"` |
+| `data-zoomed` | present while the axis is zoomed or panned away from its full extent |
+
+Each line carries `data-charts-part="gridline"` and `data-dimension`.

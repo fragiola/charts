@@ -3,7 +3,7 @@
 // table below holds, for every command of the catalogue, a payload that applies and payloads
 // that must be answered `invalid_payload`.
 import { describe, expect, it } from "vitest";
-import { COMMANDS } from "../../src/commands/catalogue.ts";
+import { COMMAND_DEFINITIONS } from "../../src/commands/catalogue.ts";
 import type { CommandName } from "../../src/commands/command-types.ts";
 import { createChartData } from "../../src/data/create-chart-data.ts";
 import { createChartModel } from "../../src/model/create-chart-model.ts";
@@ -283,7 +283,9 @@ const NOT_PAYLOADS: readonly unknown[] = [
 
 describe("dispatch: the whole catalogue", () => {
     it("the table covers every command, and nothing else", () => {
-        expect(Object.keys(TABLE).sort()).toEqual([...COMMANDS.keys()].sort());
+        expect(Object.keys(TABLE).sort()).toEqual(
+            [...COMMAND_DEFINITIONS.keys()].sort(),
+        );
     });
 
     for (const [name, row] of Object.entries(TABLE)) {
@@ -296,7 +298,7 @@ describe("dispatch: the whole catalogue", () => {
                     payload: row.valid,
                 });
                 expect(result).toMatchObject({ ok: true });
-                const definition = COMMANDS.get(name as CommandName);
+                const definition = COMMAND_DEFINITIONS.get(name as CommandName);
                 expect(
                     validateSchema(
                         definition?.resultSchema ?? {},
@@ -325,27 +327,44 @@ describe("dispatch: the whole catalogue", () => {
                         !result?.ok && result?.error.issues?.length,
                     ).toBeGreaterThan(0);
                     expect(model.get("chart-state")).toBe(before);
-                    // `run`, `can` and `check` validate the same way
+                    // `run`, `can` and `check` validate the same way; their paths are
+                    // from the payload, where `dispatch` points into the envelope
                     expect(model.can(name as never, payload as never)).toBe(
                         false,
                     );
-                    expect(
-                        model.check(name as never, payload as never),
-                    ).toEqual(result);
-                    expect(model.run(name as never, payload as never)).toEqual(
-                        result,
+                    const checked = model.check(
+                        name as never,
+                        payload as never,
                     );
+                    expect(model.run(name as never, payload as never)).toEqual(
+                        checked,
+                    );
+                    const fromPayload = (path: string | undefined) =>
+                        path === "/payload" ? "/" : path?.slice(8);
+                    expect(checked).toMatchObject({
+                        ok: false,
+                        error: {
+                            code: "invalid_payload",
+                            path: fromPayload(
+                                result?.ok ? undefined : result?.error.path,
+                            ),
+                        },
+                    });
+                    expect(
+                        !result?.ok &&
+                            result?.error.path?.startsWith("/payload"),
+                    ).toBe(true);
                 }
             });
         });
     }
 
     it("a command with no required field runs without a payload; the others say what is missing", () => {
-        for (const [name, definition] of COMMANDS) {
+        for (const [name, definition] of COMMAND_DEFINITIONS) {
             const result = makeModel().dispatch({ command: name });
             const required =
                 (definition.payloadSchema.required ?? []).length > 0 ||
-                definition.payloadSchema.oneOf !== undefined;
+                (definition.payloadIssues?.({}) ?? []).length > 0;
             if (required) {
                 expect(result, name).toMatchObject({
                     ok: false,
@@ -421,6 +440,7 @@ describe("dispatch: the envelope", () => {
                 error: {
                     code: "unknown_command",
                     message: `No command "${command}"`,
+                    path: "/command",
                 },
             });
             expect(model.can(command as never, {} as never)).toBe(false);
@@ -459,7 +479,10 @@ describe("dispatch: the envelope", () => {
             }),
         ).toMatchObject({
             ok: false,
-            error: { code: "invalid_payload", path: "/commands/1/by" },
+            error: {
+                code: "invalid_payload",
+                path: "/payload/commands/1/payload/by",
+            },
         });
         expect(
             model.dispatch({

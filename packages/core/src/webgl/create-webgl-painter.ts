@@ -15,6 +15,7 @@
 import type { Rgba } from "../canvas/raster-points.ts";
 import {
     type ChartTokens,
+    INHERITED_COLOR,
     readChartTokens,
     type SeriesTokens,
 } from "../canvas/read-chart-tokens.ts";
@@ -112,7 +113,7 @@ export interface WebglPaintStats {
      * highest values)
      */
     readonly segments: number;
-    /** a big series is still uploading: the frames that follow draw more of it (Epic E) */
+    /** a big series is still uploading: the frames that follow draw more of it */
     readonly pending: boolean;
     readonly tokenMs: number;
     readonly tokenReads: number;
@@ -191,7 +192,7 @@ const MAX_STRIDE_SLOTS = Math.floor(255 / STRIDE);
  * A big series is uploaded this many points at a time (4 MB): the first frame draws the first
  * chunk of every series and the next frames add chunks within `UPLOAD_BUDGET_MS`, so a 10 M point
  * upload never blocks a frame. The points of a series are in no spatial order, so a first chunk
- * is a thinned picture of the whole cloud (Epic E, decision 59).
+ * is a thinned picture of the whole cloud.
  */
 const UPLOAD_CHUNK = 1 << 18;
 const UPLOAD_BUDGET_MS = 8;
@@ -385,8 +386,9 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         let color = colors.get(seriesId);
         if (color === undefined) {
             color =
-                host.parseColor(current.series[seriesId]?.color ?? "#000") ??
-                null;
+                host.parseColor(
+                    current.series[seriesId]?.color ?? INHERITED_COLOR,
+                ) ?? null;
             colors.set(seriesId, color);
         }
         return color ?? undefined;

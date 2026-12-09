@@ -1,0 +1,380 @@
+---
+title: Scales and defaults
+description: The four scales, and how a chart is inferred from rows into an explicit document. The zero rule, domains, tick density, time zones and a second value axis.
+---
+
+An axis maps values to pixels with one of four scales. You may name every axis and scale in a
+document yourself, or hand the library your rows and let it infer them. The inference does not
+happen while the chart draws: it runs once and **writes a normal, explicit document**, so a saved
+chart has everything spelled out and loads the same way everywhere. What is never inferred is
+anything you would read: no label, no format, no colour.
+
+## The four scales
+
+| Scale | Maps | Chosen for | Notes |
+| --- | --- | --- | --- |
+| `"time"` | Instants in epoch milliseconds | A `Date` field | Ticks follow the wall clock of the chart's time zone |
+| `"linear"` | Numbers | A number field | `nice` widens the domain to tick steps |
+| `"log"` | Numbers of one sign | Never by inference: you ask for it | Equal ratios at equal distances; only values above zero have a place |
+| `"band"` | Categories, as equal bands | A string field | Its `categories` are in the document; a point sits at its band's centre |
+
+The scale is the `scale` field of an axis. A series names an x axis and a y axis, and several
+series may share one.
+
+The scales are also plain functions of the core, for code that needs one outside a chart:
+
+```ts title="scales.ts"
+import { createBandScale, createLinearScale, createLogScale } from "@fragiola/charts";
+
+const linear = createLinearScale({ domain: [0, 200], range: [0, 400] });
+if (linear.map(50) !== 100 || linear.invert(100) !== 50) throw new Error("linear");
+
+// nice: the domain widened to tick steps
+if (createLinearScale({ domain: [3, 97], range: [0, 400] }).nice().domain[1] !== 100) {
+    throw new Error("nice");
+}
+
+const log = createLogScale({ domain: [1, 1000], range: [0, 300] });
+if (Math.round(log.map(10)) !== 100) throw new Error("a decade is a third of the range");
+
+const band = createBandScale({ domain: ["Jan", "Feb", "Mar"], range: [0, 300] });
+if (band.step !== 100 || band.map("Feb") !== 100) throw new Error("band");
+```
+
+In a chart you do not create them: the engine does, and each axis of the view carries its scale
+(`view.axisBy[axisId].scale`).
+
+## From rows to a table
+
+`createDataTable` copies your records once into typed columns. A column's type comes from its
+first defined value:
+
+| First value | Column type | Stored as |
+| --- | --- | --- |
+| A `Date` | `"time"` | Epoch milliseconds |
+| A string | `"category"` | An index into the column's `categories`, which are in order of first appearance |
+| A number | `"number"` | The number |
+| `null`, `undefined`, `NaN` | (skipped when typing) | `NaN`: a gap |
+
+A value that is not of its column's type becomes a gap and is listed in `table.issues`, with the
+path of the first one per column (`"/note/1"`). Nothing throws.
+
+```ts title="table.ts"
+import { createDataTable } from "@fragiola/charts";
+
+export const rows = [
+    { month: "Jan", orders: 420, conversion: 2.1 },
+    { month: "Feb", orders: 480, conversion: 2.4 },
+    { month: "Mar", orders: 610, conversion: 2.9 },
+    { month: "Apr", orders: 570, conversion: 2.6 },
+];
+
+export const table = createDataTable(rows);
+
+const month = table.columns.month;
+if (month?.type !== "category" || month.categories?.join() !== "Jan,Feb,Mar,Apr") {
+    throw new Error("strings are categories, in the order they appear");
+}
+if (table.columns.orders?.type !== "number" || table.issues.length > 0) {
+    throw new Error("numbers are numbers");
+}
+
+// say the type when the first value does not: ISO strings as times, numeric strings as numbers
+const typed = createDataTable([{ when: "2025-03-01", total: "12" }], {
+    types: { when: "time", total: "number" },
+});
+if (typed.columns.when?.type !== "time" || typed.columns.total?.values[0] !== 12) {
+    throw new Error("typed by the app");
+}
+```
+
+`createDataTable` also takes columns (`{ month: [...], orders: [...] }`; a `Float64Array` is
+kept without a copy), and `fields` to compute a column from a row.
+
+## From a table to a document
+
+A **spec** is the least a chart needs: its series, each a kind and the two fields it reads.
+`inferChart(spec, table)` returns the document, and `fillChartData` stores the series' values from
+the same table, under the same ids.
+
+```ts title="infer.ts"
+import {
+    type ChartSpec,
+    createChartData,
+    createChartModel,
+    fillChartData,
+    inferChart,
+} from "@fragiola/charts";
+import { table } from "./table";
+
+const spec: ChartSpec = {
+    series: [
+        { kind: "bar", x: "month", y: "orders" },
+        // a series that names a y axis gets one of its own: a second value axis
+        { kind: "line", x: "month", y: "conversion", yAxisId: "rate" },
+    ],
+    axes: { rate: { tickCount: 4 } },
+};
+
+export const document = inferChart(spec, table);
+
+export const data = createChartData();
+const filled = fillChartData(data, spec, table);
+if (!filled.ok) throw new Error(filled.error.message);
+
+export const model = createChartModel(document, { data });
+
+const [x, y, rate] = document.axes;
+if (x?.scale !== "band" || y?.extent?.[0] !== 0 || rate?.extent?.[0] !== 2.1) {
+    throw new Error("the bars reach zero, the line keeps its own ends");
+}
+```
+
+The document it writes for those four rows:
+
+```json
+{
+    "version": 1,
+    "axes": [
+        { "id": "x", "dimension": "x", "scale": "band", "categories": ["Jan", "Feb", "Mar", "Apr"] },
+        { "id": "y", "dimension": "y", "scale": "linear", "nice": true, "extent": [0, 610] },
+        { "id": "rate", "dimension": "y", "scale": "linear", "nice": true, "extent": [2.1, 2.9], "tickCount": 4 }
+    ],
+    "series": [
+        { "id": "orders", "kind": "bar", "xAxisId": "x", "yAxisId": "y", "hidden": false, "orientation": "vertical" },
+        { "id": "conversion", "kind": "line", "xAxisId": "x", "yAxisId": "rate", "hidden": false }
+    ]
+}
+```
+
+What was decided, and by which rule:
+
+- **Axes.** One per dimension and scale, named `"x"` and `"y"` (then `"x-2"`, `"y-2"`, …). A band
+  axis belongs to one category field. A series that names an axis (`xAxisId`, `yAxisId`) gets that
+  one.
+- **Series ids.** The field each series measures (`"orders"`), numbered when taken; give `id` to
+  choose. The id is what a default legend and tooltip show, so it is your own string.
+- **Extents.** Written from the values, by the zero rule below. `nice` is set on every linear axis
+  something is measured on, and not on the axis a line runs along.
+- **Bars.** A bar series reads one category field and one value field; its `orientation` comes
+  from where the category is (`x` a category: vertical; `y`: horizontal).
+- **Stacks.** Nothing stacks by default. `stack: true` is the stack named `"stack"`; a string
+  names another.
+- **Overrides.** `x`, `y` and `axes` in the spec are set over what was inferred for an axis:
+  `axes: { y: { scale: "log" } }`, `{ tickCount: 4 }`, `{ extent: [0, 100] }`.
+
+Ticks and colours are not in the document: tick density follows the plot's pixels, and a series
+takes the look of its place in the order (`data-series-index`).
+
+`Chart.Root` does exactly this when you give it `rows` and `series`: the document is the same one,
+and you can read it back with `model.get("chart-json")`.
+
+## A spec the table cannot draw
+
+`validateChartSpec(spec, table)` returns every issue, each with the path of the series at fault,
+and never throws. `inferChart` throws a `ChartValidationError` holding the same issues.
+
+```ts title="validate.ts"
+import { validateChartSpec } from "@fragiola/charts";
+import { table } from "./table";
+
+const issues = validateChartSpec(
+    {
+        series: [
+            { kind: "line", x: "month", y: "sales" },
+            // April's orders are lower than March's: the rows are not in the order of x
+            { kind: "line", x: "orders", y: "conversion" },
+        ],
+    },
+    table,
+);
+
+if (issues.length !== 2) throw new Error("two issues");
+issues[0]; // { path: "/series/0/y", message: 'names no field ("sales")' }
+issues[1]?.path; // "/series/1/x": is not ascending at row 3
+```
+
+The issues it reports: a field the table does not have, a bar without exactly one category field
+or with a category on two rows, a line or an area measured on strings, a line or an area whose x
+is not ascending, and a series id used twice. An unsorted x is reported rather than sorted,
+because a point's index stays its row's index. With `Chart.Root` the same issues reach `onIssues`,
+the root carries `data-invalid`, and the chart is empty.
+
+## The zero rule
+
+Whether a value axis starts at zero depends on what the marks mean:
+
+| Marks | Zero in the domain | Why |
+| --- | --- | --- |
+| Bars | Yes | A bar's length is its value: cut the axis and the lengths lie |
+| Areas and stacks | Yes | The filled surface is read the same way, and a stack's first layer starts at zero |
+| Lines and scatters | No: the data's own ends | Position carries the value, and the shape of the change matters |
+| Anything on a log axis | No | A log scale has no zero; only values above zero count towards its extent |
+
+The rule lives where extents are computed, so it holds for every chart, inferred or written by
+hand: an axis with no `extent` in the document takes its data's extent by the same rule. Write
+`extent` on the axis to decide otherwise.
+
+## Domains with nothing to show
+
+Data with one value, or none, still gets an axis that can be drawn:
+
+| Data | Linear | Time | Log |
+| --- | --- | --- | --- |
+| One value `v` | `[0.5v, 1.5v]` | Twelve hours each side | A decade each side |
+| Only zero | `[0, 1]` | Twelve hours each side | `[1, 10]` |
+| No value at all | `[0, 1]` | `[0, 1]` | `[1, 10]` |
+
+On a log axis an `extent` or a zoom that reaches zero is a validation issue, as is a stack: both
+are answered when the document loads or the command runs.
+
+## Extents that follow a stream
+
+By default `inferChart` writes each value axis' `extent` from the table: the domain is fixed to
+what the rows held. For rows that grow, pass `extents: "data"`. The extents are then left out of
+the document and each axis follows the data store as it changes.
+
+```ts title="stream.ts"
+import { createChartData, createDataTable, fillChartData, inferChart } from "@fragiola/charts";
+
+const table = createDataTable([
+    { time: new Date("2025-03-01T10:00:00Z"), load: 0.42 },
+    { time: new Date("2025-03-01T10:01:00Z"), load: 0.47 },
+]);
+const spec = {
+    series: [{ kind: "line", x: "time", y: "load" }],
+    timeZone: "UTC",
+    extents: "data",
+} as const;
+
+export const document = inferChart(spec, table);
+if (document.axes.some((axis) => axis.extent !== undefined)) throw new Error("no extent");
+
+export const data = createChartData({ maxLength: 3600 });
+fillChartData(data, spec, table);
+data.append("load", { x: [new Date("2025-03-01T10:02:00Z")], y: [0.51] });
+```
+
+On the root it is the `extents` prop, beside `rows`.
+
+## Ticks
+
+Ticks are computed by the engine for the pixels there are, so they are never in the document:
+
+- **Density.** About one tick per 80 px along x and one per 40 px along y, and never fewer than
+  two. A wider chart shows more ticks; you write no breakpoint.
+- **`tickCount`** on an axis asks for about that many instead.
+- **Linear ticks** are round values (1, 2 or 5 times a power of ten), exact decimals.
+- **Time ticks** fall on an interval chosen for the span shown, from milliseconds to years, on the wall
+  clock of the axis' time zone. The axis says which (`axis.interval`: `{ unit, step }`), so your
+  format can follow it: month names when the unit is a month, days otherwise. Weeks start on
+  Monday.
+- **Log ticks** are powers of the base, with 2 and 5 times them when the domain spans few
+  decades.
+- **A band axis** ticks every category.
+
+`nice: true` widens the unzoomed domain outward to tick steps, so the first and the last tick sit
+on the plot's edges. It applies to the whole extent, not to a zoomed view.
+
+## The time zone
+
+A time axis needs a zone to know where a day starts. There are three places for it:
+
+| Where | Applies to |
+| --- | --- |
+| `timeZone` on the document (`chart.set` changes it) | Every time axis of the chart |
+| `timeZone` on an axis | That axis, over the chart's |
+| Absent | The host's zone: the browser's, or the server's |
+
+The value is an IANA name (`"Europe/Lisbon"`), `"UTC"` or `"local"`. An unknown name is a
+validation issue. An absent zone stays absent in the saved document, so a chart with none follows
+whoever opens it; `model.get("time-zone")` always returns a resolved name `Intl` takes.
+
+```ts title="time-zone.ts"
+import { createChartModel } from "@fragiola/charts";
+
+const model = createChartModel({
+    version: 1,
+    timeZone: "Europe/Lisbon",
+    axes: [
+        { id: "day", dimension: "x", scale: "time" },
+        // this axis shows the same instants on another clock
+        { id: "utc", dimension: "x", scale: "time", timeZone: "UTC" },
+        { id: "value", dimension: "y", scale: "linear" },
+    ],
+    series: [],
+});
+
+if (model.get("time-zone") !== "Europe/Lisbon") throw new Error("the document's zone");
+
+const tokyo = model.run("chart.set", { timeZone: "Asia/Tokyo" });
+if (!tokyo.ok || model.get("time-zone") !== "Asia/Tokyo") throw new Error("changed");
+
+const unknown = model.check("chart.set", { timeZone: "Mars/Olympus" });
+if (unknown.ok || unknown.error.path !== "/timeZone") throw new Error("refused");
+
+// null goes back to the host's zone, and the field leaves the document
+model.run("chart.set", { timeZone: null });
+if ("timeZone" in model.get("chart-json")) throw new Error("absent again");
+```
+
+The formats of `/format` write dates in the axis' own zone, so ticks and text agree. A chart
+rendered on a server names its zone: the server's is not the browser's. See
+[Sizing the chart](/docs/getting-started/sizing).
+
+## A second value axis
+
+Two series with different units share the categories and each take a value axis: the series names
+its own (`yAxisId: "rate"`), the inference creates it, and you draw it with one more `Chart.Axis`
+on the plot's end edge.
+
+<Example id="mixed-axes" />
+
+```tsx title="mixed-axes.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+const months = [
+    { month: "Jan", Orders: 420, Conversion: 2.1 },
+    { month: "Feb", Orders: 480, Conversion: 2.4 },
+    { month: "Mar", Orders: 610, Conversion: 2.9 },
+];
+const series = [
+    { kind: "bar", x: "month", y: "Orders" },
+    { kind: "line", x: "month", y: "Conversion", yAxisId: "rate" },
+] as const;
+const format = chartFormat({ locale: "en" });
+// room for the legend over the plot and for the second axis at its end
+const insets = { top: 40, end: 44 };
+
+export function OrdersAndConversion() {
+    return (
+        <Chart.Root rows={months} series={series} format={format} insets={insets} aspect={2}>
+            <Chart.Plot
+                aria-label="Orders as bars and conversion rate as a line, January to March 2025"
+                aria-roledescription="bar and line chart"
+            >
+                <Chart.Gridlines axisId="y" />
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.Axis axisId="rate" edge="end" />
+            </Chart.Plot>
+            <Chart.Tooltip scope="axis" />
+            <Chart.Legend aria-label="Series" />
+        </Chart.Root>
+    );
+}
+```
+
+The bars' axis reaches zero and the line's keeps its own ends: the zero rule, per axis. The
+line's points sit in the middle of each month's band, over the bars.
+
+## Where to go next
+
+<Cards>
+<Card title="Tables and inference" href="/docs/api/tables-and-inference" description="createDataTable, inferChart, fillChartData and the spec's fields." />
+<Card title="Scales and ticks" href="/docs/api/scales-and-ticks" description="The scale functions, tick generators and time zones of the core." />
+<Card title="Bars, areas and stacking" href="/docs/guides/bars-and-stacking" description="Grouped and stacked bars, stack offsets and orientation." />
+<Card title="Time series and streaming" href="/docs/guides/time-series-and-streaming" description="Time axes, appended data and a view that follows it." />
+</Cards>

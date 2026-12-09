@@ -11,7 +11,7 @@ import { backingStore, type DeviceSize } from "../geometry/backing-store.ts";
 import type { ChartTypes } from "../model/chart-types.ts";
 import { type CanvasHost, canvasHostOf } from "./canvas-host.ts";
 import type { PainterCanvas } from "./create-canvas-painter.ts";
-import { TOKEN_NAMES } from "./read-chart-tokens.ts";
+import { INHERITED_COLOR, TOKEN_NAMES } from "./read-chart-tokens.ts";
 
 /** The crosshair's look on the canvas. */
 export interface CrosshairTokens {
@@ -82,12 +82,19 @@ export interface CrosshairPainterGetMap {
     "paint-stats": CrosshairPaintStats;
 }
 
+/** Every `painter.run` action: paint now, or read the tokens again first. */
+export interface CrosshairPainterActionMap {
+    repaint: undefined;
+    "refresh-tokens": undefined;
+}
+
+export type CrosshairPainterAction = keyof CrosshairPainterActionMap;
+
 export interface CrosshairPainter {
     get<K extends keyof CrosshairPainterGetMap>(
         key: K,
     ): CrosshairPainterGetMap[K];
-    /** paints now, or reads the tokens again first */
-    run(action: "repaint" | "refresh-tokens"): CommandResult<null>;
+    run(action: CrosshairPainterAction): CommandResult<null>;
     /** stops listening and clears the canvas */
     destroy(): void;
 }
@@ -131,7 +138,7 @@ export function createCrosshairPainter<T extends ChartTypes = ChartTypes>(
             read("crosshair-color") ||
             read("color") ||
             style.getPropertyValue("color").trim() ||
-            "#000";
+            INHERITED_COLOR;
         stats = { ...stats, tokenReads: stats.tokenReads + 1 };
         return Object.freeze({
             color,

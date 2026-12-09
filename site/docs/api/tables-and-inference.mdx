@@ -1,0 +1,340 @@
+---
+title: Tables and inference
+description: Turn rows of records into typed columns, then infer a whole chart document from a short spec. Scales, axes, domains and ids are written out for you.
+---
+
+Most apps hold records, not typed arrays, and most charts need no more than "this field against
+that one". Three functions cover the way from one to the other: `createDataTable` copies rows
+into typed columns once, `inferChart` writes a complete chart document from a short spec and the
+table, and `fillChartData` stores the same columns in a data store. The result is a normal,
+explicit document: nothing is inferred again when it loads, and your app saves and edits it like
+any other. Which fields to draw, and the words around them, stay yours.
+
+```ts title="chart.ts"
+import {
+    type ChartSpec,
+    createChartData,
+    createChartModel,
+    createDataTable,
+    fillChartData,
+    inferChart,
+} from "@fragiola/charts";
+
+const rows = [
+    { day: new Date(Date.UTC(2026, 0, 5)), visits: 120, signups: 8 },
+    { day: new Date(Date.UTC(2026, 0, 6)), visits: 180, signups: 14 },
+    { day: new Date(Date.UTC(2026, 0, 7)), visits: 150, signups: null },
+];
+
+export const spec: ChartSpec = {
+    timeZone: "UTC",
+    series: [
+        { kind: "line", x: "day", y: "visits" },
+        { kind: "line", x: "day", y: "signups" },
+    ],
+};
+
+export const table = createDataTable(rows);
+export const chart = inferChart(spec, table);
+export const data = createChartData();
+const filled = fillChartData(data, spec, table);
+if (!filled.ok) throw new Error(filled.error.message);
+
+export const model = createChartModel(chart, { data });
+model.get("visible-series").map((series) => series.id); // ["visits", "signups"]
+```
+
+`chart` is this document, every default written out:
+
+```json
+{
+    "version": 1,
+    "timeZone": "UTC",
+    "axes": [
+        { "id": "x", "dimension": "x", "scale": "time", "extent": [1767571200000, 1767744000000] },
+        { "id": "y", "dimension": "y", "scale": "linear", "nice": true, "extent": [8, 180] }
+    ],
+    "series": [
+        { "id": "visits", "kind": "line", "xAxisId": "x", "yAxisId": "y", "hidden": false },
+        { "id": "signups", "kind": "line", "xAxisId": "x", "yAxisId": "y", "hidden": false }
+    ]
+}
+```
+
+`Chart.Root` does the three steps itself when it is given `rows` and `series`
+([Your first chart](/docs/getting-started/first-chart)); call them yourself to keep the document,
+to build the chart on a server, or to drive a model without React. What is inferred and why is
+in [Scales and defaults](/docs/concepts/scales-and-defaults).
+
+## `createDataTable`
+
+```ts
+function createDataTable<Row extends object>(
+    rows: readonly Row[],
+    options?: DataTableOptions<Row>,
+): DataTable;
+function createDataTable(
+    columns: { readonly [field: string]: ArrayLike<Cell> },
+    options?: Pick<DataTableOptions, "types">,
+): DataTable;
+```
+
+It takes rows of objects, or named columns, and returns typed columns: every value a number in a
+`Float64Array`. A `Cell` is one value of a row: `number | string | Date | null | undefined`.
+
+A column's type (`ColumnType`) comes from its first defined value:
+
+| the first value is | type | stored as |
+| --- | --- | --- |
+| a `number` | `"number"` | the number |
+| a `Date` | `"time"` | its epoch milliseconds |
+| a `string` | `"category"` | its index among the column's categories, in order of first appearance |
+
+`null`, `undefined`, `NaN` and an invalid `Date` are gaps (`NaN`). A value that is not of its
+column's type is left out as a gap too, and the first one of each column is reported in
+`issues`. A column with no value at all is a column of numbers. The table and its columns are
+frozen.
+
+`DataTableOptions<Row>`:
+
+| option | type | description |
+| --- | --- | --- |
+| `fields` | `{ [name: string]: FieldAccessor<Row> }` | the columns to make from rows, by name. Default: one per property of the first row, under its name. Rows only |
+| `types` | `{ [field: string]: ColumnType }` | a column's type, instead of the one its first value gives: `"time"` reads numbers as epoch milliseconds and strings as ISO 8601 dates, `"category"` reads numbers and dates as labels, `"number"` reads numeric strings |
+
+A `FieldAccessor<Row>` is the name of a property of the row, or a function
+`(row, index) => Cell` that computes the value.
+
+`DataTable`:
+
+| field | type | description |
+| --- | --- | --- |
+| `length` | `number` | the number of rows |
+| `columns` | `{ [field: string]: DataColumn }` | the typed columns, by field name |
+| `issues` | `readonly ValidationIssue[]` | the values left out as gaps because they are not of their column's type (the first of each column, at `/<field>/<row>`); empty when every value fits |
+
+`DataColumn`:
+
+| field | type | description |
+| --- | --- | --- |
+| `type` | `ColumnType` | `"number"`, `"time"` or `"category"` |
+| `values` | `Float64Array` | `values[i]` is row `i`'s value, `NaN` where the row has none |
+| `categories` | `readonly string[]` | a category column's categories: `values[i]` is an index into them. Absent for the other types |
+
+```ts title="table.ts"
+import { createDataTable } from "@fragiola/charts";
+
+interface Order {
+    placedAt: string; // ISO 8601, as the API sends it
+    region: string;
+    total: number;
+    refunded: number;
+}
+
+const orders: Order[] = [
+    { placedAt: "2026-01-05T09:30:00Z", region: "North", total: 240, refunded: 0 },
+    { placedAt: "2026-01-05T11:10:00Z", region: "South", total: 90, refunded: 90 },
+    { placedAt: "2026-01-06T08:45:00Z", region: "North", total: 130, refunded: 10 },
+];
+
+const table = createDataTable(orders, {
+    fields: {
+        placedAt: "placedAt",
+        region: "region",
+        net: (order) => order.total - order.refunded, // a computed column
+    },
+    types: { placedAt: "time" }, // strings read as dates
+});
+
+table.length; // 3
+table.columns.placedAt?.type; // "time"
+table.columns.region?.categories; // ["North", "South"]
+table.columns.region?.values; // Float64Array [0, 1, 0]
+table.columns.net?.values; // Float64Array [240, 0, 120]
+if (table.issues.length > 0) throw new Error("every value fits its column");
+```
+
+Named columns are the other input: what a columnar file or a query result gives. A
+`Float64Array` is kept as it is, with no copy, as a column of numbers (or of instants when
+`types` says `"time"`); any other array is copied once. Columns of different lengths make a
+table as long as the longest, the others ending in gaps.
+
+```ts title="columns.ts"
+import { createDataTable } from "@fragiola/charts";
+
+const seconds = new Float64Array([1767571200000, 1767571201000, 1767571202000]);
+
+const table = createDataTable(
+    { at: seconds, load: [0.31, 0.35, null], host: ["a", "b", "a"] },
+    { types: { at: "time" } },
+);
+
+if (table.columns.at?.values !== seconds) throw new Error("no copy of a Float64Array");
+table.columns.at?.type; // "time"
+table.columns.load?.values; // Float64Array [0.31, 0.35, NaN]
+```
+
+## `inferChart`
+
+```ts
+function inferChart(spec: ChartSpec, table: DataTable): ChartDocument;
+```
+
+`inferChart` returns the document of a chart from a spec (its series: a kind and two fields
+each) and the table they read. It throws a `ChartValidationError` for a spec the table cannot
+draw; `validateChartSpec` returns the issues instead.
+
+`ChartSpec`:
+
+| field | type | description |
+| --- | --- | --- |
+| `series` | `readonly SeriesSpec[]` | the series, in drawing order |
+| `timeZone` | `string` | the chart's time zone (an IANA name or `"UTC"`); default: the host's zone |
+| `x` | `AxisSpec` | set over what is inferred for the first x axis (`"x"`) |
+| `y` | `AxisSpec` | set over what is inferred for the first y axis (`"y"`) |
+| `axes` | `{ [axisId: string]: AxisSpec }` | set over what is inferred for any axis, by its id (over `x` and `y` for those two) |
+| `extents` | `"fixed" \| "data"` | `"fixed"` (default) writes each value axis' `extent` from the table's values; `"data"` leaves it out, so the axis follows the data store as it changes (a stream) |
+
+`SeriesSpec`:
+
+| field | type | description |
+| --- | --- | --- |
+| `kind` | `SpecSeriesKind` | `"line"`, `"area"`, `"bar"` or `"scatter"` |
+| `x` | `string` | the field of its x values |
+| `y` | `string` | the field of its y values |
+| `id` | `string` | the series' id. Default: the field it measures (`y`, or `x` for a horizontal bar), numbered when taken (`visits`, `visits-2`) |
+| `stack` | `string \| boolean` | piles with the series of the same stack; `true` is the stack named `"stack"`. A scatter does not stack |
+| `curve` | `Curve` | how a line or an area joins its points |
+| `connectGaps` | `boolean` | a line or an area runs over its missing values |
+| `hidden` | `boolean` | the series starts hidden; default `false` |
+| `xAxisId` | `string` | the id of its x axis, to give it one of its own or one it shares by name. Default: the axis inferred for its dimension and scale (`"x"`, then `"x-2"`, …) |
+| `yAxisId` | `string` | the id of its y axis: a second value axis is a series naming one (`yAxisId: "rate"`). Default: the axis inferred for its dimension and scale (`"y"`, then `"y-2"`, …) |
+
+`AxisSpec` is what a spec may set on an inferred axis: any field of an axis descriptor but `id`
+and `dimension` (`Partial<Omit<AxisDescriptor, "id" | "dimension">>`), so `nice`, `extent`,
+`tickCount`, `bandPadding`, `stackOffset` and the others on
+[Chart JSON](/docs/api/json-document#axes). `SpecSeriesKind` is the four cartesian kinds; a
+`"layout"` series is written in a document by hand.
+
+### The inference rules
+
+| what | rule |
+| --- | --- |
+| scales | from each field's type: dates on a `time` axis, strings on a `band` axis (with its categories), numbers on a `linear` one. A `log` scale is never inferred: set it with `AxisSpec` |
+| axes | series share one axis per dimension and scale: `"x"` and `"y"`, then `"x-2"`, `"y-2"`, … A band axis belongs to one category field. A series that names an axis gets that one; two series naming the same axis must agree on its dimension, scale and category field |
+| domains | each axis' `extent`, from the table's values, by the data store's own rules ([Data store](/docs/api/data-store#extents)): bars, areas and stacks reach zero, lines and scatters keep the data's own ends, a single value gets a domain around it. A band axis has its categories instead. `extents: "data"` writes none |
+| `nice` | `true` on every linear axis something is measured on, and not on the axis a line or an area runs along |
+| bars | a bar series takes one category field and one value field, one row per category. Its `orientation` follows where the category field is: on `y`, the bar is horizontal and measures `x` |
+| stacks | a stacked series' value axis gets `stackOffset: "diverging"` and `stackOrder: "series"`, written out |
+| ids | a series' id is the field it measures, numbered when two series measure the same field |
+| options | `curve`, `connectGaps` and `hidden` are copied from the spec; `hidden` is written as `false` when absent |
+
+Ticks are not in the document: their density follows the plot's pixels (an axis' `tickCount`
+sets it), and a time axis' interval follows the span shown. Colours are not either: a series
+takes the look of its place among the series, in CSS.
+
+```ts title="bars.ts"
+import { createDataTable, inferChart } from "@fragiola/charts";
+
+const table = createDataTable([
+    { team: "Ana", open: 4, closed: 9, rate: 0.69 },
+    { team: "Rui", open: 2, closed: 5, rate: 0.71 },
+]);
+
+const chart = inferChart(
+    {
+        series: [
+            { kind: "bar", x: "team", y: "open", stack: true },
+            { kind: "bar", x: "team", y: "closed", stack: true },
+            { kind: "line", x: "team", y: "rate", yAxisId: "rate" }, // a second value axis
+        ],
+        y: { tickCount: 4 },
+        axes: { rate: { extent: [0, 1], nice: false } },
+    },
+    table,
+);
+
+chart.axes.map((axis) => `${axis.id}: ${axis.scale}`);
+// ["x: band", "y: linear", "rate: linear"]
+const [, y, rate] = chart.axes;
+y?.extent; // [0, 13]: the stack's total, from zero
+rate?.extent; // [0, 1]: the spec's, over what was inferred
+if (y?.extent?.[1] !== 13 || rate?.extent?.[1] !== 1) throw new Error("unexpected extents");
+```
+
+## `validateChartSpec`
+
+```ts
+function validateChartSpec(spec: ChartSpec, table: DataTable): ValidationIssue[];
+```
+
+Every issue of a spec over a table, each with the JSON Pointer of the spec field at fault; an
+empty array means `inferChart` takes it. It never throws.
+
+| the spec | issue at |
+| --- | --- |
+| `series` is not an array | `/series` |
+| a `kind` is not `line`, `area`, `bar` or `scatter` | `/series/0/kind` |
+| `x` or `y` names no field of the table | `/series/0/x`, `/series/0/y` |
+| a bar series without exactly one category field and one value field | `/series/0` |
+| a bar series whose category repeats on two rows, or is missing on one | `/series/0/x` (or `/y`) |
+| a line or an area with strings on `y` | `/series/0/y` |
+| a line or an area whose `x` is not ascending, or has a gap: rows come in the order of x | `/series/0/x` |
+| a series id used twice | `/series/1/id` |
+| `xAxisId` or `yAxisId` names an axis of another dimension, scale or category field | `/series/1/yAxisId` |
+
+```ts title="validate.ts"
+import { validateChartSpec } from "@fragiola/charts";
+import { table } from "./chart";
+
+const issues = validateChartSpec(
+    {
+        series: [
+            { kind: "line", x: "day", y: "visits" },
+            { kind: "line", x: "week", y: "visits" },
+        ],
+    },
+    table,
+);
+// [{ path: "/series/1/x", message: 'names no field ("week")' }]
+if (issues.length !== 1) throw new Error("one issue was expected");
+```
+
+## `fillChartData`
+
+```ts
+function fillChartData(
+    data: ChartData,
+    spec: ChartSpec,
+    table: DataTable,
+): CommandResult<{ readonly seriesIds: readonly string[] }>;
+```
+
+`fillChartData` stores each series of a spec from the table's columns, under the ids `inferChart`
+gives them. The columns are stored as they are, with no copy: series that read the same field
+share its array. A scatter, and a horizontal bar, are stored unsorted; the others with an
+ascending x.
+
+It returns the ids it stored. A series the spec gets wrong is left out, the others are stored,
+and the result is the first issue as an `invalid_payload` error with every issue in
+`error.issues`: it never throws.
+
+To follow new rows, build a table of the new rows only and `append` its columns, or call
+`fillChartData` again with the whole table to replace the series
+([Time series and streaming](/docs/guides/time-series-and-streaming)).
+
+```ts title="refill.ts"
+import { createDataTable, fillChartData } from "@fragiola/charts";
+import { data, spec } from "./chart";
+
+// the same spec over fresh rows: the series are replaced, the document stays
+const fresh = createDataTable([
+    { day: new Date(Date.UTC(2026, 0, 8)), visits: 210, signups: 19 },
+    { day: new Date(Date.UTC(2026, 0, 9)), visits: 190, signups: 16 },
+]);
+
+const result = fillChartData(data, spec, fresh);
+if (!result.ok) throw new Error(result.error.message);
+result.value.seriesIds; // ["visits", "signups"]
+data.get("visits")?.length; // 2
+```

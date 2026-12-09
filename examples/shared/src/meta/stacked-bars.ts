@@ -7,4 +7,5 @@ export default {
     category: "basics",
     order: 4,
     features: ["rows", "bar", "stack", "Chart.Legend"],
+    docs: "/docs/guides/bars-and-stacking",
 } satisfies ExampleMeta;

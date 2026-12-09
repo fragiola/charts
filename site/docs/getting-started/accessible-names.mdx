@@ -1,0 +1,312 @@
+---
+title: Accessible names
+description: The library ships no text. Which part needs which name, how the announced sentences are written, and how to wire the chart's summary.
+---
+
+The library gives a chart its roles, its states, its keys and its focus order. It gives it no
+words: no accessible name, no description, no sentence. A name in the wrong language is worse than
+none, so every string a screen reader says is one you wrote, in your locale, with your formats.
+This page lists the places that need one.
+
+<Example id="accessible-line" />
+
+Tab to the chart, press an arrow key to reach a series and Enter for its points. Every sentence
+you hear, the legend's name, the summary under the title and the table's caption come from the
+example's own code.
+
+## Which part needs which name
+
+| Part | What the library sets | What you give |
+| --- | --- | --- |
+| `Chart.Plot` | `role="group"`, the chart's one tab stop | `aria-label` (what the chart shows), `aria-roledescription` (the kind of chart, in your language), `aria-describedby` for a summary |
+| `Chart.Legend` | `role="group"` | `aria-label` |
+| `Chart.LegendItem` | A `button` with `aria-pressed` | Its text: the series' name |
+| `Chart.BrushHandle` | `role="slider"`, `aria-orientation`, `aria-valuenow`, `aria-valuemin`, `aria-valuemax` | `aria-label` for each handle, and `valueText` for `aria-valuetext` |
+| `Chart.LiveRegion` | A polite, atomic `role="status"` region | `format`: the sentence for each announcement record |
+| `Chart.DataTable` | A native `table` with `aria-rowcount`, `aria-rowindex` and `aria-sort` | `caption`, the header cells' text, the cells' formatted values |
+| `Chart.Tooltip` | Its place beside the point | Its content. It follows the pointer; the keyboard's path to the same values is the live region |
+| A painter's `canvas` | `aria-hidden` | Nothing: the plot over it carries the name |
+
+The series and the points have no element of their own, so they need no name: the focus on them
+is model state, shown by `Chart.FocusIndicator` and said by the live region.
+
+## The plot
+
+The plot is the chart for assistive technology: one group, one tab stop. Its `aria-label` says
+what the chart shows, as a title would. `aria-roledescription` replaces the word "group" with the
+kind of chart, so write it in the page's language.
+
+```tsx title="plot-name.tsx"
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+export function Temperatures() {
+    return (
+        <Chart.Root document={document} data={data} aspect={2}>
+            <Chart.Plot
+                aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+                aria-roledescription="line chart"
+            >
+                <Chart.Series />
+                <Chart.FocusIndicator r={7} />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+Pass another `role` to the plot when your own screen reader testing asks for one; the name and the
+description stay yours either way.
+
+## The legend and the brush handles
+
+The legend is a group of toggle buttons. Name the group, and give each button its series' name as
+text: a default `Chart.Legend` with no children labels each button with the series id, which is
+your own string but rarely the words you would show a person.
+
+The two brush handles are a slider with two thumbs. Each needs an `aria-label`, and `valueText`
+turns the raw number of `aria-valuenow` (milliseconds on a time axis) into words.
+
+```tsx title="legend-and-brush.tsx"
+import {
+    Chart,
+    type ChartBrushHandleState,
+    type SeriesDescriptor,
+} from "@fragiola/charts-react";
+
+const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
+const day = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
+
+const legendItem = (series: SeriesDescriptor) => (
+    <Chart.LegendItem seriesId={series.id}>{names[series.id] ?? series.id}</Chart.LegendItem>
+);
+
+// a stable function: the handle's value as a date
+const handleValue = (state: ChartBrushHandleState) => day.format(state.value);
+
+/** Inside `Chart.Plot`, after the series. */
+export function RangeBrush() {
+    return (
+        <>
+            <Chart.Brush />
+            <Chart.BrushHandle edge="start" aria-label="Range start" valueText={handleValue} />
+            <Chart.BrushHandle edge="end" aria-label="Range end" valueText={handleValue} />
+        </>
+    );
+}
+
+/** Inside `Chart.Root`, after the plot. */
+export function CityLegend() {
+    return <Chart.Legend aria-label="Cities">{legendItem}</Chart.Legend>;
+}
+```
+
+Tab goes from the plot to the start handle, the end handle, then the legend's buttons, in the
+order you render them.
+
+## The announced sentences
+
+When the focus moves, the selection changes or the keyboard zooms, the engine emits an
+**announcement record**: typed data about what happened. Your formatter returns the sentence, and
+`Chart.LiveRegion` holds it for the screen reader. An empty string says nothing.
+
+| `kind` | When | What it carries |
+| --- | --- | --- |
+| `"series"` | A series gets the focus | `seriesId`, its `position` of `count`, its `points`, the extents `x` and `y`, the level it came `from` |
+| `"focus"` | A point gets the focus | `seriesId`, `index`, `x`, `y`, its `position` of `count`, `selected`, `from` |
+| `"selection"` | The selection changes | `size`, and the point `added` with its values |
+| `"viewport"` | The keyboard zooms or pans | `axisId` and the shown `domain` (`null`: everything) |
+| `"clear"` | The brush is cleared, or the focus goes back to the chart | `what`: `"brush"` or `"focus"` |
+| `"keymap"` | The help key (`?`) is pressed | `keymap`: the keys as data |
+| `"data"` | A stream appends or updates points | Per series: `appended`, `dropped`, `length`, the last `x` and `y` |
+
+```tsx title="announce.ts"
+import type { AnnounceFormatter } from "@fragiola/charts-react";
+
+const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
+const nameOf = (seriesId: string) => names[seriesId] ?? seriesId;
+const count = new Intl.NumberFormat("en");
+const day = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
+const degrees = new Intl.NumberFormat("en", { style: "unit", unit: "celsius" });
+
+export const announce: AnnounceFormatter = (record) => {
+    switch (record.kind) {
+        case "series":
+            return `${nameOf(record.seriesId)}, series ${record.position} of ${record.count}, ${count.format(record.points)} points.`;
+        case "focus":
+            return `${nameOf(record.seriesId)}, ${day.format(record.x)}: ${degrees.format(record.y)}. Point ${count.format(record.position)} of ${count.format(record.count)}${record.selected ? ", selected" : ""}.`;
+        case "selection":
+            return record.size === 0
+                ? "Selection cleared."
+                : `${count.format(record.size)} selected.`;
+        case "viewport":
+            return record.domain
+                ? `Showing ${day.format(record.domain[0])} to ${day.format(record.domain[1])}.`
+                : "Showing everything.";
+        case "clear":
+            return record.what === "brush" ? "Brush cleared." : "Back on the chart.";
+        default:
+            // the keys' help and a stream's data: this chart says nothing for them
+            return "";
+    }
+};
+```
+
+Give the formatter to the root as `announce`, and the root renders a live region of its own after
+its children, hidden from sight with structural style only:
+
+```tsx title="announced-chart.tsx"
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
+import { announce } from "./announce";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+export function Temperatures() {
+    return (
+        <Chart.Root document={document} data={data} aspect={2} announce={announce}>
+            <Chart.Plot
+                aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+                aria-roledescription="line chart"
+            >
+                <Chart.Series />
+                <Chart.FocusIndicator r={7} />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+To place the region yourself, show the sentences on screen or change its pace, leave `announce`
+out and render `Chart.LiveRegion` with the same function as its `format`. Bursts are throttled
+(the first sentence at once, the last when the burst settles; `throttleMs`, 300 by default), and a
+stream's `"data"` record comes at most once per `announceData` milliseconds (5000 by default,
+`false` for never).
+
+## The summary
+
+A chart is easier to enter when something says what it holds before the first key. The library
+gives the facts as data and never a paragraph: `useChartSummary()` returns the series with their
+kinds and point counts, how many are shown, and each axis' extent. You write the sentence, give
+its element an id and point the plot's `aria-describedby` at it.
+
+```tsx title="summary.tsx"
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    useChartSummary,
+} from "@fragiola/charts-react";
+import { useId } from "react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const count = new Intl.NumberFormat("en");
+const day = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
+
+/** Inside `Chart.Root`: it follows the chart, so hiding a series changes the sentence. */
+function Facts(props: { id: string }) {
+    const summary = useChartSummary();
+    const days = summary.axes.find((axis) => axis.axisId === "day")?.extent;
+    return (
+        <p id={props.id}>
+            {summary.shown} {summary.shown === 1 ? "line" : "lines"},{" "}
+            {count.format(summary.points)} points
+            {days ? `, from ${day.format(days[0])} to ${day.format(days[1])}` : ""}.
+        </p>
+    );
+}
+
+export function Temperatures() {
+    const factsId = useId();
+    return (
+        <Chart.Root document={document} data={data} aspect={2}>
+            <Facts id={factsId} />
+            <Chart.Plot
+                aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+                aria-roledescription="line chart"
+                aria-describedby={factsId}
+            >
+                <Chart.Series />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+`aria-describedby` takes several ids: the example above points at a paragraph an editor wrote
+(what the data means) and at the facts computed from the chart. Outside React the same data is
+`engine.get("summary")`.
+
+## The data table
+
+`Chart.DataTable` gives every point as a native table, for a reader who prefers rows to a line.
+Its `caption` names the table and the scrolling region around it. The header cells and the body
+cells are yours too: column names in your words, values in your formats.
+
+```tsx title="table.tsx"
+import { Chart, type ChartDataTableRow } from "@fragiola/charts-react";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const degrees = new Intl.NumberFormat("en", { style: "unit", unit: "celsius" });
+const cities = ["lisbon", "porto"] as const;
+
+const cells = (row: ChartDataTableRow) => (
+    <>
+        <th scope="row">{day.format(row.key)}</th>
+        {row.cells.map((cell) => (
+            <td key={cell.seriesId}>
+                {cell.index === undefined ? "" : degrees.format(cell.value)}
+            </td>
+        ))}
+    </>
+);
+
+/** Inside `Chart.Root`. */
+export function TemperatureTable() {
+    return (
+        <Chart.DataTable
+            seriesIds={cities}
+            rowHeight={28}
+            caption="Daily mean temperature in Lisbon and Porto, every day of 2025"
+            header={
+                <>
+                    <Chart.DataTableHeader>
+                        <Chart.DataTableSort>Day</Chart.DataTableSort>
+                    </Chart.DataTableHeader>
+                    <Chart.DataTableHeader seriesId="lisbon">
+                        <Chart.DataTableSort>Lisbon</Chart.DataTableSort>
+                    </Chart.DataTableHeader>
+                    <Chart.DataTableHeader seriesId="porto">
+                        <Chart.DataTableSort>Porto</Chart.DataTableSort>
+                    </Chart.DataTableHeader>
+                </>
+            }
+        >
+            {cells}
+        </Chart.DataTable>
+    );
+}
+```
+
+A table with no `header` and no children draws a default structure, labelled with the series ids
+and written by the root's `format`: enough to start, and the same rule as everywhere else, since
+an id is your string and the numbers are `Intl`'s.
+
+## Checking the names
+
+Two checks catch a missing name early. Query the chart by role and name in a component test
+(`getByRole("group", { name: "…" })` finds the plot only when it has its label), and run an
+accessibility checker over the page: a `group`, a `slider` or a `button` with no name is reported.
+
+## Where to go next
+
+<Cards>
+<Card title="Keyboard and screen readers" href="/docs/guides/keyboard" description="The three focus levels, the keymap as data and how to remap it." />
+<Card title="Data table" href="/docs/guides/data-table" description="Joining series, sorting, and a million rows with real indexes." />
+<Card title="Forced colours and reduced motion" href="/docs/guides/forced-colors-and-reduced-motion" description="Dashes and point shapes when colours are few, and what moves." />
+<Card title="Chart.LiveRegion" href="/docs/api/keyboard-parts" description="The live region and the focus indicator, with their props and state." />
+</Cards>

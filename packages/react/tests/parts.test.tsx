@@ -234,6 +234,13 @@ describe("the attributes the parts write", () => {
                 </Chart.Legend>
             </Lines>,
         );
+        // gridlines cross the plot: they are on no edge
+        const gridlines = container.querySelector(
+            '[data-charts-part="gridlines"]',
+        );
+        expect(gridlines?.getAttribute("data-axis-id")).toBe("y");
+        expect(gridlines?.getAttribute("data-dimension")).toBe("y");
+        expect(gridlines?.hasAttribute("data-edge")).toBe(false);
         act(() => {
             into.current?.model.run("brush.set", {
                 ranges: [{ axisId: "x", range: [200_000, 400_000] }],
@@ -928,6 +935,61 @@ describe("a point's shape: the cue beside colour", () => {
         });
         return data;
     };
+
+    it("draws no point for a missing value", () => {
+        const data = createChartData();
+        data.set("s", {
+            x: new Float64Array([0, 1000, 2000]),
+            y: new Float64Array([1, Number.NaN, 3]),
+        });
+        const { container } = render(
+            <Chart.Root
+                document={SCATTER}
+                data={data}
+                width={300}
+                height={200}
+                host={fakeHost()}
+            >
+                <Chart.Plot>
+                    <Chart.Series>{() => <Chart.Points />}</Chart.Series>
+                </Chart.Plot>
+            </Chart.Root>,
+        );
+        expect(
+            part(container, "point").map((point) =>
+                point.getAttribute("data-index"),
+            ),
+        ).toEqual(["0", "2"]);
+    });
+
+    it("draws no element past `max` points, and the app sets where that is", () => {
+        const draw = (max?: number) =>
+            part(
+                render(
+                    <Chart.Root
+                        document={SCATTER}
+                        data={scatter()}
+                        host={fakeHost()}
+                    >
+                        <Chart.Plot>
+                            <Chart.Series>
+                                {() =>
+                                    max === undefined ? (
+                                        <Chart.Points />
+                                    ) : (
+                                        <Chart.Points max={max} />
+                                    )
+                                }
+                            </Chart.Series>
+                        </Chart.Plot>
+                    </Chart.Root>,
+                ).container,
+                "point",
+            );
+        expect(draw()).toHaveLength(2);
+        expect(draw(2)).toHaveLength(2);
+        expect(draw(1)).toHaveLength(0);
+    });
 
     it("is a circle by default; another shape is a path of the same place and size, with data-shape", () => {
         const { container } = render(

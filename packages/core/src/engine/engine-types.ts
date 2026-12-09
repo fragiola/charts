@@ -93,7 +93,7 @@ export interface SeriesView<T extends ChartTypes = ChartTypes> {
     /** which way a bar series' bars grow (`"vertical"` for the other kinds) */
     readonly orientation: BarOrientation;
     /**
-     * the series' marks on the render pipeline (Epic G): a scatter's points and a line's or an
+     * the series' marks on the render pipeline: a scatter's points and a line's or an
      * area's vertices in data space (the data store's own arrays, or a stacked series' layer), a
      * bar series' rectangles in the space of its axes (band places and values); what the
      * painters draw through `transform`
@@ -144,7 +144,7 @@ export interface ViewStats {
     /** how many views were computed so far */
     readonly computations: number;
     /**
-     * layouts run so far (Epic G): series buffers made, and a family layout's marks or buffers
+     * layouts run so far: series buffers made, and a family layout's marks or buffers
      * placed; a viewport step runs none on the pipeline (a report and a test)
      */
     readonly layoutRuns: number;

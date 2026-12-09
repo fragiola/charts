@@ -1,0 +1,198 @@
+---
+title: Chart.Tooltip
+description: A div placed beside the hovered point and kept inside the plot. It flips when it does not fit, and its content, look and words are yours.
+---
+
+`Chart.Tooltip` is a `div` over the chart, rendered only while a point is hovered. The part
+places it: beside the point, on the side you ask for, inside the plot. What it says is a function
+of the point, so the series' name, the date format and the unit are yours. It goes inside
+`Chart.Root`, after `Chart.Plot`: the root is its positioning context.
+
+```tsx title="tooltip.tsx"
+import {
+    Chart,
+    type ChartTooltipState,
+    type HoverTarget,
+} from "@fragiola/charts-react";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// every series at the pointer's day: the day once, then a line per series
+const content = (target: HoverTarget, state: ChartTooltipState) => (
+    <>
+        <strong>{day.format(target.x)}</strong>
+        {state.points.map((point) => (
+            <span key={point.seriesId} data-series-id={point.seriesId}>
+                {names[point.seriesId]}: {number.format(point.y)} MWh
+            </span>
+        ))}
+    </>
+);
+
+// inside Chart.Root, after Chart.Plot
+export function Tooltip() {
+    return (
+        <Chart.Tooltip scope="axis" side="top" offset={12} className="tooltip">
+            {content}
+        </Chart.Tooltip>
+    );
+}
+```
+
+```css title="tooltip.css"
+.tooltip {
+    display: grid;
+    gap: 2px;
+    padding: 6px 8px;
+    background: canvas;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+}
+.tooltip[data-side="top"] {
+    box-shadow: 0 -1px 4px rgb(0 0 0 / 20%);
+}
+```
+
+The [tooltips and crosshairs guide](/docs/guides/tooltips-and-crosshairs) shows it with
+`Chart.Crosshair`, and [Lines over time](/examples/time-lines) is a running chart with a tooltip
+for every series at the pointer's day.
+
+## Chart.Tooltip
+
+A `div` rendered while the pointer is over the plot and there is a point to show: the point under
+the pointer, or with `scope="axis"` the first of the series' points at the pointer's place when
+none is under it. It never takes the pointer (`pointer-events: none`), so it cannot hide the
+point it is for.
+
+A pointer move re-renders the tooltip and the crosshair, and no other part.
+
+```tsx
+<Chart.Tooltip />
+<Chart.Tooltip scope="axis" side="top" align="start" offset={12} className="tooltip" />
+```
+
+### Props
+
+`ChartTooltipProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `div`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `scope` | `"point" \| "axis"` | `"point"` | what it shows: `"point"`, the point under the pointer; `"axis"`, every visible series' point at that place (`state.points`) |
+| `side` | `TooltipSide` | `"right"` | the side of the anchor it opens on: `"top"`, `"right"`, `"bottom"` or `"left"`. Physical sides: they do not mirror in RTL |
+| `align` | `TooltipAlign` | `"center"` | where it sits along that side: `"start"`, `"center"` or `"end"` |
+| `offset` | `number` | `8` | the gap between the anchor and the tooltip, in pixels |
+| `children` | `(target: HoverTarget<T>, state: ChartTooltipState<T>) => ReactNode` | the default structure | the tooltip's content: your text for the point, or for `state.points`. Pass a stable function |
+
+### Placement
+
+The part measures its own element after each render and places it with `placeTooltip` (the core's
+pure function, on [Geometry and hit testing](/docs/api/geometry-and-hit)), in this order:
+
+1. **The anchor.** With `scope="point"`, the hovered point's pixels. With `scope="axis"`, the
+   place along the axis the series are laid on and the pointer across it: the tooltip stays at
+   the pointer's height while it moves over a column of points (for horizontal bars, at the
+   pointer's x beside the bar's row).
+2. **The side.** `side`, at `offset` pixels from the anchor. When the tooltip does not fit
+   between the anchor and that edge of the plot, and the opposite side has more room, it flips to
+   the opposite side.
+3. **The alignment.** Along the side, `align` puts its start, its middle or its end on the
+   anchor.
+4. **The bounds.** It is then moved just enough to stay inside the plot. A tooltip larger than
+   the plot keeps its start edge inside.
+
+The state and the `data-side` attribute hold the side it ended on, so an arrow or a shadow of
+yours can follow a flip. A change of size (longer text) is measured and placed before the browser
+paints.
+
+### Default structure
+
+With no children the tooltip renders a structure with no word of the library's. Each element
+carries a `data-charts-part` name for your CSS:
+
+| part | element | content |
+| --- | --- | --- |
+| `tooltip-title` | `div` | the place's value along the axis the series are laid on (a date, a category), written by the root's `format`. Rendered only when the root has a `format` |
+| `tooltip-item` | `div` | one per point of `state.points`, with `data-series-id`, `data-series-index`, `data-kind` (the series' kind) and `data-target` on the item of the point under the pointer |
+| `tooltip-marker` | `span` | an empty swatch for your CSS, hidden from assistive technology (`aria-hidden`) |
+| `tooltip-label` | `span` | the series' id, your own string. Name the series in a children function when its id is not its name |
+| `tooltip-value` | `span` | the point's value, written by the root's `format`. Rendered only when the root has a `format` |
+
+The values come from the `format` of `Chart.Root` and from nothing else: without one, the default
+tooltip shows the series' ids and no value. `chartFormat()` of
+[the format entry](/docs/api/format) is an `Intl` formatter in the locale you give:
+
+```tsx title="default-tooltip.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+interface Sale {
+    month: Date;
+    revenue: number;
+    cost: number;
+}
+declare const sales: readonly Sale[];
+
+const series = [
+    { kind: "line", x: "month", y: "revenue" },
+    { kind: "line", x: "month", y: "cost" },
+] as const;
+const format = chartFormat({ locale: "en" });
+
+export function SalesChart() {
+    return (
+        <Chart.Root rows={sales} series={series} format={format} aspect={2}>
+            <Chart.Plot aria-label="Revenue and cost per month" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.Crosshair scope="axis" />
+            </Chart.Plot>
+            <Chart.Tooltip scope="axis" className="tooltip" />
+        </Chart.Root>
+    );
+}
+```
+
+### State
+
+`ChartTooltipState<T>`: what `className`, `style`, `render` and the children function receive.
+
+| field | type | description |
+| --- | --- | --- |
+| `target` | `HoverTarget<T>` | the point under the pointer; with `scope="axis"` and none under it, the first of `points` |
+| `points` | `readonly HoverTarget<T>[]` | the points the tooltip is for: the one under the pointer (`scope="point"`), or every visible series' point at its place on the category or x axis (`scope="axis"`), in the series' order |
+| `scope` | `"point" \| "axis"` | the `scope` prop |
+| `hover` | `Hover<T>` | the pointer over the plot: its pixels and the point under it |
+| `plot` | `PlotRect` | the plot area the tooltip is kept in |
+| `side` | `TooltipSide` | the side of its anchor the tooltip is on: the one asked for, or the opposite after a flip |
+| `align` | `TooltipAlign` | the `align` prop |
+
+`Hover` and `HoverTarget` are described with [`useChartHover`](/docs/api/hooks#usecharthover);
+[`useChartHoverPoints`](/docs/api/hooks#usecharthoverpoints) gives the points of `scope="axis"`
+to a readout of your own outside the plot.
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"tooltip"` |
+| `data-series-id` | the id of the target's series |
+| `data-series-index` | the series' place among the document's series, from 1 |
+| `data-index` | the target's index in its series' data |
+| `data-scope` | `"point"` or `"axis"` |
+| `data-side` | the side it ended on: `"top"`, `"right"`, `"bottom"` or `"left"` |
+| `data-align` | `"start"`, `"center"` or `"end"` |
+
+The tooltip has no role: it shows on hover what the keyboard and a screen reader get from
+[`Chart.LiveRegion`](/docs/api/keyboard-parts#chartliveregion) and from
+[`Chart.DataTable`](/docs/api/data-table#chartdatatable). A `role` of yours is an ordinary prop.
+
+### Structural style
+
+`position: absolute`, `left: 0`, `top: 0`, `transform: translate(<x>px, <y>px)` (whole pixels)
+and `pointer-events: none`. These keys always win over your `style`. Nothing else is set: no CSS
+`translate` of yours is needed to place it, and its size, padding, colours and `z-index` are your
+CSS.

@@ -1,0 +1,520 @@
+---
+title: Painters
+description: The core painters behind the React painter components. Canvas, WebGL and worker painters over an engine, their hosts, tokens and lower-level pieces.
+---
+
+A painter draws the engine's view on a canvas. It is framework-free: it subscribes to the engine
+itself, paints in the listener, and never waits for a framework to render. Each one ships in its
+own entry of the core, which the main entry never imports, so an app that draws only SVG never
+loads one:
+
+| entry | painters |
+| --- | --- |
+| `@fragiola/charts/canvas` | `createCanvasPainter`, `createCrosshairPainter`, `createMarksPainter`, the token readers and the 2D pieces |
+| `@fragiola/charts/webgl` | `createWebglPainter`, `createMarksWebglPainter` |
+| `@fragiola/charts/worker` | `createWorkerPainter` on the page, `serveWorkerPainter` in the app's worker script |
+
+In React you use the components, which create and destroy these painters for you:
+[Painter components](/docs/api/painter-components). This page is for an adapter, or an app
+without React. The React entries (`@fragiola/charts-react/canvas`, `/webgl`, `/worker`) re-export
+everything here, so a React app imports the same names from them.
+
+What a painter gives is the marks: lines, areas, bars and points, at the pixels the engine
+computed, so they land where the SVG parts would draw them. What stays in the DOM is everything
+interactive or textual: axes, the tooltip, the hovered, selected and focused points, the focus
+indicator and the live region. The canvas is decoration, the look is the app's tokens or its own
+paint function, and choosing the painter is the app's too: no painter is ever picked for you
+([Renderers and layers](/docs/concepts/renderers-and-layers), [Large data](/docs/guides/large-data)).
+
+## The canvas painter
+
+`createCanvasPainter(options): CanvasPainter` creates the painter of one
+canvas, over a chart's engine. It draws every series kind: lines, areas (stacked ones down to the
+layer below), scatter points in the five point shapes, and bars snapped to device pixels. It
+sizes the canvas' backing store to the view's size times the device pixel ratio, clips to the
+plot, and paints again on every `"view"` change of the engine, on a theme change and when the
+pixel ratio changes. A hover paints nothing.
+
+```ts title="canvas-painter.ts"
+import type { ChartEngine, ChartModel } from "@fragiola/charts";
+import {
+    type PaintFunction,
+    createCanvasPainter,
+    paintMark,
+} from "@fragiola/charts/canvas";
+
+declare const engine: ChartEngine;
+declare const model: ChartModel;
+declare const canvas: HTMLCanvasElement;
+
+// token mode: the look comes from the canvas element's CSS custom properties
+const painter = createCanvasPainter({ engine, model, canvas, kind: ["line", "area"] });
+
+// paint function mode: a thicker line for a series with a selected point, the rest as tokens say
+const paint: PaintFunction = (context, mark, state) => {
+    if (mark.kind !== "line" || !state.selected) {
+        paintMark(context, mark, state);
+        return;
+    }
+    context.strokeStyle = state.tokens.color;
+    context.lineWidth = state.tokens.lineWidth * 2;
+    context.beginPath();
+    let drawing = false;
+    for (let index = 0; index < mark.length; index++) {
+        const x = mark.points[index * 2] ?? Number.NaN;
+        const y = mark.points[index * 2 + 1] ?? Number.NaN;
+        if (Number.isNaN(y)) {
+            drawing = false; // a gap
+        } else if (drawing) {
+            context.lineTo(x, y);
+        } else {
+            context.moveTo(x, y);
+            drawing = true;
+        }
+    }
+    context.stroke();
+};
+painter.run("set-paint", { paint });
+
+export function dispose() {
+    painter.destroy();
+}
+```
+
+`CanvasPainterOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `engine` | `ChartEngine` | the engine whose view is painted |
+| `model` | `ChartModel` | the model: the document's series (for their tokens) and the selection |
+| `canvas` | `PainterCanvas` | the canvas to draw on: an `HTMLCanvasElement` (or any element with `width`, `height` and a 2D `getContext`) |
+| `host` | `CanvasHost` | frames, the pixel ratio, the theme and the computed style ([Hosts](#hosts)); default: the canvas' window |
+| `paint` | `PaintFunction` | paint function mode; default: token mode (`paintMark`) |
+| `kind` | `SeriesKind \| readonly SeriesKind[]` | only the series of these kinds (the others drawn by another renderer); default: every series |
+| `preview` | `boolean` | during a zoom or pan gesture, draw each step as the last exact frame transformed, and paint exactly when it drifts or the gesture rests (needs the host's `createCanvas`); default `true` |
+| `levelOfDetail` | `boolean` | token mode: when opaque square points outnumber the plot's device pixels, aggregate them per pixel and paint the pixels (the same picture); default `true` |
+| `data` | `ChartData` | the chart's data store. With it, token mode paints big scatter series progressively: the exact frame a chunk of points at a time across frames, and gesture steps from the stored points |
+| `progressive` | `number \| false` | from how many points (every series opaque squares of one size) the progressive path is taken; default `2000000`; `false`: never. Needs `data` |
+| `stepPoints` | `number` | the points a gesture step of a dense scatter may draw; default: measured by the painter from its own frames |
+
+A `CanvasPainter` has `get`, `run` and `destroy`. `PainterGetMap` types the keys:
+
+| key | returns | reads |
+| --- | --- | --- |
+| `"tokens"` | `ChartTokens` | the tokens as the painter read them last, for every series of the document |
+| `"paint-stats"` | `PaintStats` | what the last paints cost: a report for a performance harness |
+| `"unsupported"` | `readonly never[]` | always empty: the canvas painter draws every series of its kinds whole. The key the WebGL and worker painters answer, so code over any of the three reads the same one |
+
+`PainterActionMap` types the actions (`PainterAction` is the union of their names). Each returns
+a `CommandResult<null>`; an unknown action is answered with `unknown_command`, never thrown.
+
+| action | payload | does |
+| --- | --- | --- |
+| `"repaint"` | none | paints now |
+| `"refresh-tokens"` | none | reads the tokens again, then paints: for a look changed in a way the host's theme observation does not see (an ancestor's inline style, a property set from script) |
+| `"set-paint"` | `{ paint? }` | switches to a paint function, or back to token mode when `paint` is left out, and paints |
+
+`destroy()` stops listening and leaves the canvas as it is.
+
+### Paint functions
+
+A `PaintFunction` is `(context, mark, state) => void`: it draws one series. The context is
+already in CSS pixels, clipped to the plot, and saved and restored around the call: set any
+style, draw, and return. `paintMark` is token mode's own paint function, exported so yours can
+call it for the series it leaves alone.
+
+A `PaintMark` is a series' marks in CSS pixels:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `string` | the series |
+| `kind` | `SeriesKind` | its kind |
+| `points` | `Float32Array` | the drawn points' pixels, interleaved `[x0, y0, …]` (a `NaN` y: a gap) |
+| `length` | `number` | how many points |
+| `bars` | `readonly BarRect[]` | a bar series' rectangles, as the engine places them |
+| `baseline` | `number` | the y of the value axis' zero (clamped to its domain): an area's base when it is flat |
+| `base` | `AreaBase` | an area's lower edge: `baseline`, or a stacked area's own points |
+| `series` | `SeriesView` | the series as the engine computed it ([Engine](/docs/api/engine)) |
+
+`PaintState` is what a paint function knows besides the mark:
+
+| field | type | description |
+| --- | --- | --- |
+| `tokens` | `SeriesTokens` | the series' tokens (token mode's look; a paint function may ignore them) |
+| `chartTokens` | `ChartTokens` | the chart's tokens |
+| `selected` | `boolean` | a point of this series is selected |
+| `selecting` | `boolean` | some point of the chart is selected |
+| `plot` | `PlotRect` | the plot, in CSS pixels |
+| `pixelRatio` | `number` | device pixels per CSS pixel |
+| `scaleX` | `number` | device pixels per CSS pixel along x, as the canvas' backing store has them (the ratio, corrected for the store's whole pixels): what a crisp edge is snapped with |
+| `scaleY` | `number` | the same along y |
+
+`PaintStats` counts the painter's work: `paintMs` and `tokenMs` (the last paint and token read),
+`paints`, `previews`, `restamps`, `pyramidFrames`, `blends` and `tokenReads` so far, the last
+exact paint's `rasterPoints` and `densityCells`, a dense scatter's gesture steps (`exactSteps`,
+`sampledSteps`, `fallbackSteps`, `stepPoints`, `stepPointsTotal`, `sampleLevel`, `stepBudget`,
+`stepsReady`), and three flags: `previewing` (the last paint was a preview), `pending` (an exact
+frame is being painted a chunk at a time) and `blending`. It is a report, never a gate.
+
+## The crosshair painter
+
+`createCrosshairPainter<T>(options): CrosshairPainter` takes a `CrosshairPainterOptions<T>` and
+draws the crosshair on a canvas of its own, over a painted chart: a pointer move then changes one small
+canvas and no DOM node. It draws the lines through the hovered point (through the pointer, with
+no point under it) and a ring on the hovered point, on every `"hover"` and `"view"` change, and
+clears only what it drew last. The React component is
+[ChartCrosshairCanvas](/docs/api/painter-components#chartcrosshaircanvas).
+
+| option | type | description |
+| --- | --- | --- |
+| `engine` | `ChartEngine<T>` | the engine whose hover is drawn |
+| `canvas` | `PainterCanvas` | the crosshair's own canvas, over the marks |
+| `host` | `CanvasHost` | default: the canvas' window |
+| `lines` | `"x" \| "y" \| "both" \| "none"` | the lines drawn: the vertical one (`"x"`, default), the horizontal one (`"y"`), both or none |
+| `marker` | `boolean` | a ring on the hovered point; default `true` |
+| `paint` | `CrosshairPaintFunction` | paint function mode; default: token mode |
+
+`CrosshairTokens` is the crosshair's look, read from the canvas element's custom properties:
+
+| field | type | token and default |
+| --- | --- | --- |
+| `color` | `string` | `--charts-crosshair-color`, else `--charts-color`, else the canvas element's `color` |
+| `lineWidth` | `number` | `--charts-crosshair-width`: the lines' width in CSS pixels; default 1 |
+| `dash` | `readonly number[]` | `--charts-crosshair-dash`: dash lengths in CSS pixels (`3 3`); default: solid |
+| `markerSize` | `number` | `--charts-crosshair-marker-size`: the marker's diameter in CSS pixels; default 8 |
+| `markerColor` | `string` | `--charts-crosshair-marker-color`: the marker's ring; default: `color` |
+| `markerWidth` | `number` | `--charts-crosshair-marker-width`: the ring's width in CSS pixels; default 2 |
+| `markerFill` | `string` | `--charts-crosshair-marker-fill`: the marker's inside; default: none |
+
+A `CrosshairPaintFunction` is `(context, state) => void` and draws the crosshair instead of the
+painter: the context is in CSS pixels, clipped to the plot, saved and restored around the call,
+and the whole canvas is cleared before each call. Its `CrosshairPaintState` holds `hover` (the
+engine's `Hover`), `plot`, `tokens` and `pixelRatio`. Token mode clips its lines to the plot and
+not its marker, so the ring of a point on the plot's edge is whole.
+
+A `CrosshairPainter` has `get` (typed by `CrosshairPainterGetMap`), `run("repaint")` and
+`run("refresh-tokens")` (typed by `CrosshairPainterActionMap`, whose names are
+`CrosshairPainterAction`) and `destroy()`, which stops listening and clears the canvas.
+
+| key | returns | reads |
+| --- | --- | --- |
+| `"tokens"` | `CrosshairTokens` | the crosshair's tokens as read last |
+| `"paint-stats"` | `CrosshairPaintStats` | `paintMs` (the last paint), `paints` (one per hover that changed what is drawn) and `tokenReads` |
+
+## The marks painter
+
+`createMarksPainter(options): MarksPainter` takes a `MarksPainterOptions` and paints a layout's
+marks (the
+slices, cells, nodes and links of a chart whose engine has a `layout`,
+[Layouts and marks](/docs/api/layouts-and-marks)) from the view's mark buffers, batched per look.
+The look is the app's `style` function, one `MarkStyle` per mark. A viewport step repaints from
+the buffers under the step's transform: every mark when the step can draw them all, else a stable
+sample, and the exact frame blends in at rest (at once under `prefers-reduced-motion`). The React
+component is [ChartMarksCanvas](/docs/api/painter-components#chartmarkscanvas).
+
+| option | type | description |
+| --- | --- | --- |
+| `engine` | `ChartEngine` | the engine whose layout is painted |
+| `canvas` | `PainterCanvas` | the canvas of the marks |
+| `style` | `(mark: Mark) => MarkStyle \| null` | a mark's look, or `null` to skip it. Called once per mark when the buffers or the style change, with one cursor moved from mark to mark: read its fields, never keep it. Keep the returned objects few: consecutive marks that share a style object are drawn as one path |
+| `host` | `CanvasHost` | default: the canvas' window |
+| `overlay` | `PainterCanvas` | a second canvas over the marks for the hovered, focused and selected marks: a hover repaints it alone |
+| `overlayStyle` | `(mark, reason: OverlayReason) => MarkStyle \| null` | the overlay's look of a mark and why it is there; default: `style`. `OverlayReason` is `"hovered" \| "focused" \| "selected"` |
+| `model` | `ChartModel` | the model, for the selected marks on the overlay |
+| `progressiveMarks` | `number` | an exact frame past this many marks is painted a chunk at a time off the page and shown complete; default `50000` |
+| `stepMarks` | `number` | the marks a gesture step draws at most before it samples; default: measured by the painter |
+
+A `MarkStyle` is a mark's look; an absent fill or stroke is not filled or not stroked:
+
+| field | type | description |
+| --- | --- | --- |
+| `fill` | `string` | the fill colour |
+| `stroke` | `string` | the stroke colour |
+| `lineWidth` | `number` | the stroke's width in CSS pixels |
+| `opacity` | `number` | the mark's opacity, 0 to 1 |
+
+A `MarksPainter` has `get`, `run` and `destroy`, as the series painters have.
+`get("paint-stats")` (the one key of `MarksPainterGetMap`) returns a `MarksPaintStats`.
+`MarksPainterActionMap` types the actions (`MarksPainterAction` is the union of their names):
+`run("repaint")` paints now and reads the style function again, and
+`run("set-style", { style })` takes another style function. `MarksPaintStats` counts `paints`, the last frame's `marks` and
+`batches`, `paintMs`, gesture steps (`exactSteps`, `sampledSteps`, `stepMarks`, `stepMarksTotal`,
+`stepLevel`, `stepBudget`), `progressiveFrames` and their `chunks`, `blends`, `overlayPaints` and
+whether an exact frame is still `pending`.
+
+## Tokens
+
+In token mode a mark's look comes from CSS custom properties on the canvas element, read on a
+theme change only and never per frame. The names, the cascade and how a theme sets them are in
+[Tokens](/docs/concepts/tokens); these are the functions and types the painters read them with.
+
+`readChartTokens(style: TokenSource, seriesIds: readonly string[]): ChartTokens` reads the tokens
+of these series from a computed style. `seriesIds` are the document's series in order: a series'
+index is its place in them, from 1. A series' token is looked up by its id, then by its index,
+then chart-wide.
+
+`ChartTokens`:
+
+| field | type | description |
+| --- | --- | --- |
+| `series` | `{ [seriesId]: SeriesTokens }` | each series' look |
+| `unselectedOpacity` | `number` | `--charts-unselected-opacity`: a series' opacity while points of other series are selected and none of its own; default 1 |
+
+`SeriesTokens` is one series' look:
+
+| field | type | description |
+| --- | --- | --- |
+| `color` | `string` | any CSS colour the canvas accepts; default: the canvas element's `color` |
+| `lineWidth` | `number` | a line's (and an area's edge) width in CSS pixels; default 1 |
+| `pointSize` | `number` | a scatter point's side or diameter in CSS pixels; default 2 |
+| `pointShape` | `PointShape` | a scatter point's shape; default `square`. With the dash, the cue that tells series apart where colours cannot |
+| `dash` | `readonly number[]` | a line's (and an area's edge) dash, lengths in CSS pixels (`6 3`); default: none, a solid line |
+| `areaOpacity` | `number` | an area's fill opacity, 0 to 1; default 0.15 |
+| `barOpacity` | `number` | a bar's fill opacity, 0 to 1; default 1 |
+| `barRadius` | `number` | a bar's corner radius in CSS pixels; default 0: square |
+
+| export | what it is |
+| --- | --- |
+| `TOKEN_NAMES` | the property names: `TOKEN_NAMES.series(seriesId, token)` and `TOKEN_NAMES.chart(token)`. A series id is used as it is; characters a custom property name cannot hold become `_` |
+| `parseDash(value)` | a dash token's lengths (`6 3`, `6, 3`); none for `none`, nothing, or a list with no length |
+| `normalizeColor(context, value)` | the colour a 2D context draws `value` with, as an `Rgba`, or `undefined` when the context refuses it. A colour the context keeps in another space (`oklch(…)`) is painted on a pixel and read back, so give it a context kept for this |
+| `TokenSource` | the part of a computed style the readers use: `getPropertyValue(name)` |
+
+## Hosts
+
+A host is what a painter needs from the page, injected like the engine's
+[`ChartHost`](/docs/api/engine): by default all of it comes from the canvas' own window, never
+from globals, and a test passes its own. `canvasHostOf(element)` is the default `CanvasHost`:
+
+| member | description |
+| --- | --- |
+| `requestFrame`, `cancelFrame`, `now` | frames and a clock, as the engine's host |
+| `requestIdle`, `cancelIdle` | optional: the page's idle time (frames stand in for it) |
+| `pixelRatio()` | the device pixels per CSS pixel now |
+| `observePixelRatio(callback)` | calls back when the ratio changes (a zoom, a move to another screen); returns the cleanup |
+| `observeTheme(callback)` | calls back when the theme may have changed: an attribute of the root element (`[data-theme]`, `class`, `style`), the `[data-theme]` or `class` of the canvas or of one of its ancestors, or one of the media features a theme follows (`prefers-color-scheme`, `forced-colors`, `prefers-contrast`); returns the cleanup |
+| `observeDeviceSize(element, callback)` | optional: the canvas' size in device pixels as the browser lays it out, now and on every change. Without it the painters round the CSS size times the ratio themselves |
+| `parseColor(value)` | optional: any CSS colour as an `Rgba`, or `undefined` |
+| `reducedMotion()` | optional: whether the page asks for reduced motion; the exact frame then replaces a gesture's sampled step at once instead of blending in |
+| `readStyle(element)` | the element's computed style, as a `TokenSource` (read on a theme change only) |
+| `createCanvas(width, height)` | optional: an `OffPageCanvas` for the painter's copy of its last exact frame. Without it the painter never previews |
+
+| type | what it is |
+| --- | --- |
+| `PainterCanvas` | the canvas a 2D painter draws on: an element with `width`, `height` and `getContext("2d")` |
+| `OffPageCanvas` | a canvas off the page (an `HTMLCanvasElement` or an `OffscreenCanvas`): `width`, `height`, `getContext("2d")` |
+| `CanvasDrawingContext` | the 2D context of either: `CanvasRenderingContext2D \| OffscreenCanvasRenderingContext2D` |
+| `WebglCanvas` | the canvas the WebGL painters draw on: an element with `width` and `height` |
+| `WebglHost` | a `CanvasHost` without `createCanvas`, plus `context(canvas)` (the WebGL2 context, `null` where WebGL2 is missing), `observeContext(canvas, lost, restored)` and a required `parseColor`. `webglHostOf(canvas)` is the default |
+| `WorkerCanvas` | a `PainterCanvas` that may have `transferControlToOffscreen()` |
+| `WorkerPainterHost` | a `CanvasHost` whose `parseColor` is required (the worker gets plain RGBA, not CSS colours). `workerHostOf(element)` is the default |
+
+## The WebGL painter
+
+`createWebglPainter(options): WebglPainter` takes a `WebglPainterOptions` and gives a
+`WebglPainter`, which paints the same series on a WebGL2 context. Each series' values are uploaded once and a frame sets only uniforms (the series'
+transform), so a zoom or a pan uploads nothing. Scatter points are sprites in the point shapes, a
+line is a capsule per segment with round joins and ends, an area is a strip to its base under its
+line, a bar is a rectangle snapped to device pixels. It reads the same tokens as the canvas
+painter. A line is drawn solid: a series whose `dash` token asks for a dash is drawn without it
+and listed in `painter.get("unsupported")`. A lost context is restored, uploaded again and
+repainted. The React component is [ChartWebgl](/docs/api/painter-components#chartwebgl).
+
+```ts title="webgl-painter.ts"
+import type { ChartData, ChartEngine, ChartModel } from "@fragiola/charts";
+import { createCanvasPainter } from "@fragiola/charts/canvas";
+import { createWebglPainter } from "@fragiola/charts/webgl";
+
+declare const engine: ChartEngine;
+declare const model: ChartModel;
+declare const data: ChartData;
+declare const canvas: HTMLCanvasElement;
+declare const fallbackCanvas: HTMLCanvasElement;
+
+const painter = createWebglPainter({ engine, model, data, canvas });
+
+// the app's choice of what to do where the painter draws nothing, or leaves a series out
+const stats = painter.get("paint-stats");
+const leftOut = painter.get("unsupported").filter((entry) => !entry.drawn);
+const fallback =
+    !stats.supported || leftOut.length > 0
+        ? createCanvasPainter({ engine, model, canvas: fallbackCanvas })
+        : undefined;
+
+export function dispose() {
+    painter.destroy();
+    fallback?.destroy();
+}
+```
+
+`WebglPainterOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `engine` | `ChartEngine` | the engine whose view is painted |
+| `model` | `ChartModel` | the model: the document's series and the selection |
+| `canvas` | `WebglCanvas` | the canvas to draw on |
+| `data` | `ChartData` | the chart's data store. With it an append uploads its tail alone (a straight, unstacked line, area or scatter on axes that are not log ones); without it, and for every other series, a change of the data uploads the series again |
+| `host` | `WebglHost` | default: the canvas' window |
+| `kind` | `SeriesKind \| readonly SeriesKind[]` | only the series of these kinds; default: every kind |
+
+`WebglPainterGetMap`:
+
+| key | returns | reads |
+| --- | --- | --- |
+| `"tokens"` | `ChartTokens` | the tokens as read last |
+| `"paint-stats"` | `WebglPaintStats` | what the last paints cost |
+| `"unsupported"` | `readonly WebglUnsupported[]` | the series of the painter's kinds it cannot draw whole on this driver, as the view is now. Empty: it draws every one whole. The same array while nothing about them changes |
+
+A `WebglUnsupported` names a series the painter never draws wrong: it is left out, or drawn
+without the part named, for the app to give to another renderer.
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `string` | the series |
+| `reason` | `"point-size" \| "dash"` | `"point-size"`: a scatter whose points are larger, in device pixels, than the largest point the driver draws; the series is left out. `"dash"`: a line or an area whose `dash` token asks for a dashed stroke; the series is drawn solid |
+| `drawn` | `boolean` | whether the series is drawn all the same, without the part named |
+
+`WebglPainterActionMap` (`WebglPainterAction` is the union of its names) has the canvas
+painter's `"repaint"` and `"refresh-tokens"`, each with no payload. `destroy()` stops listening
+and frees the GPU buffers.
+
+`WebglPaintStats`: `paintMs` (the last paint's CPU time) and `paints`; `uploads`, `uploadMs`,
+`tailUploads` and `tailSlots` (appends that uploaded their tail alone); the last paint's `points`
+and `segments`; `pending` (a big series is still uploading: the frames that follow draw more of
+it); `tokenMs`, `tokenReads`, `contextLosses`; and `supported`, `false` when the page has no
+WebGL2, in which case nothing is drawn.
+
+### The WebGL marks painter
+
+`createMarksWebglPainter(options): MarksWebglPainter` takes a `MarksWebglPainterOptions` and
+paints a layout's marks on WebGL2: the mark buffers are tessellated once per buffers and looks, uploaded
+in chunks, and every frame after that sets only the view transform. Its options are `engine`,
+`canvas` (a `WebglCanvas`), `style` (as the canvas marks painter's) and `host` (a `WebglHost`).
+The hovered, focused and selected marks stay in the SVG overlay. A `MarksWebglPainter` has
+`get("paint-stats")` (`MarksWebglPainterGetMap`), `run("repaint")` and
+`run("set-style", { style })` (`MarksWebglPainterActionMap`, whose names are
+`MarksWebglPainterAction`) and `destroy()`; `MarksWebglPaintStats` counts
+`paints`, `paintMs`, `tessellations` and `tessellateMs`, `uploads` and `pending`, the last
+paint's `batches` and `drawCalls`, `uniformSteps` (frames that only set the transform),
+`contextLosses` and `supported`. The React component is
+[ChartMarksWebgl](/docs/api/painter-components#chartmarkswebgl).
+
+## The worker painter
+
+`createWorkerPainter(options): WorkerPainter` takes a `WorkerPainterOptions` and gives a
+`WorkerPainter`, which paints scatter points, lines and areas off the main thread. The page hands its canvas to a worker
+(`transferControlToOffscreen`), posts each scatter series' values once (an append: its tail;
+columns on a `SharedArrayBuffer`: as they are, with no copy), then one small frame message per
+view change. One frame is in flight at a time and a newer view replaces a waiting one. It draws
+no bars: a bar series is listed in `painter.get("unsupported")` for another renderer. Where the
+page has no `OffscreenCanvas`, or `worker` returns `undefined`, the canvas painter paints on the
+main thread with the same look, and `get("paint-stats").mode` says `"main-thread"`. The React
+component is [ChartWorkerCanvas](/docs/api/painter-components#chartworkercanvas).
+
+The library never starts a worker: the app's bundler builds the worker script, and the app's
+function starts it.
+
+```ts title="paint-worker.ts"
+import { serveWorkerPainter } from "@fragiola/charts/worker";
+
+// the worker's own scope is the port: it receives the canvas, the values and the frames
+serveWorkerPainter(self, { now: () => performance.now() });
+```
+
+```ts title="worker-painter.ts"
+import type { ChartData, ChartEngine, ChartModel } from "@fragiola/charts";
+import { createWorkerPainter } from "@fragiola/charts/worker";
+
+declare const engine: ChartEngine;
+declare const model: ChartModel;
+declare const data: ChartData;
+declare const canvas: HTMLCanvasElement;
+
+const painter = createWorkerPainter({
+    engine,
+    model,
+    data,
+    canvas,
+    worker: () =>
+        new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" }),
+});
+
+export const barsLeftToSvg = painter.get("unsupported").map((entry) => entry.seriesId);
+
+export function dispose() {
+    painter.destroy(); // also terminates the worker it started
+}
+```
+
+`WorkerPainterOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `engine` | `ChartEngine` | the engine whose view is painted |
+| `model` | `ChartModel` | the model: the document's series and the selection |
+| `data` | `ChartData` | the chart's data store: each scatter series' values are posted from it once, then the tail of each append |
+| `canvas` | `WorkerCanvas` | the canvas the worker takes over |
+| `worker` | `() => WorkerPort \| undefined` | starts the worker (the app's script calling `serveWorkerPainter(self)`); `undefined`: no worker, the canvas painter paints on the main thread |
+| `host` | `WorkerPainterHost` | default: the canvas' window |
+| `levelOfDetail` | `boolean` | aggregate dense opaque squares per device pixel (the same picture); default `true` |
+| `kind` | `SeriesKind \| readonly SeriesKind[]` | only the series of these kinds; default: every kind (a bar series is never drawn: it is listed) |
+
+`WorkerPainterGetMap`:
+
+| key | returns | reads |
+| --- | --- | --- |
+| `"tokens"` | `ChartTokens` | the tokens as read last |
+| `"paint-stats"` | `WorkerPaintStats` | what the last paints cost, and where they ran |
+| `"unsupported"` | `readonly WorkerUnsupported[]` | the series of the painter's kinds it does not draw, as the view is now: a `WorkerUnsupported` (`{ seriesId, reason: "bars", drawn: false }`) for each bar series. The same array while nothing about them changes |
+
+`WorkerPainterActionMap` (`WorkerPainterAction` is the union of its names) has `"repaint"` and
+`"refresh-tokens"`, each with no payload. `destroy()` stops listening and terminates the worker
+it started.
+
+`WorkerPaintStats`: `mode` (`"worker"`, or `"main-thread"` when it fell back); `paintMs` (the
+last paint's time, in the worker or on the main thread) and `paints`; `skipped` (frames replaced
+by a newer one before the worker took them); `postMs` (the main thread's time to build and post
+the last frame); `uploads`, `uploadMs`, `tailUploads`, `tailValues` and `sharedUploads`;
+`pending` (a frame is with the worker, or waits for it); `densityCells`, `points`, `tokenReads`;
+and `error`, why the worker stopped painting (its script failed, or a paint threw), unset while
+it paints.
+
+### The worker's side
+
+`serveWorkerPainter(scope: WorkerPort, options?): () => void` serves one painter's canvas on a
+worker scope, and returns the cleanup. Its options are a `ServeWorkerPainterOptions`. It keeps each scatter series'
+values, and for each frame projects the points, writes them into the plot's pixels and draws the
+frame's lines and areas over them with the canvas painter's own `paintMark`, so both painters
+leave the same pixels. Its scope is passed in (the worker script passes `self`), never reached as
+a global.
+
+| option | type | description |
+| --- | --- | --- |
+| `now` | `() => number` | a clock in milliseconds for the paint times; default `Date.now` |
+
+The protocol between the two sides is typed, for a test or a worker of your own:
+
+| type | what it is |
+| --- | --- |
+| `WorkerPort` | the end of a message channel, a `Worker` on the page or the worker's own scope: `postMessage(message, { transfer }?)`, `addEventListener` and `removeEventListener` for `"message"`, `"error"` and `"messageerror"`, and an optional `terminate()` |
+| `ToWorker` | a message to the worker, by `type`: `"canvas"` (the canvas, once), `"series"` (a scatter series' `x`, `y` and `length`), `"tail"` (an append: the values from slot `at` on, and the slot the series starts at now), `"drop"` (a series left) and `"frame"` |
+| `WorkerFrame` | one paint: its `id`, the backing store (`width`, `height`, `scaleX`, `scaleY`), the `plot` in CSS pixels, `levelOfDetail`, the scatter `layers` and the line and area `paths` |
+| `WorkerLayer` | one scatter series in a frame: `seriesId`, its axes' lines `x` and `y` (each an `AxisLine`: pixel = `p0 + a × (value − d0)`), `color` (an `Rgba`), `opacity`, `size` and `shape` |
+| `WorkerPath` | one line or area in a frame: the view's points in CSS pixels (`points`, `length`, `base`), `curve`, `downsampled`, `connectGaps`, and its look (`color`, `opacity`, `lineWidth`, `dash`, `areaOpacity`) |
+| `WorkerPainted` | the worker's answer to a frame: `type: "painted"`, the frame's `id`, `paintMs`, `points`, `densityCells`, and `error` when the paint threw (the page then stops sending frames) |
+
+## For a canvas of your own
+
+Two pieces of the canvas painters are exported for an app that draws on a canvas itself:
+
+| export | entry | what it is |
+| --- | --- | --- |
+| `traceMark(context, shape)` | `/canvas` | traces one mark's shape on the current path of a 2D context: the caller begins the path and fills or strokes once. The canvas counterpart of `markPath`, for a layout's marks drawn by the app (an export to an image, an overlay) |
+| `TraceContext` | `/canvas` | the part of a 2D context `traceMark` uses: `moveTo`, `lineTo`, `bezierCurveTo`, `arc`, `rect`, `closePath` |
+| `normalizeColor(context, value)` | `/canvas` | the colour a 2D context draws `value` with, as an `Rgba`: what a host's `parseColor` is made of ([Tokens](#tokens)) |
+
+`MarkStyle` and `Rgba` (a colour as `[red, green, blue, alpha]`: red, green and blue 0–255, alpha
+0–1) are types of the main entry, as `PointShape` is: every painter shares them. The rest of
+the painters' machinery (the rasters, the tessellation, the backing store) is not part of the
+API.

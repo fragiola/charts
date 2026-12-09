@@ -1,0 +1,174 @@
+---
+title: Right to left
+description: Pass dir to the root and the chart follows the reading order. The x axes mirror, start and end swap sides, and the Left and Right keys keep their meaning.
+---
+
+In a right-to-left page, time and categories read from the right. A chart follows when its root
+is told the direction: `dir="rtl"` on `Chart.Root`. The engine then mirrors what belongs to the
+reading order (the x axes, the logical sides, the arrow keys) and leaves alone what does not (the
+y axes, the values, the tooltip's physical sides).
+
+The library gives the mirrored geometry and keymap. The direction itself, the formatted values
+and every word stay yours.
+
+## Tell the root
+
+`dir` is a prop of `Chart.Root`, `"ltr"` by default. The root takes it from the prop alone, so
+pass the direction of your page or of your locale:
+
+```tsx title="visits.tsx"
+import { Chart, type Direction } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+const rows = [
+    { month: "يناير", visits: 4210 },
+    { month: "فبراير", visits: 3180 },
+    { month: "مارس", visits: 3740 },
+    { month: "أبريل", visits: 4960 },
+];
+const series = [{ kind: "bar", x: "month", y: "visits" }] as const;
+const format = chartFormat({ locale: "ar" });
+
+export function Visits(props: { dir: Direction }) {
+    return (
+        <Chart.Root
+            rows={rows}
+            series={series}
+            format={format}
+            dir={props.dir}
+            aspect={2}
+        >
+            <Chart.Plot aria-label="الزيارات لكل شهر">
+                <Chart.Gridlines axisId="y" />
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.FocusIndicator />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+The root also writes `dir` on its `div`, so the HTML inside it (the legend, the tooltip's text,
+your own controls) lays out in that direction.
+
+When the direction is the document's, read it once where your app knows it:
+
+```tsx title="page-direction.tsx"
+import type { Direction } from "@fragiola/charts-react";
+import { useSyncExternalStore } from "react";
+
+const none = () => () => {};
+
+/** The direction of the page, as its root element says it. */
+export function usePageDirection(): Direction {
+    return useSyncExternalStore(
+        none,
+        () => (document.documentElement.dir === "rtl" ? "rtl" : "ltr"),
+        () => "ltr",
+    );
+}
+```
+
+## What mirrors
+
+| What | In `rtl` |
+| --- | --- |
+| x axes | Run from right to left: the first category, the earliest time and the smallest x are on the right. Every scale kind mirrors, a value axis on x included (horizontal bars grow to the left) |
+| y axes | Unchanged: up is up |
+| `insets` | `start` is the room on the right of the plot, `end` on the left. `top` and `bottom` are physical |
+| An axis' `edge` | `start` (the default for a y axis) is the right edge, `end` the left. `top` and `bottom` are physical |
+| Tick marks and labels | Point away from the plot on the mirrored edge; a start axis' labels still end at the axis |
+| Gridlines, crosshair, brush, selection, focus indicator | Follow the axes: they are placed from the same view |
+| Painted marks | The same: a canvas, WebGL or worker painter draws the engine's view, mirrored or not |
+| Left and Right keys | Swap, so each still means what it shows: see below |
+| A brush handle's `edge` | `start` is the low end of the range, on the right when the axis is mirrored |
+
+The names are **logical** wherever a side follows the reading order: `start` and `end` on insets,
+on axis edges and on brush handles, never `left` and `right`. One document and one set of props
+serve both directions: nothing in a saved chart says which way it reads.
+
+`data-edge` on an axis keeps the logical name in both directions. For a rule that needs the
+physical side, the root's own `dir` attribute is there to select on:
+
+```css title="axis.css"
+.chart [data-charts-part="axis"][data-edge="start"] [data-charts-part="axis-tick-label"] {
+    font-variant-numeric: tabular-nums;
+}
+.chart[dir="rtl"] [data-charts-part="legend"] {
+    justify-content: flex-start;
+}
+```
+
+## What stays physical
+
+**The tooltip's sides.** `side` on `Chart.Tooltip` is `top`, `right`, `bottom` or `left`, and
+`data-side` says the one it ended on. They are sides of a point on a drawing, not of a line of
+text: `side="right"` opens to the right in both directions, and flips to the left only when it
+does not fit on the right. To open towards the end of the reading order, choose the side from the
+direction:
+
+```tsx title="tooltip-side.tsx"
+import { Chart, type Direction } from "@fragiola/charts-react";
+
+export function Tooltip(props: { dir: Direction }) {
+    return <Chart.Tooltip side={props.dir === "rtl" ? "left" : "right"} />;
+}
+```
+
+**The plot's rectangle.** `plot.x` in a part's state is in pixels from the left of the root, in
+both directions, as every pixel the view gives is.
+
+**Up, Down, Home, End, Page Up and Page Down.** They do not depend on the direction.
+
+## The keyboard
+
+The keys are logical: an arrow moves the focus the way it points on screen. With the x axis
+mirrored, the next point (the larger x) is to the left, so the roles of Left and Right swap.
+
+| Key | `ltr` | `rtl` |
+| --- | --- | --- |
+| Right | Next point or series | Previous |
+| Left | Previous point or series | Next |
+| Shift+Right | Pan forward | Pan back |
+| Shift+Left | Pan back | Pan forward |
+
+Both keymaps run the same commands (`focus.next`, `focus.previous`), so a script, a test or an
+assistant drives the chart the same way in either direction.
+
+The keymap is data. `keymapFor` gives the default of a direction, and `engine.get("keymap")` the
+one a chart follows:
+
+```ts title="keymap.ts"
+import { keymapFor } from "@fragiola/charts";
+
+const next = (direction: "ltr" | "rtl") =>
+    keymapFor(direction).find((entry) => entry.action === "next")?.key;
+
+if (next("ltr") !== "ArrowRight" || next("rtl") !== "ArrowLeft") {
+    throw new Error("the arrows follow the direction");
+}
+```
+
+The `keymap` prop of `Chart.Root` remaps the keys: it is called with the default keymap of the
+root's direction and that direction, so one function can serve both.
+
+## Your side of it
+
+- **CSS.** Position what you place with logical properties (`inset-inline-end`,
+  `margin-inline-start`, `padding-inline`), and the legend, the tooltip's content and your
+  controls need no rule per direction.
+- **Values.** Tick labels and tooltip values are written by `Intl` in the locale you give
+  `chartFormat`, or by your own children functions. The numerals, the calendar and the month
+  names are that locale's.
+- **Custom ticks.** A tick's children are placed in a `g` at the tick. `Chart.AxisTickMark` and
+  `Chart.AxisTickLabel` mirror themselves; for SVG of your own, the tick function's second
+  argument is the axis' state, with its `direction` and its `edge`.
+
+<Cards>
+<Card title="Keyboard" href="/docs/guides/keyboard" description="Every key, the three focus levels and remapping." />
+<Card title="Chart.Root" href="/docs/api/root" description="dir, insets and the rest of the root's props." />
+<Card title="Chart.Tooltip" href="/docs/api/tooltip" description="side, align, offset and how the tooltip is placed." />
+</Cards>

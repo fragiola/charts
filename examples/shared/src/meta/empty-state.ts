@@ -7,4 +7,5 @@ export default {
     category: "basics",
     order: 10,
     features: ["rows", "Chart.Empty", "bar"],
+    docs: "/docs/api/empty",
 } satisfies ExampleMeta;

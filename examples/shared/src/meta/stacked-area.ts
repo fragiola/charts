@@ -14,4 +14,5 @@ export default {
         "notation",
         'scope="axis"',
     ],
+    docs: "/docs/guides/bars-and-stacking",
 } satisfies ExampleMeta;

@@ -3,7 +3,7 @@
 // packages/core/src/commands/ and state/queries.ts): one immutable state, every change a command
 // through a bus with middleware and events, every read a key on `get` / `is`. Series values are
 // not here: they live in the data store (AGENTS.md rule 5).
-import { COMMANDS } from "../commands/catalogue.ts";
+import { COMMAND_DEFINITIONS } from "../commands/catalogue.ts";
 import type {
     CommandEnvelope,
     CommandName,
@@ -11,6 +11,7 @@ import type {
     PayloadOf,
     ResultOf,
 } from "../commands/command-types.ts";
+import { COMMANDS } from "../commands/commands.ts";
 import {
     type Applied,
     type CommandDefinition,
@@ -113,11 +114,6 @@ export interface ChartModelOptions {
      */
     readonly createId?: (kind: "axis" | "series") => string;
     /**
-     * the clock (injectable as every Fragiola model's). No rule of the model reads the current
-     * time: ticks, domains and formats come from the data and the viewport
-     */
-    readonly now?: () => number;
-    /**
      * The chart's data store. The model keeps no values (they are not model state): it reads
      * the store when a navigation command (`focus.next`, `focus.in`, ...) walks a series'
      * points, and for the axes' extents unless `extentOf` says otherwise. Without it the
@@ -149,11 +145,16 @@ export interface ChartModel<T extends ChartTypes = ChartTypes> {
         options?: RunOptions,
     ): CommandResult<ResultOf<C, T>>;
     /** whether `run` would apply (the same rules and middleware, nothing changed) */
-    can<C extends CommandName>(command: C, payload: PayloadOf<C, T>): boolean;
+    can<C extends CommandName>(
+        command: C,
+        payload: PayloadOf<C, T>,
+        options?: RunOptions,
+    ): boolean;
     /** what `run` would return, with the reason when it would not apply: a dry run */
     check<C extends CommandName>(
         command: C,
         payload: PayloadOf<C, T>,
+        options?: RunOptions,
     ): CommandResult<ResultOf<C, T>>;
     get<K extends ChartGetKey>(
         ...args: ChartGetMap<T>[K]["payload"] extends undefined
@@ -165,7 +166,10 @@ export interface ChartModel<T extends ChartTypes = ChartTypes> {
             ? [key: K, payload?: ChartIsMap<T>[K]]
             : [key: K, payload: ChartIsMap<T>[K]]
     ): boolean;
-    /** runs untrusted JSON (`{ command, payload }`): the envelope and the payload are validated */
+    /**
+     * runs untrusted JSON (`{ command, payload }`): the envelope and the payload are validated.
+     * Its errors point into the envelope (`/command`, `/payload/seriesId`)
+     */
     dispatch(envelope: unknown, options?: RunOptions): CommandResult;
     use(middleware: Middleware<T>): () => void;
     subscribe(listener: (event: CommandEvent<T>) => void): () => void;
@@ -184,6 +188,39 @@ const envelopeSchema = {
 } as const;
 
 const EMPTY_IDS: readonly string[] = Object.freeze([]);
+
+/**
+ * Where the caller's input holds a command, as JSON Pointers: an error's `path` points into what
+ * the caller gave. `run`, `can` and `check` are given a payload; `dispatch` an envelope.
+ */
+interface ErrorPaths {
+    /** the command's name; nowhere in a `run` (it is an argument) */
+    readonly command?: string;
+    /** the payload: its fields' paths start here */
+    readonly payload: string;
+}
+const IN_RUN: ErrorPaths = { payload: "" };
+const IN_ENVELOPE: ErrorPaths = { command: "/command", payload: "/payload" };
+
+/** A reducer's failure, its payload-relative paths moved under `prefix`. */
+function under(prefix: string, failure: Failure): Failure {
+    const { error } = failure;
+    if (prefix === "" || error.path === undefined) return failure;
+    const path = `${prefix}${error.path}`;
+    // a failed batch step's schema issues point into the payload too, and its message starts
+    // with the first one's path; a refused descriptor edit's issues are the document's
+    if (error.issues && error.code === "invalid_payload") {
+        const issues = error.issues.map((issue) => ({
+            ...issue,
+            path: `${prefix}${issue.path}`,
+        }));
+        const message = error.message.startsWith(`${error.path} `)
+            ? `${prefix}${error.message}`
+            : error.message;
+        return { ok: false, error: { ...error, message, path, issues } };
+    }
+    return { ok: false, error: { ...error, path } };
+}
 
 /** The state as a document: a copy, without the empty axis ids of a layout's series. */
 function documentOf(state: ChartState): ChartDocument {
@@ -206,7 +243,8 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
     options: ChartModelOptions = {},
 ): ChartModel<T> {
     let state = loadDocument(json, options.createId);
-    const commands: ReadonlyMap<string, CommandDefinition> = COMMANDS;
+    const commands: ReadonlyMap<string, CommandDefinition> =
+        COMMAND_DEFINITIONS;
     const middlewares: Middleware[] = [];
     const listeners = new Set<(event: CommandEvent) => void>();
     const data = options.data as ChartData | undefined;
@@ -234,16 +272,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
             case "chart-state":
                 return current;
             case "commands":
-                commandList ??= Object.freeze(
-                    [...commands.values()].map((definition) =>
-                        Object.freeze({
-                            name: definition.name,
-                            description: definition.description,
-                            payloadSchema: definition.payloadSchema,
-                            resultSchema: definition.resultSchema,
-                        }),
-                    ),
-                );
+                commandList ??= Object.freeze([...COMMANDS.values()]);
                 return commandList;
             case "series-by":
                 return current.series.find((entry) => entry.id === input.id);
@@ -337,7 +366,34 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         ((key: string, payload?: unknown) =>
             read(current, key, payload)) as ChartModel["get"];
 
-    /** Runs a command through the middleware chain on `base`; nothing is committed here. */
+    /** The payload's schema issues as a failure, or nothing when it is valid. */
+    function invalid(
+        definition: CommandDefinition,
+        payload: unknown,
+        at: string,
+    ): Failure | undefined {
+        let issues = validateSchema(definition.payloadSchema, payload, at);
+        if (issues.length === 0 && definition.payloadIssues) {
+            issues = definition
+                .payloadIssues(payload as Readonly<Record<string, unknown>>)
+                .map((issue) => ({ ...issue, path: `${at}${issue.path}` }));
+        }
+        const [first] = issues;
+        return first
+            ? fail(
+                  "invalid_payload",
+                  `${first.path} ${first.message}`,
+                  first.path,
+                  issues,
+              )
+            : undefined;
+    }
+
+    /**
+     * Runs a command on `base`: the lookup, the payload's schema, the middleware chain, the
+     * schema again when a middleware replaced the payload, the reducer. Nothing is committed
+     * here. `at` is where the caller's input holds the command: its errors point there.
+     */
     function execute(
         command: string,
         payload: unknown,
@@ -345,13 +401,20 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         runOptions: RunOptions,
         dryRun: boolean,
         batchLog: BatchStep[] | undefined,
+        at: ErrorPaths,
     ): Applied<unknown> | Failure {
         const definition = commands.get(command);
         if (!definition) {
-            return fail("unknown_command", `No command "${command}"`);
+            return fail(
+                "unknown_command",
+                `No command "${command}"`,
+                at.command,
+            );
         }
+        const malformed = invalid(definition, payload, at.payload);
+        if (malformed) return malformed;
         let outcome: Applied<unknown> | Failure | undefined;
-        // the command is known and its payload is validated after the chain: the union holds
+        // the command is known and its payload matches its schema: the union holds
         const context = {
             command,
             payload,
@@ -375,7 +438,9 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                     ),
                     options.createId,
                 ),
-            runInBatch: (inner, innerPayload, innerPath, working) => {
+            runInBatch: (inner, innerPayload, index, working) => {
+                // from the batch's payload: `under` moves it with the batch's own errors
+                const step = `/commands/${index}`;
                 const result = execute(
                     inner,
                     innerPayload,
@@ -383,45 +448,33 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                     runOptions,
                     dryRun,
                     undefined,
+                    { command: `${step}/command`, payload: `${step}/payload` },
                 );
-                if (!result.ok) {
-                    // the failure's path, from the batch's payload
-                    return {
-                        ok: false,
-                        error: {
-                            ...result.error,
-                            path: `${innerPath}${result.error.path ?? ""}`,
-                        },
-                    };
+                if (result.ok) {
+                    batchLog?.push({
+                        command: inner,
+                        payload: innerPayload,
+                        result: result.value,
+                    });
                 }
-                batchLog?.push({
-                    command: inner,
-                    payload: innerPayload,
-                    result: result.value,
-                });
                 return result;
             },
         };
         const core = (): CommandResult => {
-            const issues = validateSchema(
-                definition.payloadSchema,
-                context.payload,
-            );
-            if (issues.length > 0) {
-                const [first] = issues;
-                outcome = fail(
-                    "invalid_payload",
-                    `${first?.path} ${first?.message}`,
-                    first?.path === "/" ? undefined : first?.path,
-                    issues,
-                );
+            const rewritten =
+                context.payload === payload
+                    ? undefined
+                    : invalid(definition, context.payload, at.payload);
+            if (rewritten) {
+                outcome = rewritten;
                 return outcome;
             }
-            outcome = definition.reduce(
+            const reduced = definition.reduce(
                 base,
                 context.payload as never,
                 reduceContext,
             );
+            outcome = reduced.ok ? reduced : under(at.payload, reduced);
             return outcome.ok ? { ok: true, value: outcome.value } : outcome;
         };
         const chain = (index: number): CommandResult => {
@@ -443,7 +496,11 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         if (!result.ok) {
             return result;
         }
-        if (!outcome?.ok) {
+        if (outcome && !outcome.ok) {
+            // a middleware answered for a command that failed: the command's own answer
+            return outcome;
+        }
+        if (!outcome) {
             // a middleware answered without calling next
             return fail(
                 "middleware_error",
@@ -457,6 +514,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         command: string,
         payload: unknown,
         runOptions: RunOptions,
+        at: ErrorPaths,
     ): CommandResult {
         const before = state;
         const batchLog: BatchStep[] = [];
@@ -467,6 +525,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
             runOptions,
             false,
             batchLog,
+            at,
         );
         if (!outcome.ok) {
             return outcome;
@@ -489,26 +548,28 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         return result;
     }
 
+    const dryRun = (
+        command: string,
+        payload: unknown,
+        runOptions: RunOptions = {},
+    ) => execute(command, payload, state, runOptions, true, undefined, IN_RUN);
+
     const model: ChartModel = {
         run: ((
             command: string,
             payload: unknown,
             runOptions: RunOptions = {},
-        ) => commit(command, payload, runOptions)) as ChartModel["run"],
-        check: ((command: string, payload: unknown) => {
-            const outcome = execute(
-                command,
-                payload,
-                state,
-                {},
-                true,
-                undefined,
-            );
+        ) => commit(command, payload, runOptions, IN_RUN)) as ChartModel["run"],
+        check: ((
+            command: string,
+            payload: unknown,
+            runOptions?: RunOptions,
+        ) => {
+            const outcome = dryRun(command, payload, runOptions);
             return outcome.ok ? { ok: true, value: outcome.value } : outcome;
         }) as ChartModel["check"],
-        can: ((command: string, payload: unknown) =>
-            execute(command, payload, state, {}, true, undefined)
-                .ok) as ChartModel["can"],
+        can: ((command: string, payload: unknown, runOptions?: RunOptions) =>
+            dryRun(command, payload, runOptions).ok) as ChartModel["can"],
         get: ((key: string, payload?: unknown) =>
             read(state, key, payload)) as ChartModel["get"],
         is: ((key: string, payload?: unknown) =>
@@ -529,10 +590,15 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                     transient?: boolean;
                 };
             // no payload is an empty one; `null` is not a payload
-            return commit(command, payload === undefined ? {} : payload, {
-                ...runOptions,
-                ...(transient !== undefined ? { transient } : {}),
-            });
+            return commit(
+                command,
+                payload === undefined ? {} : payload,
+                {
+                    ...runOptions,
+                    ...(transient !== undefined ? { transient } : {}),
+                },
+                IN_ENVELOPE,
+            );
         },
         use: (middleware) => {
             middlewares.push(middleware);

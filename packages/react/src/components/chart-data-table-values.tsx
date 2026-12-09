@@ -8,7 +8,7 @@ import type { ChartDataTableRow } from "./chart-data-table.tsx";
 const noSubscription = () => () => {};
 
 /**
- * @internal The cells of a `Chart.DataTable` row with no children: a row header with the x value
+ * @internal The cells of a `Chart.DataTable` row with no children: a row header with the row's key
  * and a cell per series, written by the root's `format`. Structure and `Intl` values, no word of
  * the library's; no text at all without a format, or beside a chart.
  */
@@ -49,7 +49,7 @@ export function ChartDataTableValues(props: {
     return (
         <>
             <th scope="row" data-charts-part="data-table-row-header">
-                {write(columns[0]?.alongAxisId, row.x, format)}
+                {write(columns[0]?.alongAxisId, row.key, format)}
             </th>
             {row.cells.map((cell, column) => (
                 <td
@@ -62,7 +62,7 @@ export function ChartDataTableValues(props: {
                         empty: cell.index === undefined,
                     })}
                 >
-                    {write(columns[column]?.valueAxisId, cell.y, format)}
+                    {write(columns[column]?.valueAxisId, cell.value, format)}
                 </td>
             ))}
         </>

@@ -97,6 +97,17 @@ describe("the host of an element's window", () => {
         expect(sizes).toEqual([{ width: 640, height: 320 }]);
     });
 
+    it("a 0 × 0 box no observer will ever correct is no measure: the size given stays", () => {
+        const { view } = fakeWindow();
+        const element = elementIn(
+            { ...view, ResizeObserver: undefined },
+            { width: 0, height: 0 },
+        );
+        const sizes: unknown[] = [];
+        hostOf(element).observeSize(element, (size) => sizes.push(size));
+        expect(sizes).toEqual([]);
+    });
+
     it("says so when the element is in no window", () => {
         expect(() => hostOf(elementIn(null))).toThrow(/not in a window/);
     });

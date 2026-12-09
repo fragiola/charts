@@ -89,7 +89,7 @@ describe("the WebGL marks painter", () => {
 
     it("draws every batch, polygons even-odd through the stencil", () => {
         const { painter, gl } = painted();
-        expect(painter.stats()).toMatchObject({
+        expect(painter.get("paint-stats")).toMatchObject({
             paints: 1,
             tessellations: 1,
             batches: 4,
@@ -106,7 +106,7 @@ describe("the WebGL marks painter", () => {
         gl.clear();
         wheel(engine, element, fake);
         drag(element, fake);
-        const stats = painter.stats();
+        const stats = painter.get("paint-stats");
         expect(stats.paints).toBeGreaterThan(5);
         expect(stats.tessellations).toBe(1);
         expect(stats.uniformSteps).toBe(stats.paints - 1);
@@ -127,19 +127,53 @@ describe("the WebGL marks painter", () => {
             host: host.host,
             style: (mark) => style(mark),
         });
-        expect(painter.stats()).toMatchObject({ tessellations: 1, batches: 4 });
+        expect(painter.get("paint-stats")).toMatchObject({
+            tessellations: 1,
+            batches: 4,
+        });
         // an adapter's wrapper reads a new function: only a rect keeps a look
         style = (mark) =>
             (mark as { shape: { type: string } }).shape.type === "rect"
                 ? { fill: "red" }
                 : null;
-        painter.repaint();
-        expect(painter.stats()).toMatchObject({ tessellations: 2, batches: 1 });
-        painter.setStyle(() => FILLED);
-        expect(painter.stats()).toMatchObject({ tessellations: 3, batches: 4 });
+        painter.run("repaint");
+        expect(painter.get("paint-stats")).toMatchObject({
+            tessellations: 2,
+            batches: 1,
+        });
+        painter.run("set-style", { style: () => FILLED });
+        expect(painter.get("paint-stats")).toMatchObject({
+            tessellations: 3,
+            batches: 4,
+        });
         // a repaint always reads the app's style again
-        painter.repaint();
-        expect(painter.stats().tessellations).toBe(4);
+        painter.run("repaint");
+        expect(painter.get("paint-stats").tessellations).toBe(4);
+    });
+
+    it("answers a wrong action or payload with a result, and tessellates nothing for it", () => {
+        const chart = shapesChart();
+        const painter = createMarksWebglPainter({
+            engine: chart.engine,
+            canvas: fakeWebglCanvas(),
+            host: fakeWebglHost({}, fakeGl().gl).host,
+            style: () => FILLED,
+        });
+        const run = painter.run as (
+            action: string,
+            payload?: unknown,
+        ) => ReturnType<typeof painter.run>;
+        expect(run("explode")).toMatchObject({
+            ok: false,
+            error: { code: "unknown_command" },
+        });
+        for (const payload of [undefined, null, {}, { style: "red" }]) {
+            expect(run("set-style", payload)).toMatchObject({
+                ok: false,
+                error: { code: "invalid_payload", path: "/style" },
+            });
+        }
+        expect(painter.get("paint-stats").tessellations).toBe(1);
     });
 
     it("keeps a log axis a pair of uniforms over log space: placed once, never per step", () => {
@@ -152,9 +186,9 @@ describe("the WebGL marks painter", () => {
             host: host.host,
             style: () => FILLED,
         });
-        expect(painter.stats().tessellations).toBe(1);
+        expect(painter.get("paint-stats").tessellations).toBe(1);
         wheel(chart.engine, chart.element, chart.fake);
-        const stats = painter.stats();
+        const stats = painter.get("paint-stats");
         expect(stats.paints).toBeGreaterThan(1);
         expect(stats.uniformSteps).toBe(stats.paints - 1);
         expect(stats.tessellations).toBe(1);
@@ -171,7 +205,7 @@ describe("the WebGL marks painter", () => {
             host: host.host,
             style: () => FILLED,
         });
-        expect(painter.stats().pending).toBe(false);
+        expect(painter.get("paint-stats").pending).toBe(false);
         expect(gl.named("bufferSubData").length).toBeGreaterThan(0);
         painter.destroy();
         expect(gl.named("deleteBuffer")).toHaveLength(3);

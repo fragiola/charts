@@ -275,6 +275,28 @@ describe("touch-action and pointer capture", () => {
         ]);
         expect(model.get("viewport").x?.[0]).toBeGreaterThan(400_000);
     });
+
+    it("a cancelled pan ends where its last step left it: no jump to a move never drawn", () => {
+        const { model, fake, events, touch } = setup({ touchAction: "pan-y" });
+        model.run("viewport.zoom", { axisId: "x", domain: [400_000, 600_000] });
+        touch("pointerdown", 1, 500);
+        touch("pointermove", 1, 450);
+        fake.frame();
+        const applied = model.get("viewport").x;
+        events.length = 0;
+        // the finger went on, no frame drew it, and the browser took the touch for its scroll
+        touch("pointermove", 1, 200);
+        touch("pointercancel", 1, 200);
+        expect(model.get("viewport").x).toEqual(applied);
+        // the gesture still ends with its one commit that is not transient
+        expect(
+            events.map((event) => [
+                event.command,
+                event.transient,
+                event.payload,
+            ]),
+        ).toEqual([["viewport.pan", false, { axisId: "x", by: 0 }]]);
+    });
 });
 
 describe("touch pan and pinch", () => {

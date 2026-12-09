@@ -23,7 +23,7 @@ export interface TooltipPlacementOptions {
     readonly side?: TooltipSide;
     /** default `"center"` */
     readonly align?: TooltipAlign;
-    /** the gap between the anchor and the tooltip, in pixels (default 0) */
+    /** the gap between the anchor and the tooltip, in pixels (default 8) */
     readonly offset?: number;
 }
 
@@ -53,7 +53,7 @@ export function placeTooltip(
 ): TooltipPlacement {
     const { anchor, size, bounds } = options;
     const align = options.align ?? "center";
-    const offset = options.offset ?? 0;
+    const offset = options.offset ?? 8;
     const wanted = options.side ?? "right";
     const horizontal = (side: TooltipSide) =>
         side === "left" || side === "right";

@@ -424,7 +424,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
     });
     // ---- the hit test's deferred indexes (Epic E): built in idle time after the first frame ----
     let stopWarming: (() => void) | undefined;
-    /** a layout on the render pipeline: its one index over the buffers (Epic G) */
+    /** a layout on the render pipeline: its one index over the buffers */
     const bufferIndexOf = () => {
         const layout = view().layout;
         return layout && isBufferView(layout) ? layout.index : undefined;
@@ -1371,12 +1371,15 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 const brush = brushOf(current);
                 if (brush) model.run("brush.set", brush);
             } else if (current.moved && axis && current.mode === "pan") {
-                // the gesture's one non-transient commit
+                // the gesture's one non-transient commit. A cancelled drag (the browser took
+                // the touch for its scroll) keeps what its steps applied and moves no further:
+                // a move no frame drew would be a jump
                 model.run("viewport.pan", {
                     axisId: axis.axisId,
-                    by:
-                        valueAt(axis, current.lastX, current.lastY) -
-                        valueAt(axis, current.x, current.y),
+                    by: cancelled
+                        ? 0
+                        : valueAt(axis, current.lastX, current.lastY) -
+                          valueAt(axis, current.x, current.y),
                 });
                 const domain = model.get("viewport")[axis.axisId];
                 if (

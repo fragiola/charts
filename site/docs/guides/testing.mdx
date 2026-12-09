@@ -1,0 +1,615 @@
+---
+title: Testing your chart
+description: Test chart logic in Node through the model and the data store, the parts with a DOM test library, and the page with Playwright through its attributes and roles.
+---
+
+A chart is tested at three levels, and most of what you want to know is at the first:
+
+1. **the core, in Node**: the model and the data store are plain TypeScript with no DOM. The
+   commands your UI runs, your middleware rules, your saved documents and your keyboard paths are
+   unit-testable without a browser;
+2. **the parts, with a DOM test library**: your component renders real elements with
+   `data-charts-part`, state attributes and roles, once the chart is given a size;
+3. **the page, end to end**: a real browser lays the chart out, takes the pointer and paints the
+   canvas. Tests select by attribute and role, never by class name.
+
+The library has no test helpers of its own: the attributes and the model are the test surface, and
+they are the same ones your CSS and your app code use.
+
+## The core in Node
+
+Build a model from a document, give it a data store, change it with commands, and assert on the
+results and the state. A factory gives each test its own chart:
+
+```ts title="chart.ts"
+import {
+    type ChartDocument,
+    createChartData,
+    createChartModel,
+} from "@fragiola/charts";
+
+export type Types = { seriesId: "solar" | "wind"; axisId: "day" | "output" };
+
+export const chart: ChartDocument<Types> = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear" },
+        { id: "output", dimension: "y", scale: "linear" },
+    ],
+    series: [
+        { id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" },
+        { id: "wind", kind: "line", xAxisId: "day", yAxisId: "output" },
+    ],
+};
+
+/** A fresh model and data store: nothing leaks from one test to the next. */
+export function createChart() {
+    const data = createChartData<Types>();
+    data.set("solar", { x: [1, 2, 3, 4, 5], y: [40, 44, 52, 49, 58] });
+    data.set("wind", { x: [1, 2, 3, 4, 5], y: [35, 31, 38, 42, 36] });
+    return { data, model: createChartModel<Types>(chart, { data }) };
+}
+```
+
+Give the axes and series explicit ids in a test document: generated ids (`axis-1`, `series-1`)
+depend on the order things were added in.
+
+Each check below is a function that throws when the chart does not behave as it says. Nothing in
+them needs a test runner, a DOM or an engine:
+
+```ts title="model-checks.ts"
+import { createChartModel, validateChart } from "@fragiola/charts";
+import { createChart } from "./chart";
+
+function same(actual: unknown, expected: unknown) {
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        throw new Error(`${JSON.stringify(actual)} is not ${JSON.stringify(expected)}`);
+    }
+}
+
+/** A command returns its result, and the queries read the new state. */
+export function zoomsAnAxis() {
+    const { model } = createChart();
+    const result = model.run("viewport.zoom", { axisId: "day", domain: [2, 4] });
+    same(result, { ok: true, value: { axisId: "day", domain: [2, 4] } });
+    same(model.get("viewport"), { day: [2, 4] });
+    same(model.is("axis-zoomed", { axisId: "day" }), true);
+    same(model.is("axis-zoomed", { axisId: "output" }), false);
+}
+
+/** The model reads the data store for the extent: a zoom stays inside the data. */
+export function keepsTheZoomInsideTheData() {
+    const { model } = createChart();
+    same(model.get("axis-extent-by", { axisId: "day" }), [1, 5]);
+    const result = model.run("viewport.zoom", { axisId: "day", domain: [4, 7] });
+    same(result, { ok: true, value: { axisId: "day", domain: [2, 5] } });
+}
+
+/** A refusal is a result, never a throw: assert on its code and its path. */
+export function refusesAPointOfAHiddenSeries() {
+    const { model } = createChart();
+    model.run("series.hide", { seriesId: "wind" });
+    const point = { seriesId: "wind", index: 2 } as const;
+    same(model.can("selection.set", { points: [point] }), false);
+    same(model.check("selection.set", { points: [point] }), {
+        ok: false,
+        error: {
+            code: "refused",
+            message: 'Series "wind" is hidden',
+            path: "/points/0/seriesId",
+        },
+    });
+    same(model.get("selection"), []);
+}
+
+/** The keyboard's path is commands too: no element, no key event. */
+export function walksToAPoint() {
+    const { model } = createChart();
+    model.run("focus.next", {}); // the first series
+    model.run("focus.in", {}); // its first point
+    model.run("focus.next", {});
+    same(model.get("focus"), { level: "point", seriesId: "solar", index: 1 });
+    same(model.run("focus.across", { to: "next" }), {
+        ok: true,
+        value: { level: "point", seriesId: "wind", index: 1 },
+    });
+}
+
+/** A document round-trips, and a broken one says what is wrong. */
+export function savesAndLoads() {
+    const { model } = createChart();
+    model.run("viewport.zoom", { axisId: "day", domain: [2, 4] });
+    const saved = JSON.parse(JSON.stringify(model.get("chart-json")));
+    same(createChartModel(saved).get("chart-json"), saved);
+    same(validateChart({ ...saved, viewport: { week: [1, 2] } }), [
+        { path: "/viewport/week", message: "names no axis" },
+    ]);
+}
+
+export const checks = [
+    zoomsAnAxis,
+    keepsTheZoomInsideTheData,
+    refusesAPointOfAHiddenSeries,
+    walksToAPoint,
+    savesAndLoads,
+];
+for (const check of checks) check();
+```
+
+In a test file, the same functions are the test bodies, or the same lines with your runner's
+assertions:
+
+```ts
+import { expect, it } from "vitest";
+import { createChart } from "./chart";
+import { checks } from "./model-checks";
+
+for (const check of checks) it(check.name, check);
+
+it("zooms an axis", () => {
+    const { model } = createChart();
+    const result = model.run("viewport.zoom", { axisId: "day", domain: [2, 4] });
+    expect(result).toEqual({ ok: true, value: { axisId: "day", domain: [2, 4] } });
+    expect(model.get("viewport")).toEqual({ day: [2, 4] });
+});
+```
+
+What to assert on:
+
+- **the result**: `run` returns `{ ok: true, value }` or `{ ok: false, error }` and never throws
+  on bad input, so a refusal is an assertion, not a `try`. `check` gives the same answer without
+  changing anything;
+- **the queries**: `model.get` (`"viewport"`, `"selection"`, `"focus"`, `"visible-series"`,
+  `"series-by"`, …) and `model.is` (`"series-hidden"`, `"point-selected"`, `"axis-zoomed"`, …)
+  read the current state;
+- **the document**: `model.get("chart-json")` is plain JSON, so `toEqual` and snapshots work on
+  it;
+- **the data store**: `data.set` and `data.append` return a result too, and `data.get(id)` holds
+  the stored columns and their extents.
+
+### Middleware and listeners
+
+Your own rules are functions over the model, so test them the same way: add the middleware, run
+the command, assert on the veto. A listener is tested by what it collected.
+
+```ts title="rule-checks.ts"
+import { type CommandName, type Middleware, veto } from "@fragiola/charts";
+import { createChart, type Types } from "./chart";
+
+/** The app's rule under test: the chart is never left with nothing drawn. */
+export const keepOneVisible: Middleware<Types> = (ctx, next) => {
+    if (ctx.command !== "series.hide") return next();
+    const visible = ctx.get("visible-series");
+    if (visible.length === 1 && visible[0]?.id === ctx.payload.seriesId) {
+        return veto("The last visible series cannot be hidden.");
+    }
+    return next();
+};
+
+export function vetoesHidingTheLastSeries() {
+    const { model } = createChart();
+    model.use(keepOneVisible);
+    if (!model.run("series.hide", { seriesId: "wind" }).ok) {
+        throw new Error("one of two series can be hidden");
+    }
+    const refused = model.run("series.hide", { seriesId: "solar" });
+    if (refused.ok || refused.error.code !== "vetoed") {
+        throw new Error("the last one cannot");
+    }
+    if (model.can("series.hide", { seriesId: "solar" })) {
+        throw new Error("can asks the middleware too");
+    }
+}
+
+/** A gesture is transient steps and one final commit: what a save or an undo listens for. */
+export function reportsAGestureAsOneFinalCommit() {
+    const { model } = createChart();
+    const finished: CommandName[] = [];
+    model.subscribe((event) => {
+        if (!event.transient) finished.push(event.command);
+    });
+    model.run("viewport.pan", { axisId: "day", by: 1 }, { transient: true });
+    model.run("viewport.zoom", { axisId: "day", domain: [2, 4] }, { transient: true });
+    model.run("viewport.zoom", { axisId: "day", domain: [2, 3] });
+    if (finished.join() !== "viewport.zoom") {
+        throw new Error(`one finished commit, got ${finished.join()}`);
+    }
+}
+
+vetoesHidingTheLastSeries();
+reportsAGestureAsOneFinalCommit();
+```
+
+`dispatch` takes the command as JSON, which is how a test replays a recorded session or checks
+what your app does with input it did not write. See
+[AI and automation](/docs/guides/ai-and-automation).
+
+## The parts in a DOM test
+
+A component test renders your chart with a DOM test library and asserts on the elements. The
+parts are real elements: each carries `data-charts-part`, the state attributes your CSS reads
+(`data-hidden`, `data-zoomed`, `data-series-id`, …) and the roles a person's tools read.
+
+One thing differs from a browser: **the chart needs a size, and a test DOM such as jsdom has no
+layout**. Every element measures 0 × 0 there, and there is no `ResizeObserver`. A chart with no
+size has an empty plot. Where nothing can measure, the chart keeps the size it was given: the
+root's `initialSize`, or a `width` and a `height` in pixels. To drive the size from the test,
+give it through the root's `host` prop: the host is what the engine
+asks for frames, timers and its size, and a test passes one that answers with the size you want.
+
+```ts title="test-host.ts"
+import type { ChartHost } from "@fragiola/charts-react";
+
+/** A host for a DOM with no layout: the chart measures `width` × `height`, whatever the element. */
+export function sizedHost(width: number, height: number): ChartHost {
+    return {
+        requestFrame: (callback) => requestAnimationFrame(callback),
+        cancelFrame: (id) => cancelAnimationFrame(id),
+        setTimer: (callback, ms) => window.setTimeout(callback, ms),
+        clearTimer: (id) => window.clearTimeout(id),
+        now: () => performance.now(),
+        observeSize(_element, callback) {
+            callback({ width, height });
+            return () => {};
+        },
+    };
+}
+```
+
+The component under test passes it on. An app leaves the prop out, and the chart uses its
+element's own window:
+
+```tsx title="output-chart.tsx"
+import {
+    Chart,
+    type ChartDocument,
+    type ChartHost,
+    type ChartRef,
+    createChartData,
+    type HoverTarget,
+    type SeriesDescriptor,
+} from "@fragiola/charts-react";
+import { useState } from "react";
+
+const chart: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear" },
+        { id: "output", dimension: "y", scale: "linear" },
+    ],
+    series: [
+        { id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" },
+        { id: "wind", kind: "line", xAxisId: "day", yAxisId: "output" },
+    ],
+};
+
+function createData() {
+    const data = createChartData();
+    data.set("solar", { x: [1, 2, 3, 4, 5], y: [40, 44, 52, 49, 58] });
+    data.set("wind", { x: [1, 2, 3, 4, 5], y: [35, 31, 38, 42, 36] });
+    return data;
+}
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+const drawLine = () => <Chart.Line />;
+const legendItem = (series: SeriesDescriptor) => (
+    <Chart.LegendItem seriesId={series.id}>{names[series.id]}</Chart.LegendItem>
+);
+const tooltipContent = (target: HoverTarget) => (
+    <>
+        {names[target.seriesId]}: {target.y}
+    </>
+);
+
+/** `host` is for tests: an app leaves it out. `chartRef` hands the chart to what is around it. */
+export function OutputChart(props: { host?: ChartHost; chartRef?: ChartRef }) {
+    const [data] = useState(createData);
+    return (
+        <Chart.Root
+            document={chart}
+            data={data}
+            host={props.host}
+            chartRef={props.chartRef}
+            height={320}
+        >
+            <Chart.Plot
+                aria-label="Daily output of the solar and wind farms"
+                aria-roledescription="line chart"
+            >
+                <Chart.Series>{drawLine}</Chart.Series>
+                <Chart.FocusIndicator r={6} />
+            </Chart.Plot>
+            <Chart.Tooltip>{tooltipContent}</Chart.Tooltip>
+            <Chart.Legend role="group" aria-label="Series">
+                {legendItem}
+            </Chart.Legend>
+        </Chart.Root>
+    );
+}
+```
+
+The tests, here with Testing Library and Vitest in jsdom:
+
+```tsx
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
+import { OutputChart } from "./output-chart";
+import { sizedHost } from "./test-host";
+
+afterEach(cleanup);
+
+const parts = (name: string) => [
+    ...document.querySelectorAll(`[data-charts-part="${name}"]`),
+];
+
+it("draws a line per series, across the plot", () => {
+    render(<OutputChart host={sizedHost(600, 320)} />);
+    const lines = parts("line");
+    expect(lines).toHaveLength(2);
+    // five points from the left edge to the right one
+    expect(lines[0]?.getAttribute("d")).toMatch(/^M0,[\d.]+(L[\d.]+,[\d.]+){3}L600,/);
+});
+
+it("a legend item hides its series", () => {
+    render(<OutputChart host={sizedHost(600, 320)} />);
+    const wind = screen.getByRole("button", { name: "Wind" });
+    expect(wind.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(wind);
+    expect(wind.getAttribute("aria-pressed")).toBe("false");
+    expect(wind.hasAttribute("data-hidden")).toBe(true);
+    expect(parts("series").map((g) => g.getAttribute("data-series-id"))).toEqual(["solar"]);
+});
+
+it("the keys zoom the plot and walk to a point", () => {
+    render(<OutputChart host={sizedHost(600, 320)} />);
+    const plot = screen.getByRole("group", {
+        name: "Daily output of the solar and wind farms",
+    });
+    expect(plot.getAttribute("data-focus-level")).toBe("chart");
+    act(() => plot.focus()); // the keys are the focused plot's
+    fireEvent.keyDown(plot, { key: "+" });
+    expect(plot.hasAttribute("data-zoomed")).toBe(true);
+    fireEvent.keyDown(plot, { key: "ArrowRight" }); // the first series
+    fireEvent.keyDown(plot, { key: "Enter" }); // its first point
+    expect(plot.getAttribute("data-focus-level")).toBe("point");
+    expect(parts("focus-indicator")).toHaveLength(1);
+});
+```
+
+What to select by, at this level and the next:
+
+| select | with | for |
+| --- | --- | --- |
+| a part | `[data-charts-part="line"]`, `"series"`, `"axis-tick"`, `"tooltip"`, `"legend-item"`, … | every element the library renders; the name is on each part's API page |
+| a series | `[data-series-id="wind"]` on the series' `g` | what belongs to one series |
+| a state | `data-hidden`, `data-zoomed`, `data-focus-level`, … present or with a value | what your CSS styles; see [State attributes](/docs/concepts/state-attributes) |
+| the plot | `role="group"` and the accessible name you gave it | the chart's one tab stop |
+| a legend item | `role="button"`, its name, `aria-pressed` | a toggle a person can find |
+
+### What a test DOM lacks
+
+- **A size.** The root's `initialSize`, or a `width` and a `height` in pixels, is the size the
+  chart is drawn at where nothing measures: a DOM with no `ResizeObserver` (its one 0 × 0
+  measure is ignored), or one whose stand-in never calls back. Pass a `host`, as above, to
+  resize the chart from the test.
+- **Layout.** Every box is at 0, 0 with no size, so a tooltip is placed on its point, and
+  pointer coordinates say little. Drive the chart with keys, with the legend, or with commands
+  on a `model` your test creates and gives to the root; leave wheel, drag and hover to a browser.
+- **A canvas context.** The canvas, WebGL and worker painters paint nothing in jsdom. The model,
+  the DOM layer over the canvas (axes, tooltip, focus indicator, `Chart.SelectedPoints`) and the
+  data table still work, and they are what a canvas chart is asserted through in a browser too.
+- **`:focus-visible`.** `Chart.FocusIndicator` is rendered while the plot holds the keyboard's
+  focus: focus the plot, then send a key.
+
+A server render needs no host at all: with `initialSize`, `renderToString` gives the whole chart
+as markup, which a test can assert on as a string.
+
+## End to end with Playwright
+
+A browser gives the chart what a test DOM cannot: layout, a pointer, painted pixels. The
+selectors stay the same. Wait for the chart before acting on it: it draws after its element is
+measured, a frame after the page loads.
+
+```ts
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+const part = (scope: Page | Locator, name: string) =>
+    scope.locator(`[data-charts-part="${name}"]`);
+
+/** The chart is drawn once a line has a path. */
+async function drawn(page: Page) {
+    await expect(part(page, "line").first()).toHaveAttribute("d", /^M/);
+}
+
+test("draws both series", async ({ page }) => {
+    await page.goto("/output");
+    await drawn(page);
+    const plot = page.getByRole("group", {
+        name: "Daily output of the solar and wind farms",
+    });
+    await expect(plot).toHaveAttribute("aria-roledescription", "line chart");
+    await expect(part(page, "line")).toHaveCount(2);
+    await expect(page.locator('[data-series-id="wind"]')).toHaveCount(1);
+});
+```
+
+### Count and read attributes, not visibility
+
+Playwright calls an element visible when its bounding box is not empty. That question does not
+suit SVG marks: a `g` has only the box of what is inside it, and a `path` can have an empty one
+while it is on screen (a flat line, a series of one point). `toBeVisible()` then fails, or passes for the wrong
+reason. **Assert how many there are and what they say instead**:
+
+```ts
+// not: await expect(part(page, "line").first()).toBeVisible();
+await expect(part(page, "line")).toHaveCount(2);
+await expect(part(page, "line").first()).toHaveAttribute("d", /^M[\d.]+,[\d.]+L/);
+await expect(part(page, "series")).toHaveCount(2);
+```
+
+Parts that are boxes are fine to ask about: the root, the plot, a tooltip, a legend item, a bar,
+a focus indicator, the crosshair's marker.
+
+### Legend, keyboard and hover
+
+A legend item is a button, the plot takes the keys, and the pointer moves the hover:
+
+```ts
+test("the legend hides a series", async ({ page }) => {
+    await page.goto("/output");
+    await drawn(page);
+    const wind = page.getByRole("button", { name: "Wind" });
+    await wind.click();
+    await expect(wind).toHaveAttribute("aria-pressed", "false");
+    await expect(part(page, "line")).toHaveCount(1);
+});
+
+test("the keyboard walks to a point", async ({ page }) => {
+    await page.goto("/output");
+    await drawn(page);
+    const plot = part(page, "plot");
+    await plot.focus();
+    await page.keyboard.press("ArrowRight"); // the first series
+    await page.keyboard.press("Enter"); // its first point
+    await expect(plot).toHaveAttribute("data-focus-level", "point");
+    await expect(part(page, "focus-indicator")).toBeVisible();
+});
+
+test("the pointer shows the tooltip of the point under it", async ({ page }) => {
+    await page.goto("/output");
+    await drawn(page);
+    const box = await part(page, "plot").boundingBox();
+    if (!box) throw new Error("the plot has no box");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    // two moves: the chart reads a pointer that moves, not one that appears
+    await page.mouse.move(x - 4, y - 4);
+    await page.mouse.move(x, y, { steps: 3 });
+    await expect(part(page, "tooltip")).toHaveText(/^(Solar|Wind): \d+$/);
+    await page.mouse.move(2, 2);
+    await expect(part(page, "tooltip")).toHaveCount(0);
+});
+```
+
+The tooltip's text is the words and formats your app gave it. When a chart has a
+`Chart.LiveRegion`, its text after a key is the sentence a screen reader hears, and a good thing
+to assert.
+
+### Zoom: the wheel, or a command
+
+A wheel over the plot zooms, and the root and the plot carry `data-zoomed` while any axis is
+zoomed:
+
+```ts
+test("the wheel zooms, and the app's button resets", async ({ page }) => {
+    await page.goto("/output");
+    await drawn(page);
+    const root = part(page, "root");
+    const box = await part(page, "plot").boundingBox();
+    if (!box) throw new Error("the plot has no box");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -600);
+    await expect(root).toHaveAttribute("data-zoomed", "");
+    await page.getByRole("button", { name: "Reset zoom" }).click();
+    await expect(root).not.toHaveAttribute("data-zoomed");
+});
+```
+
+A wheel says that the chart zoomed, not where to. For an exact view, run the command. Outside the
+root, a chart is reached through `useChartRef`: that is how the page's own "Reset zoom" button
+works, and the same handle can give a test the model.
+
+```tsx title="output-page.tsx"
+import { type ChartContextValue, useChartRef } from "@fragiola/charts-react";
+import { useEffect } from "react";
+import { OutputChart } from "./output-chart";
+
+declare global {
+    interface Window {
+        /** the chart, for the end-to-end tests of a test build */
+        outputChart?: ChartContextValue | null;
+    }
+}
+
+export function OutputPage(props: { exposeForTests?: boolean }) {
+    const chart = useChartRef();
+    // the handle re-renders this component when the chart mounts: `current` is then the chart
+    useEffect(() => {
+        if (props.exposeForTests) window.outputChart = chart.current;
+    });
+    return (
+        <>
+            <button type="button" onClick={() => chart.current?.model.run("viewport.reset", {})}>
+                Reset zoom
+            </button>
+            <OutputChart chartRef={chart} />
+        </>
+    );
+}
+```
+
+```ts
+test("zooms to an exact range through the model", async ({ page }) => {
+    await page.goto("/output?e2e");
+    await drawn(page);
+    const result = await page.evaluate(() =>
+        window.outputChart?.model.run("viewport.zoom", { axisId: "day", domain: [2, 4] }),
+    );
+    expect(result).toEqual({ ok: true, value: { axisId: "day", domain: [2, 4] } });
+    await expect(part(page, "root")).toHaveAttribute("data-zoomed", "");
+    expect(await page.evaluate(() => window.outputChart?.model.get("viewport"))).toEqual({
+        day: [2, 4],
+    });
+});
+```
+
+The window property is your app's, behind your own switch; the library puts nothing on `window`.
+
+### Canvas charts
+
+A chart painted on a canvas (`ChartCanvas`, `ChartWebgl`, `ChartWorkerCanvas`) has no element per
+point, and its pixels differ between machines, fonts and GPUs. Do not compare screenshots to know
+whether it works. Everything a person reads or touches is still in the DOM layer over the canvas,
+and in the model:
+
+- the **canvas** itself: one `canvas` with its `data-charts-part`, `aria-hidden="true"`, and no
+  `[data-charts-part="point"]` beside it;
+- the **axes, the crosshair, the tooltip and the focus indicator**: the same parts as on an SVG
+  chart, asserted the same way;
+- the **selection**: `Chart.SelectedPoints` renders one mark per selected point, so a selection
+  is a count;
+- the **data table**: `Chart.DataTable` is the chart's values as rows, read by role;
+- the **model**: `get("selection")`, `get("viewport")` and `get("focus")` through your test
+  handle.
+
+```ts
+test("a canvas chart selects the point under the keyboard's focus", async ({ page }) => {
+    await page.goto("/measurements");
+    await expect(part(page, "axis-tick").first()).toBeVisible(); // drawn: an axis has ticks
+    await expect(part(page, "canvas")).toHaveAttribute("aria-hidden", "true");
+    await expect(part(page, "point")).toHaveCount(0);
+
+    await part(page, "plot").focus();
+    await page.keyboard.press("ArrowRight"); // the first series
+    await page.keyboard.press("Enter"); // its first point
+    await expect(part(page, "focus-indicator")).toBeVisible();
+    await page.keyboard.press("Enter"); // select it
+    await expect(part(page, "point")).toHaveCount(1); // Chart.SelectedPoints
+});
+```
+
+When a test must know that the canvas painted at all, read it: count the pixels of
+`getImageData` that are not transparent, and compare the count before and after hiding a series.
+That says "something is drawn, and less of it now" without pinning a single pixel.
+
+### Tips
+
+- Wait on a state, not on time. After an action, `expect(...).toHaveAttribute(...)` and
+  `toHaveCount(...)` retry until the chart has drawn. For "nothing happened", wait two animation
+  frames in the page, then assert.
+- A wheel or a drag is applied on a frame after its events. Assert through an attribute that
+  retries (`data-zoomed`) or with `expect.poll` on the model.
+- Test ids are yours: every part passes the attributes you give it on to its element, a test id
+  included. Use one when two charts share a page, and scope the part selectors inside it.
+- Reduced motion, forced colours and right-to-left are browser contexts in Playwright
+  (`reducedMotion`, `forcedColors`, a `dir` on your page): the same tests run under each.

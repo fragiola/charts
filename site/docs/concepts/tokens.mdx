@@ -1,0 +1,254 @@
+---
+title: Tokens for canvas and WebGL
+description: A painted series has no element to put a class on. Its colour, width, dash and shape are CSS custom properties on the canvas, read once per theme change.
+---
+
+An SVG part is an element: you style it with a class. A canvas is one element for all the marks
+it paints, so a painted series takes its look another way: from **CSS custom properties on the
+canvas element**, named `--charts-*`. You set them with a class, a theme or an inline style, like
+any other CSS, and the painter reads the computed values.
+
+The library gives the names and the reading. The values are yours: **no colour is ever a default
+of the library**. A series with no colour token is painted in the canvas element's own `color`.
+
+## Setting tokens
+
+Give the painter component a class, and set the tokens in it. `ChartCanvas`, `ChartWebgl` and
+`ChartWorkerCanvas` read the same ones.
+
+```css title="chart.css"
+.points {
+    /* chart-wide: every series */
+    --charts-point-size: 3;
+    --charts-point-shape: circle;
+    --charts-unselected-opacity: 0.25;
+
+    /* by the series' place in the document, from 1 */
+    --charts-series-1-color: oklch(0.55 0.2 250);
+    --charts-series-2-color: oklch(0.6 0.17 50);
+
+    /* by the series' id: wins over its place */
+    --charts-series-p95-color: oklch(0.55 0.02 250);
+    --charts-series-p95-dash: 6 3;
+}
+```
+
+```tsx title="chart.tsx"
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import "./chart.css";
+
+export function Marks() {
+    return <ChartCanvas className="points" />;
+}
+```
+
+Custom properties inherit, so a token set on the root, on a theme's wrapper or on `:root` reaches
+the canvas too. That is how one theme file styles every chart of an app: see
+[Theming](/docs/guides/theming).
+
+## The lookup order
+
+Each series token is looked up in three places, **token by token**. The first that has a value
+wins:
+
+1. `--charts-series-<id>-<token>`: the series' own, by its id (`--charts-series-p95-color` for the series `p95`);
+2. `--charts-series-<n>-<token>`: by its place among the document's series, from 1
+   (`--charts-series-2-color`);
+3. `--charts-<token>`: chart-wide (`--charts-color`).
+
+Then the default of the table below.
+
+The index `<n>` counts **every series of the document, hidden ones included**, so hiding a series
+from the legend moves no colour: the third series keeps `--charts-series-3-color`. It is the same
+number the SVG parts carry as `data-series-index`, so one palette by index colours a chart
+whichever renderer draws it.
+
+A series id goes into the property name as it is. A character a custom property name cannot hold
+(anything but letters, digits, `_` and `-`) becomes `_`: the series `"p95 (ms)"` reads
+`--charts-series-p95__ms_-color`.
+
+## The series tokens
+
+Written here in their chart-wide form. Each also exists per series, as
+`--charts-series-<id>-<token>` and `--charts-series-<n>-<token>`.
+
+| Token | Value | Default | Used by |
+| --- | --- | --- | --- |
+| `--charts-color` | Any CSS colour the canvas accepts (`oklch()`, a system colour, a `var()`) | The canvas element's `color` | Every mark |
+| `--charts-line-width` | CSS pixels, unitless (`1.5`) | `1` | A line, and an area's edge |
+| `--charts-dash` | Dash lengths in CSS pixels (`6 3` or `6, 3`); `none` for solid | Solid | A line, and an area's edge |
+| `--charts-point-size` | A point's side or diameter in CSS pixels | `2` | Scatter |
+| `--charts-point-shape` | `square`, `circle`, `diamond`, `triangle` or `cross` | `square` | Scatter |
+| `--charts-area-opacity` | `0` to `1` | `0.15` | An area's fill |
+| `--charts-bar-opacity` | `0` to `1` | `1` | A bar's fill |
+| `--charts-bar-radius` | A bar's corner radius in CSS pixels (`3` or `3px`) | `0`: square corners | Bars |
+
+One token is chart-wide only:
+
+| Token | Value | Default | Used by |
+| --- | --- | --- | --- |
+| `--charts-unselected-opacity` | `0` to `1` | `1`: no fading | While some point is selected, the opacity of each series that has none |
+
+Numbers are read with their unit ignored, so `--charts-line-width: 1.5` works both for the
+painter and for a `stroke-width: var(--charts-line-width)` rule on an SVG line. A value that is
+not a number falls back to the default.
+
+## The crosshair tokens
+
+`ChartCrosshairCanvas` paints the crosshair on a canvas of its own, and reads its tokens from
+**its** element:
+
+| Token | Value | Default |
+| --- | --- | --- |
+| `--charts-crosshair-color` | The lines' colour | `--charts-color`, then the element's `color` |
+| `--charts-crosshair-width` | The lines' width in CSS pixels | `1` |
+| `--charts-crosshair-dash` | Dash lengths in CSS pixels (`3 3`) | Solid |
+| `--charts-crosshair-marker-size` | The marker's diameter in CSS pixels | `8` |
+| `--charts-crosshair-marker-color` | The marker's ring | The crosshair's colour |
+| `--charts-crosshair-marker-width` | The ring's width in CSS pixels | `2` |
+| `--charts-crosshair-marker-fill` | The marker's inside | None: a ring |
+
+```css title="crosshair.css"
+.crosshair {
+    --charts-crosshair-color: GrayText;
+    --charts-crosshair-dash: 3 3;
+    --charts-crosshair-marker-size: 10;
+    --charts-crosshair-marker-fill: Canvas;
+}
+```
+
+```tsx title="crosshair.tsx"
+import { ChartCrosshairCanvas } from "@fragiola/charts-react/canvas";
+import "./crosshair.css";
+
+export function Crosshair() {
+    return <ChartCrosshairCanvas lines="both" className="crosshair" />;
+}
+```
+
+## Read once per theme change
+
+Reading a computed style is not free, so a painter never does it per frame. It reads the tokens
+when it mounts, caches them, and reads them again only when the theme may have changed:
+
+- the `class`, `style` or `[data-theme]` attribute of the document's root element (`html`)
+  changes;
+- the `class` or `[data-theme]` attribute of the canvas, or of one of its ancestors, changes: a
+  theme scoped to a section of the page, or a class on the chart's root;
+- `prefers-color-scheme`, `forced-colors` or `prefers-contrast` changes.
+
+A colour reaches the painter as the browser resolves it, so `oklch()`, a `var()` chain and the
+system colours of a forced-colours theme all work.
+
+When your theme switch touches none of those (a token set from script, an ancestor's inline
+`style`, a rule that depends on a sibling's state), either write a `[data-theme]` attribute on
+the root or on a wrapper of the chart as part of the switch, or tell the painter:
+
+```tsx title="theme-switch.tsx"
+import { type CanvasPainter, ChartCanvas } from "@fragiola/charts-react/canvas";
+import { useEffect, useRef } from "react";
+
+export function Marks(props: { accent: string }) {
+    const painter = useRef<CanvasPainter | null>(null);
+    // the wrapper's class changed: read the tokens again and repaint
+    useEffect(() => {
+        painter.current?.run("refresh-tokens");
+    }, [props.accent]);
+    return (
+        <div className={`accent-${props.accent}`}>
+            <ChartCanvas painterRef={painter} />
+        </div>
+    );
+}
+```
+
+`painter.get("tokens")` gives the resolved values: each series' `color`, `lineWidth`, `dash`,
+`pointSize`, `pointShape`, `areaOpacity`, `barOpacity` and `barRadius`, and the chart's
+`unselectedOpacity`.
+
+## Cues that are not colour
+
+Two tokens tell series apart when colour cannot: under a forced-colours theme, in a print, for a
+reader who does not see the difference between two hues.
+
+- **`dash`** dashes a line and an area's edge: `--charts-series-2-dash: 6 3`.
+- **`point-shape`** draws a scatter's points as one of five shapes:
+  `--charts-series-2-point-shape: diamond`. Give the points a `--charts-point-size` the shape can
+  be read at.
+
+The canvas and worker painters draw both. The WebGL painter draws the five shapes and draws lines
+solid, and lists a series whose tokens ask for a dash in `painter.get("unsupported")`. On SVG
+parts the same cues are the `shape` prop of `Chart.Point` and your own `stroke-dasharray`:
+[Forced colours and reduced motion](/docs/guides/forced-colors-and-reduced-motion) puts them
+together.
+
+## Bars
+
+A painted bar is filled with its series' colour at `--charts-bar-opacity`, with corners of
+`--charts-bar-radius`. Its edges are snapped to device pixels, so a gap between two bars stays
+crisp at any zoom, and a radius shows from one device pixel up. The names are the ones an SVG
+theme would use for `fill-opacity` and `rx`, so both renderers can share them:
+
+```css title="bars.css"
+.chart {
+    --charts-bar-opacity: 0.85;
+    --charts-bar-radius: 3px;
+}
+
+/* the SVG bars */
+.chart [data-charts-part="bar"] {
+    fill-opacity: var(--charts-bar-opacity);
+    rx: var(--charts-bar-radius);
+}
+```
+
+## A paint function instead
+
+Tokens cover what a theme usually changes. For anything else (a gradient, a glyph per point, a
+label drawn on the mark), `ChartCanvas` takes a `paint` function that draws each series itself.
+The context is already in CSS pixels, clipped to the plot, and saved and restored around the
+call.
+
+```tsx title="rings.tsx"
+import {
+    ChartCanvas,
+    type PaintFunction,
+    paintMark,
+} from "@fragiola/charts-react/canvas";
+
+// stable: a new function repaints, the same one never does
+const paintRings: PaintFunction = (context, mark, state) => {
+    // every other kind as token mode draws it
+    if (mark.kind !== "scatter") {
+        paintMark(context, mark, state);
+        return;
+    }
+    const radius = state.tokens.pointSize;
+    context.strokeStyle = state.tokens.color;
+    context.globalAlpha =
+        state.selecting && !state.selected ? state.chartTokens.unselectedOpacity : 1;
+    context.beginPath();
+    for (let index = 0; index < mark.length; index++) {
+        const x = mark.points[index * 2] ?? Number.NaN;
+        const y = mark.points[index * 2 + 1] ?? Number.NaN;
+        if (Number.isNaN(y)) continue;
+        context.moveTo(x + radius, y);
+        context.arc(x, y, radius, 0, Math.PI * 2);
+    }
+    context.stroke();
+};
+
+export function Marks() {
+    return <ChartCanvas paint={paintRings} className="points" />;
+}
+```
+
+The function still receives the series' tokens (`state.tokens`), so it can follow the theme, or
+ignore them. `mark.points` are the drawn points' pixels, interleaved; a `NaN` y is a gap. The
+canvas carries `data-mode="paint"` while a paint function draws it, and `data-mode="tokens"`
+otherwise.
+
+<Cards>
+<Card title="Theming" href="/docs/guides/theming" description="One CSS file of values per theme, for SVG parts and painted marks alike." />
+<Card title="Core painters" href="/docs/api/painters" description="The painters' options, keys and actions, and the token readers." />
+</Cards>

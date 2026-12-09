@@ -68,7 +68,7 @@ export interface BufferViewOptions {
      * buffers are in the same units, so a picture of one maps onto the other by their transforms
      * (a plane map's outlines at another simplification level). During a gesture the SVG layers
      * keep the picture at rest under one transform across such layouts and draw the new one at
-     * rest (Epic H)
+     * rest
      */
     readonly space?: object;
     /**

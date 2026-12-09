@@ -3,6 +3,7 @@
 // `fillChartData` the store, `validateChartSpec` returns its issues.
 import type { DataColumn, DataTable } from "../data/create-data-table.ts";
 import type { ScaleKind } from "../model/chart-types.ts";
+import { seriesNoun } from "../model/series-kinds.ts";
 import type { ValidationIssue } from "../schema/json-schema.ts";
 import type { ChartSpec, SeriesSpec } from "./chart-spec.ts";
 
@@ -159,7 +160,7 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                 if (entry.kind !== "scatter" && y.type === "category") {
                     issues.push({
                         path: `${path}/y`,
-                        message: `a ${entry.kind} series measures numbers or dates on y, not strings`,
+                        message: `${seriesNoun(entry.kind)} measures numbers or dates on y, not strings`,
                     });
                 }
                 // (categories are numbered in order of first appearance: one that comes back
@@ -169,7 +170,7 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                     if (row >= 0) {
                         issues.push({
                             path: `${path}/x`,
-                            message: `is not ascending at row ${row} (a ${entry.kind} series takes rows in the order of x)`,
+                            message: `is not ascending at row ${row} (${seriesNoun(entry.kind)} takes rows in the order of x)`,
                         });
                     }
                 }

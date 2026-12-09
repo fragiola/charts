@@ -15,4 +15,5 @@ export default {
         "Chart.Crosshair",
         "zoom and pan",
     ],
+    docs: "/docs/guides/time-series-and-streaming",
 } satisfies ExampleMeta;

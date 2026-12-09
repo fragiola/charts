@@ -1,0 +1,242 @@
+---
+title: Composition
+description: One namespace of parts. A part with no children draws its default structure, and children replace it one part at a time, down to every tick and bar.
+---
+
+Every part is under one name: `Chart.Root`, `Chart.Plot`, `Chart.Series`, `Chart.Axis`,
+`Chart.Tooltip` and the rest. There is no second, "simple" component with its own props: a chart
+in five lines and a chart where you render every tick are **the same parts**, with or without
+children.
+
+The library gives the structure and the geometry. What a part holds, how it looks and every word
+in it are yours to replace, one part at a time.
+
+<Example id="composed-line" />
+
+## A part with no children draws its default structure
+
+Leave a part empty and it renders the bare elements of its kind: structure only, with no class,
+no colour and no word of the library's.
+
+```tsx title="revenue.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+const sales = [
+    { month: "Jan", revenue: 120, cost: 80 },
+    { month: "Feb", revenue: 132, cost: 84 },
+    { month: "Mar", revenue: 128, cost: 91 },
+    { month: "Apr", revenue: 151, cost: 95 },
+];
+const series = [
+    { kind: "line", x: "month", y: "revenue" },
+    { kind: "line", x: "month", y: "cost" },
+] as const;
+const format = chartFormat({ locale: "en" });
+
+export function Revenue() {
+    return (
+        <Chart.Root rows={sales} series={series} format={format} aspect={2}>
+            <Chart.Plot
+                aria-label="Revenue and cost per month"
+                aria-roledescription="line chart"
+            >
+                <Chart.Gridlines axisId="y" />
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.Crosshair />
+                <Chart.FocusIndicator />
+            </Chart.Plot>
+            <Chart.Tooltip />
+            <Chart.Legend aria-label="Series" />
+        </Chart.Root>
+    );
+}
+```
+
+| Part with no children | Draws |
+| --- | --- |
+| `Chart.Series` | Per visible series, the part of its kind: a `Chart.Line`; a `Chart.Area` under its `Chart.Line`; `Chart.Bars`; `Chart.Points` |
+| `Chart.Bars`, `Chart.Points` | A `Chart.Bar` per bar, a `Chart.Point` per point |
+| `Chart.Axis` | A `Chart.AxisLine` and a `Chart.AxisTicks` |
+| `Chart.AxisTicks` | Per tick, a `Chart.AxisTick` holding a `Chart.AxisTickMark` and, when the root has a `format`, a `Chart.AxisTickLabel` with the tick's value |
+| `Chart.Crosshair` | A `Chart.CrosshairLine`, and a `Chart.CrosshairMarker` per point it shows |
+| `Chart.Tooltip` | A `tooltip-title` with the place along the axis, then per point a `tooltip-item` holding a `tooltip-marker`, a `tooltip-label` and a `tooltip-value` |
+| `Chart.Legend` | Per series, a `Chart.LegendItem` holding a `legend-marker` and a `legend-label` |
+| `Chart.SelectedPoints` | A `Chart.Point` per selected point |
+
+Two rules keep the defaults free of the library's own text:
+
+- **A label is the series' id**, which is your own string. A chart from rows names each series
+  after the field it measures (`revenue`), so the default legend reads your field names. When an
+  id is not a name to show, give the legend and the tooltip children.
+- **A value appears only when the root has a `format`**: `chartFormat({ locale })` from the
+  `/format` entry writes numbers and dates with `Intl`. Without it, the default axis draws marks
+  with no labels and the default tooltip lists the series with no values.
+
+Style the default structure from outside, by `data-charts-part` and `data-series-index`:
+[Styling with plain CSS](/docs/guides/styling-css).
+
+## Children replace one part at a time
+
+Give a part children and they replace what it would have drawn, **for that part only**. The rest
+of the chart stays as it was. Here the y axis gets its own ticks, with a unit, and nothing else
+changes:
+
+```tsx title="revenue-axis.tsx"
+import { Chart, type Tick } from "@fragiola/charts-react";
+
+const dollars = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+
+const revenueTick = (tick: Tick) => (
+    <Chart.AxisTick tick={tick}>
+        <Chart.AxisTickLabel className="tick">
+            {dollars.format(tick.value * 1000)}
+        </Chart.AxisTickLabel>
+    </Chart.AxisTick>
+);
+
+export function RevenueAxis() {
+    return (
+        <Chart.Axis axisId="y">
+            <Chart.AxisTicks>{revenueTick}</Chart.AxisTicks>
+        </Chart.Axis>
+    );
+}
+```
+
+This axis has ticks and no line, because its children say so: `Chart.Axis` renders what you put
+in it, and a `Chart.AxisLine` is one more child.
+
+You can go as deep as the picture needs. A tick is a `g` moved to its place, so any SVG inside
+`Chart.AxisTick` is placed with it; a series' function may return your own `path` built from
+`series.points`.
+
+## Children functions
+
+A part that repeats takes a **function** as its child and calls it once per entity:
+
+| Part | Called per | With |
+| --- | --- | --- |
+| `Chart.Series` | visible series | the series as drawn (`SeriesView`) |
+| `Chart.Bars` | bar of the series | the bar's rectangle (`BarRect`) |
+| `Chart.Points` | drawn point of the series | the point: its index, values and pixels (`ChartPointDatum`) |
+| `Chart.SelectedPoints` | selected point | the same |
+| `Chart.AxisTicks` | tick | the tick and the axis' state |
+| `Chart.Legend` | series of the document, shown or hidden | the series' descriptor |
+| `Chart.Tooltip` | hovered point | the point and the tooltip's state |
+| `Chart.Crosshair` | hover | the crosshair's state, with its points |
+
+```tsx title="bars.tsx"
+import { type BarRect, Chart } from "@fragiola/charts-react";
+
+const drawBar = (bar: BarRect) => (
+    <Chart.Bar bar={bar} className={bar.value < 0 ? "bar loss" : "bar"} />
+);
+const drawBars = () => <Chart.Bars>{drawBar}</Chart.Bars>;
+
+export function Bars() {
+    return <Chart.Series itemClassName="series">{drawBars}</Chart.Series>;
+}
+```
+
+`Chart.Line`, `Chart.Area`, `Chart.Bars` and `Chart.Points` take the series of the `Chart.Series`
+call they are in, so `drawBars` needs no argument.
+
+## Why the functions must be stable
+
+The engine keeps an entity that did not change **the same object**: a zoom on x gives new ticks
+for the x axis and the very same ones for y; a hover changes no series at all. A part compares
+its function and each entity by identity, and calls the function again only for what changed.
+
+An inline arrow is a new function on every render of your component, so every series, tick, bar
+and point is called again each time. Declare the function **at module level**, as on this page,
+or with `useCallback` when it reads your component's state:
+
+```tsx title="highlight.tsx"
+import { Chart, type SeriesDescriptor } from "@fragiola/charts-react";
+import { useCallback, useState } from "react";
+
+const names: Record<string, string> = { revenue: "Revenue", cost: "Cost" };
+
+export function Legend() {
+    const [highlighted, setHighlighted] = useState<string | null>(null);
+    // a new function only when `highlighted` changes: the items re-render then, and only then
+    const item = useCallback(
+        (series: SeriesDescriptor) => (
+            <Chart.LegendItem
+                seriesId={series.id}
+                className={series.id === highlighted ? "item highlighted" : "item"}
+                onPointerEnter={() => setHighlighted(series.id)}
+                onPointerLeave={() => setHighlighted(null)}
+            >
+                {names[series.id]}
+            </Chart.LegendItem>
+        ),
+        [highlighted],
+    );
+    return <Chart.Legend aria-label="Series">{item}</Chart.Legend>;
+}
+```
+
+A part never hides a change from you: when the function is another one, it is called again, so
+what it closes over is never stale.
+
+## Rows or a document: the same parts
+
+`Chart.Root` takes its chart in one of two ways, and nothing under it changes:
+
+- **`rows`** (or `columns`, or a `table`) with `series`: the root infers the scales, the axes
+  (`"x"` and `"y"`) and the domains, and fills the data store;
+- **`document`** with a `data` store (or a `model` of yours): you declare the axes and the
+  series, and own the values.
+
+Both end in the same document, drawn by the same parts. The rows path is not a wrapper to grow
+out of: every part above takes children on either path, and a chart that started from rows can
+have every part replaced without touching its root. Move to a document when you want what it
+declares: ids of your own, a data store you stream into, a model you keep outside the root.
+
+One difference is a default: with `rows` the root keeps room around the plot for one line of tick
+labels (insets of 8, 16, 28 and 48 pixels from the top, clockwise), merged with the `insets` you
+give. With a `document` the insets are yours alone.
+
+## Where each part goes
+
+`Chart.Root` is a `div`, the positioning context. `Chart.Plot` is an `svg` over it. A part goes
+where its element belongs: SVG parts inside the plot, HTML parts beside it.
+
+| Inside `Chart.Plot` (or a `Chart.Layer`) | Beside it, in `Chart.Root` |
+| --- | --- |
+| `Chart.Gridlines` | `Chart.Tooltip` |
+| `Chart.Series` and `Chart.Line`, `Chart.Area`, `Chart.Bars`, `Chart.Points` | `Chart.Legend` |
+| `Chart.Axis` and its line and ticks | `Chart.Empty` |
+| `Chart.Crosshair` and its lines and markers | `Chart.LiveRegion` |
+| `Chart.Brush`, `Chart.BrushHandle` | `Chart.DataTable` |
+| `Chart.SelectedPoints` | `Chart.Layer` |
+| `Chart.FocusIndicator` | `ChartCanvas`, `ChartWebgl`, `ChartWorkerCanvas` |
+
+Anything of your own can sit in the root too (a title, a reset button): inside it,
+`useChart()` gives the model.
+
+## Order is the stack
+
+Parts paint in the order you write them, in the plot and in the root alike. There is no `z-index`
+prop. The usual order inside the plot is gridlines, series, axes, brush, selected points,
+crosshair, focus indicator: each one over the ones before it.
+
+The same rule stacks whole layers. A `Chart.Layer` written before a painter's canvas is under it,
+and the plot written after is on top:
+[Renderers and layers](/docs/concepts/renderers-and-layers) builds a chart that way.
+
+Tab order follows the markup as well: the plot is one tab stop, then the brush handles inside it,
+then a legend written after the plot.
+
+<Cards>
+<Card title="The primitive contract" href="/docs/concepts/primitive-contract" description="What every part accepts: render, ref, className and style from the state, forwarded props." />
+<Card title="State and part attributes" href="/docs/concepts/state-attributes" description="The data attributes each part carries, to select and style it." />
+</Cards>

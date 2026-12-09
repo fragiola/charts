@@ -28,7 +28,7 @@ describe("the marks painter", () => {
             1000, 400,
         ]);
         // points 0 and 1 share a look: one path for their bars and dots; point 2 another
-        expect(painter.stats()).toMatchObject({
+        expect(painter.get("paint-stats")).toMatchObject({
             paints: 1,
             marks: 6,
             batches: 2,
@@ -41,10 +41,43 @@ describe("the marks painter", () => {
         // a data change repaints; a hover does not
         canvas.clear();
         data.set("share", values(1, 3));
-        expect(painter.stats().paints).toBe(2);
+        expect(painter.get("paint-stats").paints).toBe(2);
         painter.destroy();
         data.set("share", values(1));
-        expect(painter.stats().paints).toBe(2);
+        expect(painter.get("paint-stats").paints).toBe(2);
+    });
+
+    it("answers a wrong action or payload with a result, and paints nothing for it", () => {
+        const { engine } = bars();
+        const painter = createMarksPainter({
+            engine,
+            canvas: fakeCanvas().canvas,
+            host: fakeCanvasHost().host,
+            style: () => ({ fill: "red" }),
+        });
+        const run = painter.run as (
+            action: string,
+            payload?: unknown,
+        ) => ReturnType<typeof painter.run>;
+        expect(run("explode")).toMatchObject({
+            ok: false,
+            error: { code: "unknown_command" },
+        });
+        for (const payload of [undefined, null, {}, { style: "red" }]) {
+            expect(run("set-style", payload)).toMatchObject({
+                ok: false,
+                error: { code: "invalid_payload", path: "/style" },
+            });
+        }
+        expect(painter.get("paint-stats").paints).toBe(1);
+        expect(run("set-style", { style: () => null })).toEqual({
+            ok: true,
+            value: null,
+        });
+        expect(painter.get("paint-stats")).toMatchObject({
+            paints: 2,
+            marks: 0,
+        });
     });
 
     it("skips the marks the style returns null for", () => {
@@ -58,7 +91,7 @@ describe("the marks painter", () => {
             style: (mark) => (mark.index === 0 ? red : null),
         });
         // the first point's bar and dot, one look: one path
-        expect(painter.stats().batches).toBe(1);
+        expect(painter.get("paint-stats").batches).toBe(1);
         expect(canvas.named("rect")).toHaveLength(1);
         expect(canvas.named("arc")).toHaveLength(1);
     });

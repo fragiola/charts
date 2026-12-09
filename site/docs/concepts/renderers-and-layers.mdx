@@ -1,0 +1,290 @@
+---
+title: Renderers and layers
+description: One view, four ways to draw it. SVG parts, a canvas, WebGL or a worker, stacked in document order under one DOM layer that keeps the keyboard and the tooltip.
+---
+
+The engine computes one **view**: the plot's rectangle, the ticks, every series' points in pixels.
+A renderer only draws it. There are four: the SVG parts of the main entry, and three painters
+behind opt-in entries, each a `canvas` element you place in the root.
+
+**You pick the renderer, one per chart (or per series kind), in your markup. The library never
+switches renderer by itself**, whatever the size of the data. What it gives you is the same
+picture from each of them, and one DOM layer on top that is the same on all four.
+
+<Example id="scatter-canvas" />
+
+## One view, four painters
+
+| Renderer | Import | What you place | Draws on |
+| --- | --- | --- | --- |
+| SVG | `@fragiola/charts-react` | `Chart.Series` and its parts, inside `Chart.Plot` | an element per mark, styled by your CSS |
+| Canvas | `@fragiola/charts-react/canvas` | `ChartCanvas` | a 2D canvas, on the main thread |
+| WebGL | `@fragiola/charts-react/webgl` | `ChartWebgl` | a WebGL2 canvas: values uploaded once, a zoom or a pan is a change of uniforms |
+| Worker | `@fragiola/charts-react/worker` | `ChartWorkerCanvas` | a canvas handed to a worker of yours, off the main thread |
+
+The main entry never imports a painter: an app that draws in SVG never downloads one. The three
+painter components take no pointer input (`pointer-events: none`), are hidden from assistive
+technology (`aria-hidden`) and fill the root. They paint when the engine's view changes, never
+through a React render.
+
+[Large data: which renderer when](/docs/guides/large-data) says which one fits which mark and
+volume.
+
+## The stack is your markup
+
+Layers stack in **document order**: what you write later is on top. There is no `z-index` prop
+anywhere. A hybrid chart is three siblings in the root:
+
+1. `Chart.Layer`: an `svg` that takes no pointer input, for the SVG parts that go *under* the
+   marks (gridlines);
+2. the painter's canvas;
+3. `Chart.Plot`: the `svg` on top, which takes the pointer and the keyboard and holds the axes,
+   the brush, the crosshair, the selection and the focus indicator.
+
+```tsx title="measurements.tsx"
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type ChartPointDatum,
+    type HoverTarget,
+} from "@fragiola/charts-react";
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+
+// the app's store: two `Float64Array`s per series
+declare const data: ChartData;
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "x", dimension: "x", scale: "linear", nice: true },
+        { id: "y", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "north", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+        { id: "south", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+    ],
+};
+
+const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+const selectedPoint = (point: ChartPointDatum) => (
+    <Chart.Point point={point} r={5} className="selected-point" />
+);
+
+const tooltipContent = (target: HoverTarget) => (
+    <span>
+        {number.format(target.x)}, {number.format(target.y)}
+    </span>
+);
+
+export function Measurements() {
+    return (
+        <Chart.Root
+            document={document}
+            data={data}
+            insets={insets}
+            className="chart"
+        >
+            {/* 1. under the marks */}
+            <Chart.Layer>
+                <Chart.Gridlines axisId="x" lineClassName="gridline" />
+                <Chart.Gridlines axisId="y" lineClassName="gridline" />
+            </Chart.Layer>
+            {/* 2. the marks */}
+            <ChartCanvas className="points" />
+            {/* 3. everything a person reads and touches */}
+            <Chart.Plot
+                aria-label="Measurements in the North and South regions"
+                aria-roledescription="scatter plot"
+            >
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.Brush className="brush" />
+                <Chart.SelectedPoints>{selectedPoint}</Chart.SelectedPoints>
+                <Chart.Crosshair>
+                    <Chart.CrosshairMarker r={5} className="marker" />
+                </Chart.Crosshair>
+                <Chart.FocusIndicator r={7} className="focus" />
+            </Chart.Plot>
+            <Chart.Tooltip className="tooltip">{tooltipContent}</Chart.Tooltip>
+        </Chart.Root>
+    );
+}
+```
+
+The canvas has no element per point to put a class on. Its look comes from CSS custom properties
+on the canvas element, set by the class you give it (`points` above): see
+[Tokens for canvas and WebGL](/docs/concepts/tokens).
+
+## Everything accessible stays in the DOM
+
+A painted pixel cannot be focused, named or read. So nothing a person interacts with is painted:
+the plot over the canvas is the chart's tab stop, hit-testing runs in the core's own index, and
+the parts that show interaction are DOM elements whatever draws the marks.
+
+| What | Part | On a canvas chart |
+| --- | --- | --- |
+| The keyboard | `Chart.Plot` | The same keys and the same commands: the focus is model state, not an element |
+| The focused series or point | `Chart.FocusIndicator` | A `rect` around the series or a `circle` on the point, over the canvas |
+| The hovered point | `Chart.Crosshair`, `Chart.Tooltip` | Found by the core's hit index, drawn in SVG and HTML |
+| The selection | `Chart.SelectedPoints` | A `Chart.Point` (or your element) per selected point, wherever the series is drawn |
+| Axes, brush, legend | `Chart.Axis`, `Chart.Brush`, `Chart.Legend` | Unchanged |
+| Announcements and the table | `Chart.LiveRegion`, `Chart.DataTable` | Unchanged: they read the data store, not the marks |
+
+`Chart.SelectedPoints` is how a painted chart shows its selection: the painter dims the series
+with no selected point (the `--charts-unselected-opacity` token), and the selected points
+themselves are elements you style with `className` and `data-*` like any part.
+
+When even an SVG crosshair is more DOM work than you want per pointer move, `ChartCrosshairCanvas`
+(from the `/canvas` entry) paints the crosshair's lines and marker on a canvas of its own, after
+the plot in the markup. It is decoration: the tooltip and the focus stay in the DOM.
+
+## What each painter draws
+
+All four draw from the same view, so the marks land on the same pixels.
+
+| Mark | SVG | `ChartCanvas` | `ChartWebgl` | `ChartWorkerCanvas` |
+| --- | --- | --- | --- | --- |
+| Line | `Chart.Line` | yes, with its curve and its dash | yes, with its curve; drawn solid | yes, with its curve and its dash |
+| Area | `Chart.Area` | yes, flat or stacked | yes, flat or stacked | yes, flat or stacked |
+| Bar | `Chart.Bars`, `Chart.Bar` | yes, edges snapped to device pixels | yes, edges snapped to device pixels | drawn by another renderer of the chart |
+| Scatter | `Chart.Points`, `Chart.Point` | yes, five shapes | yes, five shapes | yes, five shapes |
+
+A painter never draws a series wrong. What it does not draw as asked, it **reports**:
+`painter.get("unsupported")` lists those series as the view is now, each with a `reason` and
+whether it is `drawn` all the same.
+
+| Painter | `reason` | `drawn` | Meaning |
+| --- | --- | --- | --- |
+| WebGL | `"dash"` | `true` | A line or an area whose `dash` token asks for a dashed stroke: the WebGL painter draws lines solid |
+| WebGL | `"point-size"` | `false` | A scatter whose points are larger than the largest point the graphics driver draws: the series is left for another renderer |
+| Worker | `"bars"` | `false` | A bar series: the worker painter draws scatter, lines and areas, and leaves bars for another renderer |
+
+The canvas painter draws every mark of the cartesian family, so its list is always empty. On a
+page with no WebGL2, the WebGL painter draws nothing and `painter.get("paint-stats").supported` is
+`false`.
+
+## More than one renderer in a chart
+
+The painter components and `Chart.Series` take a `kind` prop: only the series of those kinds.
+That is how one chart mixes renderers, for instance bars as SVG elements under lines painted by a
+worker:
+
+```tsx title="mixed.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
+import { startWorker } from "./start-worker";
+
+const painted = ["line", "area"] as const;
+
+export function MixedLayers() {
+    return (
+        <>
+            <Chart.Layer>
+                <Chart.Series kind="bar" className="bars" />
+            </Chart.Layer>
+            <ChartWorkerCanvas kind={painted} worker={startWorker} />
+            <Chart.Plot aria-label="Orders and revenue per day">
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+        </>
+    );
+}
+```
+
+`kind` is read when the painter mounts.
+
+## The worker painter
+
+The library never constructs a `Worker`: bundlers each have their own way to build one, and the
+script is yours. You write two small things.
+
+The worker's script serves the canvas the page hands it:
+
+```ts title="paint-worker.ts"
+import { serveWorkerPainter } from "@fragiola/charts-react/worker";
+
+// the worker's own scope is the port the page posts to
+serveWorkerPainter(self);
+```
+
+And a factory starts it. `ChartWorkerCanvas` calls the factory when it mounts, and again when the
+root makes another engine (another document, model or data store): a canvas can be handed to a
+worker only once, so each engine gets a canvas and a worker of its own. It terminates the worker
+it replaces, and the last one when it unmounts:
+
+```ts title="start-worker.ts"
+export const startWorker = () =>
+    new Worker(new URL("./paint-worker.ts", import.meta.url), {
+        type: "module",
+    });
+```
+
+```tsx title="worker-chart.tsx"
+import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
+import { startWorker } from "./start-worker";
+
+export function Points() {
+    return <ChartWorkerCanvas worker={startWorker} className="points" />;
+}
+```
+
+The page posts each scatter series' values once (then only the tail of an append), and one small
+message per view change; a newer view replaces a frame that is still waiting, so a slow paint
+drops stale frames instead of queueing them. The engine, the hit-testing and the DOM layer stay
+on the main thread.
+
+Where the browser has no `OffscreenCanvas`, or the factory returns `undefined`, the canvas
+painter paints on the main thread with the same look, and `painter.get("paint-stats").mode` says
+which (`"worker"` or `"main-thread"`).
+
+## The painter, through `painterRef`
+
+Each painter component takes a `painterRef`: it receives the core painter while the canvas is
+mounted, and `null` after. A painter has the model API's verbs: `get` reads, `run` acts and never
+throws.
+
+```tsx title="painter-ref.tsx"
+import { ChartWebgl, type WebglPainter } from "@fragiola/charts-react/webgl";
+import { useRef } from "react";
+
+export function Points(props: { onLeftOut: (seriesIds: string[]) => void }) {
+    const painter = useRef<WebglPainter | null>(null);
+    return (
+        <>
+            <ChartWebgl painterRef={painter} className="points" />
+            <button
+                type="button"
+                onClick={() => {
+                    const unsupported = painter.current?.get("unsupported") ?? [];
+                    props.onLeftOut(
+                        unsupported
+                            .filter((entry) => !entry.drawn)
+                            .map((entry) => entry.seriesId),
+                    );
+                }}
+            >
+                Check the painter
+            </button>
+        </>
+    );
+}
+```
+
+| Call | Gives or does |
+| --- | --- |
+| `get("tokens")` | The resolved tokens of every series |
+| `get("paint-stats")` | What the last paints did: a report for your own diagnostics |
+| `get("unsupported")` | The series not drawn as asked (always empty on the canvas painter) |
+| `run("repaint")` | Paints now |
+| `run("refresh-tokens")` | Reads the tokens again, then paints: for a theme change the painter cannot see |
+| `run("set-paint", { paint })` | Canvas painter: switches between token mode and a paint function |
+
+<Cards>
+<Card title="Tokens for canvas and WebGL" href="/docs/concepts/tokens" description="Every custom property a painter reads, its default and the order it is looked up in." />
+<Card title="Large data: which renderer when" href="/docs/guides/large-data" description="Relative guidance per mark and volume, and picking a renderer in your own code." />
+<Card title="Painter components" href="/docs/api/painter-components" description="The props, state and attributes of each painter component." />
+</Cards>

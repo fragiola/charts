@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
     parseDash,
@@ -97,8 +99,43 @@ describe("readChartTokens", () => {
             ["a"],
         );
         expect(tokens.series.a?.lineWidth).toBe(1);
-        expect(tokens.series.a?.color).toBe("#000");
         expect(tokens.unselectedOpacity).toBe(1);
+    });
+
+    it("has no colour of its own: without a token, the canvas' `color`, as an SVG inherits it", () => {
+        expect(
+            readChartTokens(fakeStyle({ color: "rgb(1, 2, 3)" }), ["a"]).series
+                .a?.color,
+        ).toBe("rgb(1, 2, 3)");
+        // a style that says nothing (a stand-in): the keyword a canvas resolves to that `color`
+        expect(readChartTokens(fakeStyle({}), ["a"]).series.a?.color).toBe(
+            "currentColor",
+        );
+    });
+
+    it("no source file of the core holds a colour literal", () => {
+        const src = join(import.meta.dirname, "../../src");
+        const files = (dir: string): string[] =>
+            readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+                entry.isDirectory()
+                    ? files(join(dir, entry.name))
+                    : [join(dir, entry.name)],
+            );
+        const found = files(src).flatMap((file) =>
+            // the two sentinels a colour is told from a refusal with are not drawn
+            file.endsWith("normalize-color.ts")
+                ? []
+                : readFileSync(file, "utf-8")
+                      .split("\n")
+                      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+                      .filter((line) =>
+                          /["'`](#[0-9a-fA-F]{3,8}|black|white)["'`]/.test(
+                              line,
+                          ),
+                      )
+                      .map((line) => `${file}: ${line.trim()}`),
+        );
+        expect(found).toEqual([]);
     });
 
     it("reads a series' tokens by its index (from 1) when it has none by its id", () => {

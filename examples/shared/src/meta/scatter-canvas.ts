@@ -4,7 +4,7 @@ export default {
     title: "Scatter on a canvas",
     description:
         "Twenty thousand points painted on a canvas and styled by CSS custom properties, under an SVG layer for the axes, the brush, the selection and the keyboard.",
-    category: "renderers",
+    category: "data",
     order: 1,
     features: [
         "ChartCanvas",
@@ -15,4 +15,5 @@ export default {
         "useChart",
         "viewport.reset",
     ],
+    docs: "/docs/concepts/renderers-and-layers",
 } satisfies ExampleMeta;

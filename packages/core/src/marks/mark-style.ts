@@ -9,5 +9,5 @@ export interface MarkStyle {
     readonly opacity?: number;
 }
 
-/** A colour as red, green, blue and alpha bytes (0 to 255). */
+/** A colour as `[red, green, blue, alpha]`: red, green and blue 0–255, alpha 0–1. */
 export type Rgba = readonly [number, number, number, number];

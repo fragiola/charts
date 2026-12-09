@@ -73,6 +73,7 @@ import {
 import { rasterScatterLayers } from "./raster-scatter-layers.ts";
 import {
     type ChartTokens,
+    INHERITED_COLOR,
     readChartTokens,
     type SeriesTokens,
 } from "./read-chart-tokens.ts";
@@ -148,13 +149,13 @@ export interface PaintStats {
     readonly previews: number;
     /** previews that re-stamped the last exact frame's line ink instead of stretching its pixels */
     readonly restamps: number;
-    /** previews drawn from the density pyramid (big scatter, Epic E) */
+    /** previews drawn from the density pyramid (big scatter) */
     readonly pyramidFrames: number;
-    /** gesture steps that drew every point in view, exactly (big scatter, Epic F) */
+    /** gesture steps that drew every point in view, exactly (big scatter) */
     readonly exactSteps: number;
-    /** gesture steps that drew a uniform sample of the points in view (Epic F) */
+    /** gesture steps that drew a uniform sample of the points in view */
     readonly sampledSteps: number;
-    /** gesture steps taken before the scatter index was ready: Epic E's steps (Epic F) */
+    /** gesture steps taken before the scatter index was ready: the last picture moved, or a pyramid frame */
     readonly fallbackSteps: number;
     /** points the last exact or sampled step went through */
     readonly stepPoints: number;
@@ -172,7 +173,7 @@ export interface PaintStats {
     readonly blends: number;
     /** the last paint was a preview */
     readonly previewing: boolean;
-    /** an exact frame is being painted a chunk at a time (big scatter, Epic E) */
+    /** an exact frame is being painted a chunk at a time (big scatter) */
     readonly pending: boolean;
     readonly tokenReads: number;
 }
@@ -217,16 +218,23 @@ export interface CanvasPainterOptions {
      */
     readonly progressive?: number | false;
     /**
-     * The points a gesture step of a dense scatter may draw (Epic F). By default, what the steps
+     * The points a gesture step of a dense scatter may draw. By default, what the steps
      * go through in half the exact frame's per-frame budget (`CHUNK_BUDGET_MS`), as measured.
      */
     readonly stepPoints?: number;
 }
 
+const NONE_UNSUPPORTED: readonly never[] = [];
+
 /** Every `painter.get` key and its value. */
 export interface PainterGetMap {
     tokens: ChartTokens;
     "paint-stats": PaintStats;
+    /**
+     * the series it cannot draw: always empty (it draws every series of its kinds whole). Here so
+     * the three series painters answer the same keys
+     */
+    unsupported: readonly never[];
 }
 
 /**
@@ -652,7 +660,7 @@ function colorOf(
         // the canvas' own context normalizes any CSS colour it accepts, a system colour by the
         // element's scheme and the page's forced colours (`#rrggbb` or `rgba(...)`); one it keeps
         // in another space (oklch) is read back from a pixel, off the page
-        context.fillStyle = tokens.series[seriesId]?.color ?? "#000";
+        context.fillStyle = tokens.series[seriesId]?.color ?? INHERITED_COLOR;
         const normalized = context.fillStyle;
         color =
             parseCanvasColor(normalized) ??
@@ -1093,7 +1101,7 @@ export function createCanvasPainter(
     /**
      * Draws a step of the plan's view from its points, when the indexes are ready: an exact step
      * is the exact frame itself; a sampled one previews until the exact frame. Undefined when not
-     * ready (the caller falls back to Epic E's steps).
+     * ready (the caller moves the last picture, or draws a pyramid frame).
      */
     const drawStep = (
         view: ChartView,
@@ -1305,7 +1313,7 @@ export function createCanvasPainter(
     /**
      * The big-scatter path of a paint; true when it took the paint. A gesture step is drawn from
      * the points in view (`drawStep`: all of them, or a sample); before the scatter index is ready
-     * it is Epic E's step: the last picture transformed while it is close, else a pyramid frame
+     * it is a picture step: the last picture transformed while it is close, else a pyramid frame
      * (kept as the picture to move), else the last picture transformed however far. Anything else
      * starts the exact frame, a chunk at a time.
      */
@@ -1854,6 +1862,8 @@ export function createCanvasPainter(
                     );
                 case "paint-stats":
                     return stats;
+                case "unsupported":
+                    return NONE_UNSUPPORTED;
                 default:
                     return undefined;
             }

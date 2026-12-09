@@ -32,11 +32,14 @@ export interface ReduceContext {
     readonly navigation: NavigationOptions;
     /** an id no axis or series of `state` has; `undefined` when the app's `createId` gives none */
     createId(kind: "axis" | "series", state: ChartState): string | undefined;
-    /** runs one command of a batch on the working state, through the middleware chain */
+    /**
+     * runs the command at `index` of a batch on the working state, through validation and the
+     * middleware chain; a failure's path is from the batch's payload (`/commands/<index>/...`)
+     */
     runInBatch(
         command: string,
         payload: unknown,
-        path: string,
+        index: number,
         state: ChartState,
     ): Applied<unknown> | Failure;
 }
@@ -47,6 +50,14 @@ export interface CommandDefinition<C extends CommandName = CommandName> {
     readonly description: string;
     readonly payloadSchema: JsonSchema;
     readonly resultSchema: JsonSchema;
+    /**
+     * What the schema cannot say with one object at its top (a payload that is one of two
+     * forms): the issues of a payload that matches the schema. They are `invalid_payload`,
+     * answered with the schema's, before any middleware
+     */
+    payloadIssues?(
+        payload: Readonly<Record<string, unknown>>,
+    ): readonly ValidationIssue[];
     // a method, so the definition of one command is a `CommandDefinition` of any
     reduce(
         state: ChartState,

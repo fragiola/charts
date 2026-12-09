@@ -15,4 +15,5 @@ export default {
         'edge="end"',
         'scope="axis"',
     ],
+    docs: "/docs/concepts/scales-and-defaults",
 } satisfies ExampleMeta;

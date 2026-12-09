@@ -21,8 +21,8 @@ const MAX_SLICE_MS = 12;
 /**
  * An idle period shorter than this is the end of a frame the page is producing (an animation,
  * a pointer sweep): one slice, at most `FRAME_SLICE_MS`, then the next waits for the next frame,
- * so the work never takes two slices of one frame (Epic H: a hover over a 10 M point scatter
- * still warming its index dropped every other frame).
+ * so the work never takes two slices of one frame (a hover over a 10 M point scatter still
+ * warming its index dropped every other frame otherwise).
  */
 const BUSY_IDLE_MS = 20;
 const FRAME_SLICE_MS = 6;

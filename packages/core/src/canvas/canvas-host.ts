@@ -24,8 +24,9 @@ export interface CanvasHost {
     observePixelRatio(callback: () => void): () => void;
     /**
      * Calls back when the theme may have changed: an attribute of the root element (`data-theme`,
-     * `class`, `style`), or one of the media features a theme follows (`prefers-color-scheme`,
-     * `forced-colors`, `prefers-contrast`).
+     * `class`, `style`), the `data-theme` or `class` of the canvas or of one of its ancestors
+     * (the ones it has when observing starts), or one of the media features a theme follows
+     * (`prefers-color-scheme`, `forced-colors`, `prefers-contrast`).
      */
     observeTheme(callback: () => void): () => void;
     /**
@@ -120,6 +121,23 @@ export function canvasHostOf(element: Element): CanvasHost {
                 attributes: true,
                 attributeFilter: ["data-theme", "class", "style"],
             });
+            // a theme scoped to a part of the page: a class or `data-theme` on the canvas or
+            // on one of its ancestors (through a shadow root to its host). Not their `style`:
+            // a container that is dragged or resized writes it on every frame
+            for (
+                let node: Node | null = element;
+                observer && node && node !== root;
+                node =
+                    node.parentNode ??
+                    (node as Partial<ShadowRoot>).host ??
+                    null
+            ) {
+                if (node.nodeType !== 1) continue;
+                observer.observe(node, {
+                    attributes: true,
+                    attributeFilter: ["data-theme", "class"],
+                });
+            }
             const queries = THEME_MEDIA.map((media) =>
                 view.matchMedia?.(media),
             );

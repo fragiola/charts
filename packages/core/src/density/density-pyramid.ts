@@ -156,7 +156,7 @@ export interface PyramidAxis {
  * pixels at each occupied cell) from the pyramid's coarsest level whose cells are at most one
  * device pixel, each cell at its centre's pixel. Past the finest level (a zoom where a cell would
  * span more than a pixel) there is no frame: undefined, never a cell drawn larger than a point
- * (Epic F, #32). The cost is the cells in view, not the points.
+ *. The cost is the cells in view, not the points.
  */
 export function pyramidGrid(
     pyramid: DensityPyramid,

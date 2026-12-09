@@ -1,0 +1,838 @@
+---
+title: Hooks
+description: The hooks under the parts. useChart gives the model, the engine and the data, useChartSelector reads a slice of the state, the rest wire your own elements.
+---
+
+The `Chart.*` parts are built on hooks, and the hooks are exported as the lower layer. Use them
+when a part's element does not fit your markup, or when a component of yours needs something the
+chart knows: the hovered point for a readout, the zoom for a reset button, the plot's rectangle
+for a drawing of your own.
+
+Each hook subscribes to the slice it returns and to nothing else. A pointer move re-renders the
+components that read the hover; a zoom, the ones that read the view; a hidden series, the ones
+that read the series. Pick the narrowest hook for what the component shows.
+
+| hook | returns | re-renders when |
+| --- | --- | --- |
+| [`useChart`](/docs/api/hooks#usechart) | the model, the engine, the data | the root gets another chart |
+| [`useChartSelector`](/docs/api/hooks#usechartselector) | a value selected from the model's state | the selected value changes |
+| [`useChartRef`](/docs/api/hooks#usechartref) | a handle to a chart, for components outside its root | the chart mounts, is replaced or unmounts |
+| [`useChartView`](/docs/api/hooks#usechartview) | the whole computed view | every view change: a zoom frame, a resize, new data |
+| [`useChartAxis`](/docs/api/hooks#usechartaxis) | one axis' state and attributes | that axis, the plot or the direction changes |
+| [`useChartSeries`](/docs/api/hooks#usechartseries) | one series' state and attributes | that series as drawn, or its selection, changes |
+| [`useChartLegendItem`](/docs/api/hooks#usechartlegenditem) | a series' toggle: state and props | that series' descriptor or focus changes |
+| [`useChartHover`](/docs/api/hooks#usecharthover) | the pointer over the plot and the point under it | the hover changes |
+| [`useChartHoverPoints`](/docs/api/hooks#usecharthoverpoints) | every series' point at the hover's place | those points change |
+| [`useChartBrush`](/docs/api/hooks#usechartbrush) | the brush as drawn | the brush or its pixels change |
+| [`useChartGesture`](/docs/api/hooks#usechartgesture) | the gesture under way | a gesture starts or ends |
+| [`useChartEmpty`](/docs/api/hooks#usechartempty) | whether the chart has no data | the emptiness changes |
+| [`useChartSummary`](/docs/api/hooks#usechartsummary) | counts, kinds and extents | the series, the axes or the data change |
+| [`useChartLayout`](/docs/api/hooks#usechartlayout) | a layout's marks, guides and frame | the view changes |
+| [`useChartFormat`](/docs/api/hooks#usechartformat) | the root's `format` | the root gets another `format` |
+
+**Where they work.** `useChartRef` works anywhere: it is how a component outside a chart reaches
+it. `useChartSelector` works inside `Chart.Root`, and outside it with the `chart` option.
+`useChartFormat` returns `undefined` outside a root. Every other hook must be called under
+`Chart.Root` and throws outside one; `useChartSeries` also needs a `Chart.Series` around it, or a
+series as its argument.
+
+**Typed ids.** A hook that returns ids takes the app's registry as a type argument
+(`useChart<Types>()`), which types the series and axis ids of what it returns. A child cannot infer it through context: the
+argument states which registry you know the chart has. See [typed ids](/docs/concepts/typed-ids).
+
+## useChart
+
+The chart's model, engine and data, from inside `Chart.Root`. It is how a component under the
+root runs a command, asks the model a question or reaches the data store.
+
+```tsx title="show-all.tsx"
+import { useChart } from "@fragiola/charts-react";
+
+// inside Chart.Root: one undo step for the whole change
+export function ShowAll() {
+    const { model } = useChart();
+    return (
+        <button
+            type="button"
+            onClick={() => {
+                const commands = model
+                    .get("chart-state")
+                    .series.filter((series) => series.hidden)
+                    .map((series) => ({
+                        command: "series.show" as const,
+                        payload: { seriesId: series.id },
+                    }));
+                if (commands.length > 0) model.run("batch", { commands });
+            }}
+        >
+            Show all
+        </button>
+    );
+}
+```
+
+```ts
+function useChart<T extends ChartTypes = ChartTypes>(): ChartContextValue<T>
+```
+
+`ChartContextValue<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `model` | `ChartModel<T>` | the chart's model: change the chart with `model.run`, read it with `model.get` and `model.is` ([Model](/docs/api/model)) |
+| `engine` | `ChartEngine<T>` | the engine of this root: the computed view, the hover, the keymap (`engine.get`, `engine.is`), and screen actions (`engine.run`) ([Engine](/docs/api/engine)) |
+| `data` | `ChartData<T>` | the data store: the series' values (`data.get`, `data.set`, `data.append`) ([Data store](/docs/api/data-store)). With `rows`, `columns` or `table` it is the store the root keeps |
+
+`useChart` subscribes to nothing: the value is the same object until the root gets another model,
+engine or data store, so a component that only runs commands never re-renders with the chart. To
+*show* something of the model, read it with `useChartSelector`; a `model.get` during render is
+not re-read when the model changes.
+
+## useChartSelector
+
+A value selected from the model's state (`viewport`, `selection`, `series`, `brush`, ...). The
+component re-renders only when the selected value changes.
+
+```tsx title="hidden-count.tsx"
+import { type ChartState, useChartSelector } from "@fragiola/charts-react";
+
+// stable selectors, at module level
+const isZoomed = (state: ChartState) => Object.keys(state.viewport).length > 0;
+const hiddenIds = (state: ChartState) =>
+    state.series.filter((series) => series.hidden).map((series) => series.id);
+
+// the selector builds a new array each time: compare its content
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((id, index) => id === b[index]);
+
+export function Status() {
+    const zoomed = useChartSelector(isZoomed);
+    const hidden = useChartSelector(hiddenIds, { equal: sameIds });
+    return (
+        <output>
+            {zoomed ? "Zoomed. " : ""}
+            {hidden.length > 0 ? `${hidden.length} series hidden.` : ""}
+        </output>
+    );
+}
+```
+
+```ts
+function useChartSelector<V, T extends ChartTypes = ChartTypes>(
+    select: (state: ChartState<T>) => V,
+    options?: ChartSelectorOptions<V, T>,
+): V
+```
+
+With the `chart` option the result is `V | undefined`: `undefined` until that chart is mounted.
+
+`ChartSelectorOptions<V, T>`:
+
+| option | type | description |
+| --- | --- | --- |
+| `chart` | `ChartRef<T> \| ChartContextValue<T> \| null` | the chart to read, from outside its `Chart.Root`: the handle of `useChartRef`, or what it holds. Default: the enclosing `Chart.Root`'s |
+| `equal` | `(a: V, b: V) => boolean` | whether two selected values are the same (default `Object.is`): while they are, the last one is kept and the component does not re-render |
+
+`useChartSelector(select, { equal })` subscribes to a slice. It is `useSyncExternalStore` over
+`model.subscribe`, so:
+
+- `select` runs after every commit of the model, transient ones included (a drag commits on each
+  move): keep it cheap and pure;
+- the component re-renders only when `equal(previous, next)` is false. The default, `Object.is`,
+  suits primitives and the state's own objects: a commit shares every untouched part with the
+  previous state, so `state.series` is the same array until a series changes. A selector that
+  builds an array or an object on each call needs an `equal` that compares contents, or the
+  component re-renders on every commit;
+- pass a stable `select`. An inline closure works and costs one more run per render;
+- inside a root without `chart`, it reads the enclosing chart. Outside a root without `chart`, it
+  throws.
+
+The state holds what the model knows: the document, the viewport, the brush, the selection, the
+focus. The hover, the pixels and the ticks are the engine's: read them with `useChartHover`,
+`useChartView` or `useChartAxis`.
+
+## useChartRef
+
+A handle to a chart for the components outside its `Chart.Root`: a toolbar, a side panel, another
+chart. Give it to the root's `chartRef` and read the chart from wherever the handle goes. It is
+the one hook that needs no root around it.
+
+```tsx title="dashboard.tsx"
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type ChartState,
+    useChartRef,
+    useChartSelector,
+} from "@fragiola/charts-react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const isZoomed = (state: ChartState) => Object.keys(state.viewport).length > 0;
+
+export function Dashboard() {
+    const chart = useChartRef();
+    // undefined until the chart is mounted
+    const zoomed = useChartSelector(isZoomed, { chart });
+    return (
+        <>
+            <button
+                type="button"
+                disabled={!zoomed}
+                onClick={() => chart.current?.model.run("viewport.reset", {})}
+            >
+                Reset zoom
+            </button>
+            <Chart.Root chartRef={chart} document={document} data={data} className="chart">
+                <Chart.Plot aria-label="Daily output in 2025" aria-roledescription="line chart">
+                    <Chart.Series />
+                </Chart.Plot>
+            </Chart.Root>
+        </>
+    );
+}
+```
+
+```ts
+function useChartRef<T extends ChartTypes = ChartTypes>(): ChartRef<T>
+```
+
+`ChartRef<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `current` | `ChartContextValue<T> \| null` | the chart's model, engine and data; null until the chart is mounted and after it is gone |
+
+The handle is the same object for the component's life. The component that called `useChartRef`
+re-renders when the chart mounts, when it is replaced (a new `document`, `model` or `data` on the
+root) and when it unmounts, so `chart.current` read during render is current. Nothing else
+re-renders it: for the chart's state, pass the handle to `useChartSelector`.
+
+`chartRef` also takes an ordinary React ref (`useRef<ChartContextValue>(null)`, or a callback
+ref). That one fills `current` without a re-render, which is enough for an event handler.
+
+## useChartView
+
+The whole view the engine computed: the size, the plot, every axis with its ticks and every
+visible series with its geometry. No pixel is decided by a renderer, so this is what a drawing of
+your own reads.
+
+```tsx title="plot-frame.tsx"
+import { useChartView } from "@fragiola/charts-react";
+
+// inside Chart.Plot: a frame around the plot area, and the day axis' zoomed span as a note
+export function PlotFrame() {
+    const { plot, axisBy } = useChartView();
+    const day = axisBy.day;
+    return (
+        <>
+            <rect
+                x={plot.x}
+                y={plot.y}
+                width={plot.width}
+                height={plot.height}
+                fill="none"
+                className="plot-frame"
+            />
+            {day?.zoomed ? (
+                <text x={plot.x + plot.width} y={plot.y - 4} textAnchor="end">
+                    {Math.round((day.domain[1] - day.domain[0]) / 86_400_000)} days
+                </text>
+            ) : null}
+        </>
+    );
+}
+```
+
+```ts
+function useChartView<T extends ChartTypes = ChartTypes>(): ChartView<T>
+```
+
+`ChartView`, `AxisView` and `SeriesView` are described field by field on
+[Engine](/docs/api/engine). The ones a component reads most:
+
+| field | type | description |
+| --- | --- | --- |
+| `width`, `height` | `number` | the measured size of the plot's element |
+| `plot` | `PlotRect` | the plot area inside it: `x`, `y`, `width`, `height` in pixels, x from the left |
+| `direction` | `"ltr" \| "rtl"` | the reading direction |
+| `axes`, `axisBy` | `AxisView<T>[]`, by id | each axis as drawn: its scale, shown domain, ticks, `zoomed` |
+| `series` | `readonly SeriesView<T>[]` | the visible series as drawn: points in pixels, path data, bars |
+| `layout` | a layout's view | the marks of the root's `layout`, when it has one |
+
+The component re-renders on **every** view change: each frame of a zoom or a pan, a resize, an
+append. That is right for something drawn from the whole view. For one axis use `useChartAxis`,
+for one series `useChartSeries`: they re-render for their own slice.
+
+## useChartAxis
+
+An axis' state, and the `data-*` attributes of an axis part: the lower layer of `Chart.Axis`. For
+an element of yours placed by an axis: a title on its edge, a band behind a range of values.
+
+```tsx title="axis-title.tsx"
+import { useChartAxis } from "@fragiola/charts-react";
+import type { ReactNode } from "react";
+
+// inside Chart.Plot: a title centred under an x axis, in the bottom inset
+export function AxisTitle(props: { axisId: string; children: ReactNode }) {
+    const { state, props: attributes } = useChartAxis(props.axisId, "bottom");
+    return (
+        <text
+            {...attributes}
+            x={state.plot.x + state.plot.width / 2}
+            y={state.edgePosition + 28}
+            textAnchor="middle"
+            className="axis-title"
+        >
+            {props.children}
+        </text>
+    );
+}
+```
+
+```ts
+function useChartAxis<T extends ChartTypes = ChartTypes>(
+    axisId: T["axisId"],
+    edge?: AxisEdge,
+): { state: ChartAxisState<T>; props: Record<string, string> }
+```
+
+`AxisEdge` is `"top" | "bottom" | "start" | "end"`: the plot edge an axis is drawn on, physical
+for an x axis (`top`, `bottom`) and logical for a y axis (`start` is the left in LTR and the right
+in RTL). `edge` defaults to `"bottom"` for an x axis and `"start"` for a y axis.
+
+`state` is a `ChartAxisState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `axisId` | `T["axisId"]` | the axis |
+| `dimension` | `"x" \| "y"` | the axis' dimension (`"x"` while the view has no such axis) |
+| `ticks` | `readonly Tick[]` | the ticks: each a `value` and its `position` in pixels along the axis |
+| `zoomed` | `boolean` | the axis shows less than its whole extent |
+| `plot` | `PlotRect` | the plot area, so you can place things on its edge |
+| `edge` | `AxisEdge` | the edge given, or the default for the dimension |
+| `direction` | `"ltr" \| "rtl"` | the reading direction |
+| `edgePosition` | `number` | the edge's pixel: a y for `top` and `bottom`, an x for `start` and `end` |
+| `interval` | `TimeInterval \| undefined` | a time axis' tick interval (`unit`, `step`), to pick a date format |
+| `axis` | `AxisView<T> \| undefined` | the axis as the engine drew it: its scale (`axis.scale.position(value)`, `invert(pixel)`), its domain |
+
+`props` holds `data-axis-id`, `data-dimension`, `data-edge` and, while the axis is zoomed,
+`data-zoomed`: spread it on your element so the same CSS selectors match.
+
+The result is the same object while the axis, the plot and the direction are: a pointer move, a
+selection or a zoom of another axis does not re-render the component.
+
+## useChartSeries
+
+A series' state, and the `data-*` attributes of a series part: the lower layer of `Chart.Line`,
+`Chart.Area` and `Chart.Bars`. Inside the children of `Chart.Series` it reads that call's series;
+elsewhere, pass a series of the view.
+
+```tsx title="end-label.tsx"
+import { Chart, useChartSeries } from "@fragiola/charts-react";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+
+// the series' name beside its last drawn point
+function EndLabel() {
+    const { state, props } = useChartSeries();
+    const { points, length } = state.series;
+    if (length === 0) return null;
+    return (
+        <text
+            {...props}
+            x={points[(length - 1) * 2]}
+            y={points[(length - 1) * 2 + 1]}
+            dx={6}
+            dy="0.32em"
+            className="end-label"
+        >
+            {names[state.seriesId]}
+        </text>
+    );
+}
+
+// the children of Chart.Series: stable, at module level
+const drawSeries = () => (
+    <>
+        <Chart.Line className="line" />
+        <EndLabel />
+    </>
+);
+
+export function LabelledLines() {
+    return <Chart.Series>{drawSeries}</Chart.Series>;
+}
+```
+
+```ts
+function useChartSeries<T extends ChartTypes = ChartTypes>(
+    series?: SeriesView<T>,
+): { state: ChartSeriesState<T>; props: Record<string, string> }
+```
+
+`state` is a `ChartSeriesState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `series` | `SeriesView<T>` | the series as drawn: its points in pixels (`points`, interleaved x and y), its path data, its bars ([Engine](/docs/api/engine)) |
+| `seriesId` | `T["seriesId"]` | the series |
+| `seriesIndex` | `number` | its place among the document's series, from 1; hidden series count, so hiding one moves no colour |
+| `kind` | `SeriesKind` | what it draws: `"line"`, `"area"`, `"bar"`, `"scatter"`, ... |
+| `curve` | `Curve` | how its line joins its points |
+| `stacked` | `boolean` | it piles in a stack |
+| `orientation` | `BarOrientation` | which way its bars grow (`"vertical"` for the other kinds) |
+| `selected` | `boolean` | a point of this series is selected |
+
+`props` holds `data-series-id`, `data-series-index`, `data-kind`, `data-curve` (lines and areas),
+`data-orientation` (bars), `data-stacked` and `data-selected`.
+
+The result is the same object while the series as drawn and its `selected` are: the engine keeps
+an unchanged series' view the same object, so hiding another series, or a hover, does not
+re-render the component. Without a series around it or given, it throws.
+
+## useChartLegendItem
+
+A series' toggle as a hook: the lower layer of `Chart.LegendItem`, for a control that is not that
+part's `button`. It gives the state and the props of a toggle; the element, its name and its text
+are yours.
+
+```tsx title="series-chip.tsx"
+import { useChartLegendItem } from "@fragiola/charts-react";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+
+// inside Chart.Root: your own button, with the toggle's attributes and its click
+export function SeriesChip(props: { seriesId: string }) {
+    const { state, props: toggle } = useChartLegendItem(props.seriesId);
+    return (
+        <button {...toggle} type="button" className={state.hidden ? "chip chip-off" : "chip"}>
+            <span aria-hidden="true" className={`swatch swatch-${state.kind}`} />
+            {names[props.seriesId]}
+        </button>
+    );
+}
+```
+
+```ts
+function useChartLegendItem<T extends ChartTypes = ChartTypes>(
+    seriesId: T["seriesId"],
+): { state: ChartLegendItemState<T>; props: ChartLegendToggleProps }
+```
+
+`state` is a `ChartLegendItemState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the series it toggles |
+| `seriesIndex` | `number` | its place among the document's series, from 1; `0` when the document has no such series |
+| `kind` | `SeriesKind \| undefined` | what the series draws: pick the swatch from it |
+| `stack` | `string \| undefined` | the stack the series piles in; undefined when it is not stacked |
+| `hidden` | `boolean` | the series is hidden |
+| `focused` | `boolean` | the keyboard's focus in the plot is on this series itself, at the series level |
+
+`props` is a `ChartLegendToggleProps`: `data-charts-part="legend-item"`, `data-series-id`, `data-series-index`,
+`data-kind`, `data-stack`, `data-hidden`, `data-focused` (each a string), `aria-pressed` (a
+boolean, true while the series is shown) and an `onClick` that runs `series.toggle`. Spread it before your own attributes. For a
+control that is not pressed or released (a checkbox, a menu item), read `state.hidden` and run the
+command yourself with `useChart().model`.
+
+The component re-renders when one of the six state fields changes, and for no other commit.
+
+## useChartHover
+
+The pointer over the plot and the point under it, or null while the pointer is elsewhere. What
+`Chart.Crosshair` and `Chart.Tooltip` read; use it for a readout of your own.
+
+```tsx title="readout.tsx"
+import { useChartHover } from "@fragiola/charts-react";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// inside Chart.Root, beside the plot: the hovered point in a fixed place
+export function Readout() {
+    const target = useChartHover()?.target;
+    return (
+        <output className="readout">
+            {target ? `${day.format(target.x)}: ${number.format(target.y)} MWh` : ""}
+        </output>
+    );
+}
+```
+
+```ts
+function useChartHover<T extends ChartTypes = ChartTypes>(): Hover<T> | null
+```
+
+`Hover<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `x`, `y` | `number` | the pointer, in the pixels of the plot's element |
+| `target` | `HoverTarget<T> \| null` | the point under the pointer, or null when none is near enough |
+
+`HoverTarget<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the point's series |
+| `index` | `number` | the point's index in its series' data |
+| `x`, `y` | `number` | its values |
+| `px`, `py` | `number` | its pixels |
+
+The hover is engine view state, not a command: it is in no undo step and no saved document. The
+component re-renders on each pointer move over the plot, so keep it small, a leaf beside the
+chart and not the component that renders the root.
+
+## useChartHoverPoints
+
+Every visible series' point at the hover's place on its category or x axis, in the series' order;
+an empty array while nothing is hovered. The data of a tooltip that lists all the series at one
+x, as `Chart.Tooltip` with `scope="axis"` does, for a readout outside the plot.
+
+```tsx title="hover-list.tsx"
+import { useChartHoverPoints } from "@fragiola/charts-react";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// inside Chart.Root: a row per series at the pointer's place
+export function HoverList() {
+    const points = useChartHoverPoints();
+    return (
+        <dl className="hover-list">
+            {points.map((point) => (
+                <div key={point.seriesId} data-series-id={point.seriesId}>
+                    <dt>{names[point.seriesId]}</dt>
+                    <dd>{number.format(point.y)} MWh</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+```
+
+```ts
+function useChartHoverPoints<T extends ChartTypes = ChartTypes>(): readonly HoverTarget<T>[]
+```
+
+Each entry is a `HoverTarget` (the table above). `useChartHover().target` is the nearest point
+alone; this is one point per series at that place. It is re-read on a hover and on a view change.
+
+## useChartBrush
+
+The brush as drawn, or null while there is none: the region's rectangle and its ranges in pixels.
+The lower layer of `Chart.Brush` and `Chart.BrushHandle`, for brush markup of your own: a label
+of the range, a custom handle, a dimmed area outside the region.
+
+```tsx title="brush-label.tsx"
+import { useChartBrush } from "@fragiola/charts-react";
+
+const day = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" });
+
+// inside Chart.Plot: the brushed days, written over the region
+export function BrushLabel() {
+    const brush = useChartBrush();
+    const days = brush?.ranges.find((range) => range.dimension === "x");
+    if (!brush || !days) return null;
+    return (
+        <text x={brush.x + brush.width / 2} y={brush.y + 14} textAnchor="middle">
+            {day.format(days.range[0])} to {day.format(days.range[1])}
+        </text>
+    );
+}
+```
+
+```ts
+function useChartBrush<T extends ChartTypes = ChartTypes>(): ChartBrushView<T> | null
+```
+
+`ChartBrushView<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `brush` | `Brush<T>` | the model's brush: its `ranges`, one per axis |
+| `x`, `y` | `number` | the region's top-left corner, in the plot element's pixels |
+| `width`, `height` | `number` | the region's size. A dimension with no range spans the plot |
+| `ranges` | `readonly ChartBrushRange<T>[]` | the ranges that give the rectangle its sides: the first on an x axis, the first on a y axis |
+
+`ChartBrushRange<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `axisId` | `T["axisId"]` | the range's axis |
+| `dimension` | `"x" \| "y"` | the axis' dimension |
+| `range` | `readonly [number, number]` | the range in the axis' units (a band axis: band places), ascending |
+| `start` | `number` | the pixel of the range's lower value, along the axis' dimension |
+| `end` | `number` | the pixel of its higher value |
+
+It is null when the model has no brush, and when none of its ranges is on an axis of the view.
+The component re-renders when the brush changes or its pixels do (a zoom under a brush moves
+it); a view change that leaves both alone keeps the same object.
+
+## useChartGesture
+
+The gesture under way on the plot, from the engine's view state.
+
+```tsx title="gesture-hint.tsx"
+import { useChartGesture } from "@fragiola/charts-react";
+
+// inside Chart.Root: a hint while the user drags
+export function GestureHint() {
+    const { panning, brushing } = useChartGesture();
+    return (
+        <output className="hint">
+            {panning ? "Release to stop panning" : brushing ? "Release to set the range" : ""}
+        </output>
+    );
+}
+```
+
+```ts
+function useChartGesture(): ChartGesture
+```
+
+`ChartGesture`:
+
+| field | type | description |
+| --- | --- | --- |
+| `panning` | `boolean` | a pan drag is under way |
+| `brushing` | `boolean` | a brush drag on the plot, or a brush handle's drag, is under way |
+| `zooming` | `boolean` | a zoom gesture (a wheel, a pinch) is under way: `engine.is("zooming")` |
+| `pressing` | `boolean` | a layout's own drag is under way (a map's pan, a globe's turn): `engine.is("pressing")` |
+
+The component re-renders only when a gesture starts or ends, not on its moves; while nothing is
+under way the result is one frozen object. `Chart.Root` writes the same four as `data-panning`,
+`data-brushing`, `data-zooming` and `data-pressing`, which is enough for a cursor in CSS.
+
+## useChartEmpty
+
+Whether the chart has no data: no series of its document has a point in the data store. A hidden
+series' points count, so hiding every series is not an empty chart. What
+[`Chart.Empty`](/docs/api/empty) reads.
+
+```tsx title="loading-note.tsx"
+import { useChartEmpty } from "@fragiola/charts-react";
+
+// inside Chart.Root
+export function LoadingNote(props: { loading: boolean }) {
+    const empty = useChartEmpty();
+    if (!empty) return null;
+    return <p className="chart-note">{props.loading ? "Loading the readings" : "No readings yet"}</p>;
+}
+```
+
+```ts
+function useChartEmpty(): boolean
+```
+
+It subscribes to the emptiness alone. The component re-renders when the chart goes from empty to
+not empty or back, and never for an append or a replacement that keeps it: a stream of points
+renders it zero times.
+
+## useChartSummary
+
+What the chart holds, as data (`engine.get("summary")`): the series with their kinds, point
+counts and extents, and the axes. Write your own summary from it, in the element the plot's
+`aria-describedby` points at. The library never writes the sentence.
+
+```tsx title="summary.tsx"
+import { useChartSummary } from "@fragiola/charts-react";
+
+const number = new Intl.NumberFormat("en");
+
+// inside Chart.Root; give the same id to aria-describedby on Chart.Plot
+export function Summary(props: { id: string }) {
+    const { shown, points, axes } = useChartSummary();
+    const output = axes.find((axis) => axis.axisId === "output")?.extent;
+    return (
+        <p id={props.id}>
+            {shown} {shown === 1 ? "line" : "lines"}, {number.format(points)} points
+            {output ? `, between ${number.format(output[0])} and ${number.format(output[1])} MWh` : ""}.
+        </p>
+    );
+}
+```
+
+```ts
+function useChartSummary<T extends ChartTypes = ChartTypes>(): ChartSummary<T>
+```
+
+`ChartSummary<T>` (with `SeriesSummary` and `AxisSummary`, field by field on
+[Navigation](/docs/api/navigation)):
+
+| field | type | description |
+| --- | --- | --- |
+| `series` | `readonly SeriesSummary<T>[]` | every series, in the document's order: its kind, axes, `hidden`, `points` and the extents of its values |
+| `shown` | `number` | how many series are shown (not hidden) |
+| `points` | `number` | the points of the shown series, together |
+| `kinds` | `readonly SeriesKind[]` | the kinds of the shown series, each once, in order of first appearance |
+| `axes` | `readonly AxisSummary<T>[]` | every axis: its scale, its categories, and the extent of the shown series' values on it |
+
+The summary is the same object until the series, the axes or the data change, so a zoom, a pan
+or a hover does not re-render the component; hiding a series in the legend does.
+
+## useChartLayout
+
+The marks, guides and frame of the chart's layout (the `layout` of `Chart.Root`: polar,
+hierarchy, ...), or `undefined` for a cartesian chart. For elements of your own placed by the
+layout: a donut's centre slot, a label per guide.
+
+```tsx title="donut-total.tsx"
+import { useChartLayout } from "@fragiola/charts-react";
+import type { ReactNode } from "react";
+
+// inside Chart.Plot: text in the hole of a donut
+export function DonutTotal(props: { children: ReactNode }) {
+    const frame = useChartLayout()?.frame;
+    if (!frame || frame.innerRadius === 0) return null;
+    return (
+        <text x={frame.cx} y={frame.cy} textAnchor="middle" dy="0.32em" className="donut-total">
+            {props.children}
+        </text>
+    );
+}
+```
+
+```ts
+function useChartLayout(): BufferView | undefined
+```
+
+It is the engine's `view.layout`: a `BufferView`, which is a `LayoutView` with the mark buffers
+behind it (both on [Layouts and marks](/docs/api/layouts-and-marks), with `Mark`, `Guide` and
+`LayoutFrame`). The fields of the `LayoutView`:
+
+| field | type | description |
+| --- | --- | --- |
+| `marks` | `readonly Mark[]` | the marks, in drawing order (the last is on top) |
+| `guides` | `readonly Guide[]` | the layout's guides: rings, spokes, gridlines of its own |
+| `frame` | `LayoutFrame` | the space the layout drew in: `x`, `y`, `width`, `height`, and for a radial layout `cx`, `cy`, `radius`, `innerRadius` |
+| `markOf(point)` | `Mark \| undefined` | the mark of a point, if it is drawn |
+| `hit(x, y)` | `Mark \| null` | the mark under a pixel, the topmost first |
+
+It is re-read on every view change. [`Chart.Marks`](/docs/api/marks) and `Chart.Guides` are the
+parts over the same view.
+
+## useChartFormat
+
+The `format` given to `Chart.Root`, or `undefined` when it has none: what the default parts write
+values with (the ticks of a `Chart.Axis` with no children, the values of a `Chart.Tooltip` and of
+a `Chart.DataTable` with none). Read it to write a value of your own the same way the defaults
+do.
+
+```tsx title="formatted-readout.tsx"
+import { useChartAxis, useChartFormat, useChartHover } from "@fragiola/charts-react";
+
+// inside Chart.Root: the hovered value, written as the root's format writes the axis
+export function FormattedReadout(props: { axisId: string }) {
+    const format = useChartFormat();
+    const { axis } = useChartAxis(props.axisId).state;
+    const target = useChartHover()?.target;
+    if (!format || !axis || !target) return null;
+    return <output>{format.value(axis, target.y, {})}</output>;
+}
+```
+
+```ts
+function useChartFormat<T extends ChartTypes = ChartTypes>(): ChartFormat<T> | undefined
+```
+
+`ChartFormat<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `ticks` | `ChartTickFormatter<T>` | the labels of an axis' ticks: `(axis, options)` returns one entry per tick of `axis.ticks`, each with its label as `lines` |
+| `value` | `(axis: AxisView<T>, value: number, options: ChartTickFormatOptions) => string` | one value of an axis as text (a band axis: its category, from `options.categories`) |
+
+The main entry formats nothing itself. `chartFormat()` of
+[`@fragiola/charts-react/format`](/docs/api/format) is a `ChartFormat` made of `Intl` in the
+locale you give, and an app may write its own: any object with these two functions. The value
+comes from context, so it changes only when the root is given another `format`: create it once,
+at module level.
+
+## typedChart
+
+The `Chart` parts typed by your registry, bound once. Every part and hook takes the registry as a
+type argument (`<Chart.Axis<Types> axisId="time" />`); `typedChart<Types>()` returns the same
+namespace with the argument already given, so every `seriesId` and `axisId` is checked without
+writing it at each part.
+
+```tsx title="typed-chart.tsx"
+import { type ChartTypes, typedChart } from "@fragiola/charts-react";
+
+export interface Types extends ChartTypes {
+    seriesId: "revenue" | "cost";
+    axisId: "time" | "amount";
+}
+
+export const Chart = typedChart<Types>();
+```
+
+```tsx title="typed-usage.tsx"
+import { Chart } from "./typed-chart";
+
+export function Parts() {
+    return (
+        <>
+            <Chart.Axis axisId="time" />
+            <Chart.Gridlines axisId="amount" />
+            <Chart.LegendItem seriesId="revenue">Revenue</Chart.LegendItem>
+        </>
+    );
+}
+```
+
+A typo, `seriesId="revenu"`, is a compile error.
+
+```ts
+function typedChart<T extends ChartTypes>(): TypedChart<T>
+```
+
+Nothing is wrapped: `typedChart<Types>().Series` and `Chart.Series` are one function, so the two
+namespaces mix freely and the typed one costs nothing at run time. `TypedChart<T>` has every part
+of `Chart`, each with its props bound to `T`:
+
+| member | props | page |
+| --- | --- | --- |
+| `Root` | `ChartRootProps<T>` | [Chart.Root](/docs/api/root) |
+| `Plot` | `ChartPlotProps` | [Chart.Plot](/docs/api/plot) |
+| `Layer` | `ChartLayerProps` | [Chart.Plot](/docs/api/plot) |
+| `Series` | `ChartSeriesProps<T>` | [Series](/docs/api/series) |
+| `Line` | `ChartLineProps<T>` | [Series](/docs/api/series) |
+| `Area` | `ChartAreaProps<T>` | [Series](/docs/api/series) |
+| `Bars` | `ChartBarsProps<T>` | [Series](/docs/api/series) |
+| `Bar` | `ChartBarProps<T>` | [Series](/docs/api/series) |
+| `Points` | `ChartPointsProps<T>` | [Series](/docs/api/series) |
+| `Point` | `ChartPointProps<T>` | [Series](/docs/api/series) |
+| `SelectedPoints` | `ChartSelectedPointsProps<T>` | [Series](/docs/api/series) |
+| `Axis` | `ChartAxisProps<T>` | [Axis](/docs/api/axis) |
+| `AxisLine` | `ChartAxisLineProps<T>` | [Axis](/docs/api/axis) |
+| `AxisTicks` | `ChartAxisTicksProps<T>` | [Axis](/docs/api/axis) |
+| `AxisTick` | `ChartAxisTickProps<T>` | [Axis](/docs/api/axis) |
+| `AxisTickMark` | `ChartAxisTickMarkProps<T>` | [Axis](/docs/api/axis) |
+| `AxisTickLabel` | `ChartAxisTickLabelProps<T>` | [Axis](/docs/api/axis) |
+| `Gridlines` | `ChartGridlinesProps<T>` | [Axis](/docs/api/axis) |
+| `Crosshair` | `ChartCrosshairProps<T>` | [Chart.Crosshair](/docs/api/crosshair) |
+| `CrosshairLine` | `ChartCrosshairLineProps<T>` | [Chart.Crosshair](/docs/api/crosshair) |
+| `CrosshairMarker` | `ChartCrosshairMarkerProps<T>` | [Chart.Crosshair](/docs/api/crosshair) |
+| `Tooltip` | `ChartTooltipProps<T>` | [Chart.Tooltip](/docs/api/tooltip) |
+| `Brush` | `ChartBrushProps<T>` | [Chart.Brush](/docs/api/brush) |
+| `BrushHandle` | `ChartBrushHandleProps<T>` | [Chart.Brush](/docs/api/brush) |
+| `Legend` | `ChartLegendProps<T>` | [Chart.Legend](/docs/api/legend) |
+| `LegendItem` | `ChartLegendItemProps<T>` | [Chart.Legend](/docs/api/legend) |
+| `Empty` | `ChartEmptyProps` | [Chart.Empty](/docs/api/empty) |
+| `FocusIndicator` | `ChartFocusIndicatorProps<T>` | [Focus indicator and live region](/docs/api/keyboard-parts) |
+| `LiveRegion` | `ChartLiveRegionProps` | [Focus indicator and live region](/docs/api/keyboard-parts) |
+| `DataTable` | `ChartDataTableProps<T>` | [Chart.DataTable](/docs/api/data-table) |
+| `DataTableHeader` | `ChartDataTableHeaderProps<T>` | [Chart.DataTable](/docs/api/data-table) |
+| `DataTableSort` | `ChartDataTableSortProps<T>` | [Chart.DataTable](/docs/api/data-table) |
+| `Marks` | `ChartMarksProps<T>` | [Marks and guides](/docs/api/marks) |
+| `Mark` | `ChartMarkProps` | [Marks and guides](/docs/api/marks) |
+| `Guides` | `ChartGuidesProps` | [Marks and guides](/docs/api/marks) |
+| `Guide` | `ChartGuideProps` | [Marks and guides](/docs/api/marks) |
+
+The hooks take the same registry as their type argument: `useChart<Types>()`,
+`useChartLegendItem<Types>("revenue")`, `useChartAxis<Types>("time")`.

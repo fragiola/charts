@@ -14,17 +14,44 @@
 // - every example is linked (`/examples/<id>`) or embedded (`<Example id="<id>"`) from a page,
 //   and an example's `docs` link is a page.
 //
-// What it does not check yet is the other direction, the reference's coverage: that every export,
-// every part's props and state, every hook's fields, every `get` and `is` key and every command
-// has its page and its row. That rule comes with the API pages themselves (Epic #25, Issue #23),
-// from Pivot Table's `site/tests/docs-reference.test.ts`; it is recorded below as a `todo`, not
-// faked with pages that do not exist.
+// And the other direction, the reference's coverage (the API pages, `site/docs/api`):
+//
+// - every name every entry of both packages exports (the main one, `/canvas`, `/webgl`, `/worker`,
+//   `/format`), read from the entries themselves, is named on an API page;
+// - every part of the `Chart` namespace and every painter component has its section
+//   (`## Chart.Line`), with a row for each of its props and each field of its state, and its page
+//   names its `data-charts-part` and every `data-*` attribute its source writes;
+// - every hook has its section, and every field of every interface the React package exports is
+//   a row of a page that names the interface;
+// - the core's registries are whole: every `get` and `is` key and member of the model, every
+//   key, action and member of the engine and of the painters, every error code, every command,
+//   every key action, every announcement kind, every token, and every field of the types listed
+//   in `CORE_TYPES` below.
+//
+// The lists are read from the sources (site/reference.ts), never written here: a new export, prop
+// or key fails this test until a page documents it.
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { exportedNames, specifierNames } from "../../scripts/exported-names.ts";
 import { readPages } from "../contract.ts";
+import {
+    attributesOf,
+    coreExports,
+    declarationOf,
+    ENTRIES as ENTRY_NAMES,
+    entryComponents,
+    fieldsOf,
+    literalsOf,
+    mentions,
+    parts,
+    reactExports,
+    sectionOf,
+    sourceFiles,
+    stateTypeOf,
+    tableRowNames,
+} from "../reference.ts";
 import { DOCS_DIR } from "../sources.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -57,6 +84,12 @@ function entryNames(entry: string, coreEntry: string): Set<string> {
 const CORE = new Set(exportedNames(read(join(CORE_SRC, "index.ts"))));
 const ENTRIES: Record<string, Set<string>> = {
     "@fragiola/charts": CORE,
+    ...Object.fromEntries(
+        ["canvas", "webgl", "worker", "format"].map((entry) => [
+            `@fragiola/charts/${entry}`,
+            new Set(exportedNames(read(join(CORE_SRC, `${entry}.ts`)))),
+        ]),
+    ),
     "@fragiola/charts-react": entryNames("index.ts", "index.ts"),
     "@fragiola/charts-react/canvas": entryNames("canvas.ts", "canvas.ts"),
     "@fragiola/charts-react/webgl": entryNames("webgl.ts", "webgl.ts"),
@@ -78,7 +111,9 @@ const COMMANDS = new Set(
     ].map(([, name]) => name ?? ""),
 );
 const REACT_SOURCES = sourcesOf(REACT_SRC);
-const TOKENS = read(join(CORE_SRC, "canvas/read-chart-tokens.ts"));
+const TOKENS =
+    read(join(CORE_SRC, "canvas/read-chart-tokens.ts")) +
+    read(join(CORE_SRC, "canvas/create-crosshair-painter.ts"));
 
 const pages = readPages(DOCS_DIR);
 const all = [...pages].map(([path, source]) => ({ path, source }));
@@ -149,10 +184,12 @@ describe("what the pages name", () => {
     });
 
     it("every command is in the core's catalogue", () => {
+        // a quoted name is a command a snippet runs or a page tells the reader to run; a file
+        // title (`"chart.tsx"`) is not one
         const commands = named(
-            /[`"]((?:series|viewport|brush|selection|point)\.[a-z]+)[`"]/g,
-        );
-        expect(commands.length).toBeGreaterThan(2);
+            /"((?:chart|axis|series|viewport|brush|selection|point|points|focus)\.[a-z]+)"/g,
+        ).filter(({ name }) => !/\.(tsx?|css|json|mdx?|html|js)$/.test(name));
+        expect(commands.length).toBeGreaterThan(20);
         for (const { path, name } of commands) {
             expect(COMMANDS.has(name), `${path}: ${name}`).toBe(true);
         }
@@ -171,27 +208,443 @@ describe("what the pages name", () => {
     });
 
     it("every --charts-* token is one the canvas painter reads", () => {
-        const tokens = named(/`--charts-(?:series-<id>-)?([a-z-]+)`/g);
+        const tokens = named(/`--charts-(?:series-<(?:id|n)>-)?([a-z-]+)`/g);
         expect(tokens.length).toBeGreaterThan(2);
         for (const { path, name } of tokens) {
             expect(
-                TOKENS.includes(`"${name}"`),
+                TOKENS.includes(`"${name}"`) ||
+                    TOKENS.includes(`--charts-${name}\``),
                 `${path}: --charts-${name}`,
             ).toBe(true);
         }
     });
 });
 
-describe("the reference's coverage", () => {
-    it.todo(
-        "names every export of @fragiola/charts-react and its painter entries on an api page (Epic #25)",
+const api = all.filter(({ path }) => path.startsWith("api/"));
+const apiSource = api.map(({ source }) => source).join("\n");
+const pageOf = (slug: string) => pages.get(`api/${slug}`) ?? "";
+
+/** The API page that has a section titled `title`, with the section. */
+function sectionOn(
+    title: string,
+): { path: string; source: string; section: string } | undefined {
+    for (const { path, source } of api) {
+        const section = sectionOf(source, title);
+        if (section !== undefined) return { path, source, section };
+    }
+    return undefined;
+}
+
+/** `key` is a row of the page, or named in it as a quoted key: `` `"chart-json"` ``. */
+const hasKey = (mdx: string, key: string) =>
+    tableRowNames(mdx).has(key) || mdx.includes(`\`"${key}"\``);
+
+/**
+ * The core types whose every field is a row of the named API page. The React package's exported
+ * interfaces need no list (all of them are checked); the core exports some three hundred names,
+ * and these are the ones an app writes or reads field by field. Add to it with a page; never
+ * take from it.
+ */
+const CORE_TYPES: Record<string, readonly string[]> = {
+    model: [
+        "ChartModelOptions",
+        "ChartModel",
+        "RunOptions",
+        "CommandInfo",
+        "ChartState",
+        "ChartTypes",
+    ],
+    "command-bus": [
+        "CommandError",
+        "CommandEnvelope",
+        "CommandEventBase",
+        "CommandContextBase",
+        "ChartInteraction",
+    ],
+    "json-document": [
+        "ChartDocument",
+        "AxisJson",
+        "SeriesJson",
+        "PointRef",
+        "Brush",
+        "ValidationIssue",
+    ],
+    "data-store": [
+        "ChartData",
+        "ChartDataOptions",
+        "SetOptions",
+        "AppendResult",
+        "StoredSeries",
+        "SeriesInput",
+        "PointInput",
+        "DataChange",
+    ],
+    "tables-and-inference": [
+        "ChartSpec",
+        "SeriesSpec",
+        "DataTable",
+        "DataTableOptions",
+        "DataColumn",
+    ],
+    engine: [
+        "ChartEngineOptions",
+        "ChartEngine",
+        "EngineAdapter",
+        "ChartView",
+        "AxisView",
+        "SeriesView",
+        "Tick",
+        "Hover",
+        "Insets",
+        "PlotRect",
+        "ViewStats",
+        "ChartHost",
+        "HoverTarget",
+        "FocusTarget",
+        "SeriesFocusTarget",
+        "BrushHandle",
+    ],
+    navigation: [
+        "NavigationOptions",
+        "KeymapEntry",
+        "KeyPress",
+        "ChartSummary",
+        "SeriesSummary",
+        "AxisSummary",
+        "AnnouncedSeriesData",
+    ],
+    format: [
+        "FormatOptions",
+        "AxisTickOptions",
+        "AxisTickLabel",
+        "AxisValueOptions",
+        "NumberTickOptions",
+        "TimeTickLabel",
+        "NumberFormatOptions",
+        "DateFormatOptions",
+    ],
+    painters: [
+        "CanvasPainterOptions",
+        "CrosshairPainterOptions",
+        "WebglPainterOptions",
+        "WorkerPainterOptions",
+        "ServeWorkerPainterOptions",
+        "SeriesTokens",
+        "CrosshairTokens",
+        "PaintState",
+        "PaintMark",
+        "ChartTokens",
+        "MarkStyle",
+        "MarksPainterOptions",
+        "MarksWebglPainterOptions",
+        "WebglUnsupported",
+    ],
+    "scales-and-ticks": [
+        "LinearScaleOptions",
+        "LogScaleOptions",
+        "TimeScaleOptions",
+        "BandScaleOptions",
+        "StackOptions",
+        "LinearScale",
+        "LogScale",
+        "TimeScale",
+        "BandScale",
+        "TimeTicks",
+        "TimeInterval",
+        "StackedColumn",
+        "SeriesStack",
+        "SeriesStacks",
+        "Downsampled",
+        "MinMaxIndex",
+    ],
+    "geometry-and-hit": [
+        "TooltipPlacementOptions",
+        "TooltipPlacement",
+        "BarRect",
+        "Hit",
+        "DownsampleOptions",
+        "BarRectsOptions",
+        "ScatterIndex",
+        "BufferIndex",
+    ],
+    table: [
+        "SeriesJoin",
+        "RowOrder",
+        "RowWindowOptions",
+        "RowWindow",
+        "TableColumn",
+        "RowOrderBy",
+    ],
+    "layouts-and-marks": [
+        "ChartLayout",
+        "BufferLayout",
+        "LayoutInput",
+        "LayoutKeyContext",
+        "LayoutPress",
+        "LayoutView",
+        "Mark",
+        "MarkBuffers",
+        "MarkBuffersBuilder",
+        "BufferView",
+        "BufferViewOptions",
+        "AxisTransform",
+        "CoordinateSystem",
+        "DensityGrid",
+    ],
+};
+
+describe("the reference's coverage: every export", () => {
+    it("reads the entries", () => {
+        expect(coreExports("").length).toBeGreaterThan(200);
+        expect(reactExports("").length).toBeGreaterThan(80);
+        expect(reactExports("canvas")).toContain("ChartCanvas");
+        expect(coreExports("worker")).toContain("serveWorkerPainter");
+        expect(parts().length).toBeGreaterThan(30);
+        expect(api.length).toBeGreaterThan(15);
+    });
+
+    it.each(
+        ENTRY_NAMES.map((entry) => [entry || "the main entry", entry] as const),
+    )(
+        "names every export of @fragiola/charts and @fragiola/charts-react (%s) on an API page",
+        (_label, entry) => {
+            const names = [
+                ...coreExports(entry),
+                ...reactExports(entry),
+            ].filter((name) => name !== "Chart");
+            expect(names.length).toBeGreaterThan(5);
+            expect(
+                names.filter((name) => !mentions(apiSource, name)),
+                "exports no API page names",
+            ).toEqual([]);
+        },
     );
-    it.todo(
-        "gives every Chart part its page, its exact Props table, its state and its part name (Epic #25)",
+});
+
+describe("the reference's coverage: the parts", () => {
+    const components = [...parts(), ...entryComponents()];
+    const titleOf = (part: { name: string; component: string }) =>
+        part.name === part.component ? part.name : `Chart.${part.name}`;
+
+    it("documents the props every part takes once, on the root's page", () => {
+        expect(declarationOf("PartProps")?.fields).toEqual([
+            "render",
+            "className",
+            "style",
+            "ref",
+        ]);
+        const common = sectionOf(pageOf("root"), "Common props") ?? "";
+        for (const field of ["render", "className", "style", "ref"]) {
+            expect(tableRowNames(common).has(field), field).toBe(true);
+        }
+    });
+
+    it.each(components.map((part) => [titleOf(part), part] as const))(
+        "%s has its section, with every prop and every field of its state",
+        (title, part) => {
+            const found = sectionOn(title);
+            expect(
+                found,
+                `a "## ${title}" section on an API page`,
+            ).toBeDefined();
+            if (!found) return;
+            const rows = tableRowNames(found.section);
+            for (const prop of fieldsOf(`${part.component}Props`, part.file)) {
+                expect(rows.has(prop), `${title}: the prop ${prop}`).toBe(true);
+            }
+            const state = stateTypeOf(part);
+            if (state !== undefined) {
+                // its own table, or the name of a state documented on another page (`ChartSeriesState`)
+                const fields = fieldsOf(state, part.file);
+                const own = fields.every((field) => rows.has(field));
+                expect(
+                    own || mentions(found.section, state),
+                    `${title}: its state, ${state} (${fields.join(", ")})`,
+                ).toBe(true);
+            }
+            if (
+                declarationOf(`${part.component}Props`, part.file)?.bases.some(
+                    (base) => /PartProps$/.test(base),
+                ) &&
+                found.path !== "api/root"
+            ) {
+                expect(
+                    found.source,
+                    `${found.path} links the common props`,
+                ).toContain("/docs/api/root#common-props");
+            }
+        },
     );
-    it.todo(
-        "gives every hook its section, and every get and is key, model member and command its row (Epic #25)",
+
+    it.each(components.map((part) => [titleOf(part), part] as const))(
+        "%s: its page names its part and every data-* attribute it writes",
+        (title, part) => {
+            const page = sectionOn(title)?.source ?? "";
+            const { attributes, partNames } = attributesOf(part.file);
+            for (const name of partNames) {
+                expect(
+                    page.includes(`"${name}"`) || page.includes(`\`${name}\``),
+                    `${title}: data-charts-part="${name}"`,
+                ).toBe(true);
+            }
+            for (const attribute of attributes) {
+                expect(
+                    page.includes(`\`data-${attribute}`),
+                    `${title}: data-${attribute}`,
+                ).toBe(true);
+            }
+        },
     );
+
+    it("names every data-charts-part the package renders on an API page", () => {
+        const names = new Set(
+            sourceFiles(REACT_SRC).flatMap(
+                (file) => attributesOf(file).partNames,
+            ),
+        );
+        expect(names.size).toBeGreaterThan(40);
+        expect(
+            [...names].filter(
+                (name) =>
+                    !apiSource.includes(`"${name}"`) &&
+                    !apiSource.includes(`\`${name}\``),
+            ),
+        ).toEqual([]);
+    });
+});
+
+describe("the reference's coverage: hooks and types of the React package", () => {
+    const own = ENTRY_NAMES.flatMap((entry) => reactExports(entry));
+
+    it("gives every hook its section", () => {
+        const hooks = own.filter((name) => /^use[A-Z]/.test(name));
+        expect(hooks.length).toBeGreaterThan(12);
+        for (const hook of hooks) {
+            expect(sectionOn(hook), `a "## ${hook}" section`).toBeDefined();
+        }
+    });
+
+    it("has a row for every field of every interface it exports", () => {
+        let checked = 0;
+        for (const name of own) {
+            if (/Props$/.test(name) || !declarationOf(name)) continue;
+            const fields = fieldsOf(name);
+            if (fields.length === 0) continue;
+            const homes = api.filter(({ source }) => mentions(source, name));
+            const rows = new Set(
+                homes.flatMap(({ source }) => [...tableRowNames(source)]),
+            );
+            for (const field of fields) {
+                checked++;
+                expect(rows.has(field), `${name}.${field}`).toBe(true);
+            }
+        }
+        expect(checked).toBeGreaterThan(120);
+    });
+});
+
+describe("the reference's coverage: the core's registries", () => {
+    it.each(
+        Object.entries(CORE_TYPES).flatMap(([slug, names]) =>
+            names.map((name) => [name, slug] as const),
+        ),
+    )("%s: every field is a row of api/%s", (name, slug) => {
+        const fields = fieldsOf(name);
+        expect(fields.length, `${name} is declared`).toBeGreaterThan(0);
+        const mdx = pageOf(slug);
+        expect(mentions(mdx, name), `api/${slug} names ${name}`).toBe(true);
+        const rows = tableRowNames(mdx);
+        expect(fields.filter((field) => !rows.has(field))).toEqual([]);
+    });
+
+    it("lists every get and is key of the model", () => {
+        const keys = [...fieldsOf("ChartGetMap"), ...fieldsOf("ChartIsMap")];
+        expect(keys.length).toBeGreaterThan(18);
+        expect(keys.filter((key) => !hasKey(pageOf("model"), key))).toEqual([]);
+    });
+
+    it("lists every get key, action and is key of the engine", () => {
+        const keys = [
+            ...fieldsOf("EngineGetMap"),
+            ...fieldsOf("EngineActionMap"),
+            ...literalsOf("EngineIsKey"),
+        ];
+        expect(keys.length).toBeGreaterThan(20);
+        expect(keys.filter((key) => !hasKey(pageOf("engine"), key))).toEqual(
+            [],
+        );
+    });
+
+    it("lists every get key and action of the painters", () => {
+        const keys = [
+            "PainterGetMap",
+            "PainterActionMap",
+            "CrosshairPainterGetMap",
+            "WebglPainterGetMap",
+            "WebglPainterActionMap",
+            "WorkerPainterGetMap",
+            "WorkerPainterActionMap",
+        ].flatMap((name) => {
+            const fields = fieldsOf(name);
+            expect(fields.length, name).toBeGreaterThan(0);
+            return fields;
+        });
+        expect(keys.filter((key) => !hasKey(pageOf("painters"), key))).toEqual(
+            [],
+        );
+    });
+
+    it("lists every error code of a command", () => {
+        const codes = literalsOf("CommandErrorCode");
+        expect(codes.length).toBeGreaterThan(4);
+        for (const code of codes) {
+            expect(pageOf("command-bus"), code).toContain(`\`${code}\``);
+        }
+    });
+
+    it("has a section for every command of the catalogue", () => {
+        expect(COMMANDS.size).toBeGreaterThan(30);
+        for (const command of COMMANDS) {
+            expect(pageOf("commands"), command).toContain(`### \`${command}\``);
+        }
+    });
+
+    it("lists every key action and every announcement kind", () => {
+        const mdx = pageOf("navigation");
+        const actions = literalsOf("KeyAction");
+        expect(actions.length).toBeGreaterThan(15);
+        expect(actions.filter((action) => !hasKey(mdx, action))).toEqual([]);
+        const kinds = new Set(
+            [
+                ...read(join(CORE_SRC, "keyboard/announcement.ts")).matchAll(
+                    /^\s+readonly kind: "([a-z-]+)";/gm,
+                ),
+            ].map(([, kind]) => kind ?? ""),
+        );
+        expect(kinds.size).toBeGreaterThan(5);
+        expect([...kinds].filter((kind) => !hasKey(mdx, kind))).toEqual([]);
+    });
+
+    it("lists every token a painter reads on the tokens page", () => {
+        const mdx = pages.get("concepts/tokens") ?? "";
+        const series = fieldsOf("SeriesTokens").map((field) =>
+            field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`),
+        );
+        expect(series.length).toBeGreaterThan(6);
+        for (const token of series) {
+            expect(mdx, token).toContain(`\`--charts-${token}\``);
+        }
+        expect(mdx).toContain("`--charts-unselected-opacity`");
+        const crosshair = [
+            ...read(
+                join(CORE_SRC, "canvas/create-crosshair-painter.ts"),
+            ).matchAll(/`(--charts-crosshair-[a-z-]+)`/g),
+        ].map(([, token]) => token ?? "");
+        expect(crosshair.length).toBeGreaterThan(5);
+        for (const token of new Set(crosshair)) {
+            expect(mdx, token).toContain(`\`${token}\``);
+        }
+    });
 });
 
 describe("the examples", () => {
@@ -203,7 +656,7 @@ describe("the examples", () => {
     const sources = [...pages.values()];
 
     it("links or embeds every example from a docs page", () => {
-        expect(ids.length).toBe(14);
+        expect(ids.length).toBe(31);
         for (const id of ids) {
             expect(
                 sources.some(

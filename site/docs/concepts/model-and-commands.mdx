@@ -1,0 +1,351 @@
+---
+title: The model and commands
+description: A chart's state is a JSON document changed only by commands. Five verbs, results that never throw, middleware, events, and a chart built by commands alone.
+---
+
+The model holds what a chart is and what a person did to it: its axes and series, and the zoom,
+the brush, the selection, the keyboard focus and the hidden series. All of it is one plain, frozen,
+JSON-shaped state, and **every change is a command** with a name and a payload. A click, a key, a
+script, a server message and an assistant's tool call all go through the same door, so they can
+all be checked, logged, refused and replayed the same way. The model holds no values (those are in
+the [data store](/docs/concepts/data-outside-the-model)) and keeps no policy: undo, persistence
+and URL state are your code over the commands.
+
+## The document and the state
+
+A model is created from a **document**: `version: 1`, the axes, the series, and optionally the
+interaction state to start with. `createChartModel` throws a `ChartValidationError` for a document
+that is not valid (`validateChart` returns the issues instead); nothing after that throws on bad
+input.
+
+```ts title="model.ts"
+import { type ChartDocument, createChartModel } from "@fragiola/charts";
+
+export const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "time", timeZone: "UTC", extent: [0, 1000] },
+        { id: "output", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" },
+        { id: "wind", kind: "line", xAxisId: "day", yAxisId: "output" },
+    ],
+};
+
+/** A new model of the document: each example below starts from its own. */
+export const createModel = () => createChartModel(document);
+```
+
+The state is the document with every optional field filled in. `model.get("chart-state")` is the
+committed state itself (the same object while nothing changes: compare it by identity), and
+`model.get("chart-json")` is a copy to save. Loading that copy gives the same chart back.
+
+## The five verbs
+
+| Verb | Does | Returns |
+| --- | --- | --- |
+| `run(command, payload)` | Runs a command: the only way the state changes | A result |
+| `can(command, payload, options?)` | Asks whether `run` would apply, changing nothing | A boolean |
+| `check(command, payload, options?)` | A dry run: what `run` would return, with the reason when it would not apply | A result |
+| `get(key, payload?)` | Reads a value: `"viewport"`, `"selection"`, `"focus"`, `"series-by"`, … | The value |
+| `is(key, payload?)` | Asks a yes-or-no question: `"series-hidden"`, `"axis-zoomed"`, `"point-selected"`, … | A boolean |
+
+The verbs are bound, so `const { run, get } = model` works. Commands are named
+`<entity>.<verb>` and keys are kebab-case nouns.
+
+```ts title="verbs.ts"
+import { createModel } from "./model";
+
+const model = createModel();
+
+// run: the result carries the command's value
+const zoomed = model.run("viewport.zoom", { axisId: "day", domain: [200, 400] });
+if (!zoomed.ok) throw new Error(zoomed.error.message);
+zoomed.value; // { axisId: "day", domain: [200, 400] }
+
+// get and is: read what the command changed
+model.get("viewport"); // { day: [200, 400] }
+model.is("axis-zoomed", { axisId: "day" }); // true
+model.is("series-hidden", { seriesId: "wind" }); // false
+
+// can: enable a button without running anything
+const canHide = model.can("series.hide", { seriesId: "wind" });
+
+// check: the same answer run would give, and the state is untouched
+const panned = model.check("viewport.pan", { axisId: "day", by: 100 });
+if (!panned.ok || panned.value.domain?.[0] !== 300) throw new Error("a dry run");
+if (model.get("viewport").day?.[0] !== 200 || !canHide) throw new Error("nothing moved");
+```
+
+`can` and `check` run the same rules and the same middleware as `run`, so the answer is the one
+`run` would give.
+
+## Results never throw
+
+Every command returns `{ ok: true, value }` or `{ ok: false, error }`. A wrong id, a malformed
+payload and a rule of the chart are all answers, never exceptions, so the calling code has one
+path to handle.
+
+| `error` field | Holds |
+| --- | --- |
+| `code` | `"unknown_command"`, `"invalid_payload"`, `"not_found"`, `"refused"`, `"vetoed"` or `"middleware_error"` |
+| `message` | A sentence for a developer or an assistant: which rule, which id |
+| `path` | The JSON Pointer of the field at fault, when there is one: from the payload for `run`, `can` and `check` (`"/axisId"`), from the envelope for `dispatch` (`"/payload/axisId"`) |
+| `issues` | Every validation issue, each with its own `path` and `message`, when a schema or the document's rules failed |
+
+```ts title="errors.ts"
+import { createModel } from "./model";
+
+const model = createModel();
+
+// a name the chart does not have
+const missing = model.check("series.hide", { seriesId: "hydro" });
+if (missing.ok || missing.error.code !== "not_found") throw new Error("not_found");
+missing.error.message; // 'No series "hydro"'
+missing.error.path; // "/seriesId"
+
+// a rule of the chart: the message says which
+const backwards = model.check("viewport.zoom", { axisId: "day", domain: [400, 200] });
+if (backwards.ok || backwards.error.code !== "refused") throw new Error("refused");
+backwards.error.message; // "The domain must be ascending and not empty"
+
+// an edit whose result would not load: the document's own issues
+const wrongAxis = model.check("series.set", { seriesId: "solar", yAxisId: "day" });
+if (wrongAxis.ok || !wrongAxis.error.issues?.length) throw new Error("issues");
+wrongAxis.error.issues[0]?.path; // "/series/0/yAxisId"
+```
+
+`check` is how an interface explains itself: a disabled control can show `error.message`, and an
+assistant that was refused reads why and tries something else.
+
+## dispatch for untrusted JSON
+
+`run` is typed: the compiler checks the command's name and payload. `dispatch` takes `unknown`: an
+envelope `{ command, payload }` from a stored view, a server message or a tool call. It validates
+the envelope and the payload against the command's JSON Schema before anything runs.
+
+```ts title="dispatch.ts"
+import { createModel } from "./model";
+
+const model = createModel();
+
+// as it arrived over the wire
+const message: unknown = JSON.parse(
+    '{ "command": "series.hide", "payload": { "seriesId": "wind" } }',
+);
+const hidden = model.dispatch(message);
+if (!hidden.ok) throw new Error(hidden.error.message);
+
+// bad input is answered, never thrown
+const unknown = model.dispatch({ command: "legend.open" });
+if (unknown.ok || unknown.error.code !== "unknown_command") throw new Error("unknown");
+
+const malformed = model.dispatch({ command: "series.hide", payload: { seriesId: 3 } });
+if (malformed.ok || malformed.error.code !== "invalid_payload") throw new Error("invalid");
+malformed.error.path; // "/payload/seriesId": `dispatch` points into the envelope
+malformed.error.message; // "/payload/seriesId must be a string"
+```
+
+An envelope with no `payload` runs the command with an empty one; `null` is not a payload. An
+envelope may also carry `transient: true`.
+
+## Middleware
+
+`model.use(middleware)` puts a function around every command, `can` and `check` included. It
+receives a context and `next`, and returns a result: call `next()` to let the command through,
+return `veto(message)` to refuse it, or assign a new `context.payload` first. The payload a
+middleware receives already matches the command's schema, and one it replaces is validated
+again before the command runs.
+
+| `context` field | Holds |
+| --- | --- |
+| `command`, `payload` | The command; checking `command` narrows `payload` |
+| `state`, `get` | The state the command applies to, and the model's `get` over it |
+| `meta` | Free-form data the caller passed (`run(…, { meta })`): who is asking |
+| `transient` | A step of a continuous gesture |
+| `dryRun` | `true` for `can` and `check`: do nothing that has an effect |
+
+```ts title="middleware.ts"
+import { type Middleware, veto } from "@fragiola/charts";
+import { createModel } from "./model";
+
+const model = createModel();
+const log: string[] = [];
+
+// only the app itself edits the series; anyone may zoom, select or hide
+const EDITS = new Set(["series.add", "series.set", "series.move", "series.remove"]);
+const readOnly: Middleware = (context, next) => {
+    if (EDITS.has(context.command) && context.meta.source !== "app") {
+        return veto("The series of this chart cannot be edited");
+    }
+    return next();
+};
+
+// an audit trail: only what was really run
+const audit: Middleware = (context, next) => {
+    const result = next();
+    if (result.ok && !context.dryRun && !context.transient) log.push(context.command);
+    return result;
+};
+
+const stop = model.use(readOnly);
+model.use(audit);
+
+const refused = model.run("series.remove", { seriesId: "wind" });
+if (refused.ok || refused.error.code !== "vetoed") throw new Error("vetoed");
+if (model.can("series.remove", { seriesId: "wind" })) throw new Error("can says no too");
+
+const allowed = model.run("series.remove", { seriesId: "wind" }, { meta: { source: "app" } });
+if (!allowed.ok || log.join() !== "series.remove") throw new Error("the app may");
+
+stop(); // `use` returns the function that removes the middleware
+```
+
+A middleware that throws, or that returns a success without calling `next`, becomes a
+`"middleware_error"` result: the model's callers still get an answer.
+
+## Events, transient steps and batches
+
+`model.subscribe(listener)` calls back after every commit with one event: the `command`, its
+`payload` and `result`, the state `before` and `after`, `meta`, and `transient`. A command that
+did not apply commits nothing and emits nothing.
+
+A drag or a wheel zoom runs many commands a second. The engine marks each step `transient` and
+the last one not, so a listener that saves, pushes to a URL or records undo skips the steps and
+acts once per gesture.
+
+`batch` runs several commands as one atomic step: all apply or none does, and listeners get one
+event that lists the steps in `commands`.
+
+```ts title="events.ts"
+import { createModel } from "./model";
+
+const model = createModel();
+const saved: string[] = [];
+
+const stop = model.subscribe((event) => {
+    if (event.transient) return; // a gesture's step: wait for its end
+    saved.push(event.command);
+});
+
+// what a drag does: steps, then the commit
+model.run("viewport.zoom", { axisId: "day", domain: [100, 900] }, { transient: true });
+model.run("viewport.zoom", { axisId: "day", domain: [200, 800] }, { transient: true });
+model.run("viewport.zoom", { axisId: "day", domain: [300, 700] });
+
+// one step, one event
+const step = model.run("batch", {
+    commands: [
+        { command: "series.hide", payload: { seriesId: "wind" } },
+        { command: "selection.set", payload: { points: [{ seriesId: "solar", index: 3 }] } },
+    ],
+});
+if (!step.ok || saved.join() !== "viewport.zoom,batch") throw new Error("two commits");
+
+// all or nothing: the second command fails, so the first is not applied
+const failed = model.run("batch", {
+    commands: [
+        { command: "series.show", payload: { seriesId: "wind" } },
+        { command: "series.hide", payload: { seriesId: "hydro" } },
+    ],
+});
+if (failed.ok || failed.error.path !== "/commands/1/payload/seriesId") throw new Error("the path");
+if (!model.is("series-hidden", { seriesId: "wind" })) throw new Error("still hidden");
+
+stop();
+```
+
+In React, the root's `onCommit` and the `on…Change` props receive the same events, and
+`useChartSelector` subscribes a component to a slice of the state.
+
+## A chart by commands alone
+
+The axes and the series are state too, so a chart can be built and edited with nothing but
+commands: start from an empty document and add to it. An id left out is generated (the first free
+`axis-<n>` or `series-<n>`) and returned.
+
+```ts title="build.ts"
+import { createChartModel } from "@fragiola/charts";
+
+const model = createChartModel({ version: 1, axes: [], series: [] });
+
+model.run("chart.set", { timeZone: "Europe/Lisbon" });
+
+const x = model.run("axis.add", { dimension: "x", scale: "time" });
+if (!x.ok) throw new Error(x.error.message);
+x.value.id; // "axis-1"
+
+model.run("axis.add", { id: "amount", dimension: "y", scale: "linear", nice: true });
+
+const added = model.run("series.add", {
+    id: "revenue",
+    kind: "line",
+    xAxisId: x.value.id,
+    yAxisId: "amount",
+});
+if (!added.ok) throw new Error(added.error.message);
+
+// a patch: a field left out is kept, null removes an option
+model.run("series.set", { seriesId: "revenue", kind: "area", curve: "monotone" });
+model.run("series.set", { seriesId: "revenue", curve: null });
+model.run("axis.set", { axisId: "amount", nice: null, tickCount: 4 });
+
+const series = model.get("series-by", { id: "revenue" });
+if (series?.kind !== "area" || series.curve !== undefined) throw new Error("patched");
+
+// an axis in use cannot go: the chart would not load
+const removed = model.check("axis.remove", { axisId: "amount" });
+if (removed.ok || removed.error.code !== "refused") throw new Error("refused");
+```
+
+| Command | Changes |
+| --- | --- |
+| `chart.set` | What belongs to the whole chart: its `timeZone` |
+| `axis.add`, `axis.set`, `axis.remove` | An axis. `id` and `dimension` cannot be set; a change of `scale` resets that axis' zoom, follow and brush range |
+| `series.add`, `series.set`, `series.move`, `series.remove` | A series: its kind, its axes, its options, its place in the order |
+| `viewport.fit` | Several axes at once, to given ranges or `{ to: "brush" }` |
+
+An edit whose result would not be a valid document is refused with the document's own issues, so
+the model never holds a chart it could not load. The values of a new series still go to the data
+store, under its id. [Commands](/docs/api/commands) lists every command with its payload, its
+result and an example.
+
+## Commands as an assistant's tools
+
+`model.get("commands")` returns every command with a description written for something choosing
+a tool, and the JSON Schemas of its payload and result. Map the list to your assistant's tool
+format, and send each call it makes to `dispatch`.
+
+```ts title="tools.ts"
+import { createModel } from "./model";
+
+const model = createModel();
+
+export const tools = model.get("commands").map((command) => ({
+    name: command.name.replace(".", "_"),
+    description: command.description,
+    input_schema: command.payloadSchema,
+}));
+
+/** A tool call back to a command: the result, ok or not, goes back to the assistant. */
+export function call(name: string, input: unknown) {
+    return model.dispatch({ command: name.replace("_", "."), payload: input });
+}
+
+const result = call("series_hide", { seriesId: "wind" });
+if (!result.ok) throw new Error(result.error.message);
+```
+
+The same list is published as `@fragiola/charts/schema/commands.json`, for a server that prepares
+the tools without creating a model.
+
+## Where to go next
+
+<Cards>
+<Card title="Commands" href="/docs/api/commands" description="Every command, with its payload, its result and an example." />
+<Card title="The model" href="/docs/api/model" description="Every get and is key, the options and the document's types." />
+<Card title="AI and automation" href="/docs/guides/ai-and-automation" description="An assistant that drives a chart through dispatch alone." />
+<Card title="Undo and redo" href="/docs/guides/undo-redo" description="A stack over the model's events, skipping transient steps." />
+<Card title="Persistence" href="/docs/guides/persistence" description="Saving the document, and restoring a view by commands." />
+</Cards>

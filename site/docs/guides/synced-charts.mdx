@@ -1,0 +1,290 @@
+---
+title: Synced charts
+description: Share a crosshair and a zoom between charts by value, with subscribe and run. No group object, and each chart keeps its own size and layout.
+---
+
+Charts sync **by value**. One chart says where its pointer is in the units of its axes, another
+is told to hover that value, and each finds the pixel for itself: the charts may have different
+widths, insets, zooms and series. There is no group object and no sync helper to configure. The
+recipe is `subscribe` on one chart and `run` on the others, and which charts share what is your
+code.
+
+<Example id="synced-charts" />
+
+## The hover, as values
+
+Two keys of the engine carry it:
+
+- `engine.get("hover-values")` is the pointer's value on every axis, keyed by axis id (a band
+  axis: its band place), or `null` while nothing is hovered.
+- `engine.run("hover-at-value", { values })` hovers the place those values have in this chart.
+  The keys are axis ids; the first x axis and the first y axis named count. A dimension with no
+  value is taken at the plot's middle, so one time is enough to share a vertical crosshair. A
+  place outside the plot clears the hover, and an axis the chart does not have is answered with
+  `not_found`.
+
+The engine emits `"hover"` to its subscribers when its hover changes:
+
+```ts title="sync.ts"
+import type { ChartEngine, ChartModel } from "@fragiola/charts";
+
+/** Shows one chart's hover on the others, at the same value of an axis; returns the cleanup. */
+export function syncHover(engines: readonly ChartEngine[], axisId: string): () => void {
+    // a hover this function runs must not be sent back
+    let forwarding = false;
+    const stops = engines.map((engine) =>
+        engine.subscribe((change) => {
+            if (change !== "hover" || forwarding) return;
+            const value = engine.get("hover-values")?.[axisId];
+            forwarding = true;
+            for (const other of engines) {
+                if (other === engine) continue;
+                if (value === undefined) other.run("clear-hover");
+                else other.run("hover-at-value", { values: { [axisId]: value } });
+            }
+            forwarding = false;
+        }),
+    );
+    return () => {
+        for (const stop of stops) stop();
+    };
+}
+
+/** Copies each chart's zoom of the given axes to the others; returns the cleanup. */
+export function syncViewport(
+    models: readonly ChartModel[],
+    axisIds: readonly string[],
+): () => void {
+    const stops = models.map((model) =>
+        model.subscribe((event) => {
+            // a commit this function made, or one that did not move the viewport
+            if (event.meta.synced) return;
+            if (event.before.viewport === event.after.viewport) return;
+            // a gesture's steps stay transient on the other charts too
+            const options = { transient: event.transient, meta: { synced: true } };
+            const ranges = axisIds.flatMap((axisId) => {
+                const range = event.after.viewport[axisId];
+                return range ? [{ axisId, range }] : [];
+            });
+            for (const other of models) {
+                if (other === model) continue;
+                if (ranges.length > 0) other.run("viewport.fit", { ranges }, options);
+                for (const axisId of axisIds) {
+                    if (!event.after.viewport[axisId]) {
+                        other.run("viewport.reset", { axisId }, options);
+                    }
+                }
+            }
+        }),
+    );
+    return () => {
+        for (const stop of stops) stop();
+    };
+}
+```
+
+`syncHover` reads one axis because that is the usual case: charts over the same time. Pass the
+whole `hover-values` object instead when the charts share both axes.
+
+The two functions use only the core, so they run anywhere: here on two charts of different sizes,
+measured by hand with no element.
+
+```ts title="sync-check.ts"
+import {
+    type ChartDocument,
+    createChartData,
+    createChartEngine,
+    createChartModel,
+} from "@fragiola/charts";
+import { syncHover, syncViewport } from "./sync";
+
+const documentOf = (seriesId: string): ChartDocument => ({
+    version: 1,
+    timeZone: "UTC",
+    axes: [
+        { id: "time", dimension: "x", scale: "time" },
+        { id: "value", dimension: "y", scale: "linear" },
+    ],
+    series: [{ id: seriesId, kind: "line", xAxisId: "time", yAxisId: "value" }],
+});
+
+const HOUR = 3_600_000;
+const data = createChartData();
+for (const id of ["cpu", "memory"]) {
+    data.set(id, {
+        x: Float64Array.from({ length: 49 }, (_, hour) => hour * HOUR),
+        y: Float64Array.from({ length: 49 }, (_, hour) => (hour * (id === "cpu" ? 7 : 3)) % 50),
+    });
+}
+
+function chartOf(seriesId: string, width: number, start: number) {
+    const model = createChartModel(documentOf(seriesId), { data });
+    const engine = createChartEngine({ model, data });
+    engine.adapter.setLayout({ insets: { top: 0, bottom: 0, start, end: 0 } });
+    engine.run("measure", { width, height: 200 });
+    return { model, engine };
+}
+
+const cpu = chartOf("cpu", 1000, 40);
+const memory = chartOf("memory", 480, 120);
+const stopHover = syncHover([cpu.engine, memory.engine], "time");
+const stopViewport = syncViewport([cpu.model, memory.model], ["time"]);
+
+// the pointer over the first chart
+cpu.engine.run("hover-at", { x: 520, y: 100 });
+const here = cpu.engine.get("hover")?.target;
+const there = memory.engine.get("hover")?.target;
+if (!here || !there) throw new Error("no hover");
+// the same hour on both, at another pixel on each
+if (here.x !== there.x || here.px === there.px) throw new Error("not synced");
+
+// leaving the first chart clears the second
+cpu.engine.run("clear-hover");
+if (memory.engine.get("hover") !== null) throw new Error("still hovered");
+
+// a zoom of one is the zoom of the other
+memory.model.run("viewport.zoom", { axisId: "time", domain: [12 * HOUR, 24 * HOUR] });
+if (cpu.model.get("viewport").time?.[0] !== 12 * HOUR) throw new Error("not zoomed");
+cpu.model.run("viewport.reset", {});
+if (memory.model.is("viewport-zoomed")) throw new Error("still zoomed");
+
+stopHover();
+stopViewport();
+cpu.engine.adapter.destroy();
+memory.engine.adapter.destroy();
+```
+
+## Reaching each chart in React
+
+The model and the engine of a chart live inside its `Chart.Root`. `useChartRef` gives them to
+the component that renders the charts: pass the handle to each root as `chartRef`, and read
+`current`, which is `null` until the chart is mounted. The component re-renders when a chart
+mounts, is replaced or unmounts, so an effect on `current` wires them at the right time.
+
+```tsx title="dashboard.tsx"
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    useChartRef,
+} from "@fragiola/charts-react";
+import { useEffect } from "react";
+import { syncHover, syncViewport } from "./sync";
+
+declare const cpuDocument: ChartDocument;
+declare const memoryDocument: ChartDocument;
+declare const data: ChartData;
+
+export function Dashboard() {
+    const cpu = useChartRef();
+    const memory = useChartRef();
+    const first = cpu.current;
+    const second = memory.current;
+
+    useEffect(() => {
+        if (!first || !second) return;
+        const stopHover = syncHover([first.engine, second.engine], "time");
+        const stopViewport = syncViewport([first.model, second.model], ["time"]);
+        return () => {
+            stopHover();
+            stopViewport();
+        };
+    }, [first, second]);
+
+    return (
+        <>
+            <Chart.Root chartRef={cpu} document={cpuDocument} data={data} className="chart">
+                <Chart.Plot aria-label="Processor use, last two days" aria-roledescription="line chart">
+                    <Chart.Series />
+                    <Chart.Crosshair />
+                </Chart.Plot>
+                <Chart.Tooltip />
+            </Chart.Root>
+            <Chart.Root chartRef={memory} document={memoryDocument} data={data} className="chart narrow">
+                <Chart.Plot aria-label="Memory use, last two days" aria-roledescription="line chart">
+                    <Chart.Series />
+                    <Chart.Crosshair />
+                </Chart.Plot>
+                <Chart.Tooltip />
+            </Chart.Root>
+        </>
+    );
+}
+```
+
+Each chart renders its own `Chart.Crosshair` and `Chart.Tooltip` from its own hover, so the
+tooltip of the chart under the pointer and the tooltips of the others are the same part: each
+shows its own series' point at the shared time.
+
+A component inside a root reads the same objects with `useChart()`.
+
+## The viewport
+
+There are two ways to share a zoom, and both work with the gestures of every chart.
+
+**A controlled viewport** is the shortest. Keep one `Viewport` in state and give it to each root
+with the same handler. It needs the charts to name their shared axis the same way, since a
+viewport is keyed by axis id:
+
+```tsx title="controlled.tsx"
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type Viewport,
+} from "@fragiola/charts-react";
+import { useState } from "react";
+
+declare const documents: readonly ChartDocument[];
+declare const data: ChartData;
+declare const labels: readonly string[];
+
+export function Stack() {
+    const [viewport, setViewport] = useState<Viewport>({});
+    return documents.map((document, index) => (
+        <Chart.Root
+            key={labels[index]}
+            document={document}
+            data={data}
+            viewport={viewport}
+            onViewportChange={setViewport}
+            className="chart"
+        >
+            <Chart.Plot aria-label={labels[index]} aria-roledescription="line chart">
+                <Chart.Series />
+            </Chart.Plot>
+        </Chart.Root>
+    ));
+}
+```
+
+Every step of a gesture then goes through React state and renders each root, and the other
+charts receive each step as a commit of its own.
+
+**`model.subscribe` and `viewport.fit`**, the `syncViewport` function above, copies each commit
+from model to model without a render of yours. A gesture's steps arrive as transient commits and
+its end as one final commit on every chart, which is what an undo stack or a URL writer on any of
+them expects. The `meta` tag keeps a copied commit from being copied back, and it lets your other
+listeners tell a zoom the reader made from one that was synced.
+
+Use the first for a few charts in one component, the second for charts that zoom often, that
+live in different components, or whose axes have different ids (map the ids in the function).
+
+## What else syncs the same way
+
+Everything a chart holds is model state behind commands, so the same two lines share it:
+
+- the **brush**, with `event.after.brush` and `brush.set` or `brush.clear`, or the controlled
+  `brush` and `onBrushChange` props;
+- **hidden series**, with `series.hide` and `series.show`, or `hiddenSeries` and
+  `onHiddenSeriesChange`: one legend for several charts;
+- the **selection**, with `selection.set`, when the charts show the same points.
+
+A brush on one chart can also drive what another one shows without being copied: read the
+range from `event.after.brush` and filter the other chart's data with it.
+
+<Cards>
+<Card title="Tooltips and crosshairs" href="/docs/guides/tooltips-and-crosshairs" description="What each synced chart draws from its hover." />
+<Card title="Zoom, pan and brush" href="/docs/guides/zoom-pan-brush" description="The viewport commands and the controlled viewport." />
+<Card title="Engine" href="/docs/api/engine" description="Every key and action of the engine." />
+</Cards>

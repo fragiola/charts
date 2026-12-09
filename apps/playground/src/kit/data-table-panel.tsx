@@ -58,11 +58,11 @@ export function DataTablePanel(props: {
                 scope="row"
                 className="px-2 text-start font-normal tabular-nums"
             >
-                {props.x(row.x)}
+                {props.x(row.key)}
             </th>
             {row.cells.map((cell) => (
                 <td key={cell.seriesId} className="px-2 text-end tabular-nums">
-                    {cell.index === undefined ? "" : props.y(cell.y)}
+                    {cell.index === undefined ? "" : props.y(cell.value)}
                 </td>
             ))}
         </>

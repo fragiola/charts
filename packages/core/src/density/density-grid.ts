@@ -129,7 +129,7 @@ export interface DensityScale {
  * Adds the points `from` to `to` of a series' values, projected through the scales as
  * `projectPoints` projects them (to float32 pixels), so a grid filled a chunk at a time from the
  * values equals one filled from the projected points (tested): the progressive paint's exact
- * frame (Epic E).
+ * frame.
  */
 export function addDensityValues(
     target: DensityAccumulator,

@@ -27,7 +27,7 @@ export type MarkKind =
     | "box";
 
 /** What every run carries beside its geometry. */
-interface RunBase {
+export interface MarkRunBase {
     readonly length: number;
     /** each mark's series, an index into `MarkBuffers.seriesIds` */
     readonly series: Column;
@@ -52,7 +52,7 @@ interface RunBase {
     readonly yInPixels?: boolean;
 }
 
-export interface ArcRun extends RunBase {
+export interface ArcRun extends MarkRunBase {
     readonly kind: "arc";
     readonly cx: Column;
     readonly cy: Column;
@@ -62,7 +62,7 @@ export interface ArcRun extends RunBase {
     readonly endAngle: Column;
 }
 
-export interface RectRun extends RunBase {
+export interface RectRun extends MarkRunBase {
     readonly kind: "rect";
     readonly x: Column;
     readonly y: Column;
@@ -70,7 +70,7 @@ export interface RectRun extends RunBase {
     readonly height: Column;
 }
 
-export interface CircleRun extends RunBase {
+export interface CircleRun extends MarkRunBase {
     readonly kind: "circle";
     readonly cx: Column;
     readonly cy: Column;
@@ -78,7 +78,7 @@ export interface CircleRun extends RunBase {
     readonly r: Column;
 }
 
-export interface PolygonRun extends RunBase {
+export interface PolygonRun extends MarkRunBase {
     readonly kind: "polygon";
     /** every ring's vertices, one after the other */
     readonly xs: Float64Array;
@@ -89,7 +89,7 @@ export interface PolygonRun extends RunBase {
     readonly markStart: Uint32Array;
 }
 
-export interface PolylineRun extends RunBase {
+export interface PolylineRun extends MarkRunBase {
     readonly kind: "polyline";
     readonly xs: Float64Array | Float32Array;
     readonly ys: Float64Array | Float32Array;
@@ -113,7 +113,7 @@ export interface PolylineRun extends RunBase {
     readonly base?: Float64Array | Float32Array;
 }
 
-export interface RibbonRun extends RunBase {
+export interface RibbonRun extends MarkRunBase {
     readonly kind: "ribbon";
     readonly x0: Column;
     readonly y0: Column;
@@ -122,7 +122,7 @@ export interface RibbonRun extends RunBase {
     readonly thickness: Column;
 }
 
-export interface CandleRun extends RunBase {
+export interface CandleRun extends MarkRunBase {
     readonly kind: "candle";
     readonly x: Column;
     readonly width: Column;
@@ -134,7 +134,7 @@ export interface CandleRun extends RunBase {
     readonly ohlc: Column;
 }
 
-export interface BoxRun extends RunBase {
+export interface BoxRun extends MarkRunBase {
     readonly kind: "box";
     readonly x: Column;
     readonly width: Column;

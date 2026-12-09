@@ -199,17 +199,17 @@ describe("the marks painter on the pipeline", () => {
         expect(new Set(fills())).toEqual(new Set(["red"]));
         canvas.clear();
         style = () => blue;
-        painter.repaint();
+        painter.run("repaint");
         expect(new Set(fills())).toEqual(new Set(["blue"]));
     });
 
     it("paints gesture steps from the buffers, never a stretched picture", () => {
         const chart = painted();
-        const first = chart.painter.stats();
+        const first = chart.painter.get("paint-stats");
         chart.canvas.clear();
         wheel(chart.engine, chart.element, chart.fake);
         drag(chart.element, chart.fake);
-        const stats = chart.painter.stats();
+        const stats = chart.painter.get("paint-stats");
         expect(stats.exactSteps).toBeGreaterThan(5);
         expect(stats.sampledSteps).toBe(0);
         expect(stats.paints).toBeGreaterThan(first.paints + 5);
@@ -238,13 +238,13 @@ describe("the marks painter on the pipeline", () => {
     it("samples past the step's budget, then blends the exact frame in at rest", () => {
         const chart = painted({ stepMarks: 2 });
         wheel(chart.engine, chart.element, chart.fake);
-        const stats = chart.painter.stats();
+        const stats = chart.painter.get("paint-stats");
         expect(stats.sampledSteps).toBeGreaterThan(0);
         expect(stats.stepLevel).toBeGreaterThan(0);
         expect(stats.stepMarks).toBeLessThan(10);
         chart.canvasHost.frame();
         chart.canvasHost.frame();
-        expect(chart.painter.stats().blends).toBe(1);
+        expect(chart.painter.get("paint-stats").blends).toBe(1);
         for (const call of chart.canvas.named("drawImage")) {
             expect(call.args).toHaveLength(3);
         }
@@ -253,10 +253,10 @@ describe("the marks painter on the pipeline", () => {
     it("puts the exact frame at once under reduced motion", () => {
         const chart = painted({ stepMarks: 2, reducedMotion: true });
         wheel(chart.engine, chart.element, chart.fake);
-        expect(chart.painter.stats().blends).toBe(0);
+        expect(chart.painter.get("paint-stats").blends).toBe(0);
         expect(chart.canvas.named("drawImage")).toHaveLength(0);
-        expect(chart.painter.stats().marks).toBeGreaterThan(
-            chart.painter.stats().stepMarks,
+        expect(chart.painter.get("paint-stats").marks).toBeGreaterThan(
+            chart.painter.get("paint-stats").stepMarks,
         );
     });
 
@@ -266,7 +266,7 @@ describe("the marks painter on the pipeline", () => {
         if (!view || !isBufferView(view)) throw new Error("no buffer view");
         const rect = view.markOf({ seriesId: "s", index: 1 });
         if (rect?.shape.type !== "rect") throw new Error("no rect");
-        const before = chart.painter.stats();
+        const before = chart.painter.get("paint-stats");
         chart.canvas.clear();
         chart.overlay.clear();
         chart.element.dispatchEvent(
@@ -277,7 +277,7 @@ describe("the marks painter on the pipeline", () => {
         );
         chart.fake.frame();
         expect(chart.engine.get("hover")?.target?.index).toBe(1);
-        const after = chart.painter.stats();
+        const after = chart.painter.get("paint-stats");
         expect(after.paints).toBe(before.paints);
         expect(after.overlayPaints).toBeGreaterThan(before.overlayPaints);
         expect(chart.canvas.calls).toHaveLength(0);
@@ -307,7 +307,7 @@ describe("the marks painter on the pipeline", () => {
         });
         expect(canvas.named("drawImage")).toHaveLength(0);
         while (canvasHost.pendingFrames() > 0) canvasHost.frame();
-        const stats = painter.stats();
+        const stats = painter.get("paint-stats");
         expect(stats.progressiveFrames).toBe(1);
         expect(stats.chunks).toBeGreaterThan(1);
         expect(stats.marks).toBe(10);

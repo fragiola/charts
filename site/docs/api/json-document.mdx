@@ -1,0 +1,286 @@
+---
+title: Chart JSON
+description: The chart document, version 1, field by field, with its defaults, its published JSON Schemas and the rules a document passes before it loads.
+---
+
+A chart is saved and loaded as a `ChartDocument<T>`, version 1. `createChartModel(json)` reads
+it and `model.get("chart-json")` writes it. It is plain JSON: the axes and series descriptors,
+and the interaction state (the zoom, the brush, the selection, the focus). The state the model
+holds has the same shape, with the omitted fields filled in.
+
+The values of the series are not in the document. They live in the
+[data store](/docs/api/data-store), keyed by the same series ids, and your app keeps them beside
+the document: a document of a million-point chart is still a few lines.
+
+```json
+{
+    "version": 1,
+    "timeZone": "Europe/Lisbon",
+    "axes": [
+        { "id": "time", "dimension": "x", "scale": "time", "tickCount": 6 },
+        { "id": "requests", "dimension": "y", "scale": "linear", "nice": true, "stackOffset": "none" },
+        { "id": "latency", "dimension": "y", "scale": "log", "extent": [1, 10000] }
+    ],
+    "series": [
+        { "id": "web", "kind": "area", "xAxisId": "time", "yAxisId": "requests", "stack": "traffic", "curve": "monotone" },
+        { "id": "api", "kind": "area", "xAxisId": "time", "yAxisId": "requests", "stack": "traffic", "curve": "monotone" },
+        { "id": "p95", "kind": "line", "xAxisId": "time", "yAxisId": "latency", "connectGaps": true, "hidden": true }
+    ],
+    "viewport": { "time": [1767225600000, 1767312000000] },
+    "follow": ["time"],
+    "brush": { "ranges": [{ "axisId": "time", "range": [1767268800000, 1767283200000] }] },
+    "selection": [{ "seriesId": "web", "index": 42 }],
+    "focusedPoint": { "seriesId": "web", "index": 42 },
+    "focusReturn": { "seriesId": "web", "index": 42 }
+}
+```
+
+A series takes its colour from its place among the series, in CSS: no look is a field of the
+document ([Tokens for canvas and WebGL](/docs/concepts/tokens)). A number on a time axis is an
+instant in epoch milliseconds.
+
+## The document
+
+`ChartDocument<T>`. Only `version`, `axes` and `series` are required.
+
+| field | type | description |
+| --- | --- | --- |
+| `version` | `1` | the format version; version 1 accepts only `1` |
+| `timeZone` | `string` | the chart's time zone: where its time axes put midnight, and what the formats write dates in. An IANA name, `"UTC"` or `"local"`; default: the host's zone |
+| `axes` | `AxisJson<T>[]` | the axes ([below](#axes)); may be empty |
+| `series` | `SeriesJson<T>[]` | the series, in drawing order ([below](#series)); may be empty |
+| `viewport` | `Viewport` | the zoomed domain of each zoomed axis, by axis id; default `{}` |
+| `follow` | `T["axisId"][]` | the zoomed axes whose domain follows the end of their extent as the data grows. Only zoomed axes are kept: one that is not zoomed shows its whole extent anyway. Default: none |
+| `brush` | `Brush<T> \| null` | the brush ([below](#brush-and-points)); default `null` |
+| `selection` | `PointRef<T>[]` | the selected points; default `[]` |
+| `focusedPoint` | `PointRef<T> \| null` | the focused point: the keyboard's focus at the point level; default `null` |
+| `focusedSeriesId` | `T["seriesId"]` | the focused series: the focus at the series level. A focused point wins over it: with both, only the point is kept |
+| `focusReturn` | `FocusReturn<T>` | where `focus.in` goes back to, `{ seriesId, index? }`, for a model that remembers ([Model](/docs/api/model#the-state)) |
+
+No other key is accepted, at any depth. `T` is the id registry
+([Typed ids](/docs/concepts/typed-ids)): annotate a document written in code as
+`ChartDocument<T>` and the compiler checks its ids.
+
+## Axes
+
+`AxisJson<T>` is an axis as a document writes it; `AxisDescriptor<T>` is the same axis in the
+state, where `id` is always present. `dimension` and `scale` are required.
+
+| field | type | default | description |
+| --- | --- | --- | --- |
+| `id` | `T["axisId"]` | generated | the axis' id; left out, the model gives it the first free `axis-<n>` (or asks `createId`) |
+| `dimension` | `"x" \| "y"` | required | x runs along the inline direction, y up |
+| `scale` | `ScaleKind` | required | how the axis maps its values: `"linear"` (numbers), `"time"` (instants in epoch milliseconds), `"band"` (categories) or `"log"` (a logarithm) |
+| `extent` | `Range` | the data's extent | the full domain `[start, end]`, what zooming and panning stay within; absent: the extent of the data on this axis |
+| `minSpan` | `number` | a millionth of the extent | the smallest span a zoom may reach, above 0; a band axis: one band |
+| `nice` | `boolean` | `false` | widen the unzoomed domain to round tick values |
+| `timeZone` | `string` | the chart's | a time axis' own zone when it is not the chart's: an IANA name, `"UTC"` or `"local"` |
+| `tickCount` | `number` | from the plot's size | about how many ticks the axis shows, a whole number from 1. Default: one per 80 px along x, per 40 px along y, never under two. A band axis ticks every category |
+| `categories` | `string[]` | none | a band axis' categories, in order |
+| `barMode` | `"grouped" \| "stacked"` | `"grouped"` | a band axis' bars: side by side, or piled in one stack |
+| `bandPadding` | `number` | `0.2` | a band axis: the share of a step left empty between two bands, 0 to 1 |
+| `bandPaddingOuter` | `number` | `0.1` | a band axis: the space before the first band and after the last, in steps, from 0 |
+| `bandAlign` | `number` | `0.5` | a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end) |
+| `barGap` | `number` | `0` | a band axis: the share of a bar's slot left empty between bars side by side, 0 to 1 |
+| `stackOffset` | `"none" \| "expand" \| "diverging"` | `"diverging"` | a value axis: where the stacks measured on it start. `"diverging"` piles positive values up from zero and negative ones down, `"none"` is the running sum, `"expand"` divides each index by its total (100 %) |
+| `stackOrder` | `"series" \| "reverse"` | `"series"` | a value axis: its stacks' bottom series, the first (`"series"`) or the last (`"reverse"`) |
+
+An optional field that is absent stays absent in the state: the default is applied where the
+axis is used, so a round trip writes nothing new. `axis.set` changes any field but `id` and
+`dimension`, and `null` in its payload removes an optional one
+([Commands](/docs/api/commands#axisset)). Scales, ticks and stacking are described on
+[Scales and ticks](/docs/api/scales-and-ticks) and in
+[Bars and stacking](/docs/guides/bars-and-stacking).
+
+## Series
+
+`SeriesJson<T>` is a series as a document writes it; `SeriesDescriptor<T>` is the same series in
+the state, where `id`, `hidden`, `xAxisId` and `yAxisId` are always present. Only `kind` is
+required by the schema; a cartesian kind also needs its two axes.
+
+| field | type | default | description |
+| --- | --- | --- | --- |
+| `id` | `T["seriesId"]` | generated | the series' id, and the key of its values in the data store; left out, the model gives it the first free `series-<n>` (or asks `createId`) |
+| `hidden` | `boolean` | `false` | the series is not drawn; it keeps its place, its colour and its share of the axes' extents |
+| `xAxisId` | `T["axisId"]` | required for a cartesian kind | the id of its x axis (an axis whose `dimension` is `"x"`) |
+| `yAxisId` | `T["axisId"]` | required for a cartesian kind | the id of its y axis (an axis whose `dimension` is `"y"`) |
+| `kind` | `SeriesKind` | required | the marks the series draws: `"line"`, `"area"`, `"scatter"`, `"bar"`, or `"layout"` for a series the engine's own layout places, without axes |
+| `stack` | `string` | none | the stack a line, area or bar series piles in: the series with the same name on the same two axes (lines and areas together, bars among themselves), aligned by index. Its offset and order are its value axis' |
+| `curve` | `Curve` | `"linear"` | how a line or an area joins its points: `"linear"`, `"step-before"`, `"step-after"`, `"step-middle"` or `"monotone"` |
+| `connectGaps` | `boolean` | `false` | a line or an area runs over its missing values instead of breaking |
+| `orientation` | `BarOrientation` | from the axes | which way a bar grows: `"horizontal"` when its y axis is a band axis and its x axis is not, else `"vertical"`. A horizontal bar's values are its `x`, one per category |
+
+A `"layout"` series names no axes: in the state its `xAxisId` and `yAxisId` are empty strings,
+and `chart-json` writes it without them
+([Layouts and marks](/docs/api/layouts-and-marks)).
+
+## Brush and points
+
+`Brush<T>` is a range on one axis (a band across the plot), or on several (a rectangle: an x and
+a y axis, and every other axis the app measures the same rectangle on).
+
+| field | type | description |
+| --- | --- | --- |
+| `ranges` | `AxisRange<T>[]` | at least one `{ axisId, range }`, one per axis; `range` is `[start, end]` in the axis' units |
+
+`PointRef<T>` names a point of a series: an entry of the selection, the focused point.
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the series |
+| `index` | `number` | the point's index in the series' data, a whole number from 0 |
+
+An index is not checked against the data when a document loads: the document and the data are
+stored apart. The commands that select and focus check what they are given.
+
+## Validation
+
+`createChartModel` throws a `ChartValidationError` for a document that is not valid, and
+`validateChart(json)` returns the same issues without throwing
+([Model](/docs/api/model#validating-a-document)). The schema is checked first; when it passes,
+the rules a schema cannot say:
+
+| rule | issue at |
+| --- | --- |
+| an axis id is used once; a series id is used once | `/axes/1/id`, `/series/1/id` |
+| an axis id is not a name every object has (`__proto__`, `constructor`, `toString`): axis ids are the keys of the viewport | `/axes/0/id` |
+| a cartesian series (`line`, `area`, `scatter`, `bar`) names both of its axes | `/series/0/xAxisId` |
+| a series' `xAxisId` names an axis of dimension `x`, its `yAxisId` one of dimension `y` | `/series/0/yAxisId` |
+| a stacked series is on no log axis: a stack starts at zero, which a log scale has no place for | `/series/0/stack` |
+| an `extent` is ascending (`start < end`) | `/axes/0/extent` |
+| a log axis' `extent` does not reach zero: all positive, or all negative | `/axes/0/extent` |
+| a viewport key names an axis; its domain is ascending and, on a log axis, does not reach zero | `/viewport/time` |
+| a `follow` entry names an axis | `/follow/0` |
+| a brush range names an axis, and each axis once | `/brush/ranges/0/axisId` |
+| a selected point, the focused point, `focusedSeriesId` and `focusReturn` name a series | `/selection/0/seriesId` |
+| `timeZone`, the chart's and an axis', is `"UTC"`, `"local"` or an IANA name the runtime's `Intl` knows | `/timeZone`, `/axes/0/timeZone` |
+
+A `ValidationIssue` says what is wrong and where:
+
+| field | type | description |
+| --- | --- | --- |
+| `path` | `string` | a JSON Pointer into the document (`/series/0/id`); `/` is the document itself |
+| `message` | `string` | what is wrong, written to follow the path: `names no axis ("price")`, `must be ascending` |
+
+The same rules hold after every command that edits a descriptor (`axis.set`, `series.set`,
+`axis.remove`, …): an edit that would leave the document invalid is `refused`, with the issues
+in the error.
+
+```ts title="validate.ts"
+import { validateChart } from "@fragiola/charts";
+
+const issues = validateChart({
+    version: 1,
+    axes: [
+        { id: "x", dimension: "x", scale: "time", timeZone: "Mars/Olympus" },
+        { id: "y", dimension: "y", scale: "log", extent: [0, 100] },
+    ],
+    series: [{ id: "a", kind: "line", xAxisId: "y", yAxisId: "y" }],
+});
+
+issues.map((issue) => `${issue.path} ${issue.message}`);
+// "/axes/0/timeZone names no time zone"
+// "/axes/1/extent must not reach zero on a log axis"
+// "/series/0/xAxisId names a y axis"
+if (issues.length !== 3) throw new Error("three issues were expected");
+```
+
+## Published schemas
+
+The package publishes two JSON files, for tools that do not run JavaScript (an editor's
+completion, a server in another language, an assistant's tool list):
+
+| file | holds |
+| --- | --- |
+| `@fragiola/charts/schema/chart.json` | the JSON Schema (2020-12) of the chart document: `chartSchema` |
+| `@fragiola/charts/schema/commands.json` | every command as `model.get("commands")` lists it: an array of `{ name, description, payloadSchema, resultSchema }` |
+
+```ts title="schemas.ts"
+import commands from "@fragiola/charts/schema/commands.json" with { type: "json" };
+import chart from "@fragiola/charts/schema/chart.json" with { type: "json" };
+
+export const title: string = chart.title; // "Chart document"
+export const names: string[] = commands.map((command) => command.name);
+```
+
+The same schemas are exported as constants, each declared `as const`, so its TypeScript type is
+the schema itself:
+
+| constant | schema of |
+| --- | --- |
+| `chartSchema` | the chart document, version 1 |
+| `axisSchema` | an axis as a document writes it (`AxisJson`: its id may be left out) |
+| `axisDescriptorSchema` | an axis as the model holds it (`AxisDescriptor`: with its id) |
+| `seriesSchema` | a series as a document writes it (`SeriesJson`: its id and its hidden flag may be left out) |
+| `seriesDescriptorSchema` | a series as the model holds it (`SeriesDescriptor`: its id, its axes, its flag) |
+| `rangeSchema` | a `Range`: `[start, end]`, exactly two numbers |
+| `axisRangeSchema` | an `AxisRange`: `{ axisId, range }` |
+| `viewportSchema` | a `Viewport`: a range per axis id |
+| `followSchema` | the `follow` list: axis ids |
+| `brushSchema` | a `Brush`: `{ ranges }`, at least one |
+| `pointRefSchema` | a `PointRef`: `{ seriesId, index }` |
+| `chartFocusSchema` | a `ChartFocus`: one of the three levels |
+| `focusReturnSchema` | a `FocusReturn`: `{ seriesId, index? }` |
+
+## Validating your own JSON
+
+```ts
+function validateSchema(
+    schema: JsonSchema,
+    value: unknown,
+    path?: string,
+): ValidationIssue[];
+```
+
+`validateSchema` is the validator the model uses, exported for the JSON your app stores beside a
+chart: every way `value` breaks `schema`, each with its JSON Pointer, an empty array when it is
+valid. It never throws, whatever the value. `path` is the pointer the issues start from (default:
+the root).
+
+`JsonSchema` is the subset of JSON Schema 2020-12 it reads: `type`, `properties`, `required`,
+`additionalProperties`, `items`, `prefixItems`, `minItems`, `maxItems`, `enum`, `const`,
+`oneOf`, `anyOf`, `minimum`, `maximum`, `exclusiveMinimum` and `minLength`, with `$schema`,
+`title` and `description` carried along. A number must be finite, and an `integer` whole.
+
+`FromSchema<S>` is the TypeScript type of the values a schema of that subset accepts, so one
+schema declared `as const` is both the runtime check and the type:
+
+```ts title="saved-view.ts"
+import {
+    type FromSchema,
+    pointRefSchema,
+    validateSchema,
+    viewportSchema,
+} from "@fragiola/charts";
+
+// what this app stores per user: a name and the view
+const savedViewSchema = {
+    type: "object",
+    properties: {
+        name: { type: "string", minLength: 1 },
+        viewport: viewportSchema,
+        selection: { type: "array", items: pointRefSchema },
+    },
+    required: ["name", "viewport"],
+    additionalProperties: false,
+} as const;
+
+export type SavedView = FromSchema<typeof savedViewSchema>;
+// { readonly name: string; readonly viewport: { readonly [key: string]: readonly [number, number] };
+//   readonly selection?: readonly { readonly seriesId: string; readonly index: number }[] }
+
+export function readSavedView(text: string): SavedView | undefined {
+    const value: unknown = JSON.parse(text);
+    return validateSchema(savedViewSchema, value).length === 0
+        ? (value as SavedView)
+        : undefined;
+}
+
+const view = readSavedView('{ "name": "Last week", "viewport": { "time": [10, 20] } }');
+if (view?.viewport.time?.[1] !== 20) throw new Error("the view should be read");
+
+const issues = validateSchema(savedViewSchema, { name: "", viewport: { time: [10] } });
+// [{ path: "/name", message: "must have at least 1 characters" },
+//  { path: "/viewport/time", message: "must have at least 2 items" }]
+if (issues.length !== 2) throw new Error("two issues were expected");
+```

@@ -225,3 +225,40 @@ export function paintedColor(scope: Scope): Promise<string> {
             return "";
         });
 }
+
+/**
+ * How many pixels of an element are coloured on screen (their channels differ: neither the
+ * page's neutrals nor its text). Read from a screenshot decoded by the page's own browser, so it
+ * sees what a WebGL context or a worker's canvas composited, which their 2D context cannot say.
+ */
+export async function colouredPixels(
+    page: Page,
+    target: Locator,
+): Promise<number> {
+    const png = await target.screenshot({ animations: "disabled" });
+    return page.evaluate(async (base64) => {
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        const bitmap = await createImageBitmap(
+            new Blob([bytes], { type: "image/png" }),
+        );
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext(
+            "2d",
+        ) as OffscreenCanvasRenderingContext2D;
+        context.drawImage(bitmap, 0, 0);
+        const { data } = context.getImageData(
+            0,
+            0,
+            bitmap.width,
+            bitmap.height,
+        );
+        let coloured = 0;
+        for (let i = 0; i < data.length; i += 4) {
+            const r = data[i] as number;
+            const g = data[i + 1] as number;
+            const b = data[i + 2] as number;
+            if (Math.max(r, g, b) - Math.min(r, g, b) > 48) coloured++;
+        }
+        return coloured;
+    }, png.toString("base64"));
+}

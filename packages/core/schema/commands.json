@@ -1090,58 +1090,40 @@
         "name": "viewport.zoom",
         "description": "Zoom an axis: to a domain ([start, end] in the axis' units: epoch ms on a time axis, band places on a band axis, where band i is i to i + 1), or by a factor around a value (factor < 1 zooms in, > 1 out; by ratios on a log axis). The domain stays inside the axis' extent and above its minimum span (one band on a band axis); zooming out to the whole extent resets the axis.",
         "payloadSchema": {
-            "oneOf": [
-                {
-                    "type": "object",
-                    "properties": {
-                        "axisId": {
-                            "type": "string",
-                            "minLength": 1
-                        },
-                        "domain": {
-                            "type": "array",
-                            "description": "[start, end] in the axis' units (epoch ms for a time axis)",
-                            "prefixItems": [
-                                {
-                                    "type": "number"
-                                },
-                                {
-                                    "type": "number"
-                                }
-                            ],
-                            "items": false,
-                            "minItems": 2
-                        }
-                    },
-                    "required": [
-                        "axisId",
-                        "domain"
-                    ],
-                    "additionalProperties": false
+            "type": "object",
+            "properties": {
+                "axisId": {
+                    "type": "string",
+                    "minLength": 1
                 },
-                {
-                    "type": "object",
-                    "properties": {
-                        "axisId": {
-                            "type": "string",
-                            "minLength": 1
+                "domain": {
+                    "type": "array",
+                    "description": "the domain to show, [start, end] in the axis' units; give either this or `factor` with `around`",
+                    "prefixItems": [
+                        {
+                            "type": "number"
                         },
-                        "factor": {
-                            "type": "number",
-                            "exclusiveMinimum": 0
-                        },
-                        "around": {
+                        {
                             "type": "number"
                         }
-                    },
-                    "required": [
-                        "axisId",
-                        "factor",
-                        "around"
                     ],
-                    "additionalProperties": false
+                    "items": false,
+                    "minItems": 2
+                },
+                "factor": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "how much of the current domain to show (< 1 zooms in, > 1 out); with `around`, instead of `domain`"
+                },
+                "around": {
+                    "type": "number",
+                    "description": "the value that keeps its place while the axis zooms by `factor`"
                 }
-            ]
+            },
+            "required": [
+                "axisId"
+            ],
+            "additionalProperties": false
         },
         "resultSchema": {
             "type": "object",
@@ -1237,62 +1219,48 @@
         "name": "viewport.fit",
         "description": "Zoom several axes at once, as one step: to the given ranges (one per axis, [start, end] in the axis' units, in either order), or to the brush with `to: \"brush\"` (refused when nothing is brushed; the brush stays, clear it with `brush.clear`). Each range follows the rules of `viewport.zoom`: kept inside the axis' extent and above its minimum span. All apply or none does.",
         "payloadSchema": {
-            "oneOf": [
-                {
-                    "type": "object",
-                    "properties": {
-                        "ranges": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "description": "a range on an axis",
-                                "properties": {
-                                    "axisId": {
-                                        "type": "string",
-                                        "minLength": 1
-                                    },
-                                    "range": {
-                                        "type": "array",
-                                        "description": "[start, end] in the axis' units (epoch ms for a time axis)",
-                                        "prefixItems": [
-                                            {
-                                                "type": "number"
-                                            },
-                                            {
-                                                "type": "number"
-                                            }
-                                        ],
-                                        "items": false,
-                                        "minItems": 2
-                                    }
-                                },
-                                "required": [
-                                    "axisId",
-                                    "range"
-                                ],
-                                "additionalProperties": false
+            "type": "object",
+            "properties": {
+                "ranges": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a range on an axis",
+                        "properties": {
+                            "axisId": {
+                                "type": "string",
+                                "minLength": 1
                             },
-                            "minItems": 1
-                        }
+                            "range": {
+                                "type": "array",
+                                "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                                "prefixItems": [
+                                    {
+                                        "type": "number"
+                                    },
+                                    {
+                                        "type": "number"
+                                    }
+                                ],
+                                "items": false,
+                                "minItems": 2
+                            }
+                        },
+                        "required": [
+                            "axisId",
+                            "range"
+                        ],
+                        "additionalProperties": false
                     },
-                    "required": [
-                        "ranges"
-                    ],
-                    "additionalProperties": false
+                    "minItems": 1,
+                    "description": "one range per axis; give either this or `to`"
                 },
-                {
-                    "type": "object",
-                    "properties": {
-                        "to": {
-                            "const": "brush"
-                        }
-                    },
-                    "required": [
-                        "to"
-                    ],
-                    "additionalProperties": false
+                "to": {
+                    "const": "brush",
+                    "description": "zoom to the brush, instead of `ranges`"
                 }
-            ]
+            },
+            "additionalProperties": false
         },
         "resultSchema": {
             "type": "object",
@@ -1790,6 +1758,7 @@
             "additionalProperties": false
         },
         "resultSchema": {
+            "type": "object",
             "oneOf": [
                 {
                     "type": "object",
@@ -1853,6 +1822,7 @@
             "additionalProperties": false
         },
         "resultSchema": {
+            "type": "object",
             "oneOf": [
                 {
                     "type": "object",
@@ -1925,6 +1895,7 @@
             "additionalProperties": false
         },
         "resultSchema": {
+            "type": "object",
             "oneOf": [
                 {
                     "type": "object",
@@ -1997,6 +1968,7 @@
             "additionalProperties": false
         },
         "resultSchema": {
+            "type": "object",
             "oneOf": [
                 {
                     "type": "object",
@@ -2071,6 +2043,7 @@
             "additionalProperties": false
         },
         "resultSchema": {
+            "type": "object",
             "oneOf": [
                 {
                     "type": "object",
@@ -2145,6 +2118,7 @@
             "additionalProperties": false
         },
         "resultSchema": {
+            "type": "object",
             "oneOf": [
                 {
                     "type": "object",
@@ -2208,6 +2182,7 @@
             "additionalProperties": false
         },
         "resultSchema": {
+            "type": "object",
             "oneOf": [
                 {
                     "type": "object",
@@ -2271,6 +2246,7 @@
             "additionalProperties": false
         },
         "resultSchema": {
+            "type": "object",
             "oneOf": [
                 {
                     "type": "object",

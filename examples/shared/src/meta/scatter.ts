@@ -7,4 +7,5 @@ export default {
     category: "basics",
     order: 8,
     features: ["rows", "scatter", "Chart.Points", "Chart.Gridlines"],
+    docs: "/docs/api/series",
 } satisfies ExampleMeta;

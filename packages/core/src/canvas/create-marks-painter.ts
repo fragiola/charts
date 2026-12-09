@@ -12,6 +12,7 @@
 //   complete; the last frame stays until then.
 // - The hovered, focused and selected marks go on an optional overlay canvas: a hover repaints
 //   only the overlay, never the marks (`Chart.Marks hovered` does the same in SVG).
+import type { CommandResult } from "../commands/command-types.ts";
 import { sameTransform, type ViewTransform } from "../coord/view-transform.ts";
 import type { ChartEngine } from "../engine/chart-engine.ts";
 import type { LayoutView } from "../marks/layout-view.ts";
@@ -46,7 +47,7 @@ export interface MarksPainterOptions {
     readonly canvas: PainterCanvas;
     /**
      * a mark's look, or null to skip it; keep the returned objects few (they key the batches).
-     * Called once per mark when the buffers or the style change (Epic G), with one cursor moved
+     * Called once per mark when the buffers or the style change, with one cursor moved
      * from mark to mark: read its fields (series, index, part, value, depth, tone, fields), never
      * keep it or compare it by identity; its places are the layout's own units, not pixels.
      */
@@ -77,7 +78,7 @@ export interface MarksPaintStats {
     /** paths drawn: one per run of marks of the same look */
     readonly batches: number;
     readonly paintMs: number;
-    /** gesture steps that drew every mark, and those that drew a sample (Epic G) */
+    /** gesture steps that drew every mark, and those that drew a sample */
     readonly exactSteps: number;
     readonly sampledSteps: number;
     /** marks the last step drew, and over every step */
@@ -97,11 +98,29 @@ export interface MarksPaintStats {
     readonly pending: boolean;
 }
 
+/** Every `painter.get` key and its value. */
+export interface MarksPainterGetMap {
+    "paint-stats": MarksPaintStats;
+}
+
+/**
+ * Every `painter.run` action and its payload: paint now, reading the style function again (its
+ * looks may have changed), or take another style function and paint with it.
+ */
+export interface MarksPainterActionMap {
+    repaint: undefined;
+    "set-style": { readonly style: MarksPainterOptions["style"] };
+}
+
+export type MarksPainterAction = keyof MarksPainterActionMap;
+
 export interface MarksPainter {
-    /** paints now (a new style function's looks) */
-    repaint(): void;
-    setStyle(style: MarksPainterOptions["style"]): void;
-    stats(): MarksPaintStats;
+    get<K extends keyof MarksPainterGetMap>(key: K): MarksPainterGetMap[K];
+    run<A extends MarksPainterAction>(
+        ...args: MarksPainterActionMap[A] extends undefined
+            ? [action: A, payload?: undefined]
+            : [action: A, payload: MarksPainterActionMap[A]]
+    ): CommandResult<null>;
     destroy(): void;
 }
 
@@ -135,7 +154,7 @@ const PROGRESSIVE_MARKS = 50_000;
 /** a step's budget before any is measured, and its floor */
 const FIRST_STEP_MARKS = 20_000;
 const MIN_STEP_MARKS = 2_000;
-/** a step's share of a frame: half the chunk budget, as the scatter's steps (decision 73) */
+/** a step's share of a frame: half the chunk budget, as the scatter's steps */
 const STEP_BUDGET_MS = CHUNK_BUDGET_MS / 2;
 const BLEND_MS = 150;
 
@@ -520,18 +539,44 @@ export function createMarksPainter(options: MarksPainterOptions): MarksPainter {
     paintOverlay();
 
     return {
-        repaint: () => {
-            // the app's style read again (an adapter's stable wrapper over a new function)
-            looks = undefined;
+        get: ((key: keyof MarksPainterGetMap) =>
+            key === "paint-stats"
+                ? { ...stats, pending: pending !== undefined }
+                : undefined) as MarksPainter["get"],
+        run: ((action: MarksPainterAction, payload?: unknown) => {
+            if (action === "set-style") {
+                const next = (
+                    payload as Partial<
+                        MarksPainterActionMap["set-style"]
+                    > | null
+                )?.style;
+                if (typeof next !== "function") {
+                    return {
+                        ok: false,
+                        error: {
+                            code: "invalid_payload",
+                            message: "/style must be a function",
+                            path: "/style",
+                        },
+                    };
+                }
+                style = next;
+            } else if (action === "repaint") {
+                // the app's style read again (an adapter's stable wrapper over a new function)
+                looks = undefined;
+            } else {
+                return {
+                    ok: false,
+                    error: {
+                        code: "unknown_command",
+                        message: `No painter action "${action as string}"`,
+                    },
+                };
+            }
             paint(true);
             paintOverlay();
-        },
-        setStyle(next) {
-            style = next;
-            paint(true);
-            paintOverlay();
-        },
-        stats: () => ({ ...stats, pending: pending !== undefined }),
+            return { ok: true, value: null };
+        }) as MarksPainter["run"],
         destroy() {
             stopEngine();
             stopRatio();

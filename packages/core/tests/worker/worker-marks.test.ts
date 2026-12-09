@@ -33,11 +33,11 @@ function channel() {
     const worker = new Set<Listener>();
     const sent: { message: ToWorker; transfer: readonly unknown[] }[] = [];
     const port = (own: Set<Listener>, other: Set<Listener>): WorkerPort => ({
-        postMessage: (data, transfer) => {
+        postMessage: (data, options) => {
             if (other === worker) {
                 sent.push({
                     message: data as ToWorker,
-                    transfer: transfer ?? [],
+                    transfer: options?.transfer ?? [],
                 });
             }
             queue.push({ to: other, data });
@@ -317,5 +317,15 @@ describe("the worker painter and appended data", () => {
         expect(posted.transfer).toEqual([]);
         expect(painter.get("paint-stats").sharedUploads).toBe(1);
         expect(painter.get("paint-stats").points).toBe(40);
+    });
+
+    it("takes a worker's own scope, a `Worker` and a message port as they are: no cast", () => {
+        const ports = (
+            // `self` in a worker script compiled with the DOM library is the window's type
+            scope: Window & typeof globalThis,
+            worker: Worker,
+            port: MessagePort,
+        ): WorkerPort[] => [scope, worker, port];
+        expect(ports).toBeTypeOf("function");
     });
 });

@@ -260,6 +260,7 @@ export const focusReturnSchema = {
 
 /** Where the keyboard's focus is: the chart, a series, or a point of a series. */
 export const chartFocusSchema = {
+    type: "object",
     oneOf: [
         {
             type: "object",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMANDS } from "../../src/commands/catalogue.ts";
+import { COMMAND_DEFINITIONS } from "../../src/commands/catalogue.ts";
 import type { CommandName } from "../../src/commands/command-types.ts";
 import {
     type KeyAction,
@@ -43,7 +43,7 @@ describe("the keymap", () => {
             expect(Object.isFrozen(entry)).toBe(true);
             if (!entry.command) continue;
             // a command of the catalogue, with a payload its schema takes
-            const definition = COMMANDS.get(
+            const definition = COMMAND_DEFINITIONS.get(
                 entry.command.command as CommandName,
             );
             expect(definition, entry.key).toBeDefined();
