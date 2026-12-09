@@ -402,19 +402,20 @@ describe("Chart.DataTable: virtualised rows", () => {
         expect(scroller.style.overflow).toBe("auto");
         const table = container.querySelector("table");
         expect(table?.getAttribute("aria-rowcount")).toBe("1001");
-        // jsdom has no layout: a zero-height view renders the overscan and one row
+        // jsdom has no layout: a zero-height view reaches no row, and renders the overscan
         const rows = all(container, "data-table-row");
-        expect(rows.length).toBe(3);
+        expect(rows.length).toBe(2);
         expect(rows[0]?.getAttribute("aria-rowindex")).toBe("2");
 
         scrollTo(scroller, 2000, 100);
         const after = all(container, "data-table-row");
         expect(after[0]?.getAttribute("data-row")).toBe("98");
         expect(after[0]?.getAttribute("aria-rowindex")).toBe("100");
-        expect(after.length).toBe(2 + 6 + 2);
+        // rows 100 to 104 fill the view exactly: no row past it
+        expect(after.length).toBe(2 + 5 + 2);
         const spacers = all(container, "data-table-spacer");
         expect(spacers[0]?.style.height).toBe("1960px");
-        expect(spacers[1]?.style.height).toBe(`${(1000 - 108) * 20}px`);
+        expect(spacers[1]?.style.height).toBe(`${(1000 - 107) * 20}px`);
         expect(
             spacers.map((spacer) => spacer.getAttribute("aria-hidden")),
         ).toEqual(["true", "true"]);

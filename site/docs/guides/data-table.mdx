@@ -404,9 +404,11 @@ const first = order.rowAt(0);
 const portoIndex = join.indexes[first * join.columnCount + 1];
 if (portoIndex !== -1) throw new Error("Porto has no point on day 4");
 
-// the rows to render for a scroll position: the two that fit, and one more for a row cut by an edge
+// the rows to render for a scroll position: the two that fit (three when the edges cut rows)
 const view = windowRows({ rowCount: join.rowCount, rowHeight: 24, scrollTop: 48, viewHeight: 48, overscan: 0 });
-if (view.start !== 2 || view.end !== 5) throw new Error("another window");
+if (view.start !== 2 || view.end !== 4) throw new Error("another window");
+const cut = windowRows({ rowCount: join.rowCount, rowHeight: 24, scrollTop: 36, viewHeight: 48, overscan: 0 });
+if (cut.start !== 1 || cut.end !== 4) throw new Error("another window");
 ```
 
 The join holds point indexes, not values: a cell is read from the series' own columns, and
