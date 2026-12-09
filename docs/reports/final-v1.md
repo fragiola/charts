@@ -150,20 +150,18 @@ Run locally on 9 December 2026, on this branch:
 | --- | --- |
 | `pnpm check` | green (Biome, `check:layout`, `check:schemas`, `check:commands`) |
 | `pnpm typecheck` | green, every workspace |
-| `pnpm test` | 1 829 tests in 157 files, all passing |
+| `pnpm test` | 1 836 tests in 157 files, all passing |
 | `pnpm build` | green, with the declarations check |
 | `pnpm check:package` | green: both tarballs pass `publint`, `attw` and the smoke app |
-| `pnpm e2e` | the playground: 317 tests; the examples: 332 passing, with the 72 visual tests skipped outside the image. See the note below |
+| `pnpm e2e` | the playground: 320 passing; the examples: 332 passing, with the 72 visual tests skipped outside the image. See the note below |
 | `pnpm site:export --base /charts --out <dir>` | green: 62 pages, the embed with 31 examples |
 | the visual layer, in `mcr.microsoft.com/playwright:v1.65.1-noble` with `VISUAL=1` | 72 passing against the committed screenshots, three runs |
 
-One note on `pnpm e2e` as a single command on this machine: with the playground's four local
-workers, `apps/playground/e2e/src/alignment/webgl-alignment.test.ts` (a dense WebGL line zoomed in
-forty wheel steps, on the software GPU) ran out of its 30 s in one test, in four runs out of
-four, while other work loaded the machine. The file passes alone, and the whole playground suite
-passes with two workers (`pnpm --filter playground e2e --workers 2`: 317 passing), which is what
-Playwright's default gives on CI's four-core runners, where the suite also has one retry. Nothing this Issue changed is in that path; it is recorded as a local flake of a
-software-WebGL test, not fixed here.
+One note on `pnpm e2e` on this machine: with the playground's four local workers, one case of
+`apps/playground/e2e/src/alignment/webgl-alignment.test.ts` (a dense WebGL line zoomed in forty
+wheel steps, on the software GPU) ran out of the default 30 s while other work loaded the machine.
+The case is now marked slow (`test.slow()`: three times the time, the same steps and the same
+assertions), and the suite passes as one command with four workers.
 
 ### Nothing comes from a reference
 
