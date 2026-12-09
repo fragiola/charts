@@ -142,6 +142,21 @@ describe("hover-at-value", () => {
         expect(engine.get("hover")).toBeNull();
     });
 
+    it("answers a name every object has as an axis it does not have, never a throw", () => {
+        const { engine } = chart({ width: 600, height: 200 }, NARROW);
+        for (const name of ["constructor", "toString", "__proto__"]) {
+            // as JSON gives it: an own key, whatever its name
+            const values = JSON.parse(`{"${name}":1}`);
+            const result = engine.run("hover-at-value", { values });
+            expect(!result.ok && result.error).toMatchObject({
+                code: "not_found",
+                path: `/values/${name}`,
+            });
+            expect(engine.can("hover-at-value", { values })).toBe(false);
+        }
+        expect(engine.get("hover")).toBeNull();
+    });
+
     it("places a band axis' hover by band place", () => {
         const data = createChartData();
         const document: ChartDocument = {

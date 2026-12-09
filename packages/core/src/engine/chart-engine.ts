@@ -509,7 +509,9 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         };
         const given = { x: false, y: false };
         for (const axisId of Object.keys(values)) {
-            const axis = axisBy[axisId];
+            const axis = Object.hasOwn(axisBy, axisId)
+                ? axisBy[axisId]
+                : undefined;
             if (!axis || given[axis.dimension]) continue;
             given[axis.dimension] = true;
             at[axis.dimension] = pixelAt(axis, values[axisId] as number);
@@ -1478,7 +1480,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             for (const axisId of Object.keys(
                 (payload as { values: HoverValues }).values,
             )) {
-                if (!axisBy[axisId]) {
+                // own keys only: `constructor` names no axis
+                if (!Object.hasOwn(axisBy, axisId)) {
                     return {
                         code: "not_found",
                         message: `No axis "${axisId}"`,
