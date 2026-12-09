@@ -78,5 +78,110 @@ for (const deviceScaleFactor of [1, 2]) {
             expect(zoomed.distance).toBeLessThanOrEqual(1);
             expect(zoomed.centreOffset.p95).toBeLessThanOrEqual(1);
         });
+
+        // A dense line (Issue #15): 200 000 points on the plot are drawn from a level of
+        // detail, each block of at most half a device pixel by its lowest and highest value.
+        // The SVG draws the same min-max idea per CSS pixel, so the rule at rest is the one
+        // above; zoomed until every segment is drawn again, it is one device pixel.
+        test("a dense line drawn from a level of detail coincides with the SVG stroke, and a zoom uploads nothing", async ({
+            page,
+        }) => {
+            await page.goto(
+                `${PLAYGROUND}/hybrid-alignment?renderer=webgl&points=200000`,
+            );
+            const root = page.getByTestId("chart");
+            await expect(root).toHaveAttribute("data-renderer", "webgl");
+            await expect(
+                root.locator('[data-charts-part="line"]'),
+            ).toHaveAttribute("d", /^M/);
+            const stats = () =>
+                page.evaluate(
+                    () =>
+                        window.__chartsChart?.painter?.get(
+                            "paint-stats",
+                        ) as unknown as {
+                            paints: number;
+                            pending: boolean;
+                            points: number;
+                            segments: number;
+                            uploads: number;
+                            tailUploads: number;
+                        },
+                );
+            await expect
+                .poll(async () => {
+                    const now = await stats();
+                    return now.paints > 0 && !now.pending;
+                })
+                .toBe(true);
+            const before = await stats();
+            // a level, not every segment
+            expect(before.points).toBe(200_000);
+            expect(before.segments).toBeLessThan(before.points / 4);
+            const box = await root
+                .locator('[data-charts-part="plot"]')
+                .boundingBox();
+            if (!box) throw new Error("no plot box");
+            const rest = await alignment(page, EDGE_CSS * deviceScaleFactor);
+            console.log(
+                `WebGL level of detail DPR ${deviceScaleFactor} at rest`,
+                JSON.stringify({ ...rest, segments: before.segments }),
+            );
+            expect(rest.columns).toBeGreaterThan(
+                box.width * deviceScaleFactor * 0.9,
+            );
+            const atRest = deviceScaleFactor + 1;
+            expect(rest.distance).toBeLessThanOrEqual(atRest);
+            expect(rest.centreOffset.p95).toBeLessThanOrEqual(atRest);
+
+            // a first zoom: still a level (a finer one, or the same), still within the rule
+            await page.mouse.move(
+                box.x + box.width * 0.4,
+                box.y + box.height / 2,
+            );
+            for (let notch = 0; notch < 4; notch++) {
+                await page.mouse.wheel(0, -100);
+                await page.waitForTimeout(30);
+            }
+            await expect(root).toHaveAttribute("data-zoomed", "");
+            await expect(root).not.toHaveAttribute("data-zooming");
+            const partly = await stats();
+            expect(partly.segments).toBeLessThan(partly.points / 2);
+            const mid = await alignment(page, EDGE_CSS * deviceScaleFactor);
+            console.log(
+                `WebGL level of detail DPR ${deviceScaleFactor} zoomed`,
+                JSON.stringify({ ...mid, segments: partly.segments }),
+            );
+            expect(mid.distance).toBeLessThanOrEqual(atRest);
+            expect(mid.centreOffset.p95).toBeLessThanOrEqual(atRest);
+
+            // down to where every segment is drawn
+            await page.mouse.move(
+                box.x + box.width * 0.4,
+                box.y + box.height / 2,
+            );
+            for (let notch = 0; notch < 40; notch++) {
+                await page.mouse.wheel(0, -100);
+                await page.waitForTimeout(30);
+            }
+            await expect(root).not.toHaveAttribute("data-zooming");
+            await expect
+                .poll(async () => {
+                    const now = await stats();
+                    return now.segments === now.points - 1;
+                })
+                .toBe(true);
+            const exact = await alignment(page, EDGE_CSS * deviceScaleFactor);
+            console.log(
+                `WebGL level of detail DPR ${deviceScaleFactor} every segment`,
+                JSON.stringify(exact),
+            );
+            expect(exact.distance).toBeLessThanOrEqual(1);
+            expect(exact.centreOffset.p95).toBeLessThanOrEqual(1);
+            // the levels changed by the attributes' offset alone
+            const after = await stats();
+            expect(after.uploads).toBe(before.uploads);
+            expect(after.tailUploads).toBe(before.tailUploads);
+        });
     });
 }
