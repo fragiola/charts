@@ -1,0 +1,917 @@
+---
+title: AI and automation
+description: Hand the chart's commands to an AI assistant as tools, run its calls as untrusted JSON, and keep a middleware as the permission boundary.
+---
+
+A chart is a JSON document with a published schema, and every change to it is a named command
+with a description and a JSON Schema. That is what a tool-calling assistant needs to build a chart
+and drive it, and what a script, a remote control or a test needs too. The model provides the four
+pieces; the package has no SDK, makes no network call and knows no provider:
+
+1. **describe**: `model.get("commands")` lists every command with its description and schemas,
+   ready to become tool definitions;
+2. **run**: `model.dispatch(input, { meta })` takes a command as untrusted JSON, validates it, and
+   answers with a result or a structured error, never an exception;
+3. **guard**: a middleware (`model.use`) decides what an assistant may do, and `model.can` /
+   `model.check` ask before acting;
+4. **report**: the result goes back to the assistant, and `model.subscribe` tells it what changed
+   in the meantime.
+
+The values stay yours. A command names a series; your app puts its numbers in the data store. An
+assistant never needs the values to build the chart, and sees only the ones you choose to send.
+
+Every code block of this page is a file of one small program, and the JSON under a block is what
+that file produces. Everything is plain code over the model: adapt it to the API you call.
+
+## The chart is a document
+
+A chart is plain JSON, `version: 1`: its axes, its series, and the interaction state (the zoomed
+domains, the brush, the selection, the focus). Its schema is published as
+`@fragiola/charts/schema/chart.json` and exported as `chartSchema`, so an assistant can also write
+a whole chart in one answer. Treat what comes back as untrusted: `validateChart` returns every
+problem with a JSON Pointer and never throws.
+
+```ts title="document.ts"
+import { chartSchema, validateChart } from "@fragiola/charts";
+
+// what your API takes as the schema of a structured answer
+export const schema = chartSchema;
+
+// what an assistant wrote: untrusted until it validates
+const written: unknown = JSON.parse(`{
+    "version": 1,
+    "axes": [
+        { "id": "month", "dimension": "x", "scale": "time" },
+        { "id": "amount", "dimension": "y", "scale": "linear" }
+    ],
+    "series": [
+        { "id": "revenue", "kind": "line", "xAxisId": "month", "yAxisId": "total" }
+    ]
+}`);
+
+export const issues = validateChart(written);
+
+if (issues[0]?.path !== "/series/0/yAxisId") {
+    throw new Error("the series names an axis the document does not have");
+}
+```
+
+```json
+[{ "path": "/series/0/yAxisId", "message": "names no axis (\"total\")" }]
+```
+
+The schema says the shape; `validateChart` also checks what a schema cannot say (ids that are
+unique, series on axes that exist, domains that are ascending). Send the issues back and the
+assistant corrects its document. [The JSON document](/docs/api/json-document) has every field.
+
+A whole document suits a first draft. Everything after it is a change, and a change is a command.
+
+## Commands as tool definitions
+
+Start with a model and a data store. The chart below is empty: the assistant builds it. The app
+has two sets of monthly values and fills a series when one of that name appears.
+
+```ts title="chart.ts"
+import { createChartData, createChartModel } from "@fragiola/charts";
+
+const months = Float64Array.from({ length: 12 }, (_, month) =>
+    Date.UTC(2025, month, 1),
+);
+
+/** What the app has to draw, by the name the assistant is told. */
+export const datasets: Record<string, { x: Float64Array; y: Float64Array }> = {
+    revenue: {
+        x: months,
+        y: Float64Array.of(42, 45, 51, 48, 56, 63, 60, 58, 66, 71, 69, 78),
+    },
+    cost: {
+        x: months,
+        y: Float64Array.of(30, 31, 33, 36, 35, 38, 41, 40, 43, 44, 47, 49),
+    },
+};
+
+export const data = createChartData();
+export const model = createChartModel(
+    { version: 1, axes: [], series: [] },
+    { data },
+);
+
+// the assistant names a series, the app fills it
+model.subscribe((event) => {
+    for (const series of event.after.series) {
+        const values = datasets[series.id];
+        if (values && !data.get(series.id)) data.set(series.id, values);
+    }
+});
+```
+
+`model.get("commands")` returns a `CommandInfo` per command:
+
+| field | holds |
+| --- | --- |
+| `name` | the command's name (`"series.add"`) |
+| `description` | what it does and when to use it, written for an assistant choosing a tool |
+| `payloadSchema` | the JSON Schema of its payload, self-contained (no outside references) |
+| `resultSchema` | the JSON Schema of its result value |
+
+The same list is published as `@fragiola/charts/schema/commands.json`, for a server that builds
+its tools without a model. Most tool-calling APIs take a name, a description and an input schema,
+so a command maps onto a tool one to one. Tool names are usually restricted to letters, digits,
+`_` and `-`, so the dots go:
+
+```ts title="tools.ts"
+import type { CommandInfo, CommandName, JsonSchema } from "@fragiola/charts";
+import { model } from "./chart";
+
+/** The provider-neutral shape: rename the fields to what your API expects. */
+export interface ToolDefinition {
+    name: string;
+    description: string;
+    input_schema: JsonSchema;
+}
+
+export const toolName = (command: string) => command.replaceAll(".", "_"); // series.add → series_add
+
+/** What the assistant may call: a choice of your app. */
+export const EXPOSED: ReadonlySet<CommandName> = new Set<CommandName>([
+    "chart.set",
+    "axis.add",
+    "axis.set",
+    "series.add",
+    "series.set",
+    "series.move",
+    "series.hide",
+    "series.show",
+    "viewport.zoom",
+    "viewport.fit",
+    "viewport.reset",
+    "selection.set",
+    "selection.clear",
+    "batch",
+]);
+
+export function toTools(commands: readonly CommandInfo[]): ToolDefinition[] {
+    return commands
+        .filter((command) => EXPOSED.has(command.name))
+        .map((command) => ({
+            name: toolName(command.name),
+            description: command.description,
+            input_schema: command.payloadSchema,
+        }));
+}
+
+export const tools = toTools(model.get("commands"));
+
+// and back: the command a tool call names
+export const commandOf = new Map(
+    [...EXPOSED].map((command) => [toolName(command), command]),
+);
+
+if (tools.length !== EXPOSED.size) {
+    throw new Error("an exposed command is not in the catalogue");
+}
+```
+
+`series_hide`, for example, becomes:
+
+```json
+{
+    "name": "series_hide",
+    "description": "Hide a series: it is no longer drawn, hit-tested or focusable (its data and its selection are kept). A focus on it or on one of its points goes back to the chart.",
+    "input_schema": {
+        "type": "object",
+        "properties": { "seriesId": { "type": "string", "minLength": 1 } },
+        "required": ["seriesId"],
+        "additionalProperties": false
+    }
+}
+```
+
+Expose only what the assistant should reach for: the `focus.*` commands move the keyboard's focus,
+which is the user's, and `points.shift` belongs to the code that feeds a stream. Filtering the
+tools is a convenience, not a safeguard; the middleware below is.
+
+The payload of `viewport.zoom` and of `viewport.fit` is one of two shapes, so their schema is a
+`oneOf` of two objects. An API that wants `type: "object"` at the top of an input schema takes
+them wrapped in a property of your own, or as two tools.
+
+## Running a call
+
+What an assistant sends is untrusted JSON: it can name a command that does not exist, miss a
+field, or use the wrong type. `model.dispatch` takes exactly that, `unknown`, as
+`{ command, payload }` (plus an optional `transient`), and checks everything before anything
+changes:
+
+- the envelope: an object with a string `command`, and no key but `command`, `payload` and
+  `transient`;
+- the command's name: `unknown_command` otherwise;
+- the payload, against the command's schema: `invalid_payload` with every problem found. A
+  payload left out is an empty one; `null` is not a payload;
+- then the chart's own rules (`not_found`, `refused`) and the middleware (`vetoed`).
+
+It never throws on bad input. A tool call becomes a dispatch in a few lines:
+
+```ts title="run-tool-call.ts"
+import type { CommandResult } from "@fragiola/charts";
+import { model } from "./chart";
+import { commandOf } from "./tools";
+
+/** A tool call as the assistant's API hands it over. */
+export interface ToolCall {
+    name: string;
+    input: unknown;
+}
+
+/** Marks the assistant's commands for the middleware and the listeners. */
+export const ASSISTANT = { source: "assistant" } as const;
+
+export function runToolCall(call: ToolCall): CommandResult {
+    const command = commandOf.get(call.name) ?? call.name; // an unknown name fails in dispatch
+    return model.dispatch(
+        { command, payload: call.input },
+        { meta: ASSISTANT },
+    );
+}
+```
+
+`meta` is the second argument of `dispatch`, from your code. It is never read from the untrusted
+input: an envelope that carries a `meta` key is refused, so an assistant cannot pass itself off as
+the user.
+
+Every answer is a `CommandResult`: `{ ok: true, value }` with the command's result, or
+`{ ok: false, error }` with a `code`, a `message`, a JSON Pointer `path` to the field at fault,
+and for a schema failure the `issues`. The four calls below are all wrong, each in its own way:
+
+```ts title="wrong-calls.ts"
+import { model } from "./chart";
+import { ASSISTANT, runToolCall } from "./run-tool-call";
+
+/** a scale the chart does not have, and no dimension */
+export const invalid = runToolCall({
+    name: "axis_add",
+    input: { id: "month", scale: "date" },
+});
+
+/** no such tool */
+export const unknown = runToolCall({ name: "chart_delete", input: {} });
+
+/** `null` is not a payload */
+export const empty = runToolCall({ name: "selection_clear", input: null });
+
+/** an envelope that names its own source */
+export const forged = model.dispatch(
+    { command: "selection.clear", payload: {}, meta: { source: "user" } },
+    { meta: ASSISTANT },
+);
+
+const codes = [invalid, unknown, empty, forged].map((result) =>
+    result.ok ? "ok" : result.error.code,
+);
+if (
+    codes.join() !==
+    "invalid_payload,unknown_command,invalid_payload,invalid_payload"
+) {
+    throw new Error(`unexpected answers: ${codes.join()}`);
+}
+if (forged.ok || forged.error.path !== "/meta") {
+    throw new Error("a meta key in the envelope is refused at /meta");
+}
+if (model.get("chart-state").axes.length > 0) {
+    throw new Error("a refused call changes nothing");
+}
+```
+
+The first one answers:
+
+```json
+{
+    "ok": false,
+    "error": {
+        "code": "invalid_payload",
+        "message": "/dimension is required",
+        "path": "/dimension",
+        "issues": [
+            { "path": "/dimension", "message": "is required" },
+            {
+                "path": "/scale",
+                "message": "must be one of \"linear\", \"time\", \"band\", \"log\""
+            }
+        ]
+    }
+}
+```
+
+Send it back as the tool's result, as it is: the path and the issues are what an assistant needs
+to correct its call on the next turn. The full list of error codes is in
+[The command bus](/docs/api/command-bus); every command's payload and result in
+[Commands](/docs/api/commands).
+
+`dispatch` is the same bus as `model.run`: the typed calls of your UI, the engine's wheel and
+drags and the assistant's JSON all go through one middleware chain and reach the same listeners.
+
+## Building a chart from nothing
+
+The chart is still empty. Told that the app has `revenue` and `cost` by month, an assistant
+builds it with tool calls alone: the axes first, then the series on them, then the look and the
+view. The calls below are the literal JSON an assistant sends, in order:
+
+```ts title="assistant.ts"
+import { data, model } from "./chart";
+import { runToolCall, type ToolCall } from "./run-tool-call";
+
+const calls: ToolCall[] = [
+    // the axes, then the series that use them
+    {
+        name: "axis_add",
+        input: { id: "month", dimension: "x", scale: "time" },
+    },
+    {
+        name: "axis_add",
+        input: { id: "amount", dimension: "y", scale: "linear", nice: true },
+    },
+    {
+        name: "series_add",
+        input: {
+            id: "revenue",
+            kind: "line",
+            xAxisId: "month",
+            yAxisId: "amount",
+        },
+    },
+    {
+        name: "series_add",
+        input: {
+            id: "cost",
+            kind: "line",
+            xAxisId: "month",
+            yAxisId: "amount",
+        },
+    },
+    // months are read in UTC, and the cost becomes a smoothed area
+    { name: "chart_set", input: { timeZone: "UTC" } },
+    {
+        name: "series_set",
+        input: { seriesId: "cost", kind: "area", curve: "monotone" },
+    },
+    // "show me the second quarter, mark June's revenue, and leave the cost out"
+    {
+        name: "viewport_fit",
+        input: {
+            ranges: [
+                { axisId: "month", range: [1743465600000, 1748736000000] },
+            ],
+        },
+    },
+    {
+        name: "selection_set",
+        input: { points: [{ seriesId: "revenue", index: 5 }] },
+    },
+    { name: "series_hide", input: { seriesId: "cost" } },
+];
+
+/** Each call with the result that goes back to the assistant. */
+export const transcript = calls.map((call) => ({
+    call,
+    result: runToolCall(call),
+}));
+
+for (const { call, result } of transcript) {
+    if (!result.ok) throw new Error(`${call.name}: ${result.error.message}`);
+}
+
+export const built = model.get("chart-json");
+
+if (data.get("revenue")?.length !== 12 || data.get("cost")?.length !== 12) {
+    throw new Error("the app fills each series the assistant adds");
+}
+if (!model.is("series-hidden", { seriesId: "cost" })) {
+    throw new Error("the cost is hidden");
+}
+if (!model.is("point-selected", { seriesId: "revenue", index: 5 })) {
+    throw new Error("June's revenue is selected");
+}
+```
+
+Each result is the tool's answer. `series_set` returns the series as it is now:
+
+```json
+{
+    "ok": true,
+    "value": {
+        "id": "cost",
+        "kind": "area",
+        "xAxisId": "month",
+        "yAxisId": "amount",
+        "hidden": false,
+        "curve": "monotone"
+    }
+}
+```
+
+And the document the nine calls leave, `model.get("chart-json")`:
+
+```json
+{
+    "version": 1,
+    "axes": [
+        { "id": "month", "dimension": "x", "scale": "time" },
+        { "id": "amount", "dimension": "y", "scale": "linear", "nice": true }
+    ],
+    "series": [
+        {
+            "id": "revenue",
+            "kind": "line",
+            "xAxisId": "month",
+            "yAxisId": "amount",
+            "hidden": false
+        },
+        {
+            "id": "cost",
+            "kind": "area",
+            "xAxisId": "month",
+            "yAxisId": "amount",
+            "hidden": true,
+            "curve": "monotone"
+        }
+    ],
+    "viewport": { "month": [1743465600000, 1748736000000] },
+    "brush": null,
+    "selection": [{ "seriesId": "revenue", "index": 5 }],
+    "focusedPoint": null,
+    "timeZone": "UTC"
+}
+```
+
+Nothing but `dispatch` was used, and no value passed through the assistant: `series.add` named
+`revenue`, and the app's listener in `chart.ts` put the twelve numbers in the store. A chart
+rendered from this model and this store shows each step as it lands. Ids are the assistant's to
+choose (`id` left out of `axis.add` or `series.add` gets the first free `axis-1`, `series-1`,
+returned in the result); a point is a series id and an index in the series' data.
+
+## The permission boundary
+
+A middleware sees every command before it applies, whoever issued it, and can veto it. That makes
+it the place to decide what an assistant may do: not the tool list, not the prompt. It reads
+`ctx.meta` to tell the assistant's commands from the user's, and lets everything else through:
+
+```ts title="policy.ts"
+import { type CommandContext, type Middleware, veto } from "@fragiola/charts";
+import { datasets, model } from "./chart";
+
+/** What was refused and why: the app's own record, to show the user. */
+export const refusals: string[] = [];
+
+function refuse(ctx: CommandContext, message: string) {
+    // `can` and `check` run the chain too: a dry run leaves no trace
+    if (!ctx.dryRun) refusals.push(`${ctx.command}: ${message}`);
+    return veto(message);
+}
+
+export const policy: Middleware = (ctx, next) => {
+    // the chain runs before the payload's schema check: let the model refuse what is no object
+    if (typeof ctx.payload !== "object" || ctx.payload === null) return next();
+
+    // a rule for every caller: the chart is never left with nothing drawn
+    if (ctx.command === "series.hide") {
+        const visible = ctx.get("visible-series");
+        if (visible.length === 1 && visible[0]?.id === ctx.payload.seriesId) {
+            return refuse(ctx, "The last visible series cannot be hidden.");
+        }
+    }
+
+    if (ctx.meta.source !== "assistant") return next(); // the user's wheel, keys and legend
+
+    switch (ctx.command) {
+        case "series.add":
+            if (!Object.hasOwn(datasets, ctx.payload.id ?? "")) {
+                return refuse(
+                    ctx,
+                    `No data named "${ctx.payload.id}": the app has ${Object.keys(datasets).join(", ")}.`,
+                );
+            }
+            return next();
+        case "chart.set":
+        case "axis.add":
+        case "axis.set":
+        case "series.set":
+        case "series.move":
+        case "series.hide":
+        case "series.show":
+        case "viewport.zoom":
+        case "viewport.fit":
+        case "viewport.reset":
+        case "selection.set":
+        case "selection.clear":
+        case "batch": // each command inside it passes this middleware too, with the same meta
+            return next();
+        default:
+            return refuse(ctx, `The assistant may not run ${ctx.command}.`);
+    }
+};
+
+model.use(policy);
+```
+
+- Checking `ctx.command` narrows `ctx.payload`, and `ctx.get` reads the state the command applies
+  to, so a rule reads `ctx.payload.seriesId` and `ctx.get("visible-series")` without a cast.
+- The chain runs before the model checks the payload against its schema (a middleware may rewrite
+  the payload, and the model validates what the chain leaves). Read the fields a rule needs as
+  what an assistant may have sent; a middleware that throws is answered as `middleware_error`, and
+  nothing changes.
+- A veto is a result like any other (`code: "vetoed"` and your message), so the assistant learns
+  why, and can tell the user.
+- A batch cannot slip past it: the batch itself and every command inside it run the chain, and
+  one veto cancels the whole batch.
+- The model's own rules still apply underneath: a point of a hidden series is not selectable, an
+  axis in use is not removable, whoever asks.
+
+With the policy in place, three calls the assistant should not get through:
+
+```ts title="guarded.ts"
+import "./assistant"; // the chart built above: revenue shown, cost hidden
+import { model } from "./chart";
+import { refusals } from "./policy";
+import { ASSISTANT, runToolCall } from "./run-tool-call";
+
+/** data the app does not have */
+export const invented = runToolCall({
+    name: "series_add",
+    input: { id: "profit", kind: "line", xAxisId: "month", yAxisId: "amount" },
+});
+
+/** a command that is not a tool, sent under its own name */
+export const removal = runToolCall({
+    name: "series.remove",
+    input: { seriesId: "cost" },
+});
+
+/** the only series still shown */
+export const blank = runToolCall({
+    name: "series_hide",
+    input: { seriesId: "revenue" },
+});
+
+for (const result of [invented, removal, blank]) {
+    if (result.ok || result.error.code !== "vetoed") {
+        throw new Error("the policy vetoes all three");
+    }
+}
+if (refusals.length !== 3 || model.get("chart-state").series.length !== 2) {
+    throw new Error("three refusals on record, and the chart as it was");
+}
+
+// the user is not the assistant: the same command with no meta goes through
+const byUser = model.run("series.show", { seriesId: "cost" });
+const hidden = model.run("series.hide", { seriesId: "cost" }, { meta: ASSISTANT });
+if (!byUser.ok || !hidden.ok) throw new Error("allowed commands still apply");
+```
+
+```json
+{
+    "ok": false,
+    "error": {
+        "code": "vetoed",
+        "message": "No data named \"profit\": the app has revenue, cost."
+    }
+}
+```
+
+### Asking before acting
+
+`model.check` runs the same checks, middleware included (with `ctx.dryRun` set), commits nothing,
+and returns what `run` would: the value, or the error with its `code`, `message`, `path` and
+`issues`. `model.can` answers the same as a boolean. Use them to enable a button, to confirm a
+step with the user first, or to explain a refusal before it happens:
+
+```ts title="ask.ts"
+import "./guarded"; // the chart, with the policy in place
+import { model } from "./chart";
+import { refusals } from "./policy";
+
+const before = refusals.length;
+
+/** vetoed by the rule for every caller */
+export const lastOne = model.check("series.hide", { seriesId: "revenue" });
+
+/** refused by the chart: a point of a hidden series */
+export const hiddenPoint = model.check("selection.set", {
+    points: [{ seriesId: "cost", index: 5 }],
+});
+
+/** would apply: the value is what `run` would return */
+export const wider = model.check("viewport.reset", {});
+
+export const canShow = model.can("series.show", { seriesId: "cost" });
+
+if (lastOne.ok || lastOne.error.code !== "vetoed") {
+    throw new Error("check says a middleware would veto it");
+}
+if (hiddenPoint.ok || hiddenPoint.error.path !== "/points/0/seriesId") {
+    throw new Error("check says which field is at fault");
+}
+if (!wider.ok || !canShow) throw new Error("both would apply");
+if (model.is("viewport-zoomed") === false || refusals.length !== before) {
+    throw new Error("a dry run changes nothing and leaves no trace");
+}
+```
+
+```json
+{
+    "ok": false,
+    "error": {
+        "code": "refused",
+        "message": "Series \"cost\" is hidden",
+        "path": "/points/0/seriesId"
+    }
+}
+```
+
+`check` and `can` take a command and a payload, and ask as the app: `ctx.meta` is empty in a dry
+run. A rule for every caller answers there. A rule for the assistant alone answers when its call
+is dispatched, and a veto commits nothing either, so dispatching is the assistant's way to ask.
+
+### A plan is a batch
+
+A `batch` is atomic: every command applies or none does, and listeners get one event. A plan of
+several steps is therefore one tool call, and one answer. When a step fails, the error's `path`
+starts with the step's place in the batch:
+
+```ts title="plan.ts"
+import "./guarded";
+import { model } from "./chart";
+import { runToolCall } from "./run-tool-call";
+
+/** the second step names a series the chart does not have */
+export const failed = runToolCall({
+    name: "batch",
+    input: {
+        commands: [
+            { command: "series.show", payload: { seriesId: "cost" } },
+            {
+                command: "selection.set",
+                payload: { points: [{ seriesId: "costs", index: 5 }] },
+            },
+        ],
+    },
+});
+
+if (failed.ok || failed.error.code !== "not_found") {
+    throw new Error("the plan fails at its second step");
+}
+if (!model.is("series-hidden", { seriesId: "cost" })) {
+    throw new Error("the first step did not apply either");
+}
+
+/** corrected: the whole year again, both series, June selected on both */
+export const applied = runToolCall({
+    name: "batch",
+    input: {
+        commands: [
+            { command: "viewport.reset" },
+            { command: "series.show", payload: { seriesId: "cost" } },
+            {
+                command: "selection.set",
+                payload: {
+                    points: [
+                        { seriesId: "revenue", index: 5 },
+                        { seriesId: "cost", index: 5 },
+                    ],
+                },
+            },
+        ],
+    },
+});
+
+if (!applied.ok) throw new Error(applied.error.message);
+if (model.is("viewport-zoomed") || model.get("selection").length !== 2) {
+    throw new Error("the three steps applied as one");
+}
+```
+
+The failed plan answers:
+
+```json
+{
+    "ok": false,
+    "error": {
+        "code": "not_found",
+        "message": "No series \"costs\"",
+        "path": "/commands/1/points/0/seriesId"
+    }
+}
+```
+
+and the corrected one returns a result per step:
+
+```json
+{
+    "ok": true,
+    "value": {
+        "results": [
+            { "axisIds": ["month"] },
+            { "seriesId": "cost", "hidden": false },
+            {
+                "points": [
+                    { "seriesId": "revenue", "index": 5 },
+                    { "seriesId": "cost", "index": 5 }
+                ]
+            }
+        ]
+    }
+}
+```
+
+## What the assistant needs to know
+
+The commands name axes and series by id, and points by index, so give the assistant the chart
+with its ids. `model.get("chart-json")` is the whole document. A summary of your own is smaller,
+and `chartSummary` adds what the document does not hold: how many points each series has, and the
+extents of its values.
+
+```ts title="describe-chart.ts"
+import { chartSummary } from "@fragiola/charts";
+import "./plan"; // the chart after the plan above
+import { data, model } from "./chart";
+
+const day = (instant: number) => new Date(instant).toISOString().slice(0, 10);
+
+/** What goes in the assistant's context before each turn. */
+export function describeChart() {
+    const state = model.get("chart-state");
+    const summary = chartSummary(state, data);
+    return {
+        timeZone: model.get("time-zone"),
+        axes: state.axes.map((axis) => ({
+            id: axis.id,
+            dimension: axis.dimension,
+            scale: axis.scale,
+            shows: state.viewport[axis.id] ?? "everything",
+        })),
+        series: summary.series.map((series) => ({
+            id: series.seriesId,
+            kind: series.kind,
+            hidden: series.hidden,
+            points: series.points,
+            from: series.x && day(series.x[0]),
+            to: series.x && day(series.x[1]),
+            lowest: series.y?.[0],
+            highest: series.y?.[1],
+        })),
+        selection: state.selection,
+    };
+}
+
+export const description = describeChart();
+
+if (description.series[0]?.highest !== 78) {
+    throw new Error("the summary reads the extents from the data store");
+}
+```
+
+```json
+{
+    "timeZone": "UTC",
+    "axes": [
+        { "id": "month", "dimension": "x", "scale": "time", "shows": "everything" },
+        {
+            "id": "amount",
+            "dimension": "y",
+            "scale": "linear",
+            "shows": "everything"
+        }
+    ],
+    "series": [
+        {
+            "id": "revenue",
+            "kind": "line",
+            "hidden": false,
+            "points": 12,
+            "from": "2025-01-01",
+            "to": "2025-12-01",
+            "lowest": 42,
+            "highest": 78
+        },
+        {
+            "id": "cost",
+            "kind": "area",
+            "hidden": false,
+            "points": 12,
+            "from": "2025-01-01",
+            "to": "2025-12-01",
+            "lowest": 30,
+            "highest": 49
+        }
+    ],
+    "selection": [{ "seriesId": "revenue", "index": 5 }, { "seriesId": "cost", "index": 5 }]
+}
+```
+
+In an app, the engine keeps that summary up to date: `engine.get("summary")`, or
+`useChartSummary()` in React, is the same `ChartSummary` for the chart on screen.
+
+The values themselves are your decision. The summary above sends two extents per series; a
+question such as "which month was best?" needs the numbers, so answer it with a tool of your own
+that reads the store (`data.get("revenue")`) and returns the rows you are willing to share. That
+tool is not a chart command, and the chart's tools never return a value of a series.
+
+Tell the assistant what your data is called, too: the policy above refuses `series.add` for a
+name the app has no data for, and its message lists the names.
+
+## Reporting back
+
+The result of each call is the first report: send the `value` (the new series for `series.add`,
+the domains for `viewport.fit`) or the error. The user keeps working between the assistant's
+turns, though, so tell it what changed. `model.subscribe` receives one event per commit, with the
+command, its payload and result, `transient` and `meta`:
+
+```ts title="report.ts"
+import "./plan";
+import { model } from "./chart";
+import { runToolCall } from "./run-tool-call";
+
+export const changes: string[] = [];
+
+const stop = model.subscribe((event) => {
+    if (event.transient) return; // a wheel or a drag still moving: its last command follows
+    const who = event.meta.source === "assistant" ? "assistant" : "user";
+    changes.push(`${who}: ${event.command} ${JSON.stringify(event.payload)}`);
+});
+
+// the user hides a series from the legend, and wheels into the summer
+model.run("series.toggle", { seriesId: "cost" });
+model.run(
+    "viewport.zoom",
+    { axisId: "month", factor: 0.5, around: 1751328000000 },
+    { transient: true },
+);
+model.run("viewport.zoom", {
+    axisId: "month",
+    domain: [1748736000000, 1756684800000],
+});
+// the assistant's next turn
+runToolCall({ name: "selection_clear", input: {} });
+
+stop();
+
+if (changes.length !== 3) throw new Error("the gesture's step is skipped");
+
+// before the assistant's next turn: send the changes (then clear them) and a fresh summary
+```
+
+```text
+user: series.toggle {"seriesId":"cost"}
+user: viewport.zoom {"axisId":"month","domain":[1748736000000,1756684800000]}
+assistant: selection.clear {}
+```
+
+`event.before` and `event.after` are the whole state before and after the command, when a diff of
+your own says more than the command does; a batch's event lists its steps in `event.commands`.
+
+## Beyond assistants
+
+The same pieces serve any automation that speaks JSON. A recorded session is a list of envelopes,
+and replaying it on another model gives the same chart:
+
+```ts title="replay.ts"
+import { type CommandEnvelope, createChartModel } from "@fragiola/charts";
+
+const empty = { version: 1, axes: [], series: [] };
+
+// record every commit of one chart
+const source = createChartModel(empty);
+const recorded: CommandEnvelope[] = [];
+source.subscribe((event) => {
+    if (!event.transient) {
+        recorded.push({ command: event.command, payload: event.payload });
+    }
+});
+
+source.run("axis.add", { id: "x", dimension: "x", scale: "linear" });
+source.run("axis.add", { id: "y", dimension: "y", scale: "log" });
+source.run("series.add", { kind: "scatter", xAxisId: "x", yAxisId: "y" });
+source.run("viewport.zoom", { axisId: "x", domain: [10, 20] });
+
+// send it anywhere as JSON, and run it there
+const wire = JSON.stringify(recorded);
+const replica = createChartModel(empty);
+for (const envelope of JSON.parse(wire) as unknown[]) {
+    const result = replica.dispatch(envelope);
+    if (!result.ok) throw new Error(result.error.message);
+}
+
+const same =
+    JSON.stringify(replica.get("chart-json")) ===
+    JSON.stringify(source.get("chart-json"));
+if (!same) throw new Error("the replica is the same chart");
+```
+
+- **scripts and macros**: record the events of `model.subscribe` (`command` and `payload`), replay
+  them with `dispatch`;
+- **remote control and collaboration**: send commands over your own channel and `dispatch` them on
+  the other side, where the same middleware applies;
+- **tests**: drive a model in Node with the same commands, see
+  [Testing your chart](/docs/guides/testing).
+
+For the bus itself (the order of middleware, batches, events), see
+[The model and commands](/docs/concepts/model-and-commands) and
+[The command bus](/docs/api/command-bus).

@@ -1,0 +1,480 @@
+---
+title: Bars and stacking
+description: Bars on a band axis, grouped, stacked or horizontal, the band's paddings, stack offsets and order, areas and stacked areas, curves, and selecting bars.
+---
+
+Bars, areas and stacks are decided by the **document**, not by a different component: one
+`Chart.Bars` draws grouped, stacked and horizontal bars, and one `Chart.Area` a plain or a stacked
+area. You say what the series are and how the axes treat them; the engine places every rectangle
+and every layer, the same on each renderer.
+
+The look of a bar, the labels of the categories and what a selection means in your app stay
+yours.
+
+## Bars on a band axis
+
+A bar series needs a **band axis**: an axis whose domain is a list of categories, each taking a
+band of the plot. With rows, a string field is one. Bar series that share it sit **side by side**
+in each band: grouped is the default.
+
+<Example id="grouped-bars" />
+
+```tsx title="grouped.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+const sales = [
+    { quarter: "Q1", Core: 120, Cloud: 64, Support: 38 },
+    { quarter: "Q2", Core: 132, Cloud: 81, Support: 41 },
+    { quarter: "Q3", Core: 128, Cloud: 97, Support: 47 },
+    { quarter: "Q4", Core: 151, Cloud: 118, Support: 52 },
+];
+const series = [
+    { kind: "bar", x: "quarter", y: "Core" },
+    { kind: "bar", x: "quarter", y: "Cloud" },
+    { kind: "bar", x: "quarter", y: "Support" },
+] as const;
+const format = chartFormat({ locale: "en" });
+
+export function Grouped() {
+    return (
+        <Chart.Root rows={sales} series={series} format={format} aspect={2}>
+            <Chart.Plot
+                aria-label="Revenue per quarter for the Core, Cloud and Support lines"
+                aria-roledescription="bar chart"
+            >
+                <Chart.Gridlines axisId="y" />
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.FocusIndicator />
+            </Chart.Plot>
+            <Chart.Tooltip scope="axis" />
+            <Chart.Legend aria-label="Product lines" />
+        </Chart.Root>
+    );
+}
+```
+
+`scope="axis"` on the tooltip lists every bar of the band under the pointer, not only the nearest
+one.
+
+The same chart as a document: the band axis names its `categories`, and a bar's place is the
+**index** of its category. A band axis' tick values are those indexes too.
+
+```ts title="grouped-document.ts"
+import { type ChartDocument, createChartData, createChartModel } from "@fragiola/charts";
+
+export const document: ChartDocument = {
+    version: 1,
+    axes: [
+        {
+            id: "quarter",
+            dimension: "x",
+            scale: "band",
+            categories: ["Q1", "Q2", "Q3", "Q4"],
+        },
+        { id: "revenue", dimension: "y", scale: "linear", extent: [0, 160] },
+    ],
+    series: [
+        { id: "core", kind: "bar", xAxisId: "quarter", yAxisId: "revenue" },
+        { id: "cloud", kind: "bar", xAxisId: "quarter", yAxisId: "revenue" },
+    ],
+};
+
+export const data = createChartData();
+// x is the category's index
+data.set("core", { x: [0, 1, 2, 3], y: [120, 132, 128, 151] });
+data.set("cloud", { x: [0, 1, 2, 3], y: [64, 81, 97, 118] });
+
+export const model = createChartModel(document);
+```
+
+A chart from rows starts a bar's value axis at zero, because a bar is measured from it. In a
+document the extent is yours: give the value axis one that holds zero.
+
+## Stacked bars
+
+Two ways to pile bars, for two cases.
+
+**Every bar series of the axis in one stack**: `barMode: "stacked"` on the band axis. It is a
+property of the axis, so a command switches a chart between the two:
+
+```ts title="bar-mode.ts"
+import { model } from "./grouped-document";
+
+const stacked = model.run("axis.set", { axisId: "quarter", barMode: "stacked" });
+if (!stacked.ok) throw new Error(stacked.error.message);
+
+// and back: null removes the option, so the axis is grouped again
+model.run("axis.set", { axisId: "quarter", barMode: null });
+```
+
+**Named stacks**: a series' `stack` names the pile it is in. Series with the same name on the
+same two axes pile together; each pile, and each series outside one, takes a slot of the band
+side by side. That gives grouped stacks: here two piles per quarter.
+
+```ts title="named-stacks.ts"
+import type { ChartDocument } from "@fragiola/charts";
+
+export const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "quarter", dimension: "x", scale: "band", categories: ["Q1", "Q2"] },
+        { id: "revenue", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "core-eu", kind: "bar", xAxisId: "quarter", yAxisId: "revenue", stack: "eu" },
+        { id: "cloud-eu", kind: "bar", xAxisId: "quarter", yAxisId: "revenue", stack: "eu" },
+        { id: "core-us", kind: "bar", xAxisId: "quarter", yAxisId: "revenue", stack: "us" },
+        { id: "cloud-us", kind: "bar", xAxisId: "quarter", yAxisId: "revenue", stack: "us" },
+    ],
+};
+```
+
+With rows, `stack: true` on a series is the stack named `"stack"`, and a string names another:
+
+<Example id="stacked-bars" />
+
+```tsx title="stacked.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+const sales = [
+    { quarter: "Q1", Core: 120, Cloud: 64, Support: 38 },
+    { quarter: "Q2", Core: 132, Cloud: 81, Support: 41 },
+];
+const series = [
+    { kind: "bar", x: "quarter", y: "Core", stack: true },
+    { kind: "bar", x: "quarter", y: "Cloud", stack: true },
+    { kind: "bar", x: "quarter", y: "Support", stack: true },
+] as const;
+
+export function Stacked() {
+    return (
+        <Chart.Root rows={sales} series={series} aspect={2}>
+            <Chart.Plot aria-label="Revenue per quarter, the three lines stacked">
+                <Chart.Series />
+            </Chart.Plot>
+            <Chart.Legend reversed aria-label="Product lines" />
+        </Chart.Root>
+    );
+}
+```
+
+`reversed` on the legend lists the last series first, so a column legend reads like the stack,
+whose last series is on top. A stacked bar carries `data-stacked`, and its legend item
+`data-stack` with the stack's name.
+
+What a stack does with its values:
+
+- **It aligns by index**: layer `i` of each series piles on layer `i` of the one below. The
+  series of a stack share their categories.
+- **A missing value adds nothing**: a `NaN` is a gap in its series and leaves the layers above
+  where they were.
+- **A hidden series leaves the pile**: the layers above close the gap. The value axis keeps the
+  extent of the whole stack, hidden series included, so toggling a series from the legend does
+  not rescale the chart.
+- **A stack is measured from zero**, which a log axis does not have: a command that would put a
+  stacked series on a log axis is refused.
+
+## Horizontal bars
+
+A bar series is horizontal when its **y** axis is the band axis and its x axis is not: the
+orientation is inferred. With rows, put the category field on `y`.
+
+<Example id="horizontal-bars" />
+
+```tsx title="horizontal.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+const visits = [
+    { country: "Brazil", visits: 4210 },
+    { country: "Portugal", visits: 3180 },
+    { country: "Germany", visits: 2740 },
+];
+const series = [{ kind: "bar", x: "visits", y: "country" }] as const;
+const format = chartFormat({ locale: "en" });
+// the country names are longer than a number: more room at the start
+const insets = { start: 72 };
+
+export function Horizontal() {
+    return (
+        <Chart.Root
+            rows={visits}
+            series={series}
+            format={format}
+            insets={insets}
+            height={240}
+        >
+            <Chart.Plot aria-label="Visits by country" aria-roledescription="bar chart">
+                <Chart.Gridlines axisId="x" />
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+In a document, a horizontal bar's values are its `x`, one per category, and its `y` the category
+indexes. `orientation: "horizontal"` or `"vertical"` on the series says it outright when the axes
+do not. Grouping and stacking work the same along the other dimension, and a bar carries
+`data-orientation`.
+
+## The band's options
+
+Four options of the band axis place the bars in it. All are shares, not pixels, so they hold at
+every size and zoom.
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `bandPadding` | The share of a step left empty between two bands, 0 to 1 | `0.2` |
+| `bandPaddingOuter` | The space before the first band and after the last, in steps | `0.1` |
+| `bandAlign` | Where the bands sit in the space the outer padding leaves: 0 at the start, 1 at the end | `0.5` |
+| `barGap` | The share of a bar's slot left empty between bars side by side, 0 to 1 | `0` |
+
+In a document they are fields of the axis. With rows, the `axes` prop sets them over what was
+inferred, by axis id:
+
+```tsx title="band-options.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+const sales = [
+    { quarter: "Q1", Core: 120, Cloud: 64 },
+    { quarter: "Q2", Core: 132, Cloud: 81 },
+];
+const series = [
+    { kind: "bar", x: "quarter", y: "Core" },
+    { kind: "bar", x: "quarter", y: "Cloud" },
+] as const;
+// wider groups, and air between the two bars of a group
+const axes = { x: { bandPadding: 0.3, barGap: 0.1 } };
+
+export function Spaced() {
+    return (
+        <Chart.Root rows={sales} series={series} axes={axes} aspect={2}>
+            <Chart.Plot aria-label="Revenue per quarter">
+                <Chart.Series />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+A band axis zooms and pans like any other, through the same gestures and the same viewport
+commands; the closest zoom is one band.
+
+Lines, areas and scatter points can share a band axis with bars: a point on a band axis sits at
+the **centre** of its band. That is how a line is drawn over bars, as in the
+[bars and a line on two axes](/examples/mixed-axes) example.
+
+## Stack offset and order
+
+Where the layers of a stack start is an option of the **value axis**, since it is that axis the
+layers are measured on:
+
+| `stackOffset` | Layers |
+| --- | --- |
+| `"diverging"` (default) | Positive values pile up from zero, negative ones down from zero. With no negative value it is the plain stack |
+| `"none"` | A running sum, whatever the signs |
+| `"expand"` | Each index is divided by its total, so every pile reaches 1: a 100 % chart. The total is the sum of absolute values, and an index whose total is zero stays at 0 |
+
+`stackOrder` says which series is at the bottom: the first of the document (`"series"`, the
+default) or the last (`"reverse"`).
+
+`stackSeries` is the transform the engine uses, exported for your own computations:
+
+```ts title="offsets.ts"
+import { stackSeries } from "@fragiola/charts";
+
+// two series, two indexes; the first series is negative at index 1
+const columns = [
+    [3, -2],
+    [1, 4],
+];
+
+const [, top] = stackSeries(columns, { offset: "diverging" });
+// index 0: the second series sits on the first, from 3 to 4
+// index 1: the first went down from zero, so the second starts at zero
+if (top?.y0[0] !== 3 || top.y1[0] !== 4) throw new Error("piled on the layer below");
+if (top.y0[1] !== 0 || top.y1[1] !== 4) throw new Error("positive values start at zero");
+
+const [bottom] = stackSeries(columns, { offset: "expand" });
+// index 0: 3 of a total of 4
+if (bottom?.y1[0] !== 0.75) throw new Error("a share of the total");
+```
+
+With rows, set it on the inferred value axis: `axes={{ y: { stackOffset: "expand" } }}` (keep the
+object outside the component, as above). With a document it is a field of the axis, and
+`axis.set` changes it on a live chart.
+
+## Areas and stacked areas
+
+An area series is a filled `path` from its values down to zero, with its line over it: the
+default structure draws a `Chart.Area` under a `Chart.Line`. Zero here is the value axis' zero,
+or the nearest end of the axis when zero is out of its domain.
+
+<Example id="area" />
+
+Areas stack as bars do: by a `stack` on the series, with the offset and order of the value axis.
+A stacked area fills down to the layer below it. Lines and areas with the same stack name pile
+together; bars pile among themselves.
+
+<Example id="stacked-area" />
+
+```tsx title="stacked-area.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+const drawLayer = () => (
+    <>
+        <Chart.Area className="area" />
+        <Chart.Line className="edge" />
+    </>
+);
+
+const rows = [
+    { week: new Date(Date.UTC(2025, 0, 6)), Free: 1200, Team: 430, Business: 120 },
+    { week: new Date(Date.UTC(2025, 0, 13)), Free: 1260, Team: 455, Business: 131 },
+    { week: new Date(Date.UTC(2025, 0, 20)), Free: 1310, Team: 490, Business: 150 },
+];
+const series = [
+    { kind: "area", x: "week", y: "Free", stack: true },
+    { kind: "area", x: "week", y: "Team", stack: true },
+    { kind: "area", x: "week", y: "Business", stack: true },
+] as const;
+
+export function Users() {
+    return (
+        <Chart.Root rows={rows} series={series} timeZone="UTC" aspect={2}>
+            <Chart.Plot aria-label="Active users per week by plan, stacked">
+                <Chart.Series>{drawLayer}</Chart.Series>
+                <Chart.Crosshair scope="axis" />
+            </Chart.Plot>
+            <Chart.Tooltip scope="axis" />
+            <Chart.Legend reversed aria-label="Plans" />
+        </Chart.Root>
+    );
+}
+```
+
+`scope="axis"` on the crosshair puts a marker on every layer at the pointer's x.
+
+## Curves and gaps
+
+How a line or an area joins its points is the series' `curve`:
+
+| `curve` | Joins the points with |
+| --- | --- |
+| `"linear"` (default) | Straight segments |
+| `"step-before"` | Steps that change level at the point before: each value is reached as soon as the previous point is passed |
+| `"step-after"` | Steps that change level at the next point: each value holds until then |
+| `"step-middle"` | Steps that change level halfway between two points |
+| `"monotone"` | A smooth curve that never leaves the range of the two points it joins: no overshoot |
+
+```tsx title="curves.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+const readings = [
+    { hour: 0, level: 3.2, setpoint: 3 },
+    { hour: 1, level: 3.9, setpoint: 3 },
+    { hour: 2, level: Number.NaN, setpoint: 4 },
+    { hour: 3, level: 4.4, setpoint: 4 },
+    { hour: 4, level: 4.1, setpoint: 4 },
+];
+const series = [
+    // smooth, and drawn across the missing reading
+    { kind: "area", x: "hour", y: "level", curve: "monotone", connectGaps: true },
+    // a value that holds until it changes
+    { kind: "line", x: "hour", y: "setpoint", curve: "step-after" },
+] as const;
+
+export function Levels() {
+    return (
+        <Chart.Root rows={readings} series={series} aspect={2}>
+            <Chart.Plot aria-label="Tank level against its setpoint, per hour">
+                <Chart.Series />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+A `NaN` in a series' `y` is a **gap**: the line breaks there and resumes at the next value.
+`connectGaps: true` runs the line over its missing values instead.
+
+Every renderer draws the same curve, and the series part carries it as `data-curve`. While a
+series has more points in view than pixels it is drawn straight, whatever its curve: see
+[Large data](/docs/guides/large-data).
+
+## Selecting bars
+
+A bar is a point of its series: `{ seriesId, index }`, the index being its category's. A click on
+a bar selects it, Shift adds to the selection and a click on the background clears it. From the
+keyboard, Enter selects the focused bar and Space adds it. The selection is model state, and each `Chart.Bar` shows its
+own part of it as attributes: `data-selected`, and `data-hovered` under the pointer.
+
+<Example id="selectable-bars" />
+
+```tsx title="selectable.tsx"
+import {
+    type BarRect,
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type PointRef,
+} from "@fragiola/charts-react";
+import { useState } from "react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+// no handler on the bar: hover and selection are its data attributes
+const drawBar = (bar: BarRect) => <Chart.Bar bar={bar} className="bar" />;
+const drawBars = () => <Chart.Bars>{drawBar}</Chart.Bars>;
+
+export function Revenue(props: { onPick: (points: readonly PointRef[]) => void }) {
+    const [selection, setSelection] = useState<readonly PointRef[]>([]);
+    return (
+        <Chart.Root
+            document={document}
+            data={data}
+            selection={selection}
+            onSelectionChange={(points) => {
+                setSelection(points);
+                props.onPick(points);
+            }}
+            className="chart"
+        >
+            <Chart.Plot aria-label="Revenue by month and product line">
+                <Chart.Series itemClassName="series">{drawBars}</Chart.Series>
+                <Chart.FocusIndicator className="focus" />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+```css title="selectable.css"
+.bar { fill: currentColor; fill-opacity: 0.85; }
+.bar[data-hovered] { fill-opacity: 1; }
+.bar[data-selected] { stroke: CanvasText; stroke-width: 2; }
+
+/* while a bar is selected, dim the series that have none */
+.chart:has(.bar[data-selected]) .series:not([data-selected]) { opacity: 0.4; }
+```
+
+The selection is controlled here (`selection` with `onSelectionChange`); leave both out and the
+root keeps it, or seed it with `defaultSelection`. Commands change it from anywhere:
+`"selection.set"`, `"selection.add"` and `"selection.clear"`.
+
+Bars are also keyboard targets like any point: the arrows walk the bars of a series, Up and Down
+cross to the same category of the next series, and `Chart.FocusIndicator` rings the focused one.
+
+<Cards>
+<Card title="Scatter" href="/examples/scatter" description="A point per row from two number fields: the fourth mark of the family." />
+<Card title="Scales and defaults" href="/docs/concepts/scales-and-defaults" description="How a chart from rows infers its scales, axes and domains." />
+<Card title="Chart.Bars and Chart.Bar" href="/docs/api/series" description="The series parts: props, state and attributes." />
+</Cards>

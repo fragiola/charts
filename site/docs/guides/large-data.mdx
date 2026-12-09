@@ -1,0 +1,256 @@
+---
+title: "Large data: which renderer when"
+description: What the core does for volume on every renderer, then relative guidance on SVG, canvas, WebGL or a worker for each mark, and picking one in your own code.
+---
+
+Three things keep a chart of many points responsive, and the core does them **on every
+renderer**: it draws no more points than there are pixels, it turns a zoom or a pan into a
+transform instead of a new layout, and it keeps the values in typed arrays outside the model.
+
+The fourth thing is the renderer, and that one is yours: **the library never switches renderer by
+itself**. You pick one per chart in your markup, from what you know of your data and your users'
+machines. This page says what to pick when.
+
+<Example id="scatter-canvas" />
+
+## No more points than pixels
+
+A line of a million points across a plot 800 pixels wide has more than a thousand points per
+pixel column. Drawing them all paints the same pixels over and over. The engine **downsamples**
+each line and area to the visible range: per pixel column it keeps the first, the lowest, the
+highest and the last point, in their order. The line through them covers the same pixels as the
+full line, and no extreme is dropped: a spike of one point still shows.
+
+```ts title="downsample.ts"
+import { downsampleMinMax } from "@fragiola/charts";
+
+const length = 1_000_000;
+const x = Float64Array.from({ length }, (_, index) => index);
+const y = Float64Array.from({ length }, (_, index) => Math.sin(index / 5000));
+// one spike in a million points
+y[123_456] = 40;
+
+// the whole range, drawn across 800 pixel columns
+const drawn = downsampleMinMax({ x, y }, { from: 0, to: length, buckets: 800 });
+
+if (drawn.length > 800 * 4) throw new Error("at most four points per column");
+if (!drawn.y.subarray(0, drawn.length).includes(40)) {
+    throw new Error("the spike is kept");
+}
+```
+
+You never call it yourself: the view the parts and the painters draw is already downsampled, and
+is computed again only for the range in view. What it means for your chart:
+
+- An SVG line's `path` has a few points per pixel column, whatever the size of the series. That
+  is why SVG holds lines and areas far past the point where one element per value would stop.
+- **A downsampled line is drawn straight**: at more than a point per pixel, a curve between
+  the kept points would mean nothing. Zoom in until the points are fewer than the pixels and the
+  series' `curve` is back.
+- **`Chart.Points` renders none while its series is downsampled**, or while it would draw more
+  than 5,000 points: an element per point is exactly the DOM the downsampling avoids. Points
+  appear by themselves when the zoom leaves few enough in view. A large scatter is a painter's
+  job.
+- A series says which case it is in: `series.downsampled` in the state of a series part.
+
+Scatter points are not downsampled (every point is a mark of its own): they are what the painters
+are for.
+
+## Zoom and pan are a transform
+
+A series' marks are kept as buffers in the space of its data, and the viewport is a transform
+from that space to pixels. A step of a wheel zoom or a drag pan changes the transform and nothing
+else:
+
+- **no layout runs**: scales, stacks and bar slots are not computed again during the gesture;
+- **no value is read**: the step does not walk the data;
+- **hit-testing** for the hover comes from one spatial index, built once per series' data.
+
+So the cost of a gesture step does not grow with the size of the data on the core's side. What
+remains is the drawing, which is where the renderers differ.
+
+Hover, the keyboard, the selection and the tooltip live in the core and in the DOM layer, on
+every renderer: choosing a painter for volume gives up none of them.
+
+## Values in typed arrays
+
+The data store holds two `Float64Array`s per series, and a `Float64Array` you give `set` is
+stored as it is, with no copy. A stream appends at a cost in proportion to what was appended:
+[Time series and streaming](/docs/guides/time-series-and-streaming). Build large series as typed
+arrays from the start, rather than as arrays of objects you convert later.
+
+## Which renderer when
+
+Relative guidance for the cartesian marks. The sizes are **where the picture changes, not limits
+the library enforces**: nothing refuses a chart for being large, and a slow device or a busy page
+moves every line of this table down.
+
+| Mark | Volume in a chart | Pick | Why |
+| --- | --- | --- | --- |
+| Line, area | Up to about a million points | **SVG** | Downsampled to the pixels: a few path points per column. Every mark stays an element you style with CSS |
+| Line, area | The same, on a slow device | Canvas | Less work per frame than updating the path |
+| Line | About ten million points | **Canvas** | It draws the view's downsampled points, and holds a pan where SVG starts to drop frames |
+| Line, area | Any, with the main thread busy elsewhere | Worker | The page stays responsive; the lines refresh behind it |
+| Bar | Hundreds | **SVG** | An element per bar, with hover and selection state on each |
+| Bar | Thousands and more | **Canvas** | An element per bar is what gets slow; the canvas traces a series as one path |
+| Scatter | Up to a few thousand points | SVG, when every point must be an element | `Chart.Points` draws up to 5,000 |
+| Scatter | Thousands to millions | **Canvas** | Dense points are aggregated per pixel; a very large series is painted progressively |
+| Scatter | Millions, with the main thread busy elsewhere | Worker | Values are posted once; a frame is one small message |
+| Scatter, dense lines | Millions, on a hardware GPU | WebGL | Values are uploaded once and a zoom or a pan is a change of uniforms |
+| Streaming line | A window, or its tail | SVG | An append costs what was appended; the view follows |
+
+Three notes on reading it.
+
+**WebGL depends on the machine.** On a hardware GPU a WebGL frame costs the main thread next to
+nothing. On a software rasterizer (a browser with no access to a GPU) every frame is drawn by the
+CPU, and the canvas painter is the better pick. That is the main reason the choice is yours: the
+library cannot know which machine it is on better than your app can.
+
+**The one comparison with a number.** For a pan over ten million points of line at a four-times
+CPU slowdown, the canvas painter presented about twice the frames SVG did, measured on the
+software rasterizer of the report. It says which way the difference goes on one machine; it is
+not a figure to expect on yours.
+
+**A line with gaps, or with x not in order,** is the canvas painter's at volume: the WebGL
+painter draws a dense, gap-free, sorted line from a level of detail, and other lines segment by
+segment.
+
+## Pick the renderer in your code
+
+The choice is an ordinary condition in your component. A chart that draws SVG below a size and a
+canvas above it, loading the painter only when it is needed:
+
+```tsx title="measurements.tsx"
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
+import { lazy, Suspense } from "react";
+
+// the painter is an opt-in entry: this import is a separate chunk, fetched on demand
+const ChartCanvas = lazy(() =>
+    import("@fragiola/charts-react/canvas").then((module) => ({
+        default: module.ChartCanvas,
+    })),
+);
+
+const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+
+/** From this many points in a series, paint instead of rendering an element per point. */
+const PAINT_FROM = 2000;
+
+export function Measurements(props: {
+    document: ChartDocument;
+    data: ChartData;
+    /** the largest series' length: your app knows it when it loads the data */
+    points: number;
+}) {
+    const { document, data } = props;
+    const painted = props.points >= PAINT_FROM;
+    return (
+        <Chart.Root
+            document={document}
+            data={data}
+            insets={insets}
+            className="chart"
+        >
+            <Chart.Layer>
+                <Chart.Gridlines axisId="y" lineClassName="gridline" />
+            </Chart.Layer>
+            {painted ? (
+                <Suspense fallback={null}>
+                    <ChartCanvas className="marks" />
+                </Suspense>
+            ) : null}
+            <Chart.Plot aria-label="Measurements by region">
+                {painted ? <Chart.SelectedPoints /> : <Chart.Series />}
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.Crosshair />
+                <Chart.FocusIndicator />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+Everything but the marks is the same in both branches: the axes, the crosshair, the focus
+indicator and the tooltip are DOM parts over whichever layer draws the points. The threshold is
+your app's number, tuned on your own devices.
+
+A renderer is chosen when the chart mounts. To change it for a chart that is on screen, render
+the other painter: the model, the zoom and the selection are the root's and stay.
+
+### WebGL only on a hardware GPU
+
+To prefer WebGL where it pays, ask the browser what draws it. This is app code: the names below
+are what browsers report for software rasterizers.
+
+```ts title="gpu.ts"
+const SOFTWARE = /swiftshader|llvmpipe|lavapipe|softpipe|\bsoftware\b|basic render/i;
+
+let hardware: boolean | undefined;
+
+/** Whether WebGL is drawn by a hardware GPU on this page (read once). */
+export function hasHardwareGpu(): boolean {
+    if (hardware === undefined) {
+        const context = document.createElement("canvas").getContext("webgl2");
+        const info = context?.getExtension("WEBGL_debug_renderer_info");
+        const name =
+            context && info
+                ? String(context.getParameter(info.UNMASKED_RENDERER_WEBGL))
+                : "";
+        context?.getExtension("WEBGL_lose_context")?.loseContext();
+        hardware = name !== "" && !SOFTWARE.test(name);
+    }
+    return hardware;
+}
+
+export type Renderer = "svg" | "canvas" | "webgl";
+
+export function rendererFor(points: number): Renderer {
+    if (points < 2000) return "svg";
+    if (points >= 2_000_000 && hasHardwareGpu()) return "webgl";
+    return "canvas";
+}
+```
+
+```tsx title="marks.tsx"
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import { ChartWebgl } from "@fragiola/charts-react/webgl";
+import { rendererFor } from "./gpu";
+
+/** The painted layer for this many points, or none when the chart draws SVG. */
+export function PaintedMarks(props: { points: number }) {
+    const renderer = rendererFor(props.points);
+    if (renderer === "webgl") return <ChartWebgl className="marks" />;
+    if (renderer === "canvas") return <ChartCanvas className="marks" />;
+    return null;
+}
+```
+
+Whichever you pick, a painter tells you what it did not draw as asked:
+`painter.get("unsupported")`, through `painterRef`. See
+[Renderers and layers](/docs/concepts/renderers-and-layers).
+
+## More levers
+
+- **Paint only some kinds.** `kind` on a painter component and on `Chart.Series` splits a chart:
+  a few bars as SVG elements, a dense line on a canvas.
+- **The hover on a canvas.** `Chart.Crosshair` re-renders on a pointer move, alone with the
+  tooltip. When even that is too much beside a very dense painted chart, `ChartCrosshairCanvas`
+  paints the crosshair with no DOM change per move.
+- **Progressive painting.** From 2,000,000 scatter points, `ChartCanvas` paints an exact frame a
+  chunk at a time across frames, and draws gesture steps from real points. The `progressive` prop
+  moves that size, or turns it off with `false`.
+- **Stable children functions.** A part calls your function again only for the series, ticks and
+  bars that changed, when the function itself is the same one:
+  [Composition](/docs/concepts/composition).
+- **Shared memory for a worker.** Columns on a `SharedArrayBuffer` are posted to the worker
+  painter as they are, with no copy.
+- **The table.** `Chart.DataTable` reads the data store, not the marks, and windows its rows: it
+  is the same on every renderer and at every size.
+
+<Cards>
+<Card title="Renderers and layers" href="/docs/concepts/renderers-and-layers" description="The four renderers, the stack, and what stays in the DOM." />
+<Card title="Scatter on a canvas" href="/examples/scatter-canvas" description="Twenty thousand points painted under an SVG layer for the axes and the keyboard." />
+<Card title="Time series and streaming" href="/docs/guides/time-series-and-streaming" description="Appending to a series, windows and time axes." />
+</Cards>

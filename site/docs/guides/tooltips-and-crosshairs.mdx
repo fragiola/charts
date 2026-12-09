@@ -1,0 +1,362 @@
+---
+title: Tooltips and crosshairs
+description: Show the point under the pointer, or every series at its x, with a tooltip that places itself inside the plot and a crosshair drawn in SVG or on a canvas.
+---
+
+The engine finds the point under the pointer and keeps it as the **hover**: the pointer's pixels
+and its target, a point with its series, index, values and pixels. `Chart.Tooltip` and
+`Chart.Crosshair` are two views of it, rendered only while there is one, and they are the only
+parts that render again when the pointer moves. The library gives the structure, the position and
+the values as numbers. The words, the formats and the look are yours.
+
+<Example id="time-lines" />
+
+## The default tooltip
+
+`Chart.Tooltip` with no children draws a structure and no word of its own:
+
+```tsx title="default-tooltip.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+declare const sales: readonly { month: Date; Online: number; Stores: number }[];
+
+const series = [
+    { kind: "line", x: "month", y: "Online" },
+    { kind: "line", x: "month", y: "Stores" },
+] as const;
+const format = chartFormat({ locale: "en" });
+
+export function Sales() {
+    return (
+        <Chart.Root rows={sales} series={series} format={format} timeZone="UTC" aspect={2}>
+            <Chart.Plot aria-label="Sales per month, online and in stores" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.Crosshair scope="axis" />
+            </Chart.Plot>
+            <Chart.Tooltip scope="axis" className="tooltip" />
+        </Chart.Root>
+    );
+}
+```
+
+Inside the tooltip's `div` (`data-charts-part="tooltip"`):
+
+| Part (`data-charts-part`) | Element | What it holds |
+| --- | --- | --- |
+| `tooltip-title` | `div` | The place along the axis the series are laid on: the date, the number or the category |
+| `tooltip-item` | `div` | One per point, with `data-series-id`, `data-series-index`, `data-kind`, and `data-target` on the item of the point under the pointer |
+| `tooltip-marker` | `span` | Nothing: a swatch for your CSS, hidden from assistive technology |
+| `tooltip-label` | `span` | The series' id |
+| `tooltip-value` | `span` | The point's measured value |
+
+Two things about the text:
+
+- **Values appear only when the root has a `format`.** `chartFormat()` of the `/format` entry
+  writes them with `Intl` in your locale and the chart's time zone. Without a `format` the title
+  and the values are left out, and the tooltip holds the markers and the labels.
+- **The label is the series id**, which is your own string. On the rows path a series with no
+  `id` is named after the field it measures, so name the fields as they should read (`"Online"`,
+  `"Stores"`), or write your own content when an id is not a name.
+
+Style it by the part names, and colour each item by its series' index:
+
+```css title="tooltip.css"
+.tooltip {
+    padding: 6px 8px;
+    border: 1px solid GrayText;
+    background: Canvas;
+    font-size: 12px;
+}
+[data-charts-part="tooltip-item"] {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+[data-charts-part="tooltip-item"][data-target] {
+    font-weight: 600;
+}
+[data-charts-part="tooltip-marker"] {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+}
+[data-charts-part="tooltip-item"][data-series-index="1"] [data-charts-part="tooltip-marker"] {
+    color: darkorange;
+}
+[data-charts-part="tooltip-item"][data-series-index="2"] [data-charts-part="tooltip-marker"] {
+    color: royalblue;
+}
+[data-charts-part="tooltip-value"] {
+    margin-inline-start: auto;
+    font-variant-numeric: tabular-nums;
+}
+```
+
+## One point, or every series at that x
+
+`scope` says what the tooltip is for, and the crosshair takes the same prop:
+
+- `scope="point"` (the default): the point nearest the pointer. Right for a scatter, and for
+  series that do not share their x values.
+- `scope="axis"`: every visible series' point at the pointer's place on the category or x axis,
+  in the series' order. Right for lines, areas and bars over a shared axis. A scatter series is
+  left out of the list unless its point is the one under the pointer.
+
+Give both parts the same scope, so the markers on screen are the points the tooltip lists.
+
+## Placement
+
+The tooltip places itself, with a structural `transform` on an absolutely positioned `div`: no
+CSS `translate` of yours is needed. Three props say where:
+
+| Prop | Default | What it sets |
+| --- | --- | --- |
+| `side` | `"right"` | The side of its anchor it opens on: `"top"`, `"right"`, `"bottom"` or `"left"` |
+| `align` | `"center"` | Where it sits along that side: `"start"`, `"center"` or `"end"` |
+| `offset` | `8` | The gap between the anchor and the tooltip, in pixels |
+
+- The sides are **physical**. A chart's plot does not mirror them in a right-to-left page.
+- The **bounds are the plot**. The tooltip stays inside the plot area, not the root or the window.
+- It **flips** to the opposite side only when it does not fit on the side asked for and the
+  opposite side has more room. Then it is **clamped**: moved along and across just enough to stay
+  in the plot.
+- `data-side` and `data-align` say where it ended, for an arrow or a different shadow per side.
+- The **anchor** is the point with `scope="point"`. With `scope="axis"` it is the place along the
+  axis the series are laid on, and the pointer across it, so the tooltip follows the pointer up
+  and down beside the crosshair line.
+
+```tsx title="placed.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+// above the point, its left edge on it, 12 pixels away
+export const tooltip = <Chart.Tooltip side="top" align="start" offset={12} className="tooltip" />;
+```
+
+The tooltip takes no pointer events, and it is a child of `Chart.Root`, after the plot: the root
+is its positioning context.
+
+## Your own content
+
+A function as the child replaces the default structure. It gets the target (the point under the
+pointer) and the tooltip's state, whose `points` are the points of the scope. Define it outside
+the component:
+
+```tsx title="own-content.tsx"
+import {
+    Chart,
+    type ChartTooltipState,
+    type HoverTarget,
+} from "@fragiola/charts-react";
+
+const names: Record<string, string> = { online: "Online shop", stores: "Stores" };
+const month = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
+const money = new Intl.NumberFormat("en", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+
+const content = (target: HoverTarget, state: ChartTooltipState) => {
+    const total = state.points.reduce((sum, point) => sum + point.y, 0);
+    return (
+        <>
+            <strong>{month.format(target.x)}</strong>
+            {state.points.map((point) => (
+                <span key={point.seriesId} data-current={point.seriesId === target.seriesId || undefined}>
+                    {names[point.seriesId]}: {money.format(point.y)}
+                </span>
+            ))}
+            <span>Total: {money.format(total)}</span>
+        </>
+    );
+};
+
+export const tooltip = (
+    <Chart.Tooltip scope="axis" className="tooltip">
+        {content}
+    </Chart.Tooltip>
+);
+```
+
+The tooltip measures itself after each render, so content of any size is placed right.
+
+### A readout outside the plot
+
+The same data is two hooks, for a legend that shows values, a header above the chart or a status
+line. `useChartHover()` is the pointer and its target, or `null`. `useChartHoverPoints()` is
+every visible series' point at that place, empty while nothing is hovered.
+
+```tsx title="readout.tsx"
+import { useChartHover, useChartHoverPoints } from "@fragiola/charts-react";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en");
+
+// inside Chart.Root, anywhere
+export function Readout() {
+    const hover = useChartHover();
+    const points = useChartHoverPoints();
+    if (!hover?.target) return <p className="readout">Move over the chart to read a day.</p>;
+    return (
+        <p className="readout">
+            {day.format(hover.target.x)}
+            {points.map((point) => (
+                <span key={point.seriesId}>
+                    {" "}
+                    {point.seriesId} {number.format(point.y)}
+                </span>
+            ))}
+        </p>
+    );
+}
+```
+
+Only the components that call these hooks render when the pointer moves.
+
+## The crosshair
+
+`Chart.Crosshair` is a `g` inside the plot, rendered while the pointer is over it. It carries
+`data-scope`, and `data-targeted` while a point is under the pointer. With no children it draws a
+vertical `Chart.CrosshairLine` and a `Chart.CrosshairMarker` on each point of its scope. It takes
+no pointer events.
+
+```css title="crosshair.css"
+[data-charts-part="crosshair-line"] {
+    stroke: GrayText;
+    stroke-dasharray: 3 3;
+}
+[data-charts-part="crosshair-marker"] {
+    fill: Canvas;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+```
+
+### A line per axis
+
+`Chart.CrosshairLine` is a `line` across the plot. With an `axisId` it is that axis' line: its
+direction is the axis' dimension, it carries `data-axis-id` and `data-dimension`, and its state
+holds the axis' `value` at the line, in the axis' units. Without one, `dimension` says which way
+it goes (`"x"`, vertical, by default).
+
+`snap` (on by default) puts the line through the point under the pointer, and through the middle
+of the band on a band axis. `snap={false}` follows the pointer.
+
+```tsx title="two-lines.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+// inside Chart.Plot: a line on each axis, both through the hovered point
+export const crosshair = (
+    <Chart.Crosshair>
+        <Chart.CrosshairLine axisId="weight" className="crosshair" />
+        <Chart.CrosshairLine axisId="height" className="crosshair" />
+        <Chart.CrosshairMarker r={5} className="marker" />
+    </Chart.Crosshair>
+);
+
+// a ruler that follows the pointer, whatever is under it
+export const ruler = (
+    <Chart.Crosshair>
+        <Chart.CrosshairLine axisId="weight" snap={false} className="crosshair" />
+    </Chart.Crosshair>
+);
+```
+
+### Markers
+
+`Chart.CrosshairMarker` is a `circle` on a hovered point, with `data-series-id`,
+`data-series-index` and `data-index`. Its radius is the `r` attribute, 4 until you give your own
+as a prop or in CSS. With no `point` it marks the point under the pointer and renders nothing
+when there is none.
+
+For a marker per series, give the crosshair a function: it gets the state, whose `points` follow
+the scope.
+
+```tsx title="markers.tsx"
+import { Chart, type ChartCrosshairState } from "@fragiola/charts-react";
+
+const marks = (state: ChartCrosshairState) => (
+    <>
+        <Chart.CrosshairLine className="crosshair" />
+        {state.points.map((point) => (
+            <Chart.CrosshairMarker key={point.seriesId} point={point} r={5} className="marker" />
+        ))}
+    </>
+);
+
+export const crosshair = <Chart.Crosshair scope="axis">{marks}</Chart.Crosshair>;
+```
+
+Colour each marker by `data-series-index`, as the series themselves.
+
+## A painted crosshair
+
+`ChartCrosshairCanvas`, from `@fragiola/charts-react/canvas`, draws the crosshair on a `canvas`
+over the whole root, straight from the engine's hover: a pointer move renders no React component
+and changes no DOM. Use it when the marks are painted too (`ChartCanvas`, `ChartWebgl`) and the
+chart holds enough points that the hover should cost as little as it can. `Chart.Crosshair` is
+the SVG one, styled by CSS.
+
+```tsx title="painted.tsx"
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
+import { ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-react/canvas";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+export function Cloud() {
+    return (
+        <Chart.Root document={document} data={data} className="chart">
+            <ChartCanvas />
+            <Chart.Plot aria-label="Height by weight, twenty thousand people" aria-roledescription="scatter plot">
+                <Chart.FocusIndicator r={6} className="focus" />
+            </Chart.Plot>
+            <ChartCrosshairCanvas lines="both" className="painted-crosshair" />
+            <Chart.Tooltip className="tooltip" />
+        </Chart.Root>
+    );
+}
+```
+
+`lines` is `"x"` (the vertical line, the default), `"y"`, `"both"` or `"none"`, and `marker`
+(on by default) draws a ring on the hovered point. A canvas has no CSS for what it paints, so the
+look is tokens on the element:
+
+| Token | Default | What it sets |
+| --- | --- | --- |
+| `--charts-crosshair-color` | `--charts-color`, else the element's `color` | The lines' colour |
+| `--charts-crosshair-width` | `1` | The lines' width, in CSS pixels |
+| `--charts-crosshair-dash` | Solid | Dash lengths in CSS pixels, as `3 3` |
+| `--charts-crosshair-marker-size` | `8` | The marker's diameter |
+| `--charts-crosshair-marker-color` | The lines' colour | The marker's ring |
+| `--charts-crosshair-marker-width` | `2` | The ring's width |
+| `--charts-crosshair-marker-fill` | None | The marker's inside |
+
+```css title="painted.css"
+.painted-crosshair {
+    --charts-crosshair-color: GrayText;
+    --charts-crosshair-dash: 3 3;
+    --charts-crosshair-marker-color: CanvasText;
+    --charts-crosshair-marker-fill: Canvas;
+}
+```
+
+A `paint` function draws it yourself instead of the tokens. The canvas is decoration, hidden from
+assistive technology: the tooltip, the focus indicator and everything a screen reader meets stay
+in the DOM, the same as over SVG marks.
+
+## Touch and the keyboard
+
+A tap hovers the point under it, and the crosshair and the tooltip stay when the finger lifts.
+The keyboard does not move the hover: it moves the focus, shown by `Chart.FocusIndicator` and
+said by the live region (see [Keyboard and screen readers](/docs/guides/keyboard)).
+
+To show a tooltip from your own code, hover a pixel or a value through the engine:
+`engine.run("hover-at", { x, y })`, or `engine.run("hover-at-value", { values })` as
+[Synced charts](/docs/guides/synced-charts) does, and `engine.run("clear-hover")` to end it.
+
+<Cards>
+<Card title="Chart.Tooltip" href="/docs/api/tooltip" description="Every prop, state field and attribute of the tooltip." />
+<Card title="Chart.Crosshair" href="/docs/api/crosshair" description="The crosshair, its lines and its markers." />
+<Card title="ChartCrosshairCanvas" href="/docs/api/painter-components" description="The painted crosshair and the other painter components." />
+</Cards>

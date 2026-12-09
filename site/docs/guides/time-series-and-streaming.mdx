@@ -1,0 +1,365 @@
+---
+title: Time series and streaming
+description: A time axis in the zone you name, tick labels through Intl, and a data store that grows by what you append while the viewport follows it.
+---
+
+A time axis reads its `x` values as milliseconds since the epoch and places its ticks on the wall
+clock of a time zone. The data store grows from the end: an append costs what you append, a
+window slides by dropping the oldest points, and the axes, the viewport, the focused point and
+the selection follow. The library gives the ticks as numbers and the changes as records: the
+labels, the sentences and the "live" button are yours.
+
+<Example id="time-lines" />
+
+## A time axis and its zone
+
+Give the axis `scale: "time"`. The zone is the document's `timeZone` (an IANA name, `"UTC"` or
+`"local"`), and an axis may name its own. Without one the chart is in the host's zone, which a
+server and a browser do not share: name it when the chart is rendered on both.
+
+```ts title="chart.ts"
+import {
+    type ChartDocument,
+    createChartData,
+    createChartModel,
+} from "@fragiola/charts";
+
+export const document: ChartDocument = {
+    version: 1,
+    timeZone: "Europe/Lisbon",
+    axes: [
+        { id: "time", dimension: "x", scale: "time" },
+        { id: "load", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [{ id: "grid", kind: "line", xAxisId: "time", yAxisId: "load" }],
+};
+
+const MINUTE = 60_000;
+const start = Date.UTC(2025, 2, 30);
+
+export const data = createChartData();
+data.set("grid", {
+    x: Float64Array.from({ length: 240 }, (_, minute) => start + minute * MINUTE),
+    y: Float64Array.from({ length: 240 }, (_, minute) => 50 + 10 * Math.sin(minute / 30)),
+});
+
+export const model = createChartModel(document, { data });
+
+// the zone the ticks are placed in and the formats write in
+if (model.get("time-zone") !== "Europe/Lisbon") throw new Error("another zone");
+```
+
+The ticks fall on calendar steps of that zone (midnight, the first of the month), across a change
+of daylight saving time too. The axis says which step it chose in its `interval`
+(`{ unit: "hour", step: 6 }`), and the step follows the span in view: zoom in and days become
+hours.
+
+With the rows path, a field whose values are `Date`s is a time axis, and the root takes the zone
+as its `timeZone` prop.
+
+## Tick labels
+
+A tick is a number. The `/format` entry writes it with `Intl`, in the locale you give and the
+zone of the axis: a time axis gets its labels as lines, the fine part on every tick and the
+coarse part where it changes (the day under the first hour of each day).
+
+`ChartAxisTickLabels` is `Chart.AxisTicks` with those labels in place, and `chartFormat` gives the
+same formats to every default part of the root (the ticks of a `Chart.Axis` with no children, the
+values of a `Chart.Tooltip` with none):
+
+```tsx title="load-chart.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { ChartAxisTickLabels, chartFormat } from "@fragiola/charts-react/format";
+import { data, document } from "./chart";
+
+const format = chartFormat({ locale: "pt-PT" });
+const insets = { top: 16, bottom: 44, start: 48, end: 16 };
+
+export function LoadChart() {
+    return (
+        <Chart.Root document={document} data={data} format={format} insets={insets} height={320}>
+            <Chart.Plot aria-label="Carga da rede, por minuto" aria-roledescription="gráfico de linhas">
+                <Chart.Series />
+                <Chart.Axis axisId="time">
+                    <Chart.AxisLine />
+                    <ChartAxisTickLabels locale="pt-PT" />
+                </Chart.Axis>
+                <Chart.Axis axisId="load" />
+                <Chart.Crosshair />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+For your own tick markup, pick an `Intl.DateTimeFormat` from the axis' interval, or call
+`formatDate` of the same entry, which writes an instant down to the unit you name:
+
+```tsx title="time-tick.tsx"
+import { Chart, type ChartAxisState, type Tick } from "@fragiola/charts-react";
+import { formatDate } from "@fragiola/charts-react/format";
+
+// a stable function: declared at module level
+export const timeTick = (tick: Tick, axis: ChartAxisState) => (
+    <Chart.AxisTick tick={tick}>
+        <Chart.AxisTickMark />
+        <Chart.AxisTickLabel>
+            {formatDate(tick.value, {
+                locale: "pt-PT",
+                timeZone: "Europe/Lisbon",
+                unit: axis.interval?.unit === "day" ? "day" : "minute",
+            })}
+        </Chart.AxisTickLabel>
+    </Chart.AxisTick>
+);
+```
+
+## Appending data
+
+`data.append` adds points to the end of a series, and creates the series when the store does not
+have it yet. Its cost is in proportion to the points appended, not to the points stored: the
+columns have spare room, the extent grows with the new values, and the chart redraws the series
+from its new revision. `data.update` rewrites the last point, for a value still forming.
+
+```ts title="stream.ts"
+import { createChartData } from "@fragiola/charts";
+
+const SECOND = 1000;
+const start = Date.UTC(2025, 5, 1, 12);
+
+// every series keeps its newest 600 points
+export const feed = createChartData({ maxLength: 600 });
+
+feed.set("price", {
+    x: Float64Array.from({ length: 600 }, (_, second) => start + second * SECOND),
+    y: Float64Array.from({ length: 600 }, (_, second) => 100 + Math.sin(second / 20)),
+});
+
+// two new points: the two oldest leave
+const appended = feed.append("price", {
+    x: [start + 600 * SECOND, start + 601 * SECOND],
+    y: [100.4, 100.9],
+});
+if (!appended.ok) throw new Error(appended.error.message);
+if (appended.value.dropped !== 2 || appended.value.length !== 600) {
+    throw new Error("the window did not slide");
+}
+
+// the last point's value moves while its second is not over
+const updated = feed.update("price", { y: 101.2 });
+if (!updated.ok) throw new Error(updated.error.message);
+
+// a point older than the last one is refused, and nothing is appended
+const late = feed.append("price", { x: [start], y: [99] });
+if (late.ok || late.error.code !== "refused") throw new Error("it was appended");
+```
+
+`append` takes typed arrays, or plain arrays of numbers and `Date`s; a `null` in `y` is a gap.
+Like `set`, it never throws: the result is `{ ok: true, value }` with `appended`, `dropped` and
+the series' `length`, or `{ ok: false, error }` with a `code`, a `message` and the `path` of the
+value that was refused.
+
+### A sliding window
+
+`maxLength` is the most points a series keeps: on the store for every series, or per series as
+the third argument of `set`. When an append passes it, the oldest points are dropped exactly, by
+moving where the series starts. `dropped` in the result says how many left, and every index of
+the series moved down by that number.
+
+The chart keeps its references right when that happens: the focused point and the selected
+points move with their data (the engine runs `points.shift` once), a reference to a dropped point
+is let go, and the point under a resting pointer is found again. After a `data.set` that
+replaces a series, the references are yours to move, with the same command.
+
+### Axes that follow the store
+
+An axis with no `extent` in the document takes its domain from the data, so it follows the
+store as it grows and as the window slides. That is the case of every axis of the document above.
+
+The rows path writes each value axis' extent from the rows it was given. Pass `extents="data"`
+when the store will grow, and append to the root's own store, which `useChart().data` gives:
+
+```tsx title="rows-feed.tsx"
+import { Chart, useChart } from "@fragiola/charts-react";
+import { useEffect } from "react";
+
+declare const history: readonly { at: Date; price: number }[];
+declare function onPrice(listener: (at: Date, price: number) => void): () => void;
+
+const series = [{ kind: "line", x: "at", y: "price" }] as const;
+
+// inside the root: the store the root keeps for its rows
+function Feed() {
+    const { data } = useChart();
+    useEffect(
+        () => onPrice((at, price) => data.append("price", { x: [at], y: [price] })),
+        [data],
+    );
+    return null;
+}
+
+export function PriceChart() {
+    return (
+        <Chart.Root rows={history} series={series} extents="data" timeZone="UTC" height={320}>
+            <Chart.Plot aria-label="Price, live" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+            <Feed />
+        </Chart.Root>
+    );
+}
+```
+
+A series of the rows path with no `id` is named after the field it measures: `"price"` here.
+Keep `rows` the same array while the feed runs: the root follows its rows, and another array
+with other values fills the store again from it.
+
+## Following the newest data
+
+What the viewport does when data arrives is decided by one rule:
+
+- An axis that is **not zoomed** shows its whole extent, so it follows by itself.
+- A **zoomed** axis follows when it was told to (`viewport.follow`), or when its viewport ends at
+  the newest data: a zoom or a pan that reaches the end of the extent follows from then on, and a
+  step that ends a hair short of the end is brought to it. A following axis keeps its span and
+  moves its end, and the wheel zooms it around that end.
+- A zoomed axis that was panned back **stays where it is**. It only moves when the data under it
+  is dropped.
+- **Never during a gesture.** While a drag, a wheel zoom or a pinch is under way the picture
+  stays under the pointer, and the rule is applied when the gesture ends.
+
+Follow is document state: `follow` lists the zoomed axes that follow, it is saved with the
+document, and `model.is("axis-following", { axisId })` answers for any axis. The engine applies
+the rule, from the moment a chart is mounted on it (or something subscribes to it) until it is
+destroyed.
+
+```ts title="follow.ts"
+import {
+    type ChartDocument,
+    createChartData,
+    createChartEngine,
+    createChartModel,
+} from "@fragiola/charts";
+
+const document: ChartDocument = {
+    version: 1,
+    timeZone: "UTC",
+    axes: [
+        { id: "time", dimension: "x", scale: "time" },
+        { id: "price", dimension: "y", scale: "linear" },
+    ],
+    series: [{ id: "price", kind: "line", xAxisId: "time", yAxisId: "price" }],
+};
+
+const data = createChartData();
+data.set("price", {
+    x: Float64Array.from({ length: 100 }, (_, second) => second * 1000),
+    y: Float64Array.from({ length: 100 }, (_, second) => second % 7),
+});
+const model = createChartModel(document, { data });
+// the engine applies the rule while something draws from it: here with no element, at a size
+// given by hand, and a listener in the place of a renderer
+const engine = createChartEngine({ model, data, announceData: false });
+engine.run("measure", { width: 800, height: 300 });
+const stop = engine.subscribe(() => {});
+
+// not zoomed: it follows by itself
+if (!model.is("axis-following", { axisId: "time" })) throw new Error("not live");
+
+// zoomed onto the last twenty seconds: the viewport ends at the newest point, so it follows
+model.run("viewport.zoom", { axisId: "time", domain: [79_000, 99_000] });
+data.append("price", { x: [100_000], y: [3] });
+const live = model.get("viewport").time;
+if (live?.[0] !== 80_000 || live[1] !== 100_000) throw new Error("it stayed");
+
+// panned back: it stays where the reader put it
+model.run("viewport.pan", { axisId: "time", by: -30_000 });
+data.append("price", { x: [101_000], y: [4] });
+if (model.get("viewport").time?.[1] !== 70_000) throw new Error("it moved");
+if (model.is("axis-following", { axisId: "time" })) throw new Error("still live");
+
+// the "live" button: back to the end, keeping the span
+const result = model.run("viewport.follow", { axisId: "time" });
+if (!result.ok || !result.value.following) throw new Error("not following");
+
+stop();
+engine.adapter.destroy();
+```
+
+In React, a "live" control reads the same key and runs the same command:
+
+```tsx title="live-button.tsx"
+import { useChart } from "@fragiola/charts-react";
+import { useSyncExternalStore } from "react";
+
+// inside Chart.Root
+export function LiveButton() {
+    const { model } = useChart();
+    const following = useSyncExternalStore(model.subscribe, () =>
+        model.is("axis-following", { axisId: "time" }),
+    );
+    return (
+        <button
+            type="button"
+            disabled={following}
+            onClick={() => model.run("viewport.follow", { axisId: "time" })}
+        >
+            {following ? "Live" : "Go live"}
+        </button>
+    );
+}
+```
+
+`viewport.follow` with `follow: false` stops following and leaves the domain where it is.
+
+The commands the engine runs because the data changed (`viewport.follow`, `points.shift`) carry
+`meta: { source: "data" }`, so an undo stack or a URL writer can skip them.
+
+## Announcing appended data
+
+A stream is announced as a record, like every other change: `{ kind: "data", series }`, with one
+entry per series that changed since the last such record. Each entry says how many points were
+`appended` and `dropped`, the series' `length`, and its last point's `x` and `y`. Your formatter
+turns it into a sentence (see [Keyboard and screen readers](/docs/guides/keyboard)):
+
+```ts title="announce-data.ts"
+import type { AnnounceFormatter } from "@fragiola/charts";
+import { formatDate } from "@fragiola/charts/format";
+
+const price = new Intl.NumberFormat("en", { style: "currency", currency: "EUR" });
+
+export const announce: AnnounceFormatter = (record) => {
+    if (record.kind !== "data") return "";
+    return record.series
+        .map((entry) =>
+            entry.x === undefined || entry.y === undefined
+                ? ""
+                : `Latest price ${price.format(entry.y)} at ${formatDate(entry.x, { locale: "en", timeZone: "UTC", unit: "second" })}.`,
+        )
+        .join(" ");
+};
+
+const sentence = announce({
+    kind: "data",
+    series: [{ seriesId: "price", appended: 5, dropped: 5, length: 600, x: Date.UTC(2025, 5, 1, 12, 10), y: 101.2 }],
+    meta: { source: "data" },
+});
+if (!sentence.startsWith("Latest price €101.20")) throw new Error(sentence);
+```
+
+A feed that ticks many times a second must not speak that often. The first change is announced at
+once, and then at most one record per interval, holding the newest state of every series that
+changed meanwhile. The interval is the `announceData` option of the root and of the engine:
+5000 ms by default, and `false` turns the data announcements off.
+
+Only `data.append` and `data.update` are announced. `data.set`, `data.delete` and the reference
+moves after a drop say nothing.
+
+<Cards>
+<Card title="Zoom, pan and brush" href="/docs/guides/zoom-pan-brush" description="The gestures and the viewport commands a live chart is moved with." />
+<Card title="Large data" href="/docs/guides/large-data" description="Which painter to use as a stream grows." />
+<Card title="Data store" href="/docs/api/data-store" description="Every method and option of createChartData." />
+</Cards>

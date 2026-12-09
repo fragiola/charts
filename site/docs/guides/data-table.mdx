@@ -1,0 +1,417 @@
+---
+title: Data table
+description: The chart's series as one native table joined on x, windowed for any row count, sortable by column, with your caption, headers and formatted cells.
+---
+
+`Chart.DataTable` is the chart's data as a table: the alternative for whoever reads a table
+better than a line, and the place where every exact value can be found. It joins the series on
+x, renders only the rows in view, sorts by any column and says the real size to assistive
+technology. It is a native `table`, and it reads the data store, so it is the same table
+whatever draws the marks.
+
+The caption, the column names, every cell's text and the height of the scrolling box are yours.
+
+## The default table
+
+Inside `Chart.Root`, a table needs only a row height:
+
+```tsx title="default-table.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+declare const rows: readonly { day: Date; Lisbon: number; Porto: number }[];
+
+const series = [
+    { kind: "line", x: "day", y: "Lisbon" },
+    { kind: "line", x: "day", y: "Porto" },
+] as const;
+const format = chartFormat({ locale: "en-GB" });
+
+export function Temperatures() {
+    return (
+        <Chart.Root rows={rows} series={series} format={format} timeZone="UTC">
+            <div className="chart">
+                <Chart.Plot aria-label="Daily mean temperature, Lisbon and Porto" aria-roledescription="line chart">
+                    <Chart.Series />
+                    <Chart.Axis axisId="x" />
+                    <Chart.Axis axisId="y" />
+                </Chart.Plot>
+            </div>
+            <Chart.DataTable
+                rowHeight={28}
+                caption="Daily mean temperature in Lisbon and Porto, in degrees Celsius"
+                className="data-table"
+            />
+        </Chart.Root>
+    );
+}
+```
+
+```css title="default-table.css"
+.chart {
+    position: relative;
+    height: 320px;
+}
+.data-table {
+    height: 240px;
+}
+```
+
+With no `header` and no children it draws a default structure: a sortable header per column and,
+per row, a row header with the x value and a cell per series. The text follows the same rule as
+the default legend and tooltip:
+
+- the **column names** are your own strings: each series' id, and for the x column the x field of
+  a chart made from rows (`day` above), else the x axis' id;
+- the **values** are written by the root's `format`, and left empty without one.
+
+The table has no height of its own. Its outer `div` scrolls (`overflow: auto` is structural):
+give it a height with your class, as `.data-table` above.
+
+## A row per x
+
+Several series are **joined on x**: one row per distinct x, one column per series.
+
+- A series with no point at that x has an **empty cell**: its `index` is `undefined` and its `y`
+  is `NaN`. Series sampled on different days still make one table.
+- A series with two points at one x gives **two rows**.
+- A gap (a point whose `y` is `NaN`) is a row with a point and no value.
+- Bars are joined on their category: the row's `x` is the category's index. A horizontal bar's
+  value is its `x`, and the table reads it for you.
+
+`seriesIds` picks the columns and their order. By default they are every series of the document,
+in order, hidden ones too: hiding a line in the legend does not take its data out of the table.
+Keep the array stable, or its content the same.
+
+For series that share no x at all (the clusters of a scatter), a joined table is mostly empty
+cells. Show one series at a time instead: a table with one id in `seriesIds` and a picker of
+yours beside it.
+
+## Any number of rows
+
+The rows are **windowed**: only the rows in view are in the DOM, plus `overscan` rows past each
+edge (8 by default), whether the series hold three hundred points or several million. That is why
+`rowHeight` is required and fixed: the window is computed from it, with no measuring.
+
+A screen reader still gets the real table:
+
+- `aria-rowcount` on the `table` is the number of rows there are, the header row included;
+- `aria-rowindex` on each `tr` is its real place, from 1;
+- two spacer rows hold the scroll height, hidden from assistive technology.
+
+Past the height a browser can lay out, the scroll range is mapped onto the rows in proportion, so
+the last row of any table is reachable by scrolling to the end.
+
+The state says what is rendered (`rowCount`, `start`, `end`), for a "rows 1,201 to 1,230 of
+365,000" line of yours through a `className` or `render` function.
+
+## Your headers and cells
+
+`header` is the header row's cells, and the children function writes a row's cells. Define the
+function outside the component.
+
+```tsx title="temperature-table.tsx"
+import { Chart, type ChartDataTableRow } from "@fragiola/charts-react";
+
+const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
+const CITIES = ["lisbon", "porto"] as const;
+
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+const degrees = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+// one row: its header, then each city's value on that day
+const cells = (row: ChartDataTableRow) => (
+    <>
+        <th scope="row">{day.format(row.x)}</th>
+        {row.cells.map((cell) => (
+            <td key={cell.seriesId} className="number">
+                {cell.index === undefined || Number.isNaN(cell.y) ? "" : `${degrees.format(cell.y)} °C`}
+            </td>
+        ))}
+    </>
+);
+
+/** Your arrow on the sorted column. The order itself is the header's aria-sort. */
+function SortArrow() {
+    return (
+        <>
+            <span aria-hidden="true" className="arrow up">↑</span>
+            <span aria-hidden="true" className="arrow down">↓</span>
+        </>
+    );
+}
+
+// inside Chart.Root
+export const table = (
+    <Chart.DataTable
+        seriesIds={CITIES}
+        rowHeight={28}
+        caption="Daily mean temperature in Lisbon and Porto, every day of 2025"
+        className="data-table"
+        header={
+            <>
+                <Chart.DataTableHeader>
+                    <Chart.DataTableSort className="sort">
+                        Day
+                        <SortArrow />
+                    </Chart.DataTableSort>
+                </Chart.DataTableHeader>
+                {CITIES.map((id) => (
+                    <Chart.DataTableHeader key={id} seriesId={id} className="number">
+                        <Chart.DataTableSort className="sort">
+                            {names[id]}
+                            <SortArrow />
+                        </Chart.DataTableSort>
+                    </Chart.DataTableHeader>
+                ))}
+            </>
+        }
+    >
+        {cells}
+    </Chart.DataTable>
+);
+```
+
+```css title="temperature-table.css"
+.data-table {
+    height: 240px;
+    border: 1px solid GrayText;
+}
+.data-table:focus-visible {
+    outline: 2px solid Highlight;
+}
+.data-table table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.data-table caption {
+    padding: 6px 8px;
+    text-align: start;
+}
+.data-table thead th {
+    position: sticky;
+    top: 0;
+    background: Canvas;
+}
+.data-table .number {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+.sort {
+    border: 0;
+    background: none;
+    font: inherit;
+}
+.sort .arrow {
+    display: none;
+}
+.sort[data-sorted="ascending"] .up,
+.sort[data-sorted="descending"] .down {
+    display: inline;
+}
+```
+
+A row is given as `{ row, x, cells }`: its place in the table as it is sorted (from 0), the value
+the series are joined on, and one cell per column with `seriesId`, `index` (the point's index in
+its series, the one `point.focus` and `selection.set` take) and `y`.
+
+- Write a `th` with `scope="row"` for the x value, so a screen reader reads it with every cell
+  of the row.
+- Format with the same `Intl` formatters as the axis, the tooltip and the announcements.
+- Put the unit in the caption or the column header when every cell has the same one.
+- `header={null}` renders no header row.
+
+The parts the table renders carry `data-charts-part` for your CSS: `data-table` (the scrolling
+`div`), `data-table-table`, `data-table-caption`, `data-table-head`, `data-table-header-row`,
+`data-table-header`, `data-table-sort`, `data-table-body`, `data-table-row` (with `data-row`, its
+place) and `data-table-spacer`. The default cells are `data-table-row-header` and
+`data-table-cell`, which carries `data-series-id`, `data-series-index` and `data-empty`.
+
+## Sorting
+
+`Chart.DataTableHeader` is a column header: a `th` with `scope="col"`. Leave `seriesId` out for
+the x column. `Chart.DataTableSort` is the `button` inside it that sorts by that column:
+ascending on the first press, descending on the next.
+
+- The **header** carries `aria-sort` (`ascending` or `descending`), and only on the sorted
+  column: that is what a screen reader announces. It also carries `data-sorted`, and
+  `data-series-id`, `data-series-index` and `data-axis-id` for a series' column.
+- The **button** carries `data-sorted` for your arrow. Its accessible name is its content: the
+  column's name. Keep the arrow `aria-hidden`.
+- Rows with no point in the sorted column, or with a gap, come **last in both directions**. Rows
+  with equal values keep their x order.
+
+The table starts sorted by x, ascending. `defaultSort` starts it otherwise, and `sort` with
+`onSortChange` makes the order yours, to keep it in the URL or to share it between two tables:
+
+```tsx title="sorted-table.tsx"
+import { Chart, type ChartTableSort } from "@fragiola/charts-react";
+import { useState } from "react";
+
+// the warmest days in Lisbon first
+const WARMEST: ChartTableSort = { seriesId: "lisbon", direction: "descending" };
+const BY_DAY: ChartTableSort = { direction: "ascending" };
+
+// inside Chart.Root
+export function SortedTable() {
+    const [sort, setSort] = useState<ChartTableSort>(WARMEST);
+    return (
+        <>
+            <button type="button" onClick={() => setSort(BY_DAY)}>
+                In date order
+            </button>
+            <Chart.DataTable
+                rowHeight={28}
+                sort={sort}
+                onSortChange={setSort}
+                caption="Daily mean temperature in Lisbon and Porto"
+                className="data-table"
+            />
+        </>
+    );
+}
+```
+
+A sort is `{ seriesId?, direction }`: no `seriesId` means the x column. Sorting is state of the
+table, not of the chart: it changes nothing in the model.
+
+## The scroll region
+
+The table's outer `div` is the wrapper a scrolling table needs, and part of it is yours to
+finish:
+
+- It is a **tab stop** (`tabindex="0"`), so the keyboard can scroll it with the arrows and Page
+  Up and Page Down. Give it a visible focus style.
+- With a `caption` it has `role="region"` and is **named by the caption**
+  (`aria-labelledby`), so the region and the table have the same name. Always give a caption:
+  it is the table's accessible name, written in your words, and it says what the numbers are.
+- Make the header row sticky in your CSS (`position: sticky` on the `thead th`), so the column
+  names stay in view.
+
+Most charts do not need the table on screen all the time. Put it behind a disclosure of yours,
+and render it only while it is open:
+
+```tsx title="table-toggle.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { useState } from "react";
+
+// inside Chart.Root, after the chart
+export function TableToggle() {
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {open ? "Hide data table" : "Show data table"}
+            </button>
+            {open ? (
+                <Chart.DataTable
+                    rowHeight={28}
+                    caption="Daily mean temperature in Lisbon and Porto"
+                    className="data-table"
+                />
+            ) : null}
+        </>
+    );
+}
+```
+
+## Beside the chart, and for painted charts
+
+The table reads the **data store**, not the marks. So:
+
+- A chart painted on a canvas, with WebGL or in a worker has the same table, with the same props.
+  For a chart of millions of points, where no element exists per point, the table and the
+  keyboard are how each value is reached.
+- A table **outside** `Chart.Root` takes the store as `data` and the columns as `seriesIds`
+  (required there). It then has no default header and no `format`: give it `header` and the
+  children function.
+- It follows the store: `data.set` and `data.append` update the rows, and a table sorted by a
+  column sorts the new rows in.
+
+```tsx title="beside.tsx"
+import { Chart, type ChartData, type ChartDataTableRow } from "@fragiola/charts-react";
+
+declare const data: ChartData;
+
+const IDS = ["north", "south"] as const;
+const number = new Intl.NumberFormat("en");
+
+const cells = (row: ChartDataTableRow) => (
+    <>
+        <th scope="row">{number.format(row.x)}</th>
+        {row.cells.map((cell) => (
+            <td key={cell.seriesId}>{cell.index === undefined ? "" : number.format(cell.y)}</td>
+        ))}
+    </>
+);
+
+// anywhere in the page: a side panel, a dialog, another route
+export const table = (
+    <Chart.DataTable
+        data={data}
+        seriesIds={IDS}
+        rowHeight={24}
+        caption="Readings of the north and south sensors, by sample"
+        className="data-table"
+        header={
+            <>
+                <th scope="col">Sample</th>
+                <th scope="col">North</th>
+                <th scope="col">South</th>
+            </>
+        }
+    >
+        {cells}
+    </Chart.DataTable>
+);
+```
+
+## The join without the part
+
+The join, the order and the window are pure functions of the core, for an export to CSV, a
+server-rendered table or a grid of your own:
+
+```ts title="join.ts"
+import {
+    createChartData,
+    joinSeries,
+    orderRows,
+    storedColumn,
+    windowRows,
+} from "@fragiola/charts";
+
+const data = createChartData();
+data.set("lisbon", { x: [1, 2, 3, 4], y: [14, 15, Number.NaN, 17] });
+data.set("porto", { x: [2, 3, 5], y: [12, 13, 11] });
+
+const lisbon = data.get("lisbon");
+const porto = data.get("porto");
+if (!lisbon || !porto) throw new Error("no data");
+
+// a row per x: 1, 2, 3, 4, 5
+const join = joinSeries([storedColumn(lisbon), storedColumn(porto)]);
+if (join.rowCount !== 5) throw new Error("another join");
+
+// by Lisbon's values, the highest first; the gap and the day Lisbon has no point come last
+const order = orderRows(join, "descending", { column: 0, values: lisbon.y });
+const days = Array.from({ length: order.rowCount }, (_, place) => join.keys[order.rowAt(place)]);
+if (days.join() !== "4,2,1,3,5") throw new Error(days.join());
+
+// the point of each column on a row: -1 where it has none
+const first = order.rowAt(0);
+const portoIndex = join.indexes[first * join.columnCount + 1];
+if (portoIndex !== -1) throw new Error("Porto has no point on day 4");
+
+// the rows to render for a scroll position: the two that fit, and one more for a row cut by an edge
+const view = windowRows({ rowCount: join.rowCount, rowHeight: 24, scrollTop: 48, viewHeight: 48, overscan: 0 });
+if (view.start !== 2 || view.end !== 5) throw new Error("another window");
+```
+
+The join holds point indexes, not values: a cell is read from the series' own columns, and
+nothing is copied per point.
+
+<Cards>
+<Card title="Chart.DataTable" href="/docs/api/data-table" description="Every prop, state field and attribute of the table, its headers and its sort buttons." />
+<Card title="Keyboard and screen readers" href="/docs/guides/keyboard" description="The focus, the announcements and the summary that go with the table." />
+<Card title="Table functions" href="/docs/api/table" description="joinSeries, orderRows, windowRows and storedColumn." />
+</Cards>

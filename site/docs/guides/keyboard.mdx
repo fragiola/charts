@@ -1,0 +1,591 @@
+---
+title: Keyboard and screen readers
+description: One tab stop, three levels of focus, a keymap you can read and remap, and typed records your formatter turns into the sentences a screen reader says.
+---
+
+A chart with a `Chart.Plot` is operable by the keyboard with no option: Tab reaches the plot, the
+arrows walk its series and their points, Enter and Space select, `+` and `-` zoom. The focus is
+model state moved by commands, so a key, a script and an assistant move it the same way.
+
+The library gives the behaviour and **data**: where the focus is, the keys as a list, each change
+as a typed record, the chart's summary as counts and extents. It writes no sentence. The plot's
+name, the words of every announcement, the keys' help and the summary's paragraph are yours, in
+your language.
+
+<Example id="accessible-line" />
+
+## One tab stop
+
+The plot is the chart's single tab stop: an `svg` with `tabindex="0"` and `role="group"`. There
+is no element per point, so a line of a million points is still one stop, and Tab always leaves
+the chart.
+
+- Its **accessible name** is yours: `aria-label` (or `aria-labelledby`), and an
+  `aria-roledescription` in your language, such as "line chart". Pass `role` to change the role.
+- The plot carries `data-focused` while it has the DOM focus, `data-focus-visible` while it has
+  it from the keyboard, and `data-focus-level` (`chart`, `series` or `point`): draw your focus
+  ring from them.
+- A key pressed on a control inside the plot (a brush handle, a button of yours) is that
+  control's, and so is a key that is composing text. Alt is never the chart's.
+
+After the plot, Tab goes to the brush's two handles when there is a brush (sliders, see
+[Zoom, pan and brush](/docs/guides/zoom-pan-brush)), then to each legend item, then to the data
+table's scroll region, in the order you render them.
+
+## Three levels of focus
+
+Inside the plot the focus is on one of three levels:
+
+1. **The chart**: nothing inside it is focused. This is where Tab arrives.
+2. **A series**: an arrow from the chart enters the series, and the arrows walk them. The series'
+   summary is announced.
+3. **A point** of a series: Enter or Space on a series opens it, and the arrows walk its points
+   in x order. Escape goes back up, one level at a time.
+
+Hidden series, series with no data and points with no value are skipped. A point outside a
+zoomed view is panned into view by the same step that focuses it.
+
+## The keys
+
+The same key does the same kind of move at every level:
+
+| Key | Action | On the chart or a series | On a point |
+| --- | --- | --- | --- |
+| Right | `next` | The next series; from the chart, the first one | The next point |
+| Left | `previous` | The previous series; from the chart, the last one | The previous point |
+| Down, Up | `across-next`, `across-previous` | The next or previous series | The point of the next or previous series nearest in x (bars: at the same category) |
+| Home, End | `first`, `last` | The first or last series | The first or last point in view |
+| Ctrl+Home, Ctrl+End | `start`, `end` | The first or last series | The first or last point of the whole series, outside a zoomed view too |
+| Page Down, Page Up | `page-forward`, `page-back` | The next or previous series | A tenth of the points in view forward or back |
+| Enter | `select` | Opens the series: its first point in view | Selects the point, alone |
+| Space | `add-to-selection` | Opens the series | Adds the point to the selection |
+| Escape | `out` | Clears the brush when there is one; else from a series back to the chart | Clears the brush when there is one; else back to the series |
+| `+` or `=` | `zoom-in` | Zooms the zoom axis in around the middle | Zooms in around the focused point |
+| `-` or `_` | `zoom-out` | Zooms out | Zooms out |
+| Shift+Right, Shift+Left | `pan-forward`, `pan-back` | Pans a tenth of the span shown | The same |
+| `?` | `help` | Emits the keymap as a record, for you to say or show | The same |
+
+- **Right-to-left**: with `dir="rtl"` on the root the x axes are mirrored, and so are the keys.
+  Left moves to the next point (towards larger x) and Right to the previous one, with and without
+  Shift. See [Right-to-left](/docs/guides/rtl).
+- **Tab is never bound**, even after a remap: it is how the keyboard leaves the chart.
+- Command counts as Ctrl. No default entry uses Alt, Insert or Caps Lock, the modifiers of screen
+  readers, and none puts a modifier on Enter, Space or Escape.
+- A move that cannot move (Right on the last point) does nothing. With the `wrap` navigation
+  option it goes around instead.
+- An axis that follows a live feed zooms around its end, so a zoom keeps the chart live.
+
+## The keymap is data
+
+`engine.get("keymap")` is the list the plot follows: entries with a `key` (as
+`KeyboardEvent.key`), an optional `shift` and `ctrl`, an `action`, and the `command` the key
+dispatches when it is one command. Write the help from it and the help cannot drift from the
+keys: a remapped chart lists its own keys, and a right-to-left one its mirrored arrows.
+
+```tsx title="keys-help.tsx"
+import { type KeyAction, type KeymapEntry, useChart } from "@fragiola/charts-react";
+
+// your words for each action
+const LABELS: Partial<Record<KeyAction, string>> = {
+    next: "Next series, or next point",
+    previous: "Previous series, or previous point",
+    "across-next": "Same day in the next series",
+    "across-previous": "Same day in the previous series",
+    first: "First series, or first point in view",
+    last: "Last series, or last point in view",
+    start: "First point of the series",
+    end: "Last point of the series",
+    "page-forward": "Jump forward",
+    "page-back": "Jump back",
+    select: "Open the series; on a point, select it",
+    "add-to-selection": "Open the series; on a point, add it to the selection",
+    out: "Clear the brush, or go back up",
+    "zoom-in": "Zoom in",
+    "zoom-out": "Zoom out",
+    "pan-forward": "Pan forward",
+    "pan-back": "Pan back",
+    help: "Read these keys aloud",
+};
+
+const KEY_NAMES: Record<string, string> = {
+    ArrowRight: "Right",
+    ArrowLeft: "Left",
+    ArrowDown: "Down",
+    ArrowUp: "Up",
+    " ": "Space",
+    PageDown: "Page Down",
+    PageUp: "Page Up",
+};
+
+const nameOf = (entry: KeymapEntry) =>
+    `${entry.ctrl ? "Ctrl+" : ""}${entry.shift ? "Shift+" : ""}${KEY_NAMES[entry.key] ?? entry.key}`;
+
+/** The keys of each action, in the keymap's order. */
+export function keyRows(keymap: readonly KeymapEntry[]) {
+    const rows = new Map<KeyAction, string[]>();
+    for (const entry of keymap) {
+        rows.set(entry.action, [...(rows.get(entry.action) ?? []), nameOf(entry)]);
+    }
+    return [...rows].flatMap(([action, keys]) => {
+        const label = LABELS[action];
+        return label === undefined ? [] : [{ action, keys, label }];
+    });
+}
+
+// inside Chart.Root
+export function KeysHelp() {
+    const { engine } = useChart();
+    return (
+        <details>
+            <summary>Keyboard</summary>
+            <dl>
+                {keyRows(engine.get("keymap")).map((row) => (
+                    <div key={row.action}>
+                        <dt>
+                            {row.keys.map((key) => (
+                                <kbd key={key}>{key}</kbd>
+                            ))}
+                        </dt>
+                        <dd>{row.label}</dd>
+                    </div>
+                ))}
+            </dl>
+        </details>
+    );
+}
+```
+
+### Remapping
+
+The `keymap` prop of `Chart.Root` (an option of `createChartEngine`) is a function of the default
+keymap and the reading direction. It returns the keymap to follow: drop entries, replace them,
+or add entries with the action `"command"` that name a command of their own.
+
+```tsx title="remapped.tsx"
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type Direction,
+    type KeymapEntry,
+} from "@fragiola/charts-react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+// a stable function: a new one makes a new engine
+function keymap(defaults: readonly KeymapEntry[], direction: Direction): readonly KeymapEntry[] {
+    const forward = direction === "rtl" ? "h" : "l";
+    const back = direction === "rtl" ? "l" : "h";
+    return [
+        // the first entry that matches a key press wins
+        { key: forward, action: "next", command: { command: "focus.next" } },
+        { key: back, action: "previous", command: { command: "focus.previous" } },
+        { key: "0", action: "command", command: { command: "viewport.reset", payload: {} } },
+        // every default key but the help key
+        ...defaults.filter((entry) => entry.action !== "help"),
+    ];
+}
+
+export function Remapped() {
+    return (
+        <Chart.Root document={document} data={data} keymap={keymap} className="chart">
+            <Chart.Plot aria-label="Daily mean temperature" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.FocusIndicator />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+In an entry, `shift: true` is with Shift, `shift: false` without, and no `shift` is either;
+`ctrl: true` is with Ctrl or Command. An entry for Tab is never followed, and a result that is
+not a list falls back to the defaults. A command a key runs carries `meta: { source: "keyboard" }`
+like the built-in ones, so it is announced like them.
+
+## Focus is model state
+
+No element holds the focus inside the plot. It is a value of the model,
+`{ level: "chart" }`, `{ level: "series", seriesId }` or `{ level: "point", seriesId, index }`,
+and the keys run commands:
+
+| Command | Moves the focus |
+| --- | --- |
+| `focus.next`, `focus.previous` | To the next or previous sibling: a series, or a point |
+| `focus.first`, `focus.last` | To the first or last sibling; `scope: "all"` for the whole series, not only the view |
+| `focus.page` | A tenth of the points in view, `to: "next"` or `"previous"` |
+| `focus.across` | To the next or previous series at the same x |
+| `focus.in`, `focus.out` | Down or up one level |
+| `series.focus`, `point.focus` | Straight to a series or a point |
+| `point.blur` | Back to the chart |
+
+```ts title="focus.ts"
+import {
+    type ChartDocument,
+    createChartData,
+    createChartModel,
+} from "@fragiola/charts";
+
+const DAY = 86_400_000;
+const start = Date.UTC(2025, 0, 1);
+
+export const document: ChartDocument = {
+    version: 1,
+    timeZone: "UTC",
+    axes: [
+        { id: "day", dimension: "x", scale: "time" },
+        { id: "temperature", dimension: "y", scale: "linear" },
+    ],
+    series: [
+        { id: "lisbon", kind: "line", xAxisId: "day", yAxisId: "temperature" },
+        { id: "porto", kind: "line", xAxisId: "day", yAxisId: "temperature" },
+    ],
+};
+
+export const data = createChartData();
+for (const [id, offset] of [["lisbon", 2], ["porto", 0]] as const) {
+    data.set(id, {
+        x: Float64Array.from({ length: 365 }, (_, day) => start + day * DAY),
+        y: Float64Array.from({ length: 365 }, (_, day) => 16 + offset - 6 * Math.cos(day / 58)),
+    });
+}
+
+// the model walks the store's points: give it the store (Chart.Root always does)
+export const model = createChartModel(document, { data });
+
+model.run("focus.next", {}); // from the chart: the first series
+model.run("focus.in", {}); // its first point in view
+model.run("focus.page", { to: "next" });
+model.run("focus.across", { to: "next" }); // the same day in Porto
+
+const focus = model.get("focus");
+if (focus.level !== "point" || focus.seriesId !== "porto") throw new Error("elsewhere");
+
+// a move that cannot move says why, without moving
+const deeper = model.check("focus.in", {});
+if (deeper.ok || deeper.error.code !== "refused") throw new Error("it moved");
+
+// straight to a point: the day a search found, a link in your table
+model.run("point.focus", { seriesId: "lisbon", index: 200 });
+if (!model.is("point-focused", { seriesId: "lisbon", index: 200 })) throw new Error("not there");
+
+model.run("focus.out", {}); // to Lisbon
+model.run("focus.out", {}); // to the chart
+if (model.get("focus").level !== "chart") throw new Error("still inside");
+```
+
+`model.can` and `model.check` answer before a move, so a "next point" button of yours knows when
+to be disabled. On `Chart.Root`, `onFocusChange` is called with the focus on every commit that
+moves it, and `focusedPoint` with `onFocusedPointChange` controls the focused point.
+
+### Navigation options
+
+Two options change how the moves behave. Both are off by default.
+
+| Option | Off | On |
+| --- | --- | --- |
+| `wrap` | A move past the last sibling is refused | It goes around to the first, and `focus.across` past the last series to the first |
+| `remember` | `focus.in` goes to the first series, the first point in view | It goes back to the series and the point `focus.out` left |
+
+```tsx title="navigation.tsx"
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+// a stable object
+const navigation = { wrap: true, remember: true };
+
+export const chart = (
+    <Chart.Root document={document} data={data} navigation={navigation} className="chart">
+        <Chart.Plot aria-label="Daily mean temperature" aria-roledescription="line chart">
+            <Chart.Series />
+        </Chart.Plot>
+    </Chart.Root>
+);
+```
+
+With a model of your own, they are `createChartModel(document, { data, navigation })`.
+
+## Showing the focus
+
+`Chart.FocusIndicator` draws where the focus is, inside the plot and over the marks. It is
+rendered while the plot has the keyboard focus:
+
+- on a **series**, a `rect` around the box the series' data takes in the plot;
+- on a **point**, a `circle` on the point, while the point is in view. Its radius is the `r`
+  attribute, 5 until you give your own.
+
+`data-level` says which (`series` or `point`), with `data-series-id`, `data-series-index` and,
+on a point, `data-index`.
+
+```css title="focus.css"
+[data-charts-part="plot"] {
+    outline: none;
+}
+[data-charts-part="plot"][data-focus-visible][data-focus-level="chart"] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+}
+[data-charts-part="focus-indicator"] {
+    fill: none;
+    stroke: Highlight;
+    stroke-width: 2;
+}
+[data-charts-part="focus-indicator"][data-level="series"] {
+    stroke-dasharray: 4 3;
+}
+```
+
+The legend item of the focused series carries `data-focused` too.
+
+## Announcements are records
+
+Every change a screen reader user needs to hear becomes an **announcement record**: a plain
+object with a `kind`, the values of what changed and the commit's `meta`. Your formatter turns a
+record into a sentence, and an empty string says nothing.
+
+| `kind` | When | What it holds |
+| --- | --- | --- |
+| `series` | The focus arrived on a series | `seriesId`, its `position` among the `count` series the focus can be on, its `points`, its `x` and `y` extents, and the level it came `from` |
+| `focus` | The focus arrived on a point | `seriesId`, `index`, `x`, `y`, its `position` among the `count` points in x order, `selected`, and `from` |
+| `selection` | The selection changed | Its `size`, and the point `added` last with its values |
+| `viewport` | The keyboard zoomed or panned | `axisId` and the shown `domain`, `null` when the whole extent is shown |
+| `clear` | The keyboard cleared the brush, or the focus went back to the chart | `what`: `"brush"` or `"focus"` |
+| `keymap` | The help key was pressed | The `keymap` |
+| `data` | A stream appended or updated points | Per series: `appended`, `dropped`, `length`, and the last point's `x` and `y` |
+
+A formatter is a `switch` on the kind. These sentences are one app's choice: write yours.
+
+```ts title="announce.ts"
+import type { AnnounceFormatter, KeymapEntry } from "@fragiola/charts";
+
+const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
+const nameOf = (seriesId: string) => names[seriesId] ?? seriesId;
+
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+const degrees = new Intl.NumberFormat("en-GB", {
+    style: "unit",
+    unit: "celsius",
+    unitDisplay: "long",
+    maximumFractionDigits: 1,
+});
+const count = new Intl.NumberFormat("en-GB");
+
+// the short version of the help: the keys a first-time reader needs
+const helpOf = (keymap: readonly KeymapEntry[]) => {
+    const has = (action: KeymapEntry["action"]) => keymap.some((entry) => entry.action === action);
+    return [
+        has("next") ? "Arrow keys move between cities and between days." : "",
+        has("select") ? "Enter opens a city, then selects a day." : "",
+        has("out") ? "Escape goes back." : "",
+        has("zoom-in") ? "Plus and minus zoom." : "",
+    ]
+        .filter(Boolean)
+        .join(" ");
+};
+
+export const announce: AnnounceFormatter = (record) => {
+    switch (record.kind) {
+        case "series": {
+            const place = `${nameOf(record.seriesId)}, city ${record.position} of ${record.count}.`;
+            if (!record.x || !record.y) return `${place} No readings.`;
+            const range = `${count.format(record.points)} days, from ${day.format(record.x[0])} to ${day.format(record.x[1])}, between ${degrees.format(record.y[0])} and ${degrees.format(record.y[1])}.`;
+            // said once on the way in, not on every city walked past
+            const hint = record.from === "chart" ? " Press Enter to read its days." : "";
+            return `${place} ${range}${hint}`;
+        }
+        case "focus":
+            return `${nameOf(record.seriesId)}, ${day.format(record.x)}: ${degrees.format(record.y)}. Day ${count.format(record.position)} of ${count.format(record.count)}${record.selected ? ", selected" : ""}.`;
+        case "selection":
+            if (record.size === 0) return "Nothing selected.";
+            return record.added
+                ? `${day.format(record.added.x)} in ${nameOf(record.added.seriesId)} selected. ${count.format(record.size)} in all.`
+                : `${count.format(record.size)} days selected.`;
+        case "viewport":
+            return record.domain
+                ? `Now showing ${day.format(record.domain[0])} to ${day.format(record.domain[1])}.`
+                : "Now showing the whole year.";
+        case "clear":
+            return record.what === "brush" ? "Brushed period removed." : "Out of the cities, on the chart.";
+        case "keymap":
+            return helpOf(record.keymap);
+        case "data":
+            return record.series
+                .map((entry) =>
+                    entry.y === undefined
+                        ? ""
+                        : `${nameOf(entry.seriesId)}: ${count.format(entry.appended)} new, latest ${degrees.format(entry.y)}.`,
+                )
+                .join(" ");
+    }
+};
+```
+
+The records come from the engine: `engine.get("announcement")` is the last one, and the engine
+emits `"announcement"` when there is a new one. This drives a chart by its keys with no element
+and collects what the formatter says:
+
+```ts title="spoken.ts"
+import { createChartEngine } from "@fragiola/charts";
+import { announce } from "./announce";
+import { data, model } from "./focus";
+
+const engine = createChartEngine({ model, data });
+engine.run("measure", { width: 800, height: 300 });
+
+const spoken: string[] = [];
+const stop = engine.subscribe((change) => {
+    const record = engine.get("announcement");
+    if (change === "announcement" && record) spoken.push(announce(record));
+});
+
+for (const key of ["ArrowRight", "Enter", "ArrowRight", "ArrowDown", " ", "+", "Escape", "Escape", "?"]) {
+    engine.run("key", { key });
+}
+
+const expected = [
+    "Lisbon, city 1 of 2. 365 days, from 1 January 2025 to 31 December 2025, between 12 degrees Celsius and 24 degrees Celsius. Press Enter to read its days.",
+    "Lisbon, 1 January 2025: 12 degrees Celsius. Day 1 of 365.",
+    "Lisbon, 2 January 2025: 12 degrees Celsius. Day 2 of 365.",
+    "Porto, 2 January 2025: 10 degrees Celsius. Day 2 of 365.",
+    "2 January 2025 in Porto selected. 1 in all.",
+];
+for (const [index, sentence] of expected.entries()) {
+    if (spoken[index] !== sentence) throw new Error(`${index}: ${spoken[index]}`);
+}
+// then the zoom, back to Porto, back to the chart, and the help
+if (spoken.length !== 9) throw new Error(`${spoken.length} sentences`);
+if (!spoken[5]?.startsWith("Now showing 1 January 2025 to")) throw new Error(spoken[5]);
+if (spoken[7] !== "Out of the cities, on the chart.") throw new Error(spoken[7]);
+if (!spoken[8]?.startsWith("Arrow keys move")) throw new Error(spoken[8]);
+
+stop();
+engine.adapter.destroy();
+```
+
+What is announced, and for whom:
+
+- The focus arriving on a series or a point, and a change of the selection, are announced
+  **whoever made them**: a key, a click, your code. `meta` says who (`{ source: "keyboard" }` for
+  a key).
+- A zoom, a pan and a cleared brush are announced only when **the keyboard** did them: a reader
+  using the wheel sees the result.
+- A stream is announced at most once per interval (`announceData`, see
+  [Time series and streaming](/docs/guides/time-series-and-streaming)).
+- Transient commits (the steps of a drag) are never announced.
+
+### The live region
+
+Two ways to put the sentences in the page, with the same formatter:
+
+```tsx title="spoken-chart.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { announce } from "./announce";
+import { data, document } from "./focus";
+
+// the root renders a visually hidden live region itself
+export const hidden = (
+    <Chart.Root document={document} data={data} announce={announce} className="chart">
+        <Chart.Plot aria-label="Daily mean temperature, Lisbon and Porto, 2025" aria-roledescription="line chart">
+            <Chart.Series />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+    </Chart.Root>
+);
+
+// or yours, where you want it: shown as a status line, or hidden with your own class
+export const shown = (
+    <Chart.Root document={document} data={data} className="chart">
+        <Chart.Plot aria-label="Daily mean temperature, Lisbon and Porto, 2025" aria-roledescription="line chart">
+            <Chart.Series />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+        <Chart.LiveRegion format={announce} className="status-line" />
+    </Chart.Root>
+);
+```
+
+`Chart.LiveRegion` is a `div` with `role="status"`, polite and atomic, that holds the text of the
+last announcement. It is always rendered, so a screen reader knows it before it speaks. A burst
+(a key held down) is throttled: the first sentence is said at once and the last when the burst
+settles, at most one per `throttleMs` (300 by default). A sentence equal to the one before is
+said again. Use one live region per chart: `announce` on the root, or a `Chart.LiveRegion` of
+yours, not both.
+
+## The summary
+
+A reader who cannot see the chart needs its gist before walking it. `useChartSummary()` gives the
+facts as data: every series with its `kind`, its `points` and its `x` and `y` extents, how many
+are `shown`, the `points` of the shown series together, their `kinds`, and each axis with its
+`scale` and `extent`. It follows the chart: hide a series in the legend and the counts change.
+
+Write the paragraph from it, and point the plot's `aria-describedby` at it. Insight (what the
+data means) is a sentence only you can write: put it in the same description.
+
+```tsx title="summary.tsx"
+import { Chart, useChartSummary } from "@fragiola/charts-react";
+import { useId } from "react";
+import { data, document } from "./focus";
+
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+
+// inside Chart.Root: the facts, from the chart's own data
+function Facts(props: { id: string }) {
+    const summary = useChartSummary();
+    const days = summary.axes.find((axis) => axis.axisId === "day")?.extent;
+    const range = summary.axes.find((axis) => axis.axisId === "temperature")?.extent;
+    return (
+        <p id={props.id}>
+            {summary.shown} {summary.shown === 1 ? "line" : "lines"}, {number.format(summary.points)} readings
+            {days ? `, from ${day.format(days[0])} to ${day.format(days[1])}` : ""}
+            {range ? `, between ${number.format(range[0])} and ${number.format(range[1])} degrees` : ""}.
+        </p>
+    );
+}
+
+export function Temperatures() {
+    const insightId = useId();
+    const factsId = useId();
+    return (
+        <>
+            <p id={insightId}>
+                Both cities are warmest in late July, and Lisbon stays about two degrees above Porto all year.
+            </p>
+            <Chart.Root document={document} data={data} className="chart">
+                <Facts id={factsId} />
+                <Chart.Plot
+                    aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+                    aria-roledescription="line chart"
+                    aria-describedby={`${insightId} ${factsId}`}
+                >
+                    <Chart.Series />
+                    <Chart.FocusIndicator />
+                </Chart.Plot>
+            </Chart.Root>
+        </>
+    );
+}
+```
+
+Outside React it is `engine.get("summary")`: the same object while the series, the axes and the
+data are the same.
+
+## The same on every renderer
+
+The focus, the keymap, the commands and the records belong to the model and the engine, not to
+what draws the marks. A chart painted on a canvas, with WebGL or in a worker keeps the SVG
+`Chart.Plot` over the painted marks as its one tab stop, and the focus indicator, the live
+region, the brush's sliders, the legend and the data table are the same DOM parts. Nothing on
+this page changes with the renderer.
+
+Three more parts complete an accessible chart:
+
+<Cards>
+<Card title="Data table" href="/docs/guides/data-table" description="The same data as a table, for whoever reads a table better than a line." />
+<Card title="Accessible names" href="/docs/getting-started/accessible-names" description="The names only your app can give: the plot, the legend, the handles." />
+<Card title="Forced colours and reduced motion" href="/docs/guides/forced-colors-and-reduced-motion" description="Cues that are not colour, and motion that respects the reader's setting." />
+<Card title="Navigation" href="/docs/api/navigation" description="The keymap, the key actions, the records and the summary, field by field." />
+</Cards>

@@ -1,0 +1,312 @@
+---
+title: Legends
+description: A legend with a toggle button per series, a default structure styled by part names, your own items and names, and hidden series you can control.
+---
+
+A legend is a list of the document's series where each entry shows and hides its series.
+`Chart.Legend` gives the list, the toggle buttons and their state. The names of the series, the
+swatches and the name of the group are yours: the library has no word for "Series" and no colour.
+
+## The default legend
+
+`Chart.Legend` with no children renders an entry per series, in the document's order:
+
+```tsx title="energy.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+declare const rows: readonly { day: Date; Solar: number; Wind: number }[];
+
+const series = [
+    { kind: "line", x: "day", y: "Solar" },
+    { kind: "line", x: "day", y: "Wind" },
+] as const;
+const format = chartFormat({ locale: "en" });
+
+export function Energy() {
+    return (
+        <Chart.Root rows={rows} series={series} format={format} timeZone="UTC" aspect={2}>
+            <Chart.Plot aria-label="Daily output of the solar and wind farms" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+            <Chart.Legend aria-label="Energy sources" className="legend" />
+        </Chart.Root>
+    );
+}
+```
+
+What it renders:
+
+| Part (`data-charts-part`) | Element | What it is |
+| --- | --- | --- |
+| `legend` | `div` with `role="group"` | The list. Its accessible name is your `aria-label` |
+| `legend-item` | `button` | One per series: a toggle |
+| `legend-marker` | `span` | An empty swatch for your CSS, hidden from assistive technology |
+| `legend-label` | `span` | The series' id |
+
+**The label is the series id**: your own string, like a category. On the rows path a series
+with no `id` is named after the field it measures, so `Solar` and `Wind` above read as they
+should. When an id is not a name (`"s1"`, `"revenue_eur"`), give the series an `id` that is, or
+render your own items.
+
+Style it by part and by state. Each item carries its series' place in the document as
+`data-series-index`, the same number the series' marks carry, so one rule colours both:
+
+```css title="legend.css"
+.legend {
+    display: flex;
+    gap: 12px;
+}
+[data-charts-part="legend-item"] {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+}
+[data-charts-part="legend-marker"] {
+    width: 12px;
+    height: 2px;
+    background: currentColor;
+}
+/* an area or a bar reads better as a block than as a line */
+[data-charts-part="legend-item"]:is([data-kind="bar"], [data-kind="area"])
+    [data-charts-part="legend-marker"] {
+    height: 10px;
+}
+[data-series-index="1"] {
+    color: darkorange;
+}
+[data-series-index="2"] {
+    color: royalblue;
+}
+[data-charts-part="legend-item"][data-hidden] {
+    opacity: 0.5;
+    text-decoration: line-through;
+}
+```
+
+## The item is a toggle button
+
+`Chart.LegendItem` is a native `button`. A click, Enter or Space runs `series.toggle` for its
+series. Its state is in its attributes:
+
+| Attribute | When |
+| --- | --- |
+| `aria-pressed` | `true` while the series is shown, `false` while it is hidden: a screen reader says the toggle's state |
+| `data-hidden` | While the series is hidden |
+| `data-focused` | While the keyboard's focus in the plot is on this series (the series level) |
+| `data-kind` | What the series draws: `line`, `area`, `bar` or `scatter`. Pick the swatch from it |
+| `data-stack` | The name of the stack the series piles in, when it is stacked |
+| `data-series-id`, `data-series-index` | The series, and its place in the document from 1 |
+
+`data-focused` ties the legend to the keyboard: while the reader walks the series with the
+arrows, the entry of the focused one can light up.
+
+```css title="legend-state.css"
+[data-charts-part="legend-item"][data-focused] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+}
+```
+
+## Your own items and names
+
+Give the legend a function and it calls it once per series, shown or hidden, with the series'
+descriptor. Put a `Chart.LegendItem` in it, with your content as its children. **Define the
+function outside the component**, or with `useCallback`: a stable function lets the legend skip
+the entries that did not change.
+
+```tsx title="named-legend.tsx"
+import { Chart, type SeriesDescriptor } from "@fragiola/charts-react";
+
+const names: Record<string, string> = {
+    solar: "Solar farm",
+    wind: "Wind farm",
+    hydro: "Hydroelectric",
+};
+
+const legendItem = (series: SeriesDescriptor) => (
+    <Chart.LegendItem seriesId={series.id} className="legend-item">
+        <svg aria-hidden="true" viewBox="0 0 20 8" width={20} height={8} className="swatch">
+            {series.kind === "line" ? (
+                <line x1={1} x2={19} y1={4} y2={4} />
+            ) : (
+                <rect width={20} height={8} />
+            )}
+        </svg>
+        {names[series.id] ?? series.id}
+    </Chart.LegendItem>
+);
+
+// inside Chart.Root, after Chart.Plot
+export const legend = (
+    <Chart.Legend aria-label="Energy sources" className="legend">
+        {legendItem}
+    </Chart.Legend>
+);
+```
+
+The button's accessible name is its content, so the name you render is the name a screen reader
+says. Keep the swatch `aria-hidden`.
+
+Use the same `names` wherever the series is named: the tooltip's content, the announcements'
+sentences, the data table's column headers. The library never names a series for you.
+
+### A control of your own
+
+`useChartLegendItem(seriesId)` is the item without its element: the state, and the props of a
+toggle (`aria-pressed`, the data attributes and the click that runs `series.toggle`). Spread them
+on your own button, or read the state for something that is not a button at all.
+
+```tsx title="chip.tsx"
+import { Chart, type SeriesDescriptor, useChartLegendItem } from "@fragiola/charts-react";
+
+function Chip(props: { seriesId: string; label: string }) {
+    const { state, props: toggle } = useChartLegendItem(props.seriesId);
+    return (
+        <button type="button" {...toggle} className={state.hidden ? "chip off" : "chip"}>
+            <span aria-hidden="true">{state.hidden ? "○" : "●"}</span>
+            {props.label}
+            {state.stack ? <small> in {state.stack}</small> : null}
+        </button>
+    );
+}
+
+const chip = (series: SeriesDescriptor) => <Chip seriesId={series.id} label={series.id} />;
+
+export const legend = <Chart.Legend aria-label="Product lines">{chip}</Chart.Legend>;
+```
+
+The state is `seriesId`, `seriesIndex`, `kind`, `stack`, `hidden` and `focused`.
+
+## Order
+
+The entries follow the document's order. `reversed` lists the last series first, and the legend
+carries `data-reversed`: a legend laid out as a column beside a stack then reads like the stack,
+whose last series is on top.
+
+```tsx title="stack-legend.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+export const legend = <Chart.Legend reversed aria-label="Product lines" className="legend column" />;
+```
+
+A stack's series are entries like any other. Group them visually by `data-stack` when a chart
+has several stacks.
+
+## Hiding series
+
+A hidden series stays in the document and in the legend. It is not drawn, the pointer and the
+keyboard skip it, and `Chart.Series` does not call its child for it. Its place in the document
+does not change, so its `data-series-index` and its tokens keep their number: hiding the first
+series moves no colour.
+
+Three commands do it, and `model.is` and `model.get` read it:
+
+```ts title="hide.ts"
+import { type ChartDocument, createChartModel } from "@fragiola/charts";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "time", timeZone: "UTC" },
+        { id: "output", dimension: "y", scale: "linear" },
+    ],
+    series: [
+        { id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" },
+        { id: "wind", kind: "line", xAxisId: "day", yAxisId: "output" },
+        { id: "hydro", kind: "line", xAxisId: "day", yAxisId: "output", hidden: true },
+    ],
+};
+const model = createChartModel(document);
+
+// what a legend item's click runs
+model.run("series.toggle", { seriesId: "wind" });
+if (!model.is("series-hidden", { seriesId: "wind" })) throw new Error("shown");
+
+model.run("series.show", { seriesId: "hydro" });
+model.run("series.hide", { seriesId: "solar" });
+
+const shown = model.get("visible-series").map((series) => series.id);
+if (shown.join() !== "hydro") throw new Error(shown.join());
+
+// "show only this one", as one step for an undo stack
+model.run("batch", {
+    commands: [
+        { command: "series.show", payload: { seriesId: "solar" } },
+        { command: "series.hide", payload: { seriesId: "wind" } },
+        { command: "series.hide", payload: { seriesId: "hydro" } },
+    ],
+});
+if (model.get("visible-series").length !== 1) throw new Error("not alone");
+```
+
+`hidden: true` on a series of the document is where a chart starts. The document you save holds
+it, so a reader's choice of series comes back with the chart.
+
+### Controlled
+
+On the root, `defaultHiddenSeries` seeds a chart the root creates, and `hiddenSeries` with
+`onHiddenSeriesChange` makes the list yours: keep it in state, in the URL, or share it between
+charts so one legend drives several.
+
+```tsx title="controlled.tsx"
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
+import { useState } from "react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+export function Output() {
+    const [hidden, setHidden] = useState<readonly string[]>(["hydro"]);
+    return (
+        <>
+            <button type="button" disabled={hidden.length === 0} onClick={() => setHidden([])}>
+                Show all
+            </button>
+            <Chart.Root
+                document={document}
+                data={data}
+                hiddenSeries={hidden}
+                onHiddenSeriesChange={setHidden}
+                className="chart"
+            >
+                <Chart.Plot aria-label="Daily output by source" aria-roledescription="line chart">
+                    <Chart.Series />
+                </Chart.Plot>
+                <Chart.Legend aria-label="Energy sources" />
+            </Chart.Root>
+        </>
+    );
+}
+```
+
+The handler is called on every commit that shows or hides a series, whoever ran it: a legend
+item, the keyboard, an assistant.
+
+## The group and the tab order
+
+The legend is a `div` with `role="group"`. **Give it an `aria-label`** in your language, or
+`aria-labelledby` pointing at a visible heading: a group with no name gives a screen reader
+nothing to say for it.
+Pass another `role` when the page calls for one.
+
+Its items are tab stops, in the order it lists them. Rendered after the plot, the order is: the
+plot, the brush handles when there is a brush, then each legend item. The legend can be anywhere
+in the root, or outside the plot's stacking order entirely: it is HTML beside the `svg`, laid out
+by your CSS.
+
+A legend for a chart whose marks are painted on a canvas or with WebGL is the same part: it reads
+the model, not the marks. There the colours come from the tokens (`--charts-series-<n>-color`),
+so use the same custom property for the swatch.
+
+<Cards>
+<Card title="Chart.Legend" href="/docs/api/legend" description="Every prop, state field and attribute of the legend and its items." />
+<Card title="Bars and stacking" href="/docs/guides/bars-and-stacking" description="Stacks, whose legend reads best reversed." />
+<Card title="Keyboard and screen readers" href="/docs/guides/keyboard" description="The series level of the focus that a legend item reflects." />
+</Cards>

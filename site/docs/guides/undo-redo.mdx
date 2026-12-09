@@ -1,0 +1,385 @@
+---
+title: Undo and redo
+description: Undo is your app's policy over the chart's commands. Build a history from the model's commit events and restore each step with one batch.
+---
+
+The packages ship no undo stack: what counts as a step, how many are kept, and whether a zoom is
+worth undoing at all are your app's decisions. The model gives you what a history is built from:
+
+- **every change as an event**: `model.subscribe(listener)` receives one `CommandEvent` per
+  commit, with the `command`, its `payload` and `result`, the state `before` and `after`, whether
+  it was `transient` (a step of a wheel zoom or a drag), the caller's `meta`, and for a `batch`
+  the `commands` it ran;
+- **immutable states**: `event.before` is frozen and never changes, so keeping one is keeping a
+  reference;
+- **a restore through commands**: `restoreCommands(state, target)` returns the commands that take
+  the chart back to a saved view, to run as one `batch`. Middleware sees it, listeners hear it,
+  and the chart on screen keeps its model.
+
+The history below is app code. Copy it, and change it to fit your app.
+
+## A history of views
+
+A step holds a view of the chart, a `ChartInteraction`: the zoomed domains, the brush, the
+selection and the hidden series. The history listens to the commits, keeps the view before each
+step, and on undo runs the commands that lead back to it.
+
+```ts title="history.ts"
+import {
+    type ChartInteraction,
+    type ChartModel,
+    type ChartState,
+    DATA_META,
+    restoreCommands,
+} from "@fragiola/charts";
+
+/** The meta of the commands undo and redo run: the history does not record its own moves. */
+export const UNDO_META = { source: "undo" } as const;
+
+/** What a step rewinds: this app's choice. */
+const viewOf = (state: ChartState): ChartInteraction => ({
+    viewport: state.viewport,
+    brush: state.brush,
+    selection: state.selection,
+    hidden: state.series.filter((series) => series.hidden).map((series) => series.id),
+});
+
+export interface HistorySnapshot {
+    readonly canUndo: boolean;
+    readonly canRedo: boolean;
+}
+
+export interface History {
+    undo(): boolean;
+    redo(): boolean;
+    /** the same object until something changes (for `useSyncExternalStore`) */
+    getSnapshot(): HistorySnapshot;
+    subscribe(listener: () => void): () => void;
+    destroy(): void;
+}
+
+export function createHistory(model: ChartModel, limit = 100): History {
+    const past: ChartInteraction[] = [];
+    const future: ChartInteraction[] = [];
+    const listeners = new Set<() => void>();
+    /** the state before the gesture under way */
+    let gestureStart: ChartState | null = null;
+    let snapshot: HistorySnapshot = { canUndo: false, canRedo: false };
+
+    const changed = () => {
+        snapshot = { canUndo: past.length > 0, canRedo: future.length > 0 };
+        for (const listener of listeners) listener();
+    };
+
+    const stop = model.subscribe((event) => {
+        // not a person's step: undo's own batch, and what the engine does because data arrived
+        if (event.meta.source === UNDO_META.source) return;
+        if (event.meta.source === DATA_META.source) return;
+        if (event.transient) {
+            gestureStart ??= event.before; // a wheel or a drag: wait for its last commit
+            return;
+        }
+        const before = gestureStart ?? event.before;
+        gestureStart = null;
+        const view = viewOf(before);
+        // a step is a commit there is something to undo of (a focus move is not one)
+        if (restoreCommands(event.after, view).length === 0) return;
+        past.push(view);
+        if (past.length > limit) past.shift();
+        future.length = 0;
+        changed();
+    });
+
+    /** Moves the chart to the last view of `from`, keeping where it was on `to`. */
+    const travel = (from: ChartInteraction[], to: ChartInteraction[]) => {
+        const target = from.pop();
+        if (!target) return false;
+        const state = model.get("chart-state");
+        const commands = restoreCommands(state, target);
+        const done =
+            commands.length === 0 ||
+            model.run("batch", { commands }, { meta: UNDO_META }).ok;
+        // a step the chart can no longer take (a series that is gone, a veto) is dropped
+        if (done) to.push(viewOf(state));
+        changed();
+        return done;
+    };
+
+    return {
+        undo: () => travel(past, future),
+        redo: () => travel(future, past),
+        getSnapshot: () => snapshot,
+        subscribe(listener) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        destroy() {
+            stop();
+            listeners.clear();
+        },
+    };
+}
+```
+
+Used on a model, as a person would drive it:
+
+```ts title="undoable.ts"
+import { createChartData, createChartModel } from "@fragiola/charts";
+import { createHistory } from "./history";
+
+const data = createChartData();
+const days = Float64Array.from({ length: 365 }, (_, day) => day + 1);
+data.set("solar", { x: days, y: days.map((day) => 40 + 20 * Math.sin(day / 58)) });
+data.set("wind", { x: days, y: days.map((day) => 35 + 15 * Math.cos(day / 40)) });
+
+export const model = createChartModel(
+    {
+        version: 1,
+        axes: [
+            { id: "day", dimension: "x", scale: "linear" },
+            { id: "output", dimension: "y", scale: "linear" },
+        ],
+        series: [
+            { id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" },
+            { id: "wind", kind: "line", xAxisId: "day", yAxisId: "output" },
+        ],
+    },
+    { data },
+);
+export const history = createHistory(model);
+
+const expect = (what: string, ok: boolean) => {
+    if (!ok) throw new Error(what);
+};
+
+// a wheel zoom: steps of one gesture, then its final commit
+model.run("viewport.zoom", { axisId: "day", factor: 0.8, around: 100 }, { transient: true });
+model.run("viewport.zoom", { axisId: "day", factor: 0.8, around: 100 }, { transient: true });
+model.run("viewport.zoom", { axisId: "day", domain: [60, 150] });
+// then a click on a point, and a legend item
+model.run("selection.set", { points: [{ seriesId: "solar", index: 99 }] });
+model.run("series.toggle", { seriesId: "wind" });
+// the keyboard's focus moves: nothing to undo
+model.run("series.focus", { seriesId: "solar" });
+
+history.undo(); // the series is shown again
+expect("undo shows the series", !model.is("series-hidden", { seriesId: "wind" }));
+history.undo(); // the selection is gone
+expect("undo clears the selection", model.get("selection").length === 0);
+history.undo(); // the whole gesture is one step
+expect("the zoom is undone whole", !model.is("viewport-zoomed"));
+expect("nothing is left to undo", !history.getSnapshot().canUndo);
+
+history.redo();
+expect("redo zooms again", model.get("viewport").day?.[0] === 60);
+
+// a new change after an undo starts another branch: there is nothing to redo
+model.run("viewport.pan", { axisId: "day", by: 30 });
+expect("a new step clears redo", !history.getSnapshot().canRedo);
+```
+
+## What is recorded
+
+The listener decides, and each line of it is a policy you can change:
+
+- **A gesture is one step.** A wheel zoom, a pan or a brush drag commits many `transient` steps,
+  then a final commit that is not. The history remembers the state before the first one and
+  records the step at the last, so one undo takes back the whole gesture.
+- **Only what can be undone is a step.** `restoreCommands(event.after, view)` is empty when the
+  commit moved nothing a view holds: a focus move, `selection.set` with the points
+  already selected. To leave the hidden series out of undo, leave `hidden` out of `viewOf`.
+- **Undo's own commands are marked.** They run with `meta: { source: "undo" }`, and the listener
+  skips that source. Without the mark, every undo would record a step and redo could never work.
+- **The engine's commits are skipped.** When a stream grows, the engine keeps the viewport and
+  the point references right with commands of its own, marked with the exported `DATA_META`.
+  They are not a person's steps.
+- **Several commands, one step.** A `batch` is one commit, so it is one step. Run your app's
+  compound actions (zoom to the brush and clear it) as a batch and they undo together.
+
+To name the steps in a menu ("Undo zoom"), keep `event.command` beside each view: it is
+`"viewport.zoom"`, `"selection.set"`, `"series.toggle"`, or `"batch"` with its `event.commands`.
+The words are yours.
+
+## What a step restores
+
+A view is restored with commands, so an undo is a change like any other:
+
+- your **middleware** sees the batch and each command in it, and may veto it. The history above
+  drops a step that was refused;
+- your **listeners** hear one commit, with `meta.source === "undo"`. A listener that saves the
+  chart on commit saves the undone state too, which is what you want; one that logs a person's
+  actions skips it;
+- the **chart on screen** keeps its model and its engine: nothing remounts.
+
+Selected points are indexes in the series' data. A step taken before the app replaced a series'
+rows points at other rows afterwards: clear the history when you replace data (`destroy` it and
+create another), or keep your own keys in the steps, as in
+[Point references and new data](/docs/guides/persistence#point-references-and-new-data).
+
+### Undoing edits to the chart itself
+
+`restoreCommands` restores a view. It does not carry the descriptors, so a history of views does
+not undo `series.set`, `axis.add` or `series.remove`. In an editor where people change the chart
+itself, a step is a whole document: keep the state before each edit, and go back by making a
+model from it. A `ChartState` is a valid document.
+
+```ts title="edit-history.ts"
+import {
+    type ChartModel,
+    type ChartModelOptions,
+    type ChartState,
+    createChartModel,
+} from "@fragiola/charts";
+
+/** Undo for a chart editor: a step is the state before an edit of the axes or the series. */
+export function createEditHistory(
+    initial: unknown,
+    options: ChartModelOptions,
+    /** called with each model: give it to the chart, add your middleware */
+    onModel: (model: ChartModel) => void,
+) {
+    const past: ChartState[] = [];
+    const future: ChartState[] = [];
+    let model: ChartModel;
+    let stop = () => {};
+
+    const open = (json: unknown) => {
+        stop();
+        model = createChartModel(json, options);
+        stop = model.subscribe(({ before, after }) => {
+            if (before.axes === after.axes && before.series === after.series) return;
+            past.push(before);
+            future.length = 0;
+        });
+        onModel(model);
+    };
+
+    const travel = (from: ChartState[], to: ChartState[]) => {
+        const step = from.pop();
+        if (!step) return false;
+        to.push(model.get("chart-state"));
+        open(step);
+        return true;
+    };
+
+    open(initial);
+    return {
+        undo: () => travel(past, future),
+        redo: () => travel(future, past),
+        /** the model of the document shown now */
+        model: () => model,
+    };
+}
+
+const edits = createEditHistory(
+    {
+        version: 1,
+        axes: [
+            { id: "x", dimension: "x", scale: "linear" },
+            { id: "y", dimension: "y", scale: "linear" },
+        ],
+        series: [{ id: "sales", kind: "line", xAxisId: "x", yAxisId: "y" }],
+    },
+    {},
+    () => {},
+);
+
+edits.model().run("series.set", { seriesId: "sales", kind: "bar" });
+edits.model().run("viewport.zoom", { axisId: "x", domain: [2, 8] }); // a view change: not an edit
+edits.undo();
+if (edits.model().get("series-by", { id: "sales" })?.kind !== "line") {
+    throw new Error("the edit is undone");
+}
+edits.redo();
+if (edits.model().get("series-by", { id: "sales" })?.kind !== "bar") {
+    throw new Error("and done again");
+}
+if (!edits.model().is("viewport-zoomed")) {
+    throw new Error("with the view it had");
+}
+```
+
+Each undo gives another model, which `Chart.Root` follows through its `model` prop: the chart is
+drawn again from the restored document, with the view it had at that step. The data store is the
+same one throughout. The two histories combine: views inside a model, documents across them.
+
+## Wiring it to React
+
+The history is a small external store: `subscribe` and `getSnapshot` go straight into
+`useSyncExternalStore`. Create it where you create the model, once, and `destroy` it when you
+drop the model.
+
+```tsx title="undoable-chart.tsx"
+import { Chart, type ChartData, type ChartModel } from "@fragiola/charts-react";
+import { useSyncExternalStore } from "react";
+import type { History } from "./history";
+import { handleUndoKey } from "./undo-keys";
+
+const drawLine = () => <Chart.Line />;
+
+export function UndoableChart(props: {
+    model: ChartModel;
+    data: ChartData;
+    history: History;
+}) {
+    const { model, data, history } = props;
+    const { canUndo, canRedo } = useSyncExternalStore(
+        history.subscribe,
+        history.getSnapshot,
+        history.getSnapshot,
+    );
+
+    return (
+        <div onKeyDown={(event) => handleUndoKey(history, event.nativeEvent)}>
+            <div role="toolbar" aria-label="History">
+                <button type="button" disabled={!canUndo} onClick={() => history.undo()}>
+                    Undo
+                </button>
+                <button type="button" disabled={!canRedo} onClick={() => history.redo()}>
+                    Redo
+                </button>
+            </div>
+            <Chart.Root model={model} data={data} height={320}>
+                <Chart.Plot aria-label="Daily output of the solar and wind farms">
+                    <Chart.Series>{drawLine}</Chart.Series>
+                </Chart.Plot>
+            </Chart.Root>
+        </div>
+    );
+}
+```
+
+The model is the app's (`createChartModel`, kept in state or at module level, with
+`createHistory(model)` beside it) and is given to both the history and the root. Undo changes the
+model's state, so the root keeps its engine.
+
+## Keyboard shortcuts
+
+The chart's keymap has no undo key: Ctrl+Z over a chart belongs to your app, which knows whether
+the chart, a text field or the document around it should take it. A handler is a few lines:
+
+```ts title="undo-keys.ts"
+import type { History } from "./history";
+
+/** Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y redo. Returns whether it took the key. */
+export function handleUndoKey(history: History, event: KeyboardEvent): boolean {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return false;
+    const key = event.key.toLowerCase();
+    const redo = key === "y" || (key === "z" && event.shiftKey);
+    if (key !== "z" && !redo) return false;
+    // a text field keeps its own undo
+    const target = event.target;
+    if (target instanceof HTMLElement && target.matches("input, textarea, select")) {
+        return false;
+    }
+    event.preventDefault();
+    if (redo) history.redo();
+    else history.undo();
+    return true;
+}
+```
+
+Listen where the shortcut should work. On an element around the chart and its toolbar, as above,
+the keys act while the focus is inside it (the plot is a tab stop, so a click or a Tab puts it
+there). On `window`, they act anywhere on the page: then decide which chart, or which part of
+your app, an undo belongs to.

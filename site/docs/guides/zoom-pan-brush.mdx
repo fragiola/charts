@@ -1,0 +1,418 @@
+---
+title: Zoom, pan and brush
+description: The gestures the plot runs, the viewport commands behind them, a controlled viewport, and a brush that marks a region for your app to zoom to or select.
+---
+
+The plot turns the wheel, a drag, a pinch and a double click into **commands**: the viewport is
+model state, one shown domain per zoomed axis, and a gesture changes it the same way your code
+does. The brush only **marks a region**. What happens there (zoom to it, select what it holds,
+filter another chart) is your app's choice, in one line.
+
+## The gestures
+
+As soon as there is a `Chart.Plot`, with no option:
+
+| Gesture | What it does | Command |
+| --- | --- | --- |
+| Wheel | Zooms the zoom axis around the pointer | `viewport.zoom` |
+| Drag | Pans the zoom axis | `viewport.pan` |
+| Double click | Shows every axis' whole extent again | `viewport.reset` |
+| Shift + drag | Brushes a region | `brush.set` |
+| Pinch (two fingers) | Zooms around the middle of the two touches | `viewport.zoom` |
+| Click | Selects the point under the pointer; on nothing, clears the selection | `selection.set`, `selection.clear` |
+| Ctrl, Command or Shift + click | Adds the point to the selection | `selection.add` |
+
+A gesture is many steps and one result. Each step is a **transient** commit (`event.transient`
+is `true`), and the gesture ends with one commit that is not: an undo stack, a URL writer or a
+synced chart keeps the last and may skip the others. A press that moves less than three pixels is
+a click.
+
+The keyboard has the same moves: `+` and `-` zoom around the focused point, Shift with an arrow
+pans, Escape clears the brush (see [Keyboard and screen readers](/docs/guides/keyboard)).
+
+The options are props of `Chart.Root` (and options of `createChartEngine`):
+
+| Option | Default | What it sets |
+| --- | --- | --- |
+| `zoomAxisId` | The first x axis that is not a band axis, else the first x axis | The axis the wheel, the drag and the pinch act on. A y axis follows the pointer's y; a band axis zooms and pans over its bands |
+| `brushAxisIds` | The zoom axis alone | The axes a brush drag ranges over: one axis for a band across the plot, an x and a y axis for a rectangle |
+| `dragAction` | `"pan"` | What a plain drag does: `"pan"` or `"brush"`. Shift does the other |
+| `touchAction` | `"none"` | The plot's `touch-action`: `"none"` keeps every touch for the chart, `"pan-y"` or `"pan-x"` leaves the page's scroll in that direction to the browser |
+
+```tsx title="scatter.tsx"
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+// a stable array: the option is followed by value, and this spares the comparison
+const BRUSH_AXES = ["weight", "height"] as const;
+
+export function Scatter() {
+    return (
+        <Chart.Root
+            document={document}
+            data={data}
+            zoomAxisId="weight"
+            brushAxisIds={BRUSH_AXES}
+            dragAction="brush"
+            touchAction="pan-y"
+            className="chart"
+        >
+            <Chart.Plot aria-label="Height by weight" aria-roledescription="scatter plot">
+                <Chart.Series />
+                <Chart.Brush className="brush" />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+Here a plain drag draws a rectangle and Shift + drag pans.
+
+### Touch
+
+One finger does what a drag does. A second finger ends the pan with its commit and starts a
+pinch; more fingers change nothing. A tap hovers the point under it, and the crosshair and the
+tooltip stay when the finger lifts, until the next touch.
+
+With `touchAction="pan-y"` a vertical swipe scrolls the page: the browser takes the touch from
+the chart, and the chart ends its drag there. Use it for a chart in a scrolling page that zooms
+along x.
+
+### Styling a gesture
+
+The root and the plot carry `data-panning`, `data-brushing` and `data-zooming` while a gesture
+is under way, and `data-zoomed` while an axis is zoomed:
+
+```css
+[data-charts-part="plot"] {
+    cursor: crosshair;
+}
+[data-charts-part="plot"][data-panning] {
+    cursor: grabbing;
+}
+```
+
+## The viewport commands
+
+The viewport is `{ [axisId]: [start, end] }`, in each axis' units: milliseconds on a time axis,
+band places on a band axis (band `i` is `i` to `i + 1`). An axis that is not in it shows its
+whole extent.
+
+```ts title="viewport.ts"
+import {
+    type ChartDocument,
+    createChartData,
+    createChartModel,
+} from "@fragiola/charts";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear" },
+        { id: "rain", dimension: "y", scale: "linear" },
+    ],
+    series: [{ id: "rain", kind: "line", xAxisId: "day", yAxisId: "rain" }],
+};
+
+export const data = createChartData();
+data.set("rain", {
+    x: Float64Array.from({ length: 101 }, (_, day) => day),
+    y: Float64Array.from({ length: 101 }, (_, day) => (day * 7) % 40),
+});
+export const model = createChartModel(document, { data });
+
+// to a domain
+model.run("viewport.zoom", { axisId: "day", domain: [20, 60] });
+
+// by a factor around a value: below 1 zooms in
+const closer = model.run("viewport.zoom", { axisId: "day", factor: 0.5, around: 40 });
+if (!closer.ok) throw new Error(closer.error.message);
+if (closer.value.domain?.join() !== "30,50") throw new Error("another domain");
+
+// by a distance, in the axis' units; it stops at the extent's ends
+model.run("viewport.pan", { axisId: "day", by: 100 });
+if (model.get("viewport").day?.join() !== "80,100") throw new Error("past the end");
+
+// several axes in one step: all apply or none does
+model.run("viewport.fit", {
+    ranges: [
+        { axisId: "day", range: [10, 30] },
+        { axisId: "rain", range: [0, 20] },
+    ],
+});
+if (!model.is("axis-zoomed", { axisId: "rain" })) throw new Error("not zoomed");
+
+// one axis, or every axis with no id
+model.run("viewport.reset", { axisId: "rain" });
+model.run("viewport.reset", {});
+if (model.is("viewport-zoomed")) throw new Error("still zoomed");
+```
+
+Every command keeps a domain inside the axis' extent and above its minimum span (one band on a
+band axis; an axis' `minSpan` sets its own), and zooming out to the whole extent resets the axis.
+A command never throws: it returns `{ ok: false, error }` with the reason, and `model.can` and
+`model.check` answer without changing anything, which is how a button knows when to be disabled:
+
+```ts title="can-reset.ts"
+import { model } from "./viewport";
+
+// nothing is zoomed: a reset would change nothing to show
+const zoomed = model.is("viewport-zoomed");
+const check = model.check("viewport.zoom", { axisId: "day", domain: [40, 40] });
+if (zoomed || check.ok) throw new Error("unexpected");
+// check.error.code is "refused", with the reason in check.error.message
+```
+
+[Commands](/docs/api/commands#viewportzoom) lists each payload and result.
+
+## A controlled viewport
+
+`defaultViewport` seeds the zoom of a chart the root creates. `viewport` with `onViewportChange`
+makes it yours: the handler gets every commit's viewport, gesture steps included, and the value
+you pass back is applied by commands when it differs from the model's.
+
+```tsx title="controlled.tsx"
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type Viewport,
+} from "@fragiola/charts-react";
+import { useState } from "react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const LAST_WEEK: Viewport = { day: [93, 100] };
+
+export function Rain() {
+    const [viewport, setViewport] = useState<Viewport>({});
+    return (
+        <>
+            <button type="button" onClick={() => setViewport(LAST_WEEK)}>
+                Last week
+            </button>
+            <button type="button" onClick={() => setViewport({})}>
+                Everything
+            </button>
+            <Chart.Root
+                document={document}
+                data={data}
+                viewport={viewport}
+                onViewportChange={setViewport}
+                className="chart"
+            >
+                <Chart.Plot aria-label="Rain per day" aria-roledescription="line chart">
+                    <Chart.Series />
+                </Chart.Plot>
+            </Chart.Root>
+        </>
+    );
+}
+```
+
+A gesture commits first and your next value wins, so the handler may also round or refuse a
+domain. The second argument is the commit (`event.transient`, `event.meta`), for a handler that
+only keeps the end of a gesture.
+
+Outside React state, the same is `model.subscribe` and `model.run`. To reach a chart's model
+from a toolbar beside it, give the root a `chartRef` from `useChartRef`, as
+[Synced charts](/docs/guides/synced-charts) does.
+
+## The brush
+
+A brush is one range per axis: `{ ranges: [{ axisId, range }] }`. A range on an x axis is a band
+across the plot, a range on an x and on a y axis is a rectangle. It is document state
+(`model.get("brush")`), set by the brush drag or by `brush.set`, removed by `brush.clear` or by
+Escape on the plot. Its props on the root are `brush`, `defaultBrush` and `onBrushChange`.
+
+`Chart.Brush` draws the region as a `rect`, rendered only while there is a brush. It takes no
+pointer input. `Chart.BrushHandle` is a `rect` on one end of the region that moves that end:
+
+```tsx title="brushed.tsx"
+import {
+    Chart,
+    type ChartBrushHandleState,
+    type ChartData,
+    type ChartDocument,
+} from "@fragiola/charts-react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+// your words for a handle's value; a stable function
+const handleDay = (state: ChartBrushHandleState) => day.format(state.value);
+
+export function Brushed() {
+    return (
+        <Chart.Root document={document} data={data} className="chart">
+            <Chart.Plot aria-label="Visits per day" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.Brush className="brush" />
+                <Chart.BrushHandle
+                    edge="start"
+                    aria-label="Selected period, first day"
+                    valueText={handleDay}
+                    className="brush-handle"
+                />
+                <Chart.BrushHandle
+                    edge="end"
+                    aria-label="Selected period, last day"
+                    valueText={handleDay}
+                    className="brush-handle"
+                />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+```css title="brushed.css"
+.brush {
+    fill: color-mix(in srgb, Highlight 15%, transparent);
+    stroke: Highlight;
+}
+.brush-handle {
+    fill: transparent;
+    cursor: ew-resize;
+}
+.brush-handle:focus-visible {
+    fill: Highlight;
+    outline: none;
+}
+```
+
+The two handles are a slider with two thumbs. Each is a tab stop with `role="slider"`, after the
+plot in the tab order, `start` before `end` when you render them in that order:
+
+- `aria-valuenow` is the end's value in the axis' units, and `aria-valuemin` and `aria-valuemax`
+  are the axis' whole extent, so the value is inside them on a zoomed axis too.
+- `aria-orientation` follows the axis' dimension. `data-dimension`, `data-edge` and
+  `data-axis-id` are there for your cursor and your CSS.
+- The **name** is yours (`aria-label`), and so is the value's text: `valueText` returns the
+  `aria-valuetext`, a formatted date or a category's name. Without it a screen reader reads the
+  raw number.
+- Focused, an arrow moves the end by one hundredth of the plot, Shift with an arrow by a tenth,
+  Home and End go to the ends of the plot. A handle never crosses the other one.
+- A drag of a handle is a gesture like the others: transient `brush.set` steps, then one commit.
+
+A handle is 8 pixels thick, centred on the range's end (`size`). On a rectangle, name the axis of
+each handle with `axisId`.
+
+### Brush to zoom
+
+Zooming to the brush is `viewport.fit` with `to: "brush"`. It fits every axis the brush has a
+range on in one step and keeps the brush, so clear it in the same batch:
+
+```ts title="brush-to-zoom.ts"
+import { type ChartModel, createChartData, createChartModel } from "@fragiola/charts";
+
+/** Zooms to each brush as its gesture ends; returns the cleanup. */
+export function zoomToBrush(model: ChartModel): () => void {
+    return model.subscribe((event) => {
+        if (event.transient || !event.after.brush) return;
+        if (event.before.brush === event.after.brush) return;
+        model.run("batch", {
+            commands: [
+                { command: "viewport.fit", payload: { to: "brush" } },
+                { command: "brush.clear" },
+            ],
+        });
+    });
+}
+
+const data = createChartData();
+data.set("visits", { x: [0, 10, 20, 30, 40], y: [3, 8, 5, 9, 4] });
+const model = createChartModel(
+    {
+        version: 1,
+        axes: [
+            { id: "day", dimension: "x", scale: "linear" },
+            { id: "visits", dimension: "y", scale: "linear" },
+        ],
+        series: [{ id: "visits", kind: "line", xAxisId: "day", yAxisId: "visits" }],
+    },
+    { data },
+);
+const stop = zoomToBrush(model);
+
+// what a Shift + drag ends with
+model.run("brush.set", { ranges: [{ axisId: "day", range: [10, 30] }] });
+
+const shown = model.get("viewport").day;
+if (shown?.[0] !== 10 || shown[1] !== 30) throw new Error("not zoomed");
+if (model.get("brush") !== null) throw new Error("still brushed");
+stop();
+```
+
+In React, call it in an effect of a component inside the root (`useChart().model`), or run the
+batch from a "Zoom to selection" button and leave the brush on screen until then.
+`viewport.fit` with `to: "brush"` is refused when nothing is brushed, so `model.can` disables
+that button.
+
+### Select what the brush holds
+
+`pointsInBrush` gives the points of the visible series inside a brush, as references
+(`{ seriesId, index }`), and `selection.set` selects them:
+
+```ts title="select-in-brush.ts"
+import { pointsInBrush } from "@fragiola/charts";
+import { data, model } from "./viewport";
+
+model.run("brush.set", {
+    ranges: [
+        { axisId: "day", range: [10, 20] },
+        { axisId: "rain", range: [0, 15] },
+    ],
+});
+
+const points = pointsInBrush(model.get("chart-state"), data);
+const selected = model.run("selection.set", { points });
+if (!selected.ok) throw new Error(selected.error.message);
+// days 10 to 20 whose rain is at most 15
+if (!model.is("point-selected", { seriesId: "rain", index: 12 })) throw new Error("day 12");
+if (model.is("point-selected", { seriesId: "rain", index: 10 })) throw new Error("day 10");
+
+// a brush over a very large series: stop at a number you can show
+const first = pointsInBrush(model.get("chart-state"), data, undefined, { limit: 1000 });
+if (first.length > 1000) throw new Error("too many");
+model.run("brush.clear", {});
+```
+
+A point counts when its value is inside every range the brush has on its series' axes. A missing
+value is never inside, and hidden series are left out.
+
+## Selection
+
+The selection is a list of point references in the model (`model.get("selection")`), set by a
+click, by Enter and Space on a focused point, and by `selection.set`, `selection.add` and
+`selection.clear`. On the root it is `selection`, `defaultSelection` and `onSelectionChange`.
+
+Show it with the state the parts already carry: a `Chart.Bar` and a `Chart.Point` have
+`data-selected`, and `Chart.SelectedPoints` renders only the selected points of a line, whatever
+its length:
+
+```tsx title="selected.tsx"
+import { Chart, type ChartPointDatum } from "@fragiola/charts-react";
+
+const selectedPoint = (point: ChartPointDatum) => (
+    <Chart.Point point={point} r={4} className="selected-point" />
+);
+
+// inside Chart.Plot, after the series
+export const selectedPoints = (
+    <Chart.SelectedPoints>{selectedPoint}</Chart.SelectedPoints>
+);
+```
+
+[Bars with a mode switch and selection](/examples/selectable-bars) styles hovered and selected
+bars from those attributes.
+
+<Cards>
+<Card title="Chart.Brush" href="/docs/api/brush" description="Every prop, state field and attribute of the brush and its handles." />
+<Card title="Undo and redo" href="/docs/guides/undo-redo" description="A history of the commits that are not transient." />
+<Card title="Persistence" href="/docs/guides/persistence" description="The viewport, the brush and the selection saved with the document or in the URL." />
+</Cards>

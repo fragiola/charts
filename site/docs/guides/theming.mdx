@@ -1,0 +1,299 @@
+---
+title: Theming
+description: A theme is one CSS file of values. Palette roles for colour, custom properties for shape, series colours by index, for SVG parts and painted marks alike.
+---
+
+The packages paint nothing of their own, so a theme is only your CSS. The examples of this site
+show a way to organise it that scales to many charts and many themes: **a theme is one file that
+sets values and styles no markup**. Each chart's own classes read those values, so the same
+markup takes five different looks.
+
+The library's part in it is small and fixed: the attributes the parts render, and the names of
+the tokens a painter reads. Every value is yours.
+
+<Example id="composed-line" />
+
+Every example of this site takes any of the five themes below, and its markup is the same under
+each.
+
+## The five example themes
+
+| Theme | Scheme | What it changes |
+| --- | --- | --- |
+| `light` | light | The reference look: neutral and quiet |
+| `dark` | dark | The same shapes as `light`, on dark palettes |
+| `ide` | dark | A dense dashboard panel: square frames, hairlines, square points and markers |
+| `paper` | light | Warm and spacious: a serif face, thick strokes, dotted gridlines, round bars |
+| `terminal` | dark | Phosphor green on black: monospace, square points, dashed gridlines, no radius |
+
+Each is one CSS file, selected by an attribute on any element (`[data-example-theme="paper"]`,
+which the examples put on `body`). A theme declares four groups of values and nothing else.
+
+## Colour: palette roles
+
+The surfaces, borders and text of the examples use [Fragiola UI](https://fragiola.com/ui)
+palettes. A palette is a class (`palette-surface`, `palette-raised`, `palette-blue`) that sets
+six **roles** as custom properties: base, soft, line, contrast, accent and ring. Utilities read
+the roles (`bg-palette-base`, `border-palette-line`, `text-palette-contrast`), never a colour, so
+a theme changes what the classes resolve to and not the markup.
+
+```css
+:root [data-example-theme="light"] .palette-raised {
+    --palette-base: oklch(1 0 0);
+    --palette-soft: oklch(0.955 0.004 250);
+    --palette-line: oklch(0.87 0.005 250);
+    --palette-contrast: oklch(0.15 0.01 250);
+    --palette-accent: oklch(0.28 0.01 250);
+    --palette-ring: var(--palette-accent);
+}
+```
+
+A theme defines **all six roles** of every palette it uses: a role left out would be inherited
+from the page and leak across the theme's boundary.
+
+The chart's own neutral colours (the gridlines, the axis line and tick marks, the tick labels,
+the crosshair) are derived from the roles, per palette, so they follow whichever surface the
+chart sits on.
+
+## Shape: custom properties
+
+A theme is more than colours. `paper` differs from `ide` by its strokes, its corners and its
+type as much as by its hues. Those are custom properties too:
+
+```css
+[data-example-theme="paper"] {
+    color-scheme: light;
+
+    /* read by the examples' classes, for the SVG and HTML parts */
+    --charts-font: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    --charts-size: 0.8125rem;
+    --charts-radius: 16px;
+    --charts-point-radius: 5px;
+    --charts-grid-width: 1.5px;
+    --charts-grid-dash: 1 5;
+    --charts-axis-width: 1.5px;
+    --charts-tooltip-radius: 12px;
+    --charts-focus-width: 3px;
+    --charts-motion: 200ms;
+
+    /* read by the classes and by the painters */
+    --charts-line-width: 2.5;
+    --charts-point-size: 4;
+    --charts-point-shape: circle;
+    --charts-bar-radius: 6px;
+    --charts-bar-opacity: 0.9;
+    --charts-unselected-opacity: 0.3;
+    --charts-crosshair-width: 1.5px;
+    --charts-crosshair-dash: 1 4;
+}
+```
+
+There are two kinds of names in that block, and the difference matters when you write your own:
+
+- **The painters' tokens are fixed names.** `--charts-line-width`, `--charts-point-size`,
+  `--charts-point-shape`, `--charts-bar-radius`, `--charts-bar-opacity`,
+  `--charts-unselected-opacity` and the rest of the
+  [token list](/docs/concepts/tokens) are what `ChartCanvas`, `ChartWebgl` and
+  `ChartWorkerCanvas` read from their element.
+- **Every other property is the theme's own**, read only by the examples' class names: the label
+  font, the frame's radius, the gridlines' dash. The library does not know them. The examples
+  give them the same prefix so a theme reads as one vocabulary; name yours as you like.
+
+Where a value serves both, one property does: `--charts-line-width` is unitless because a canvas
+painter and an SVG `stroke-width` both take it that way.
+
+## Series colours, by index
+
+A theme does not know the ids of your series. It gives colours by **place**:
+
+```css
+[data-example-theme="light"] {
+    --charts-series-1-color: oklch(0.55 0.2 250);
+    --charts-series-2-color: oklch(0.6 0.17 50);
+    --charts-series-3-color: oklch(0.55 0.16 150);
+    --charts-series-4-color: oklch(0.55 0.2 300);
+    --charts-series-5-color: oklch(0.58 0.2 25);
+    --charts-series-6-color: oklch(0.55 0.11 200);
+}
+```
+
+The two renderers reach them differently:
+
+- **A painter reads them directly.** `--charts-series-<n>-color` is the token of the series at
+  place `n`, so a painted chart under a theme needs no class at all to be coloured.
+- **SVG parts read them through your CSS**, by the `data-series-index` every series part carries:
+
+```css title="series.css"
+.chart [data-series-index="1"] { --series: var(--charts-series-1-color); }
+.chart [data-series-index="2"] { --series: var(--charts-series-2-color); }
+.chart [data-series-index="3"] { --series: var(--charts-series-3-color); }
+
+.chart [data-charts-part="line"] { stroke: var(--series); }
+.chart [data-charts-part="bar"] { fill: var(--series); }
+.chart [data-charts-part="legend-marker"] { background: var(--series); }
+```
+
+Both count the same way: from 1, in the document's order, hidden series included. A series keeps
+its colour when another is hidden, and a chart drawn in SVG has the colours it would have on a
+canvas.
+
+When a series must keep one colour wherever it appears (the same product on every chart of a
+dashboard), key it by id instead: `[data-series-id="cloud"]` in CSS, and the painters'
+`--charts-series-<id>-color`, which wins over the index.
+
+## Cues beside colour
+
+By the same index, a theme can give each series a dash and a point shape:
+`--charts-series-2-dash` and `--charts-series-2-point-shape`. The five example themes leave the
+lines solid and set both only inside `@media (forced-colors: active)`, where the system leaves
+too few colours to tell six series apart:
+[Forced colours and reduced motion](/docs/guides/forced-colors-and-reduced-motion).
+
+## How a canvas follows a theme change
+
+SVG and HTML restyle themselves when a custom property changes. A canvas is pixels: the painter
+must read the new values and paint again. It does so by itself when:
+
+- the `class`, the `style` or the `[data-theme]` attribute of the document's root element
+  (`html`) changes;
+- the system's `prefers-color-scheme`, `forced-colors` or `prefers-contrast` changes.
+
+So write one of those attributes as part of your theme switch, even when its value does not
+change, and every painted chart follows:
+
+```ts title="apply-theme.ts"
+const SCHEMES = {
+    light: "light",
+    dark: "dark",
+    ide: "dark",
+    paper: "light",
+    terminal: "dark",
+} as const;
+
+export type ThemeName = keyof typeof SCHEMES;
+
+export function applyTheme(theme: ThemeName): void {
+    const html = document.documentElement;
+    const scheme = SCHEMES[theme];
+    // written on every switch (light to paper keeps the scheme): the painters read their
+    // tokens again when this attribute is written
+    html.dataset.theme = scheme;
+    html.style.colorScheme = scheme;
+    // the theme itself, where the page and anything portalled into body finds it
+    document.body.dataset.appTheme = theme;
+}
+```
+
+For a change the painter cannot see (a class on a wrapper, a property set from script),
+`painterRef` gives the painter, and `painter.run("refresh-tokens")` reads them again.
+
+## Writing your own theme
+
+A theme for your app needs less than the examples': they carry five looks and seven palettes.
+The whole of one:
+
+```css title="theme.css"
+:root {
+    color-scheme: light;
+
+    /* yours: read by your own rules */
+    --app-surface: #fff;
+    --app-text: #18181b;
+    --app-muted: #52525b;
+    --app-grid: #e4e4e7;
+    --app-ring: #2563eb;
+
+    /* the painters' tokens: fixed names */
+    --charts-line-width: 1.5;
+    --charts-point-size: 3;
+    --charts-point-shape: circle;
+    --charts-bar-radius: 3px;
+    --charts-bar-opacity: 0.85;
+    --charts-unselected-opacity: 0.25;
+    --charts-crosshair-color: var(--app-muted);
+    --charts-crosshair-dash: 3 3;
+
+    /* series, by place */
+    --charts-series-1-color: #2563eb;
+    --charts-series-2-color: #ea580c;
+    --charts-series-3-color: #16a34a;
+    --charts-series-1-dash: none;
+    --charts-series-2-dash: none;
+    --charts-series-3-dash: none;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        color-scheme: dark;
+        --app-surface: #18181b;
+        --app-text: #fafafa;
+        --app-muted: #a1a1aa;
+        --app-grid: #3f3f46;
+        --app-ring: #60a5fa;
+        --charts-series-1-color: #60a5fa;
+        --charts-series-2-color: #fb923c;
+        --charts-series-3-color: #4ade80;
+    }
+}
+
+/* the user's colours replace yours: map every token to a system colour */
+@media (forced-colors: active) {
+    :root {
+        --app-grid: GrayText;
+        --app-muted: CanvasText;
+        --app-ring: Highlight;
+        --charts-series-1-color: CanvasText;
+        --charts-series-2-color: LinkText;
+        --charts-series-3-color: Highlight;
+        --charts-series-2-dash: 6 3;
+        --charts-series-3-dash: 2 3;
+        --charts-series-2-point-shape: square;
+        --charts-series-3-point-shape: diamond;
+        --charts-point-size: 7;
+    }
+}
+```
+
+```css title="chart.css"
+.chart {
+    color: var(--app-text);
+    background: var(--app-surface);
+}
+.chart [data-series-index="1"] { --series: var(--charts-series-1-color); --dash: var(--charts-series-1-dash); }
+.chart [data-series-index="2"] { --series: var(--charts-series-2-color); --dash: var(--charts-series-2-dash); }
+.chart [data-series-index="3"] { --series: var(--charts-series-3-color); --dash: var(--charts-series-3-dash); }
+
+.chart [data-charts-part="line"] {
+    stroke: var(--series);
+    stroke-width: var(--charts-line-width);
+    stroke-dasharray: var(--dash);
+}
+.chart [data-charts-part="bar"] {
+    fill: var(--series);
+    fill-opacity: var(--charts-bar-opacity);
+    rx: var(--charts-bar-radius);
+}
+.chart [data-charts-part="gridline"] { stroke: var(--app-grid); }
+.chart [data-charts-part="axis-tick-label"] { fill: var(--app-muted); }
+.chart [data-charts-part="plot"][data-focus-visible] { outline: 2px solid var(--app-ring); }
+```
+
+The dark values are in a media query, which is one of the changes a painter watches, so a
+painted chart follows the system's scheme with no code. Give each painter token a colour per
+scheme this way (or under a theme selector): a custom property reaches the canvas as it is
+written.
+
+Three habits from the example themes are worth keeping:
+
+- **A theme sets values only.** A rule on a part belongs to the chart's stylesheet, so a look
+  never depends on which theme file loaded last.
+- **Every colour a chart draws has a system colour under forced colours.** The examples test it:
+  each drawn colour must be mapped.
+- **Declare a token on every theme**, even as `none` or the default. A token one theme omits is
+  inherited from whatever is around it.
+
+<Cards>
+<Card title="Tokens for canvas and WebGL" href="/docs/concepts/tokens" description="Every token a painter reads, with its default and lookup order." />
+<Card title="Styling with plain CSS" href="/docs/guides/styling-css" description="The stylesheet that reads these values, part by part." />
+<Card title="Styling with Tailwind" href="/docs/guides/styling-tailwind" description="The same with utility classes and data variants." />
+</Cards>

@@ -1,0 +1,406 @@
+---
+title: Styling with plain CSS
+description: Style a whole chart with one stylesheet. Select each part by data-charts-part, its state by data attributes, and colour the series by data-series-index.
+---
+
+The parts ship no CSS: a bare chart is unstyled SVG and HTML. This page styles one with a single
+plain stylesheet and **no class but the root's**: every rule selects an attribute the parts
+render. Nothing here depends on Tailwind or on any design system.
+
+You own the stylesheet: the colours, the fonts, the sizes. The library owns the geometry, and
+writes it as attributes and structural style your CSS never has to fight.
+
+<Example id="grouped-bars" />
+
+## The chart
+
+A chart from rows, with every part left to its default structure, so the markup carries no
+styling decision at all:
+
+```tsx title="orders.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+import "./chart.css";
+
+const rows = [
+    { month: "Jan", orders: 310, returns: 24, target: 300 },
+    { month: "Feb", orders: 420, returns: 31, target: 350 },
+    { month: "Mar", orders: 390, returns: 28, target: 400 },
+    { month: "Apr", orders: 560, returns: 40, target: 450 },
+    { month: "May", orders: 640, returns: 37, target: 500 },
+];
+const series = [
+    { kind: "bar", x: "month", y: "orders" },
+    { kind: "bar", x: "month", y: "returns" },
+    { kind: "line", x: "month", y: "target" },
+] as const;
+const format = chartFormat({ locale: "en" });
+const insets = { top: 40 };
+
+export function Orders() {
+    return (
+        <Chart.Root
+            rows={rows}
+            series={series}
+            format={format}
+            insets={insets}
+            className="chart"
+        >
+            <Chart.Plot
+                aria-label="Orders and returns per month against the target"
+                aria-roledescription="bar chart"
+            >
+                <Chart.Gridlines axisId="y" />
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.Brush />
+                <Chart.Crosshair scope="axis" />
+                <Chart.FocusIndicator />
+            </Chart.Plot>
+            <Chart.Tooltip scope="axis" />
+            <Chart.Legend aria-label="Series" />
+        </Chart.Root>
+    );
+}
+```
+
+## The root: a size and the values
+
+The root is a `div` with `position: relative` and no size of its own. Give it one, and declare
+the values the rest of the sheet reads. Custom properties keep the palette in one place, and a
+dark theme is the same properties with other values.
+
+```css title="chart.css"
+.chart {
+    height: 320px;
+    font: 12px/1.4 system-ui, sans-serif;
+    color: #18181b;
+    background: #fff;
+    border: 1px solid #e4e4e7;
+    border-radius: 10px;
+    user-select: none;
+
+    --grid: #e4e4e7;
+    --axis: #a1a1aa;
+    --label: #52525b;
+    --ring: #2563eb;
+}
+
+/* a series' colour, by its place in the document (from 1) */
+.chart [data-series-index="1"] { --series: #2563eb; }
+.chart [data-series-index="2"] { --series: #ea580c; }
+.chart [data-series-index="3"] { --series: #16a34a; }
+```
+
+`data-series-index` is on each series' group, on its legend item, on its tooltip item and on its
+crosshair marker. Setting one custom property by index therefore colours the mark and everything
+that names it. The index counts hidden series, so hiding one from the legend moves no colour.
+
+To colour by id instead, select `[data-series-id="orders"]`.
+
+## Lines and areas
+
+A `Chart.Line` is a `path` with **no stroke of its own**: until your CSS gives it one, it does
+not show. It carries `fill="none"` as a presentation attribute, so the path is not filled under
+the line; like every presentation attribute, any CSS rule overrides it.
+
+```css title="marks.css"
+.chart [data-charts-part="line"] {
+    stroke: var(--series);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* an area is the filled path; an area series also draws its line over it */
+.chart [data-charts-part="area"] {
+    fill: var(--series);
+    fill-opacity: 0.2;
+}
+
+/* a cue that is not colour: dash the third series */
+.chart [data-series-index="3"] [data-charts-part="line"] {
+    stroke-dasharray: 6 3;
+}
+```
+
+## Bars
+
+A bar is a `rect`. Its corners are the CSS `rx` property, and its state is on the element.
+
+```css title="bars.css"
+.chart [data-charts-part="bar"] {
+    fill: var(--series);
+    fill-opacity: 0.85;
+    rx: 3px;
+}
+.chart [data-charts-part="bar"][data-hovered] { fill-opacity: 1; }
+.chart [data-charts-part="bar"][data-selected] {
+    stroke: currentColor;
+    stroke-width: 2;
+}
+.chart [data-charts-part="bar"][data-negative] { fill-opacity: 0.6; }
+
+/* while some point is selected, dim the series that have none */
+.chart:has([data-charts-part="bar"][data-selected])
+    [data-charts-part="series"]:not([data-selected]) {
+    opacity: 0.35;
+}
+```
+
+`data-orientation` (`vertical` or `horizontal`) and `data-stacked` are there for the looks that
+depend on them, such as rounding only the outer end of a horizontal bar.
+
+## Points
+
+A `Chart.Point` is a `circle` with `r="3"` as an attribute. Set the radius in CSS with the `r`
+property, which wins over the attribute:
+
+```css title="points.css"
+.chart [data-charts-part="point"] {
+    fill: var(--series);
+    r: 4px;
+}
+.chart [data-charts-part="point"][data-hovered] {
+    stroke: currentColor;
+    r: 6px;
+}
+.chart [data-charts-part="point"][data-selected] {
+    fill: none;
+    stroke: var(--series);
+    stroke-width: 2;
+}
+```
+
+A point given another `shape` (`square`, `diamond`, `triangle`, `cross`) is a `path` and carries
+`data-shape`. A path has no `r`: its size is the `r` prop of `Chart.Point`.
+
+The crosshair's marker and the point-level focus indicator are circles too (`r="4"` and
+`r="5"`), sized the same two ways.
+
+## Axes and gridlines
+
+An axis is a `g` holding a line and, per tick, a `g` with a mark and a `text`. SVG text is
+coloured by `fill`, not `color`.
+
+```css title="axes.css"
+.chart [data-charts-part="gridline"] {
+    stroke: var(--grid);
+    stroke-width: 1;
+}
+.chart [data-charts-part="axis-line"],
+.chart [data-charts-part="axis-tick-mark"] {
+    stroke: var(--axis);
+}
+.chart [data-charts-part="axis-tick-label"] {
+    fill: var(--label);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* one axis, or one dimension */
+.chart [data-charts-part="axis"][data-axis-id="y"] [data-charts-part="axis-line"] {
+    display: none;
+}
+.chart [data-charts-part="gridline"][data-dimension="x"] {
+    stroke-dasharray: 2 4;
+}
+```
+
+A tick's place, the length of its mark and the label's distance from the axis are geometry: the
+`length` prop of `Chart.AxisTickMark` and the `offset` prop of `Chart.AxisTickLabel`, not CSS.
+The room the labels need around the plot is the root's `insets`.
+
+## The crosshair
+
+Rendered only while the pointer is over the plot. Its line is a `line`, its markers are circles
+that carry their series' index.
+
+```css title="crosshair.css"
+.chart [data-charts-part="crosshair-line"] {
+    stroke: var(--axis);
+    stroke-dasharray: 3 3;
+}
+.chart [data-charts-part="crosshair-marker"] {
+    fill: #fff;
+    stroke: var(--series);
+    stroke-width: 2;
+    r: 4px;
+}
+```
+
+## The tooltip
+
+A `div` the part places itself, beside the hovered point and inside the plot, with a structural
+`transform`. **Do not set `transform`, `translate`, `left` or `top` on it**: style everything
+else. `data-side` says which side of the point it ended on.
+
+```css title="tooltip.css"
+.chart [data-charts-part="tooltip"] {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 7rem;
+    padding: 6px 10px;
+    background: #fff;
+    border: 1px solid #e4e4e7;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+    white-space: nowrap;
+}
+
+/* the default structure: a title, then an item per point */
+.chart [data-charts-part="tooltip-title"] { color: var(--label); }
+.chart [data-charts-part="tooltip-item"] {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.chart [data-charts-part="tooltip-marker"] {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--series);
+}
+.chart [data-charts-part="tooltip-value"] {
+    margin-inline-start: auto;
+    padding-inline-start: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+/* with scope="axis": the series under the pointer */
+.chart [data-charts-part="tooltip-item"][data-target] { font-weight: 600; }
+```
+
+When you give `Chart.Tooltip` a children function, the inner elements are yours and take your
+own classes.
+
+## The legend
+
+A `div` with a toggle `button` per series. It has no position of its own: lay it out where you
+want it, here over the top of the plot, in the room `insets.top` leaves.
+
+```css title="legend.css"
+.chart [data-charts-part="legend"] {
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-end: 12px;
+    display: flex;
+    gap: 4px;
+}
+.chart [data-charts-part="legend-item"] {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+}
+.chart [data-charts-part="legend-item"]:hover { background: #f4f4f5; }
+.chart [data-charts-part="legend-item"]:focus-visible { outline: 2px solid var(--ring); }
+.chart [data-charts-part="legend-item"][data-hidden] {
+    color: var(--label);
+    text-decoration: line-through;
+}
+.chart [data-charts-part="legend-marker"] {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--series);
+}
+.chart [data-charts-part="legend-item"][data-hidden] [data-charts-part="legend-marker"] {
+    opacity: 0.4;
+}
+```
+
+`data-focused` marks the item of the series the keyboard's focus is on in the plot, to tie the
+two together.
+
+## The focus
+
+Two things show the keyboard's focus. The plot is the tab stop, and says it has the focus from
+the keyboard with `data-focus-visible`. Inside it, `Chart.FocusIndicator` frames the focused
+series with a `rect` or rings the focused point with a `circle`.
+
+```css title="focus.css"
+.chart [data-charts-part="plot"] {
+    outline: none;
+    border-radius: 10px;
+}
+.chart [data-charts-part="plot"][data-focus-visible] {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+.chart [data-charts-part="focus-indicator"] {
+    fill: none;
+    stroke: var(--ring);
+    stroke-width: 2;
+}
+.chart [data-charts-part="focus-indicator"][data-level="point"] { r: 7px; }
+```
+
+Removing the plot's default outline is safe only because the rule after it puts one back for the
+keyboard.
+
+## The brush and the gestures
+
+The brush is a `rect` over the brushed range. The plot's gesture state sets the cursor.
+
+```css title="brush.css"
+.chart [data-charts-part="brush"] {
+    fill: rgb(37 99 235 / 0.1);
+    stroke: var(--ring);
+}
+.chart [data-charts-part="brush-handle"] {
+    fill: var(--ring);
+    cursor: ew-resize;
+}
+.chart [data-charts-part="brush-handle"]:focus-visible {
+    outline: 2px solid var(--ring);
+}
+
+.chart [data-charts-part="plot"] { cursor: crosshair; }
+.chart [data-charts-part="plot"][data-panning] { cursor: grabbing; }
+```
+
+## With your own classes
+
+Attribute selectors are what styles a default structure. When you compose the parts yourself,
+each takes a `className`, and the state attributes work the same on it:
+
+```tsx title="classes.tsx"
+import { type BarRect, Chart } from "@fragiola/charts-react";
+
+const drawBar = (bar: BarRect) => <Chart.Bar bar={bar} className="bar" />;
+const drawBars = () => <Chart.Bars>{drawBar}</Chart.Bars>;
+
+export function Series() {
+    return (
+        <>
+            <Chart.Gridlines axisId="y" lineClassName="gridline" />
+            <Chart.Series itemClassName={(state) => `series series-${state.seriesId}`}>
+                {drawBars}
+            </Chart.Series>
+        </>
+    );
+}
+```
+
+```css title="classes.css"
+.series-orders { color: #2563eb; }
+.series-returns { color: #ea580c; }
+.bar { fill: currentColor; }
+.bar[data-hovered] { fill-opacity: 0.8; }
+.gridline { stroke: #e4e4e7; }
+```
+
+<Cards>
+<Card title="State and part attributes" href="/docs/concepts/state-attributes" description="Every part name and every state attribute, in tables." />
+<Card title="Theming" href="/docs/guides/theming" description="The same sheet with its values in a theme file, and the tokens a canvas reads." />
+<Card title="Forced colours and reduced motion" href="/docs/guides/forced-colors-and-reduced-motion" description="System colours, dashes and shapes when the user's colours replace yours." />
+</Cards>
