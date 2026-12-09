@@ -1,0 +1,247 @@
+---
+title: State and part attributes
+description: Every element says which part it is, which series, point or axis it belongs to, and its state, through data attributes and ARIA. Select them in CSS or Tailwind.
+---
+
+A part never adds a class and never writes a look. What it writes instead is **what the element
+is and what state it is in**, as attributes: `data-charts-part` names the part, a few `data-*`
+attributes say which series, point or axis it belongs to, and the rest are its state. Your CSS
+selects them.
+
+Two rules hold everywhere:
+
+- a **boolean** attribute is present (with an empty value) or absent, never `"false"`:
+  `[data-selected]` matches, `:not([data-selected])` is the other case;
+- an **enumerated** attribute holds its value: `data-orientation="horizontal"`,
+  `data-level="point"`.
+
+## Which element is which
+
+Every element carries `data-charts-part`, including the elements of a default structure that
+have no component of their own.
+
+| `data-charts-part` | Element | Rendered by |
+| --- | --- | --- |
+| `root` | `div` | `Chart.Root` |
+| `plot` | `svg` | `Chart.Plot` |
+| `layer` | `svg` | `Chart.Layer` |
+| `defs`, `plot-clip`, `plot-clip-rect` | `defs`, `clipPath`, `rect` | `Chart.Plot` and `Chart.Layer`: the clip that keeps the marks inside the plot area |
+| `series-layer` | `g` | `Chart.Series`: the group of every series |
+| `series` | `g` | `Chart.Series`: one per visible series |
+| `line`, `area` | `path` | `Chart.Line`, `Chart.Area` |
+| `bar` | `rect` | `Chart.Bar` |
+| `point` | `circle`, or `path` with a `shape` | `Chart.Point` |
+| `selected-points` | `g` | `Chart.SelectedPoints` |
+| `gridlines`, `gridline` | `g`, `line` | `Chart.Gridlines` |
+| `axis` | `g` | `Chart.Axis` |
+| `axis-line` | `line` | `Chart.AxisLine` |
+| `axis-tick` | `g` | `Chart.AxisTick` |
+| `axis-tick-mark` | `line` | `Chart.AxisTickMark` |
+| `axis-tick-label`, `axis-tick-label-line` | `text`, `tspan` | `Chart.AxisTickLabel`, and each line of a label of several lines |
+| `crosshair` | `g` | `Chart.Crosshair` |
+| `crosshair-line`, `crosshair-marker` | `line`, `circle` | `Chart.CrosshairLine`, `Chart.CrosshairMarker` |
+| `brush`, `brush-handle` | `rect` | `Chart.Brush`, `Chart.BrushHandle` |
+| `focus-indicator` | `rect` on a series, `circle` on a point | `Chart.FocusIndicator` |
+| `tooltip` | `div` | `Chart.Tooltip` |
+| `tooltip-title`, `tooltip-item` | `div` | The default tooltip |
+| `tooltip-marker`, `tooltip-label`, `tooltip-value` | `span` | The default tooltip, inside each item |
+| `legend`, `legend-item` | `div`, `button` | `Chart.Legend`, `Chart.LegendItem` |
+| `legend-marker`, `legend-label` | `span` | The default legend, inside each item |
+| `empty` | `div` | `Chart.Empty` |
+| `live-region` | `div` | `Chart.LiveRegion` |
+| `data-table` and `data-table-table`, `-caption`, `-head`, `-header-row`, `-header`, `-sort`, `-body`, `-row`, `-row-header`, `-cell`, `-spacer` | `div`, then the table's own elements | `Chart.DataTable`, `Chart.DataTableHeader`, `Chart.DataTableSort` |
+| `marks`, `mark`, `guides`, `guide` | `g`, `path` | `Chart.Marks`, `Chart.Mark`, `Chart.Guides`, `Chart.Guide` |
+| `canvas`, `crosshair-canvas`, `marks-canvas` | `canvas` | `ChartCanvas`, `ChartCrosshairCanvas`, `ChartMarksCanvas` |
+| `webgl`, `marks-webgl` | `canvas` | `ChartWebgl`, `ChartMarksWebgl` |
+| `worker-canvas` | `canvas` | `ChartWorkerCanvas` |
+
+`Chart.Bars`, `Chart.Points` and `Chart.AxisTicks` render no element of their own, only their
+items.
+
+## Which series, point and axis
+
+| Attribute | Value | On |
+| --- | --- | --- |
+| `data-series-id` | The series' id | `series`, `line`, `area`, `bar`, `point`, `crosshair-marker`, `focus-indicator`, `tooltip`, `tooltip-item`, `legend-item`, and a table's headers and cells |
+| `data-series-index` | The series' place among the document's series, **from 1** | The same parts |
+| `data-index` | The point's index in its series' data, from 0 | `bar`, `point`, `crosshair-marker`, `tooltip`, a point-level `focus-indicator`, a table's cells |
+| `data-axis-id` | The axis' id | `axis`, `gridlines`, `axis-line`, `axis-tick`, `axis-tick-mark`, `axis-tick-label`, `brush`, `brush-handle`, a `crosshair-line` given an `axisId`, and a table's x header |
+
+`data-series-index` counts every series of the document, **hidden ones included**: hiding the
+second series leaves the third at `3`, so a colour assigned by index never moves when the legend
+toggles. It is the same number as the `<n>` of the painters' `--charts-series-<n>-color` token,
+so one palette by index serves SVG parts and painted marks.
+
+## State, part by part
+
+### The root and the plot
+
+| Attribute | On | While |
+| --- | --- | --- |
+| `data-zoomed` | `root`, `plot` | An axis is zoomed or panned away from its full extent |
+| `data-panning`, `data-zooming`, `data-brushing` | `root`, `plot` | That gesture is under way |
+| `data-invalid` | `root` | The `rows` cannot draw the `series` asked for (`onIssues` says why) |
+| `data-hovering` | `plot` | The pointer is over the plot |
+| `data-focused` | `plot` | The plot has the DOM focus |
+| `data-focus-visible` | `plot` | It has it from the keyboard |
+| `data-focus-level` | `plot` | Always: `chart`, `series` or `point`, how deep the keyboard's focus is |
+
+The plot also carries `role="group"` and `tabindex="0"`: it is the chart's one tab stop, and its
+name is your `aria-label`.
+
+### Series, lines, areas, bars and points
+
+| Attribute | On | Value or meaning |
+| --- | --- | --- |
+| `data-kind` | `series`, `line`, `area` | `line`, `area`, `bar` or `scatter` |
+| `data-curve` | `series`, `line`, `area` (line and area series) | `linear`, `step-before`, `step-after`, `step-middle` or `monotone` |
+| `data-orientation` | `series` (a bar series), `bar` | `vertical` or `horizontal` |
+| `data-stacked` | `series`, `line`, `area`, `bar` | The series piles in a stack |
+| `data-selected` | `series`, `line`, `area` | A point of the series is selected |
+| `data-selected` | `bar`, `point` | This bar or point is selected |
+| `data-hovered` | `bar`, `point` | The pointer is on this bar or point |
+| `data-negative` | `bar` | Its value is under zero |
+| `data-shape` | `point` | `square`, `diamond`, `triangle` or `cross`; absent for a circle |
+
+### Axes and gridlines
+
+| Attribute | On | Value or meaning |
+| --- | --- | --- |
+| `data-dimension` | `axis`, `gridlines`, `gridline`, `axis-line`, `axis-tick`, `axis-tick-mark`, `axis-tick-label` | `x` or `y` |
+| `data-edge` | `axis`, `gridlines` | The plot edge the axis is on: `top`, `bottom`, `start` or `end` |
+| `data-zoomed` | `axis`, `gridlines` | This axis is zoomed |
+| `data-value` | `axis-tick` | The tick's value, in the axis' units |
+
+### Crosshair, tooltip and focus
+
+| Attribute | On | Value or meaning |
+| --- | --- | --- |
+| `data-scope` | `crosshair`, `tooltip` | `point` or `axis`: the part's `scope` |
+| `data-targeted` | `crosshair` | A point is under the pointer |
+| `data-dimension` | `crosshair-line` | `x` (a vertical line) or `y` |
+| `data-side` | `tooltip` | The side it ended on: `top`, `right`, `bottom` or `left` |
+| `data-align` | `tooltip` | `start`, `center` or `end` |
+| `data-kind` | `tooltip-item` | The series' kind |
+| `data-target` | `tooltip-item` | With `scope="axis"`: the item of the series under the pointer |
+| `data-level` | `focus-indicator` | `series` or `point` |
+| `data-focused` | `focus-indicator` | Always, while it is rendered |
+
+### Brush
+
+| Attribute | On | Value or meaning |
+| --- | --- | --- |
+| `data-brushing` | `brush`, `brush-handle` | A brush drag is under way |
+| `data-dimension` | `brush-handle` | `x` or `y` |
+| `data-edge` | `brush-handle` | `start` or `end` of the range |
+
+A brush handle is a `role="slider"` with `aria-orientation`, `aria-valuemin`, `aria-valuemax` and
+`aria-valuenow`; its name and its `aria-valuetext` are yours.
+
+### Legend
+
+| Attribute | On | Value or meaning |
+| --- | --- | --- |
+| `data-reversed` | `legend` | The `reversed` prop is set |
+| `data-hidden` | `legend-item` | The series is hidden |
+| `data-focused` | `legend-item` | The keyboard's focus in the plot is on this series |
+| `data-kind` | `legend-item` | The series' kind |
+| `data-stack` | `legend-item` | The name of the series' stack, when it has one |
+
+A legend item is a `button` with `aria-pressed`: `true` while the series is shown.
+
+### Data table
+
+| Attribute | On | Value or meaning |
+| --- | --- | --- |
+| `data-sorted` | `data-table-header`, `data-table-sort` | `ascending` or `descending`, on the sorted column (the header also carries `aria-sort`) |
+| `data-row` | `data-table-row` | The row's position in the table |
+| `data-empty` | `data-table-cell` | The series has no value on this row |
+
+### Painted layers
+
+| Attribute | On | Value or meaning |
+| --- | --- | --- |
+| `data-mode` | `canvas` | `tokens`, or `paint` while a paint function draws it |
+
+The canvases and `Chart.Layer` carry `aria-hidden`: nothing painted is exposed to assistive
+technology, and everything interactive is a DOM part over them.
+
+## Selecting them in CSS
+
+```css title="chart.css"
+/* a part, anywhere in the chart */
+.chart [data-charts-part="line"] {
+    stroke: var(--series);
+    stroke-width: 1.5;
+}
+
+/* a series' colour, by its place in the document */
+.chart [data-series-index="1"] { --series: royalblue; }
+.chart [data-series-index="2"] { --series: darkorange; }
+
+/* or by its id */
+.chart [data-series-id="forecast"] { stroke-dasharray: 6 3; }
+
+/* boolean state: present or absent */
+.chart [data-charts-part="bar"] { fill: var(--series); fill-opacity: 0.85; }
+.chart [data-charts-part="bar"][data-hovered] { fill-opacity: 1; }
+.chart [data-charts-part="bar"][data-selected] { stroke: currentColor; stroke-width: 2; }
+.chart [data-charts-part="bar"][data-negative] { fill-opacity: 0.6; }
+
+/* enumerated state: a value */
+.chart [data-charts-part="focus-indicator"][data-level="point"] { stroke-width: 2; }
+.chart [data-charts-part="tooltip"][data-side="left"] { text-align: end; }
+
+/* a state of the plot, for what is inside it */
+.chart [data-charts-part="plot"][data-panning] { cursor: grabbing; }
+.chart [data-charts-part="plot"][data-focus-visible] { outline: 2px solid Highlight; }
+
+/* ARIA is state too */
+.chart [data-charts-part="legend-item"][aria-pressed="false"] { text-decoration: line-through; }
+```
+
+`data-series-index` sits on the series' group, on the tooltip's items, on the legend's items and
+on the crosshair's markers, so a custom property set by index (`--series` above) reaches the
+line, its tooltip marker and its legend marker from one rule.
+
+## Selecting them in Tailwind
+
+Tailwind 4 has a variant for each form. On the part's own class:
+
+```tsx title="bar.tsx"
+import { type BarRect, Chart } from "@fragiola/charts-react";
+
+export const drawBar = (bar: BarRect) => (
+    <Chart.Bar
+        bar={bar}
+        // data-hovered: a boolean attribute; data-[orientation=horizontal]: a value
+        className="fill-current opacity-85 data-hovered:opacity-100 data-selected:stroke-2 data-[orientation=horizontal]:[rx:2px]"
+    />
+);
+```
+
+And from a parent, for the elements of a default structure, with an arbitrary variant:
+
+```tsx title="series.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+const series = [
+    "[&_[data-series-index='1']]:text-blue-600",
+    "[&_[data-series-index='2']]:text-orange-600",
+    "[&_[data-charts-part=line]]:stroke-current",
+    "[&_[data-charts-part=bar]]:fill-current",
+    "[&_[data-charts-part=bar][data-hovered]]:opacity-100",
+].join(" ");
+
+export function Series() {
+    return <Chart.Series className={series} />;
+}
+```
+
+When a look depends on more than an attribute can say, `className` also takes a function of the
+part's state: [The primitive contract](/docs/concepts/primitive-contract).
+
+<Cards>
+<Card title="Styling with plain CSS" href="/docs/guides/styling-css" description="A whole chart styled with one stylesheet of attribute selectors." />
+<Card title="Styling with Tailwind" href="/docs/guides/styling-tailwind" description="The same chart with utility classes and data variants." />
+</Cards>
