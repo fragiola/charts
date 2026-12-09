@@ -151,6 +151,31 @@ describe("the WebGL marks painter", () => {
         expect(painter.get("paint-stats").tessellations).toBe(4);
     });
 
+    it("answers a wrong action or payload with a result, and tessellates nothing for it", () => {
+        const chart = shapesChart();
+        const painter = createMarksWebglPainter({
+            engine: chart.engine,
+            canvas: fakeWebglCanvas(),
+            host: fakeWebglHost({}, fakeGl().gl).host,
+            style: () => FILLED,
+        });
+        const run = painter.run as (
+            action: string,
+            payload?: unknown,
+        ) => ReturnType<typeof painter.run>;
+        expect(run("explode")).toMatchObject({
+            ok: false,
+            error: { code: "unknown_command" },
+        });
+        for (const payload of [undefined, null, {}, { style: "red" }]) {
+            expect(run("set-style", payload)).toMatchObject({
+                ok: false,
+                error: { code: "invalid_payload", path: "/style" },
+            });
+        }
+        expect(painter.get("paint-stats").tessellations).toBe(1);
+    });
+
     it("keeps a log axis a pair of uniforms over log space: placed once, never per step", () => {
         const chart = shapesChart({ yScale: "log" });
         const gl = fakeGl();

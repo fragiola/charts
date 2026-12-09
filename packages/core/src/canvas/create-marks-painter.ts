@@ -545,7 +545,22 @@ export function createMarksPainter(options: MarksPainterOptions): MarksPainter {
                 : undefined) as MarksPainter["get"],
         run: ((action: MarksPainterAction, payload?: unknown) => {
             if (action === "set-style") {
-                style = (payload as MarksPainterActionMap["set-style"]).style;
+                const next = (
+                    payload as Partial<
+                        MarksPainterActionMap["set-style"]
+                    > | null
+                )?.style;
+                if (typeof next !== "function") {
+                    return {
+                        ok: false,
+                        error: {
+                            code: "invalid_payload",
+                            message: "/style must be a function",
+                            path: "/style",
+                        },
+                    };
+                }
+                style = next;
             } else if (action === "repaint") {
                 // the app's style read again (an adapter's stable wrapper over a new function)
                 looks = undefined;

@@ -47,6 +47,39 @@ describe("the marks painter", () => {
         expect(painter.get("paint-stats").paints).toBe(2);
     });
 
+    it("answers a wrong action or payload with a result, and paints nothing for it", () => {
+        const { engine } = bars();
+        const painter = createMarksPainter({
+            engine,
+            canvas: fakeCanvas().canvas,
+            host: fakeCanvasHost().host,
+            style: () => ({ fill: "red" }),
+        });
+        const run = painter.run as (
+            action: string,
+            payload?: unknown,
+        ) => ReturnType<typeof painter.run>;
+        expect(run("explode")).toMatchObject({
+            ok: false,
+            error: { code: "unknown_command" },
+        });
+        for (const payload of [undefined, null, {}, { style: "red" }]) {
+            expect(run("set-style", payload)).toMatchObject({
+                ok: false,
+                error: { code: "invalid_payload", path: "/style" },
+            });
+        }
+        expect(painter.get("paint-stats").paints).toBe(1);
+        expect(run("set-style", { style: () => null })).toEqual({
+            ok: true,
+            value: null,
+        });
+        expect(painter.get("paint-stats")).toMatchObject({
+            paints: 2,
+            marks: 0,
+        });
+    });
+
     it("skips the marks the style returns null for", () => {
         const { engine } = bars();
         const canvas = fakeCanvas();

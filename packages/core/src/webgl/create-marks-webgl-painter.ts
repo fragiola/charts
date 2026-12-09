@@ -736,8 +736,22 @@ export function createMarksWebglPainter(
                 : undefined) as MarksWebglPainter["get"],
         run: ((action: MarksWebglPainterAction, payload?: unknown) => {
             if (action === "set-style") {
-                style = (payload as MarksWebglPainterActionMap["set-style"])
-                    .style;
+                const next = (
+                    payload as Partial<
+                        MarksWebglPainterActionMap["set-style"]
+                    > | null
+                )?.style;
+                if (typeof next !== "function") {
+                    return {
+                        ok: false,
+                        error: {
+                            code: "invalid_payload",
+                            message: "/style must be a function",
+                            path: "/style",
+                        },
+                    };
+                }
+                style = next;
             } else if (action === "repaint") {
                 // the app's style read again (an adapter's stable wrapper over a new function)
                 looks = undefined;
