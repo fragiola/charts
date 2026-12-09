@@ -1,17 +1,77 @@
-# Fragiola Charts
+<div align="center" id="top">
+  <img src=".github/assets/cover.png" width="900" alt="Fragiola Charts" />
+</div>
 
-Headless, accessible and fast charts for the web: `@fragiola/charts` (a framework-free core with
-zero runtime dependencies that computes everything but pixels) and `@fragiola/charts-react`
-(unstyled `Chart.*` parts and hooks).
+<div align="center">
+  <h1>Fragiola Charts</h1>
+  <h3>Headless, accessible and fast charts for the web: the core computes everything but the pixels.</h3>
+</div>
 
-The first version is the cartesian family, production-grade: line, area, bar and scatter on
-time, linear, log and band scales, drawn by SVG, canvas, WebGL or a worker from the same view,
-with keyboard and screen reader support on every renderer, a data table, and interaction state
-through the Fragiola model API (a JSON document, validated commands). It is built on the
-architecture proven by the maintainer's proof of concept (`maurodesouza/poc-headless-chart`).
+<p align="center">
+  <a href="https://github.com/fragiola/charts/fork" target="_blank">
+    <img src="https://img.shields.io/github/forks/fragiola/charts?" alt="Badge showing the total of project forks"/>
+  </a>
 
-Later: the other chart families (statistical, financial, matrix, polar, hierarchy, flow,
-network, geographic, 3D and others), a second framework adapter, sonification, and chart blocks
-in the Fragiola UI registry.
+  <a href="https://github.com/fragiola/charts/stargazers" target="_blank">
+    <img src="https://img.shields.io/github/stars/fragiola/charts?" alt="Badge showing the total of project stars"/>
+  </a>
 
-Part of the [Fragiola](https://fragiola.com) ecosystem.
+  <a href="https://github.com/fragiola/charts/commits/main" target="_blank">
+    <img src="https://img.shields.io/github/commit-activity/m/fragiola/charts?" alt="Badge showing average commit frequency per month"/>
+  </a>
+
+  <a href="https://github.com/fragiola/charts/commits/main" target="_blank">
+    <img src="https://img.shields.io/github/last-commit/fragiola/charts?" alt="Badge showing when the last commit was made"/>
+  </a>
+
+  <a href="https://github.com/fragiola/charts/issues" target="_blank">
+    <img src="https://img.shields.io/github/issues/fragiola/charts?" alt="Badge showing the total of project issues"/>
+  </a>
+
+  <a href="https://github.com/fragiola/charts/pulls" target="_blank">
+    <img src="https://img.shields.io/github/issues-pr/fragiola/charts?" alt="Badge showing the total of project pull-requests"/>
+  </a>
+</p>
+
+<p align="center">
+  <a href="#dart-about">About</a> &#xa0; | &#xa0;
+  <a href="#sparkles-features">Features</a> &#xa0; | &#xa0;
+  <a href="#world_map-roadmap">Roadmap</a>
+</p>
+
+## :dart: About ##
+
+Charts are where web apps get heavy: many chart libraries ship their own markup and styles, slow down on large data sets and leave keyboard and screen reader users out. **A chart should be as styleable as the rest of the app, fast on real data and readable without a mouse.** 📊
+
+**Fragiola Charts is headless, accessible and fast charts for the web**: `@fragiola/charts`, a framework-free core with zero runtime dependencies that computes everything but pixels, and `@fragiola/charts-react`, unstyled `Chart.*` parts and hooks. 🎨
+
+**It is in progress and not published yet.** The first version is the cartesian family, built on the architecture proven by the maintainer's proof of concept ([`maurodesouza/poc-headless-chart`](https://github.com/maurodesouza/poc-headless-chart)). It is part of the [Fragiola](https://fragiola.com) ecosystem. 🚧
+
+## :sparkles: Features ##
+
+What the first version is built to do:
+
+- :chart_with_upwards_trend: **The cartesian family**: line, area, bar and scatter charts, production-grade.
+
+- :straight_ruler: **Scales**: time, linear, log and band.
+
+- :art: **Any renderer, one view**: SVG, canvas, WebGL or a worker draw from the same computed view.
+
+- :racing_car: **Fast on big data**: data in typed arrays outside the model, downsampling, one hit index and mark buffers with the viewport as a transform.
+
+- :wheelchair: **Accessible on every renderer**: keyboard and screen reader support, plus a data table.
+
+- :jigsaw: **The Fragiola model API**: interaction state as a JSON document, changed through validated commands.
+
+- :feather: **Light core**: framework-free, with zero runtime dependencies.
+
+## :world_map: Roadmap ##
+
+Later: the other chart families (statistical, financial, matrix, polar, hierarchy, flow, network, geographic, 3D and others), a second framework adapter, sonification, and chart blocks in the Fragiola UI registry.
+
+
+Made with :heart: by <a href="https://github.com/fragiola" target="_blank">Fragiola</a>
+
+&#xa0;
+
+<a href="#top">Back to top</a>
