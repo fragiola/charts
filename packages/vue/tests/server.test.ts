@@ -5,7 +5,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
+import { ChartCanvas, ChartCrosshairCanvas } from "../src/canvas.ts";
 import { Chart } from "../src/index.ts";
+import { ChartWebgl } from "../src/webgl.ts";
 import { createData, LINES } from "./fixtures/chart.ts";
 
 const SIZE = { width: 600, height: 300 };
@@ -72,5 +74,38 @@ describe("server rendering", () => {
         expect(html).toMatch(
             /data-charts-part="plot-clip-rect" x="50" y="10" width="0" height="0"/,
         );
+    });
+
+    it("renders the painters' canvases as empty elements, and the data table's rows", async () => {
+        const warn = vi.spyOn(console, "warn");
+        const html = await renderToString(
+            createSSRApp({
+                render: () =>
+                    h(
+                        Chart.Root,
+                        {
+                            document: LINES,
+                            data: createData(),
+                            initialSize: SIZE,
+                        },
+                        () => [
+                            h(ChartCanvas),
+                            h(ChartWebgl),
+                            h(Chart.Plot),
+                            h(ChartCrosshairCanvas),
+                            h(Chart.DataTable, { rowHeight: 20 }),
+                        ],
+                    ),
+            }),
+        );
+        expect([...html.matchAll(/<canvas/g)]).toHaveLength(3);
+        expect(html).toContain('data-charts-part="crosshair-canvas"');
+        // no view measured: the overscan's rows, with the real count
+        expect(html).toContain('aria-rowcount="1001"');
+        expect(
+            [...html.matchAll(/data-charts-part="data-table-row"/g)].length,
+        ).toBeGreaterThan(0);
+        expect(warn).not.toHaveBeenCalled();
+        warn.mockRestore();
     });
 });

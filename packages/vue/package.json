@@ -1,7 +1,7 @@
 {
     "name": "@fragiola/charts-vue",
     "version": "0.0.0",
-    "description": "Composable, headless Vue primitives and composables for @fragiola/charts: accessible line, area, bar and scatter charts you assemble and style yourself.",
+    "description": "Composable, headless Vue primitives and composables for @fragiola/charts: accessible line, area, bar and scatter charts you assemble and style yourself, in SVG, canvas or WebGL.",
     "keywords": [
         "vue",
         "charts",
@@ -34,6 +34,30 @@
             "import": "./dist/index.js",
             "default": "./dist/index.js"
         },
+        "./canvas": {
+            "@fragiola/source": "./src/canvas.ts",
+            "types": "./dist/canvas.d.ts",
+            "import": "./dist/canvas.js",
+            "default": "./dist/canvas.js"
+        },
+        "./webgl": {
+            "@fragiola/source": "./src/webgl.ts",
+            "types": "./dist/webgl.d.ts",
+            "import": "./dist/webgl.js",
+            "default": "./dist/webgl.js"
+        },
+        "./worker": {
+            "@fragiola/source": "./src/worker.ts",
+            "types": "./dist/worker.d.ts",
+            "import": "./dist/worker.js",
+            "default": "./dist/worker.js"
+        },
+        "./format": {
+            "@fragiola/source": "./src/format.ts",
+            "types": "./dist/format.d.ts",
+            "import": "./dist/format.js",
+            "default": "./dist/format.js"
+        },
         "./package.json": "./package.json"
     },
     "files": [
@@ -48,6 +72,26 @@
                 "types": "./dist/index.d.ts",
                 "import": "./dist/index.js",
                 "default": "./dist/index.js"
+            },
+            "./canvas": {
+                "types": "./dist/canvas.d.ts",
+                "import": "./dist/canvas.js",
+                "default": "./dist/canvas.js"
+            },
+            "./webgl": {
+                "types": "./dist/webgl.d.ts",
+                "import": "./dist/webgl.js",
+                "default": "./dist/webgl.js"
+            },
+            "./worker": {
+                "types": "./dist/worker.d.ts",
+                "import": "./dist/worker.js",
+                "default": "./dist/worker.js"
+            },
+            "./format": {
+                "types": "./dist/format.d.ts",
+                "import": "./dist/format.js",
+                "default": "./dist/format.js"
             },
             "./package.json": "./package.json"
         }

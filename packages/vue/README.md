@@ -56,8 +56,12 @@ and `v-model:focused-point`, with `@viewport-change` and the other events beside
 `typedChart<Types>()` gives the same components with your series and axis ids bound, so a typo
 is a compile error under `vue-tsc`.
 
-The painter entries (`/canvas`, `/webgl`, `/worker`), the `/format` entry and the data table come
-next. See [the Vue page of the reference](https://fragiola.com/charts/docs/api/vue).
+`Chart.DataTable` is the chart's data as a sortable, virtualised table, the accessible
+alternative to the marks. The renderers are opt-in entries, as in the core: `ChartCanvas`,
+`ChartCrosshairCanvas` and `ChartMarksCanvas` from `@fragiola/charts-vue/canvas`, `ChartWebgl` and
+`ChartMarksWebgl` from `/webgl`, `ChartWorkerCanvas` from `/worker`; `chartFormat` and
+`ChartAxisTickLabels` from `/format` write values with `Intl`. See
+[the Vue page of the reference](https://fragiola.com/charts/docs/api/vue).
 
 Documentation: **<https://fragiola.com/charts>**. ESM only.
 

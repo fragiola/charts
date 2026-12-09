@@ -1,7 +1,15 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-    entry: { index: "src/index.ts" },
+    // the main entry and one entry per opt-in subpath (`@fragiola/charts-vue/<subpath>`): the main
+    // entry never imports one (tests/entries.test.ts)
+    entry: {
+        index: "src/index.ts",
+        canvas: "src/canvas.ts",
+        webgl: "src/webgl.ts",
+        worker: "src/worker.ts",
+        format: "src/format.ts",
+    },
     format: "esm",
     platform: "browser",
     dts: true,

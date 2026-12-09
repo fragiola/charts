@@ -68,6 +68,22 @@ export type {
     ChartCrosshairMarkerState,
 } from "./components/chart-crosshair-marker.ts";
 export type {
+    ChartDataTableEmits,
+    ChartDataTableProps,
+    ChartDataTableSlots,
+    ChartDataTableState,
+} from "./components/chart-data-table.ts";
+export type {
+    ChartDataTableHeaderProps,
+    ChartDataTableHeaderSlots,
+    ChartDataTableHeaderState,
+} from "./components/chart-data-table-header.ts";
+export type {
+    ChartDataTableSortProps,
+    ChartDataTableSortSlots,
+    ChartDataTableSortState,
+} from "./components/chart-data-table-sort.ts";
+export type {
     ChartEmptyProps,
     ChartEmptySlots,
     ChartEmptyState,
@@ -196,6 +212,7 @@ export {
 export { useChartSummary } from "./composables/use-chart-summary.ts";
 export { useChartView } from "./composables/use-chart-view.ts";
 export * as Chart from "./parts.ts";
+export type { ChartPainterRef } from "./utils/painter-part.ts";
 export type {
     ChartComponent,
     NoEmits,

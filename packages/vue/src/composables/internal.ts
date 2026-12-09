@@ -10,6 +10,9 @@ import type {
     ChartEngine,
     ChartModel,
     ChartState,
+    ChartTableColumn,
+    ChartTableNames,
+    ChartTableSort,
     ChartTypes,
     EngineChange,
     SeriesView,
@@ -47,6 +50,11 @@ export interface ChartInternal {
     };
     /** the root's `format` */
     readonly format: () => ChartFormat | undefined;
+    /**
+     * the app's own names, for the parts that label a column with them (the data table): the
+     * rows' fields and the axis ids the document gave (`chartDataTable.names`)
+     */
+    readonly names: () => ChartTableNames | null;
 }
 
 export const ChartKey: InjectionKey<ChartInternal> = Symbol("Chart");
@@ -57,6 +65,21 @@ export const SeriesKey: InjectionKey<Readonly<ShallowRef<SeriesView>>> =
 
 /** The id of the clip path of the enclosing `Chart.Plot` or `Chart.Layer`. */
 export const PlotClipKey: InjectionKey<string> = Symbol("ChartPlotClip");
+
+/** @internal What the parts of a data table read: its sort and columns now, and its sort's setter. */
+export interface DataTableInternal {
+    readonly sort: () => ChartTableSort;
+    readonly setSort: (sort: ChartTableSort) => void;
+    readonly columns: () => readonly ChartTableColumn[];
+}
+
+/** The data table a header or a sort button is in. */
+export const DataTableKey: InjectionKey<DataTableInternal> =
+    Symbol("ChartDataTable");
+
+/** The column a `Chart.DataTableHeader` heads: `undefined` for the x column. */
+export const DataTableHeaderKey: InjectionKey<() => string | undefined> =
+    Symbol("ChartDataTableHeader");
 
 /** The chart's injection; throws outside `Chart.Root` (a wiring mistake, not bad input). */
 export function useChartInternal(): ChartInternal {

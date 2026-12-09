@@ -100,6 +100,9 @@ a bare attribute as `true`.
 | `Chart.BrushHandle` | a `rect` | none |
 | `Chart.Empty` | a `div`, while empty | its state (`{ plot }`) |
 | `Chart.LiveRegion` | a `div` | none |
+| `Chart.DataTable` | a scrolling `div` holding a `table` | `{ row }`, per rendered row: its cells; `#header`: the header row's cells; `#caption`: the caption |
+| `Chart.DataTableHeader` | a `th` | the column's name |
+| `Chart.DataTableSort` | a `button` | its name |
 
 A collection part calls its slot once per entity, in a component of its own: an entity the core
 keeps (the same series view, tick or mark) is not rendered again. A template's slot that reads
@@ -131,6 +134,26 @@ only its scope and reactive state is stable, so a hover or a zoom renders only w
 | `focus-change` | the keyboard's focus, the command event | every commit that moves it, at any level |
 | `commit` | the command event | every commit |
 | `issues` | the rows' issues | the issues change (an empty list when they are gone) |
+
+`Chart.DataTable` takes its sort the same way: `v-model:sort` (`update:sort`), or `:sort` with
+`@sort-change`, and `default-sort` for its first one. Its `header` is the `#header` slot: a slot
+that renders nothing is no header row, and with no slot inside `Chart.Root` it draws the default
+sortable headers. Its `caption` is the `caption` prop or the `#caption` slot.
+
+```vue
+<Chart.DataTable v-model:sort="sort" :row-height="28" caption="Revenue per month" class="table">
+    <template #header>
+        <Chart.DataTableHeader><Chart.DataTableSort>Month</Chart.DataTableSort></Chart.DataTableHeader>
+        <Chart.DataTableHeader series-id="revenue">
+            <Chart.DataTableSort>Revenue</Chart.DataTableSort>
+        </Chart.DataTableHeader>
+    </template>
+    <template #default="{ row }">
+        <th scope="row">{{ months[row.key] }}</th>
+        <td v-for="cell in row.cells" :key="cell.seriesId">{{ cell.value }}</td>
+    </template>
+</Chart.DataTable>
+```
 
 The `default-*` props (`default-viewport`, `default-hidden-series`, `default-selection`,
 `default-brush`) seed a model the root creates, as in React. A controlled value is applied once
@@ -209,6 +232,8 @@ The props and state types are the React package's names (`ChartLineProps`, `Char
 | `SlotFunction` | a scoped slot: its scope, the nodes it renders |
 | `ChartRootEmits` | the root's events, above |
 | `ChartRootSlots` | the root's slots |
+| `ChartDataTableEmits` | the data table's events: `update:sort`, `sortChange` |
+| `ChartPainterRef` | where a painter part hands its painter: a function or a ref |
 
 Each part's slots are a type of their own, named after it: `ChartAreaSlots`, `ChartAxisSlots`,
 `ChartAxisLineSlots`, `ChartAxisTickSlots`, `ChartAxisTickLabelSlots`, `ChartAxisTickMarkSlots`,
@@ -218,9 +243,49 @@ Each part's slots are a type of their own, named after it: `ChartAreaSlots`, `Ch
 `ChartGuideSlots`, `ChartGuidesSlots`, `ChartLayerSlots`, `ChartLegendSlots`,
 `ChartLegendItemSlots`, `ChartLineSlots`, `ChartLiveRegionSlots`, `ChartMarkSlots`,
 `ChartMarksSlots`, `ChartPlotSlots`, `ChartPointSlots`, `ChartPointsSlots`,
-`ChartSelectedPointsSlots`, `ChartSeriesSlots`, `ChartTooltipSlots`.
+`ChartSelectedPointsSlots`, `ChartSeriesSlots`, `ChartTooltipSlots`, `ChartDataTableSlots`,
+`ChartDataTableHeaderSlots`, `ChartDataTableSortSlots`; and the painter parts': `ChartCanvasSlots`,
+`ChartCrosshairCanvasSlots`, `ChartMarksCanvasSlots`, `ChartWebglSlots`, `ChartMarksWebglSlots`,
+`ChartWorkerCanvasSlots`.
 
-## What comes next
+## The renderer and format entries
 
-The painter entries (`/canvas`, `/webgl`, `/worker`), the `/format` entry and the data table are
-the React package's today; their Vue forms come next.
+The opt-in entries are the React package's, with the same parts and props: `ChartCanvas`,
+`ChartCrosshairCanvas` and `ChartMarksCanvas` from `@fragiola/charts-vue/canvas`, `ChartWebgl` and
+`ChartMarksWebgl` from `/webgl`, `ChartWorkerCanvas` from `/worker`, each re-exporting its core
+entry; `chartFormat` and `ChartAxisTickLabels` from `/format`, with the core's `Intl` formats. The
+main entry imports none of them.
+
+A painter part hands its painter to `painter-ref`: a function, called with the painter and then
+with `null`, or a ref whose `value` is set (`ChartPainterRef`). A template unwraps the refs of its
+setup, so give a function there. A new `paint` or `mark-style` function repaints; another engine
+(another document, model or data on the root) makes another painter, and `ChartWorkerCanvas`
+renders another canvas for another worker.
+
+```vue
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { type CanvasPainter, ChartCanvas } from "@fragiola/charts-vue/canvas";
+import { chartFormat } from "@fragiola/charts-vue/format";
+import { ChartWorkerCanvas } from "@fragiola/charts-vue/worker";
+
+const format = chartFormat({ locale: "pt-BR" });
+let painter: CanvasPainter | null = null;
+const startWorker = () =>
+    new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :format="format">
+        <ChartCanvas class="series-colours" :painter-ref="(made) => (painter = made)" />
+        <Chart.Plot aria-label="Prices" />
+    </Chart.Root>
+    <Chart.Root :document="document" :data="data">
+        <ChartWorkerCanvas :worker="startWorker" />
+        <Chart.Plot aria-label="Prices, painted in a worker" />
+    </Chart.Root>
+</template>
+```
+
+The worker script is the app's own, as in React: `serveWorkerPainter(self)` from
+`@fragiola/charts-vue/worker`.

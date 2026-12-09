@@ -56,6 +56,19 @@ import type {
     ChartCrosshairMarkerSlots,
 } from "../components/chart-crosshair-marker.ts";
 import type {
+    ChartDataTableEmits,
+    ChartDataTableProps,
+    ChartDataTableSlots,
+} from "../components/chart-data-table.ts";
+import type {
+    ChartDataTableHeaderProps,
+    ChartDataTableHeaderSlots,
+} from "../components/chart-data-table-header.ts";
+import type {
+    ChartDataTableSortProps,
+    ChartDataTableSortSlots,
+} from "../components/chart-data-table-sort.ts";
+import type {
     ChartEmptyProps,
     ChartEmptySlots,
 } from "../components/chart-empty.ts";
@@ -165,6 +178,19 @@ export interface TypedChart<T extends ChartTypes> {
     CrosshairMarker: ChartComponent<
         ChartCrosshairMarkerProps<T>,
         ChartCrosshairMarkerSlots<T>
+    >;
+    DataTable: ChartComponent<
+        ChartDataTableProps<T>,
+        ChartDataTableSlots<T>,
+        ChartDataTableEmits<T>
+    >;
+    DataTableHeader: ChartComponent<
+        ChartDataTableHeaderProps<T>,
+        ChartDataTableHeaderSlots<T>
+    >;
+    DataTableSort: ChartComponent<
+        ChartDataTableSortProps,
+        ChartDataTableSortSlots<T>
     >;
     Empty: ChartComponent<ChartEmptyProps, ChartEmptySlots>;
     FocusIndicator: ChartComponent<

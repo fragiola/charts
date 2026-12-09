@@ -96,10 +96,17 @@ const ENTRIES: Record<string, Set<string>> = {
     "@fragiola/charts-react/webgl": entryNames("webgl.ts", "webgl.ts"),
     "@fragiola/charts-react/worker": entryNames("worker.ts", "worker.ts"),
     "@fragiola/charts-react/format": entryNames("format.ts", "format.ts"),
-    "@fragiola/charts-vue": new Set([
-        ...exportedNames(read(join(VUE_SRC, "index.ts"))),
-        ...CORE,
-    ]),
+    ...Object.fromEntries(
+        ["index", "canvas", "webgl", "worker", "format"].map((entry) => [
+            entry === "index"
+                ? "@fragiola/charts-vue"
+                : `@fragiola/charts-vue/${entry}`,
+            new Set([
+                ...exportedNames(read(join(VUE_SRC, `${entry}.ts`))),
+                ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
+            ]),
+        ]),
+    ),
 };
 const REACT = new Set(
     Object.entries(ENTRIES)
@@ -107,8 +114,10 @@ const REACT = new Set(
         .flatMap(([, names]) => [...names]),
 );
 const PARTS = new Set(exportedNames(read(join(REACT_SRC, "parts.ts"))));
-/** The Vue package's own exports (Issue #40): the main entry, the core's names aside. */
-const VUE_OWN = exportedNames(read(join(VUE_SRC, "index.ts")));
+/** The Vue package's own exports: every entry's, the core's names aside. */
+const VUE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
+    (entry) => exportedNames(read(join(VUE_SRC, `${entry}.ts`))),
+);
 const VUE_PARTS = new Set(exportedNames(read(join(VUE_SRC, "parts.ts"))));
 /** The catalogue: every `defineCommand({ name: "<entity>.<verb>", … })` of the core. */
 const COMMANDS = new Set(
@@ -455,18 +464,30 @@ describe("the reference's coverage: the Vue package", () => {
         ).toEqual([]);
     });
 
-    it("renders every part of the SVG layer, each named on the Vue page", () => {
+    it("renders every part of the React package, each named on the Vue page", () => {
         const page = pageOf("vue");
-        // the React package's parts but the data table's, which is Issue #41's
-        const svg = [...PARTS].filter((name) => !name.startsWith("DataTable"));
-        expect(svg.length).toBeGreaterThan(30);
-        expect(svg.filter((name) => !VUE_PARTS.has(name))).toEqual([]);
+        expect(PARTS.size).toBeGreaterThan(30);
+        expect([...PARTS].filter((name) => !VUE_PARTS.has(name))).toEqual([]);
         expect([...VUE_PARTS].filter((name) => !PARTS.has(name))).toEqual([]);
         expect(
             [...VUE_PARTS].filter(
                 (name) => !page.includes(`\`Chart.${name}\``),
             ),
         ).toEqual([]);
+    });
+
+    it("has every component and function of the React package's opt-in entries, in the same entry", () => {
+        for (const entry of ["canvas", "webgl", "worker", "format"] as const) {
+            const vue = ENTRIES[`@fragiola/charts-vue/${entry}`];
+            const react = reactExports(entry).filter((name) =>
+                /^(?:Chart[A-Z]\w*|chartFormat)$/.test(name),
+            );
+            expect(react.length, entry).toBeGreaterThan(0);
+            expect(
+                react.filter((name) => !vue?.has(name)),
+                entry,
+            ).toEqual([]);
+        }
     });
 
     it("gives every React hook its composable, each named on the Vue page", () => {

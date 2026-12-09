@@ -14,6 +14,7 @@ import {
     type ChartSource,
     type ChartTypes,
     type CommandEvent,
+    chartDataTable,
     chartRoot,
     chartSource,
     createChartData,
@@ -501,6 +502,17 @@ export const ChartRoot: ChartComponent<
             return held.context;
         });
 
+        // the app's own names, for the parts that label a column with them (the data table): the
+        // rows' fields, and the axis ids the document gave (not the ones the model made up)
+        const names = computed(() =>
+            chartDataTable.names(
+                props.model
+                    ? undefined
+                    : (source.value?.document ?? toRaw(props.document)),
+                source.value,
+            ),
+        );
+
         // one subscription per root: a counter per kind of change, which the parts' reads follow
         const ticks = Object.fromEntries(
             CHANGES.map((change) => [change, shallowRef(0)]),
@@ -510,6 +522,7 @@ export const ChartRoot: ChartComponent<
                 ChartInternal["current"],
             ticks,
             format: () => toRaw(props.format) as ChartFormat | undefined,
+            names: () => names.value,
         };
         provide(ChartKey, internal);
 

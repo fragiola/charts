@@ -14,6 +14,9 @@ export { ChartBrushHandle as BrushHandle } from "./components/chart-brush-handle
 export { ChartCrosshair as Crosshair } from "./components/chart-crosshair.ts";
 export { ChartCrosshairLine as CrosshairLine } from "./components/chart-crosshair-line.ts";
 export { ChartCrosshairMarker as CrosshairMarker } from "./components/chart-crosshair-marker.ts";
+export { ChartDataTable as DataTable } from "./components/chart-data-table.ts";
+export { ChartDataTableHeader as DataTableHeader } from "./components/chart-data-table-header.ts";
+export { ChartDataTableSort as DataTableSort } from "./components/chart-data-table-sort.ts";
 export { ChartEmpty as Empty } from "./components/chart-empty.ts";
 export { ChartFocusIndicator as FocusIndicator } from "./components/chart-focus-indicator.ts";
 export { ChartGridlines as Gridlines } from "./components/chart-gridlines.ts";
