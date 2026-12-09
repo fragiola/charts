@@ -134,7 +134,7 @@ attributes of an SVG `rect`, less `x`, `y`, `width` and `height`, which the part
 | `role`, `tabIndex` | with `focusable`: `"slider"` and `0`; absent without it |
 | `aria-orientation` | with `focusable`: `"horizontal"` when the first drawn range is on an x axis, `"vertical"` on a y axis |
 | `aria-valuenow` | with `focusable`: the first range's lower end, in the axis' units |
-| `aria-valuemin` / `aria-valuemax` | with `focusable`: the axis' whole extent's start, and its end less the range's width (as far as the lower end goes) |
+| `aria-valuemin` / `aria-valuemax` | with `focusable`: the axis' whole extent's start, and as far as the lower end goes: the extent's end less the range's width (on a log axis, where the body moves by ratio, the end divided by the range's ratio) |
 | `aria-valuetext` | with `focusable`: what `valueText` returns; absent without it |
 
 Without `focusable` it has no role: the region is named and operated through its handles, and

@@ -1413,6 +1413,48 @@ describe("the brush and its handles", () => {
         expect(to - from).toBeCloseTo(200_000, 3);
     });
 
+    it("the focusable body's highest value on a log axis keeps the range's ratio", () => {
+        const into: Into = { current: null };
+        const { container } = render(
+            <Lines
+                into={into}
+                document={{
+                    ...LINES,
+                    axes: [
+                        {
+                            id: "x",
+                            dimension: "x",
+                            scale: "log",
+                            extent: [1, 1000],
+                        },
+                        { id: "y", dimension: "y", scale: "linear" },
+                    ],
+                }}
+                plot={<Chart.Brush focusable aria-label="Range" />}
+            />,
+        );
+        act(() => {
+            into.current?.model.run("brush.set", {
+                ranges: [{ axisId: "x", range: [10, 100] }],
+            });
+        });
+        const [brush] = part(container, "brush");
+        if (!brush) throw new Error("no brush");
+        // the body moves by ratio: its lower end goes as far as 1000 / 10
+        expect(Number(brush.getAttribute("aria-valuemax"))).toBeCloseTo(100, 6);
+        act(() => {
+            fireEvent.keyDown(brush, { key: "End" });
+        });
+        const [from, to] = into.current?.model.get("brush")?.ranges[0]
+            ?.range ?? [0, 0];
+        expect(to).toBe(1000);
+        expect(from).toBeCloseTo(100, 6);
+        expect(Number(brush.getAttribute("aria-valuenow"))).toBeCloseTo(
+            Number(brush.getAttribute("aria-valuemax")),
+            6,
+        );
+    });
+
     it("a handle's keys move its end and never reach the plot", () => {
         const into: Into = { current: null };
         const { container } = render(<Lines into={into} plot={handles} />);

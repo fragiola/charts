@@ -96,6 +96,13 @@ function BrushElement(
                   engine.get("view").axisBy[axisId]?.domain),
         sameRange,
     );
+    // a log axis' body moves by ratio: the range keeps its ends' ratio, not their difference
+    const log = useEngineValue(
+        ["view"],
+        (engine) =>
+            axisId !== undefined &&
+            engine.get("view").axisBy[axisId]?.scale.kind === "log",
+    );
     const attach = React.useCallback(
         (element: Element | null) =>
             element ? engine.adapter.attachBrushBody(element) : undefined,
@@ -108,6 +115,11 @@ function BrushElement(
                   const [start, end] = first.range;
                   const low = extent ? Math.min(extent[0], extent[1]) : start;
                   const high = extent ? Math.max(extent[0], extent[1]) : end;
+                  // the lower end where the range, as wide as it is, touches the extent's end
+                  const last =
+                      log && start > 0 && end > 0
+                          ? high * (start / end)
+                          : high - (end - start);
                   return {
                       role: "slider",
                       tabIndex: 0,
@@ -116,7 +128,7 @@ function BrushElement(
                       // the lower end's value: from the extent's start to as far as the range fits
                       "aria-valuenow": start,
                       "aria-valuemin": Math.min(low, start),
-                      "aria-valuemax": Math.max(high - (end - start), start),
+                      "aria-valuemax": Math.max(last, start),
                       ...(valueText
                           ? { "aria-valuetext": valueText(state) }
                           : {}),
