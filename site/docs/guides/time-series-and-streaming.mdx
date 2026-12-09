@@ -235,8 +235,7 @@ What the viewport does when data arrives is decided by one rule:
 
 Follow is document state: `follow` lists the zoomed axes that follow, it is saved with the
 document, and `model.is("axis-following", { axisId })` answers for any axis. The engine applies
-the rule, from the moment a chart is mounted on it (or something subscribes to it) until it is
-destroyed.
+the rule while a chart is mounted on it or something subscribes to it.
 
 ```ts title="follow.ts"
 import {

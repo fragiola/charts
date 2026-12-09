@@ -37,8 +37,8 @@ table's scroll region, in the order you render them.
 Inside the plot the focus is on one of three levels:
 
 1. **The chart**: nothing inside it is focused. This is where Tab arrives.
-2. **A series**: an arrow from the chart enters the series, and the arrows walk them. The series'
-   summary is announced.
+2. **A series**: an arrow from the chart enters the series, and the arrows walk them. Each one
+   arrives with a record of its summary, for your formatter to say.
 3. **A point** of a series: Enter or Space on a series opens it, and the arrows walk its points
    in x order. Escape goes back up, one level at a time.
 
@@ -204,7 +204,7 @@ export function Remapped() {
 In an entry, `shift: true` is with Shift, `shift: false` without, and no `shift` is either;
 `ctrl: true` is with Ctrl or Command. An entry for Tab is never followed, and a result that is
 not a list falls back to the defaults. A command a key runs carries `meta: { source: "keyboard" }`
-like the built-in ones, so it is announced like them.
+like the built-in ones, so its commit gives the same records as theirs.
 
 ## Focus is model state
 

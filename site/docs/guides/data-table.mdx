@@ -74,11 +74,11 @@ give it a height with your class, as `.data-table` above.
 
 Several series are **joined on x**: one row per distinct x, one column per series.
 
-- A series with no point at that x has an **empty cell**: its `index` is `undefined` and its `y`
-  is `NaN`. Series sampled on different days still make one table.
+- A series with no point at that x has an **empty cell**: its `index` is `undefined` and its
+  `value` is `NaN`. Series sampled on different days still make one table.
 - A series with two points at one x gives **two rows**.
 - A gap (a point whose `y` is `NaN`) is a row with a point and no value.
-- Bars are joined on their category: the row's `x` is the category's index. A horizontal bar's
+- Bars are joined on their category: the row's `key` is the category's index. A horizontal bar's
   value is its `x`, and the table reads it for you.
 
 `seriesIds` picks the columns and their order. By default they are every series of the document,

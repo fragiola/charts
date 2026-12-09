@@ -425,7 +425,8 @@ chart, a series, a point.
 | Enter, Space | Open the series: its points | Select the point, or add it to the selection |
 | Escape | Back to the chart | Back to the series |
 
-`+` and `-` zoom, Shift with an arrow pans, and `?` announces the keys. Every key runs a command
+`+` and `-` zoom, Shift with an arrow pans, and `?` gives the keys as a record for you to say or
+show. Every key runs a command
 (`focus.next`, `focus.in`, `focus.out`, ...), so a script or an assistant moves the focus the same
 way, and `model.get("focus")` says where it is. `engine.get("keymap")` gives the keys as data, and
 the `keymap` prop of `Chart.Root` changes them.

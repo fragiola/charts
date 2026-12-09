@@ -210,7 +210,7 @@ changes:
 - the command's name: `unknown_command` otherwise;
 - the payload, against the command's schema: `invalid_payload` with every problem found. A
   payload left out is an empty one; `null` is not a payload;
-- then the chart's own rules (`not_found`, `refused`) and the middleware (`vetoed`).
+- then the middleware (`vetoed`), and last the chart's own rules (`not_found`, `refused`).
 
 It never throws on bad input. A tool call becomes a dispatch in a few lines:
 
@@ -472,9 +472,6 @@ function refuse(ctx: CommandContext, message: string) {
 }
 
 export const policy: Middleware = (ctx, next) => {
-    // the chain runs before the payload's schema check: let the model refuse what is no object
-    if (typeof ctx.payload !== "object" || ctx.payload === null) return next();
-
     // a rule for every caller: the chart is never left with nothing drawn
     if (ctx.command === "series.hide") {
         const visible = ctx.get("visible-series");
@@ -518,10 +515,10 @@ model.use(policy);
 
 - Checking `ctx.command` narrows `ctx.payload`, and `ctx.get` reads the state the command applies
   to, so a rule reads `ctx.payload.seriesId` and `ctx.get("visible-series")` without a cast.
-- The chain runs before the model checks the payload against its schema (a middleware may rewrite
-  the payload, and the model validates what the chain leaves). Read the fields a rule needs as
-  what an assistant may have sent; a middleware that throws is answered as `middleware_error`, and
-  nothing changes.
+- The model checks the payload against the command's schema before the chain runs, so a rule
+  never meets a payload of the wrong shape, whatever an assistant sent. A middleware may replace
+  the payload, and the model validates the new one again. A middleware that throws is answered
+  as `middleware_error`, and nothing changes.
 - A veto is a result like any other (`code: "vetoed"` and your message), so the assistant learns
   why, and can tell the user.
 - A batch cannot slip past it: the batch itself and every command inside it run the chain, and
