@@ -37,6 +37,9 @@ export function webglHostOf(canvas: WebglCanvas): WebglHost {
         pixelRatio: page.pixelRatio,
         observePixelRatio: page.observePixelRatio,
         observeTheme: page.observeTheme,
+        ...(page.observeDeviceSize
+            ? { observeDeviceSize: page.observeDeviceSize }
+            : {}),
         readStyle: page.readStyle,
         context: (target) =>
             (target as unknown as HTMLCanvasElement).getContext("webgl2", {

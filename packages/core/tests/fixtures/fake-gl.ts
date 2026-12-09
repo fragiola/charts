@@ -9,7 +9,10 @@ export interface GlCall {
 }
 
 /** A WebGL2 context stand-in: records every call, compiles and links everything. */
-export function fakeGl() {
+export function fakeGl(
+    /** what the driver answers, by method name (default: nothing) */
+    driver: Record<string, (...args: unknown[]) => unknown> = {},
+) {
     const calls: GlCall[] = [];
     let ids = 0;
     const constants: Record<string, number> = {};
@@ -22,6 +25,7 @@ export function fakeGl() {
         getProgramParameter: () => true,
         getUniformLocation: (_program, name) => ({ uniform: name }),
         getAttribLocation: (_program, name) => String(name).length,
+        ...driver,
     };
     const gl = new Proxy(
         {},
