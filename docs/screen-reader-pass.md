@@ -98,7 +98,7 @@ plot), then Tab from the plot.
 | D3 | Tab | A slider: "Brushed range, last day", value `<day>` |
 | D4 | Shift+Tab twice, then Escape on the plot | Back on the plot; "Brush cleared." A second Escape goes up a level as in B12 |
 | D5 | Tab past the plot (nothing brushed) | A group "Series" with two toggle buttons: "Lisbon", pressed; "Porto", pressed |
-| D6 | Space on "Porto" | "Porto", not pressed. Back on the plot, ArrowRight says "Lisbon, series 1 of 1: …" (a hidden series is never focused) |
+| D6 | Space on "Porto", then Shift+Tab back to the plot, Escape until "Back on the chart." is said (D4 left the focus on the Lisbon series: one Escape), then ArrowRight | "Porto", not pressed. On the plot, ArrowRight says "Lisbon, series 1 of 1: …" (a hidden series is never focused). Without the Escape the focus is still on the Lisbon series and ArrowRight says nothing: there is no other series to go to |
 | D7 | Space on "Porto" again, Tab | A collapsed disclosure: "Keyboard: Tab to the chart, then" |
 | D8 | Enter on it, read on | A list of eighteen keys and actions, the ones of C11 in the same order |
 
