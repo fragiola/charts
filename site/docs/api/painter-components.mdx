@@ -352,8 +352,8 @@ export function WebglLayers() {
 }
 ```
 
-The WebGL painter never draws a series wrong. It draws a line solid, and lists a series whose
-`dash` token asks for a dashed stroke in `painter.get("unsupported")` with the reason `"dash"`; a
+The WebGL painter never draws a series wrong. It draws a line's dash; a `dash` token of more than
+16 lengths is drawn solid and listed in `painter.get("unsupported")` with the reason `"dash"`; a
 scatter whose points are larger than the driver's largest point is left out, with the reason
 `"point-size"`, for another renderer of the chart to draw. See [Painters](/docs/api/painters).
 

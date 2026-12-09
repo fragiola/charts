@@ -15,6 +15,71 @@
 //
 // A monotone curve is evaluated in the vertex stage: each segment is drawn as `u_subs` pieces
 // (instances; the attributes advance once per `u_subs`), from the vertices' tangents.
+//
+// A dashed stroke (`DASH`) is the same capsules, each knowing where along its path it starts and
+// ends (CSS pixels, from the path's start): a fragment is kept within half the line's width of a
+// dash of its own segment, so each dash has round ends and joins, as a canvas strokes a path with
+// round caps and a dash list, and the dash runs on across the joins.
+
+/** The most lengths a dash list may hold on WebGL (an odd list counts twice, as a canvas repeats it). */
+export const MAX_DASH = 16;
+
+/**
+ * The lengths a dash token's list is drawn with (an odd list repeated, as a canvas does), or
+ * undefined: solid (no list), or longer than the programs take.
+ */
+export function dashPattern(
+    dash: readonly number[] | undefined,
+): readonly number[] | undefined {
+    if (!dash?.some((length) => length > 0)) return undefined;
+    const pattern = dash.length % 2 === 1 ? [...dash, ...dash] : dash;
+    return pattern.length <= MAX_DASH ? pattern : undefined;
+}
+
+/** A program's dash uniforms: a pattern, or none (solid). */
+export function setDash(
+    gl: WebGL2RenderingContext,
+    program: Program,
+    pattern: readonly number[] | undefined,
+): void {
+    gl.uniform1i(program.uniform("u_dashCount"), pattern?.length ?? 0);
+    if (!pattern) return;
+    const lengths = new Float32Array(MAX_DASH);
+    lengths.set(pattern);
+    gl.uniform1fv(program.uniform("u_dash"), lengths);
+    gl.uniform1f(
+        program.uniform("u_dashPeriod"),
+        pattern.reduce((sum, length) => sum + length, 0),
+    );
+}
+
+/**
+ * The distance along a stroke from `along` to the nearest point of a dash within `[lo, hi]` (its
+ * segment's stretch of the path); far when the stretch has none. Dashes start at the path's start
+ * (`along` 0), lengths in `u_dash` alternate on and off.
+ */
+export const DASH = `
+uniform int u_dashCount;
+uniform float u_dash[${MAX_DASH}];
+uniform float u_dashPeriod;
+float dashDistance(float along, float lo, float hi) {
+    float s = clamp(along, lo, hi);
+    float start = s - mod(s, u_dashPeriod);
+    float best = 1e20;
+    for (int period = -1; period <= 1; period++) {
+        float at = start + float(period) * u_dashPeriod;
+        for (int i = 0; i < ${MAX_DASH}; i += 2) {
+            if (i >= u_dashCount) break;
+            float a = max(at, lo);
+            float b = min(at + u_dash[i], hi);
+            at += u_dash[i] + u_dash[i + 1];
+            if (a > b) continue;
+            best = min(best, along < a ? a - along : (along > b ? along - b : 0.0));
+        }
+    }
+    return best;
+}
+`;
 
 const PROJECT = `
 uniform vec2 u_startHi;
@@ -105,11 +170,19 @@ in vec2 a_fromSlope;
 in vec2 a_toSlope;
 `;
 
-/** A capsule fan of `2 × (u_arc + 1)` vertices per instance. */
+/**
+ * A capsule fan of `2 × (u_arc + 1)` vertices per instance. A dashed path's vertices also say how
+ * far along the path they are (`a_fromAlong.x`, CSS pixels): the fragments learn where they are.
+ */
 export const SEGMENT_VERTEX = `#version 300 es
 ${SEGMENT_INPUTS}
+in vec2 a_fromAlong;
+in vec2 a_toAlong;
 uniform float u_halfWidth;
 uniform int u_arc;
+out float v_along;
+out float v_across;
+flat out vec2 v_stretch;
 ${PROJECT}
 ${CURVE}
 void main() {
@@ -141,7 +214,29 @@ void main() {
     float angle = (far ? 0.5 : -0.5 ) * 3.141592653589793 - 3.141592653589793 * turn;
     vec2 css = (far ? to : from)
         + (direction * cos(angle) + normal * sin(angle)) * u_halfWidth;
+    v_along = a_fromAlong.x + dot(css - from, direction);
+    v_across = dot(css - from, normal);
+    v_stretch = vec2(a_fromAlong.x, a_toAlong.x);
     gl_Position = clipOf(css);
+}
+`;
+
+/** A capsule's colour; dashed, only within half the line's width of a dash of its stretch. */
+export const SEGMENT_FRAGMENT = `#version 300 es
+precision highp float;
+uniform vec4 u_color;
+uniform float u_halfWidth;
+in float v_along;
+in float v_across;
+flat in vec2 v_stretch;
+out vec4 color;
+${DASH}
+void main() {
+    if (u_dashCount > 0) {
+        float d = dashDistance(v_along, v_stretch.x, v_stretch.y);
+        if (d * d + v_across * v_across > u_halfWidth * u_halfWidth) discard;
+    }
+    color = vec4(u_color.rgb * u_color.a, u_color.a);
 }
 `;
 

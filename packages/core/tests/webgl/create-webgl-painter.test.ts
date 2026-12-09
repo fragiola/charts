@@ -97,7 +97,7 @@ describe("the WebGL painter", () => {
         expect(gl.uniform("u_shape")).toEqual([0]);
     });
 
-    it("draws a point's shape from its token, as the sprite's own test; a line's dash is not drawn", () => {
+    it("draws a point's shape from its token, as the sprite's own test, and a line's dash", () => {
         const shaped = (shape: string) =>
             setup({
                 style: {
@@ -109,13 +109,32 @@ describe("the WebGL painter", () => {
         expect(shaped("diamond")).toEqual([2]);
         expect(shaped("triangle")).toEqual([3]);
         expect(shaped("cross")).toEqual([4]);
-        // the dash is a gap of the WebGL lines: the line is drawn, solid, by the same capsules
-        const { gl, painter } = setup({
-            style: { "--charts-series-1-dash": "6 3" },
+        // the dash: the view's points traced as the canvas strokes them, the dash list in the
+        // uniforms (an odd list repeated, as a canvas does)
+        const { gl, painter, engine } = setup({
+            style: { "--charts-series-1-dash": "6 3 1" },
         });
-        expect(gl.named("drawArraysInstanced")[0]?.args[3]).toBe(999);
-        // and it says so: the series is drawn, without its dash
-        expect(painter.get("unsupported")).toEqual([
+        const line = engine.get("view").series[0];
+        expect(gl.named("drawArraysInstanced")[0]?.args[3]).toBe(
+            (line?.length ?? 0) - 1,
+        );
+        expect(gl.uniform("u_dashCount")).toEqual([6]);
+        expect(
+            Array.from((gl.uniform("u_dash") as [Float32Array])[0]).slice(0, 7),
+        ).toEqual([6, 3, 1, 6, 3, 1, 0]);
+        expect(gl.uniform("u_dashPeriod")).toEqual([20]);
+        expect(painter.get("unsupported")).toEqual([]);
+        // a list longer than the programs take: drawn solid, and said
+        const long = setup({
+            style: {
+                "--charts-series-1-dash": Array.from(
+                    { length: 9 },
+                    () => "2",
+                ).join(" "),
+            },
+        });
+        expect(long.gl.uniform("u_dashCount")).toEqual([0]);
+        expect(long.painter.get("unsupported")).toEqual([
             { seriesId: "l", reason: "dash", drawn: true },
         ]);
         expect(setup().painter.get("unsupported")).toEqual([]);

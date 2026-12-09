@@ -147,7 +147,7 @@ All four draw from the same view, so the marks land on the same pixels.
 
 | Mark | SVG | `ChartCanvas` | `ChartWebgl` | `ChartWorkerCanvas` |
 | --- | --- | --- | --- | --- |
-| Line | `Chart.Line` | yes, with its curve and its dash | yes, with its curve; drawn solid | yes, with its curve and its dash |
+| Line | `Chart.Line` | yes, with its curve and its dash | yes, with its curve and its dash | yes, with its curve and its dash |
 | Area | `Chart.Area` | yes, flat or stacked | yes, flat or stacked | yes, flat or stacked |
 | Bar | `Chart.Bars`, `Chart.Bar` | yes, edges snapped to device pixels | yes, edges snapped to device pixels | drawn by another renderer of the chart |
 | Scatter | `Chart.Points`, `Chart.Point` | yes, five shapes | yes, five shapes | yes, five shapes |
@@ -158,11 +158,14 @@ whether it is `drawn` all the same.
 
 | Painter | `reason` | `drawn` | Meaning |
 | --- | --- | --- | --- |
-| WebGL | `"dash"` | `true` | A line or an area whose `dash` token asks for a dashed stroke: the WebGL painter draws lines solid |
+| WebGL | `"color"` | `false` | A series whose colour the page does not parse (an invalid value, a gradient's name): the series is left out, never drawn in a colour it was not given |
+| WebGL | `"dash"` | `true` | A line or an area whose `dash` token lists more than 16 lengths: the WebGL painter draws it solid |
 | WebGL | `"point-size"` | `false` | A scatter whose points are larger than the largest point the graphics driver draws: the series is left for another renderer |
 | Worker | `"bars"` | `false` | A bar series: the worker painter draws scatter, lines and areas, and leaves bars for another renderer |
+| Worker | `"color"` | `false` | A series whose colour the worker does not parse: the series is left out |
 
-The canvas painter draws every mark of the cartesian family, so its list is always empty. On a
+The canvas painter draws every mark of the cartesian family, and a colour it does not parse in the
+canvas element's own `color`, so its list is always empty. On a
 page with no WebGL2, the WebGL painter draws nothing and `painter.get("paint-stats").supported` is
 `false`.
 

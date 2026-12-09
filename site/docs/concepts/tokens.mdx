@@ -186,8 +186,8 @@ reader who does not see the difference between two hues.
   `--charts-series-2-point-shape: diamond`. Give the points a `--charts-point-size` the shape can
   be read at.
 
-The canvas and worker painters draw both. The WebGL painter draws the five shapes and draws lines
-solid, and lists a series whose tokens ask for a dash in `painter.get("unsupported")`. On SVG
+The canvas, WebGL and worker painters draw both. The WebGL painter draws a dash of up to 16
+lengths; a longer list is drawn solid and listed in `painter.get("unsupported")`. On SVG
 parts the same cues are the `shape` prop of `Chart.Point` and your own `stroke-dasharray`:
 [Forced colours and reduced motion](/docs/guides/forced-colors-and-reduced-motion) puts them
 together.

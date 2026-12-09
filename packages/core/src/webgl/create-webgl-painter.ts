@@ -45,11 +45,13 @@ import {
     lineLevelAt,
 } from "./line-levels.ts";
 import { type SeriesGeometry, seriesGeometry } from "./series-geometry.ts";
+import { traceDashPath } from "./trace-dash-path.ts";
 import { type WebglCanvas, type WebglHost, webglHostOf } from "./webgl-host.ts";
 import {
     BAR_FRAGMENT,
     BAR_VERTEX,
     createProgram,
+    dashPattern,
     encodeExtras,
     encodeValues,
     FILL_VERTEX,
@@ -57,7 +59,9 @@ import {
     POINT_FRAGMENT,
     POINT_VERTEX,
     type Program,
+    SEGMENT_FRAGMENT,
     SEGMENT_VERTEX,
+    setDash,
     splitValue,
 } from "./webgl-programs.ts";
 
@@ -88,8 +92,8 @@ export interface WebglPainterOptions {
  *   canvas' colour scheme first, and is not listed.
  * - `"point-size"`: a scatter whose points are larger, in device pixels, than the largest point
  *   the driver draws (`ALIASED_POINT_SIZE_RANGE`).
- * - `"dash"`: a line or an area whose `dash` token asks for a dashed stroke. This painter's
- *   lines are solid: the series is drawn (`drawn` true), without its dash.
+ * - `"dash"`: a line or an area whose `dash` token lists more lengths than the programs take
+ *   (`MAX_DASH`, an odd list counting twice): the series is drawn (`drawn` true), solid.
  */
 export interface WebglUnsupported {
     readonly seriesId: string;
@@ -231,6 +235,8 @@ const FROM = ["a_fromHi", "a_fromLo"] as const;
 const TO = ["a_toHi", "a_toLo"] as const;
 const FROM_EXTRA = ["a_fromBase", "a_fromSlope"] as const;
 const TO_EXTRA = ["a_toBase", "a_toSlope"] as const;
+/** a dashed path's vertex: how far along its run it is (`trace-dash-path.ts`) */
+const ALONG = ["a_fromAlong", "a_toAlong"] as const;
 
 /** The steps of a capsule's half disc: within a tenth of a device pixel of round. */
 function arcSteps(radius: number): number {
@@ -348,7 +354,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         try {
             programs = {
                 points: createProgram(gl, POINT_VERTEX, POINT_FRAGMENT),
-                segments: createProgram(gl, SEGMENT_VERTEX, FLAT_FRAGMENT),
+                segments: createProgram(gl, SEGMENT_VERTEX, SEGMENT_FRAGMENT),
                 fills: createProgram(gl, FILL_VERTEX, FLAT_FRAGMENT),
                 bars: createProgram(gl, BAR_VERTEX, BAR_FRAGMENT),
             };
@@ -1004,6 +1010,94 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         return [Math.max(all[0], start), Math.min(all[1], (stop + 1) * SAMPLE)];
     };
 
+    /** the buffer a dashed line's vertices are written to, each paint */
+    let dashBuffer: WebGLBuffer | undefined;
+
+    /**
+     * A dashed line (or an area's dashed edge): the view's own pixel points traced as the canvas
+     * strokes them, written each paint with how far along its run each vertex is, and drawn as
+     * the same capsules, kept within half the line's width of a dash.
+     */
+    const drawDashed = (
+        context: WebGL2RenderingContext,
+        view: ChartView,
+        series: SeriesView,
+        own: SeriesTokens,
+        color: Rgba,
+        alpha: number,
+        list: Programs,
+        pattern: readonly number[],
+    ): number => {
+        const path = traceDashPath(series.points, series.length, {
+            curve: series.downsampled ? "linear" : series.curve,
+            connectGaps: series.connectGaps,
+        });
+        const instances = path.length / 4 - 1;
+        if (instances < 1) return 0;
+        dashBuffer ??= context.createBuffer() ?? undefined;
+        if (!dashBuffer) return 0;
+        context.bindBuffer(context.ARRAY_BUFFER, dashBuffer);
+        context.bufferData(context.ARRAY_BUFFER, path, context.STREAM_DRAW);
+        const program = list.segments;
+        use(context, program);
+        // its vertices are CSS pixels already: the identity, as uniforms
+        context.uniform2f(program.uniform("u_startHi"), 0, 0);
+        context.uniform2f(program.uniform("u_startLo"), 0, 0);
+        context.uniform2f(program.uniform("u_scale"), 1, 1);
+        context.uniform2f(program.uniform("u_offset"), 0, 0);
+        context.uniform2f(
+            program.uniform("u_viewport"),
+            view.width,
+            view.height,
+        );
+        context.uniform1i(program.uniform("u_curve"), 0);
+        context.uniform1i(program.uniform("u_subs"), 1);
+        // `[x, y, along, 0]` a vertex: a place, and how far along its run
+        for (const [name, offset] of [
+            ["a_fromHi", 0],
+            ["a_toHi", STRIDE],
+            ["a_fromAlong", 2 * FLOAT],
+            ["a_toAlong", STRIDE + 2 * FLOAT],
+        ] as const) {
+            const location = program.attribute(name);
+            if (location < 0) continue;
+            context.enableVertexAttribArray(location);
+            context.vertexAttribPointer(
+                location,
+                2,
+                context.FLOAT,
+                false,
+                STRIDE,
+                offset,
+            );
+            context.vertexAttribDivisor(location, 1);
+        }
+        for (const name of [
+            "a_fromLo",
+            "a_toLo",
+            ...FROM_EXTRA,
+            ...TO_EXTRA,
+        ] as const) {
+            const location = program.attribute(name);
+            if (location >= 0) context.disableVertexAttribArray(location);
+        }
+        setDash(context, program, pattern);
+        const arc = arcSteps((own.lineWidth / 2) * host.pixelRatio());
+        context.uniform1f(program.uniform("u_halfWidth"), own.lineWidth / 2);
+        context.uniform1i(program.uniform("u_arc"), arc);
+        setColor(context, program, color, alpha);
+        once(context, alpha, () =>
+            context.drawArraysInstanced(
+                context.TRIANGLE_FAN,
+                0,
+                2 * (arc + 1),
+                instances,
+            ),
+        );
+        drawnSegments += instances;
+        return series.length;
+    };
+
     /** A line's or an area's path: its fill, then its segments. */
     const drawPath = (
         context: WebGL2RenderingContext,
@@ -1053,6 +1147,8 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             bind(context, program, buffer, TO, next, pieces, span);
             bind(context, program, extra, FROM_EXTRA, from, pieces, span);
             bind(context, program, extra, TO_EXTRA, next, pieces, span);
+            bind(context, program, undefined, ALONG, 0, pieces);
+            setDash(context, program, undefined);
         };
         // the widest step of x between two slots in sight, in device pixels (the painter's own
         // index: no value is read), and whether the line breaks there
@@ -1103,6 +1199,19 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 0,
                 5,
                 stride > 1 ? Math.floor(segments / stride) : segments * subs,
+            );
+        }
+        const pattern = dashPattern(own.dash);
+        if (pattern) {
+            return drawDashed(
+                context,
+                view,
+                series,
+                own,
+                color,
+                alpha,
+                list,
+                pattern,
             );
         }
         const program = list.segments;
@@ -1265,8 +1374,9 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 continue;
             }
             if (entry.kind === "line" || entry.kind === "area") {
-                // a dashed line is drawn solid: said, never silent
-                if ((current.series[entry.seriesId]?.dash.length ?? 0) > 0) {
+                // a dash list longer than the programs take is drawn solid: said, never silent
+                const dash = current.series[entry.seriesId]?.dash ?? [];
+                if (dash.length > 0 && !dashPattern(dash)) {
                     next.push({
                         seriesId: entry.seriesId,
                         reason: "dash",
@@ -1435,6 +1545,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             programs = undefined;
             arrays.clear();
             uploads.clear();
+            dashBuffer = undefined;
             stats = { ...stats, contextLosses: stats.contextLosses + 1 };
         },
         () => {
@@ -1491,6 +1602,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             uploadFrame = undefined;
             if (gl && !lost) {
                 for (const upload of uploads.values()) release(gl, upload);
+                if (dashBuffer) gl.deleteBuffer(dashBuffer);
                 for (const array of arrays.values())
                     gl.deleteVertexArray(array);
                 if (programs) {
