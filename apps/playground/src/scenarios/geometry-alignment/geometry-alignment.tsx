@@ -371,6 +371,16 @@ const startWorker = () =>
 // the canvas' reds and the SVG's blues; in a stack the second series is nearly white in both
 const CANVAS_COLORS =
     "[--charts-series-one-color:#ff0000] [--charts-series-three-color:#d00000] [--charts-series-four-color:#ff0000] [--charts-series-five-color:#d00000] [--charts-line-width:2] [--charts-area-opacity:1] [--charts-point-size:6]";
+/**
+ * `?look=`: the painter's layer in other colours, for the tests of what a painter does with a
+ * token. `theme`: the app's palette (system colours under forced colours); `translucent`: a wide
+ * half-transparent stroke, whose joins must not show.
+ */
+const LOOKS: Record<string, string> = {
+    theme: "[--charts-series-one-color:var(--palette-series-1)] [--charts-series-two-color:var(--palette-series-2)] [--charts-series-three-color:var(--palette-series-3)] [--charts-line-width:2] [--charts-area-opacity:1] [--charts-point-size:6]",
+    translucent:
+        "[--charts-color:rgb(255_0_0/0.5)] [--charts-line-width:8] [--charts-area-opacity:1] [--charts-bar-opacity:1] [--charts-point-size:6]",
+};
 /** a scatter case's point shape on the canvas (the SVG draws the same shape, below) */
 const CANVAS_SHAPE: Record<string, string> = {
     "scatter-circles": "[--charts-point-shape:circle]",
@@ -435,13 +445,14 @@ export const DOCUMENTS: readonly ChartDocument[] = Object.values(CASES).map(
 
 export default function GeometryAlignment() {
     const [shown, setShown] = useState<Shown>("both");
-    const [{ id, shape, renderer }] = useState(() => {
+    const [{ id, shape, renderer, look }] = useState(() => {
         const query = new URLSearchParams(window.location.search);
         const asked = query.get("case") ?? "";
         const name = asked in CASES ? asked : "stacked-areas";
         const wanted = query.get("renderer") as Renderer;
         return {
             renderer: RENDERERS.includes(wanted) ? wanted : "canvas",
+            look: LOOKS[query.get("look") ?? ""],
             id: name,
             shape: (CASES[name] as (only: string | null) => Case)(
                 query.get("only"),
@@ -458,7 +469,7 @@ export default function GeometryAlignment() {
         state.seriesId === "two"
             ? SVG_SECOND[second]
             : SVG_COLORS[state.seriesId];
-    const layer = `${CANVAS_COLORS} ${CANVAS_SECOND[second]} ${
+    const layer = `${look ?? `${CANVAS_COLORS} ${CANVAS_SECOND[second]}`} ${
         CANVAS_SHAPE[id] ?? ""
     } ${shown === "svg" ? "invisible" : ""}`;
     return (
