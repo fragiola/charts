@@ -395,11 +395,10 @@ Zoom an axis: to a domain ([start, end] in the axis' units: epoch ms on a time a
 
 | field | type | required | description |
 | --- | --- | --- | --- |
-| `axisId` | `string` | yes (form 1) |  |
-| `domain` | `[number, number]` | yes (form 1) | [start, end] in the axis' units (epoch ms for a time axis) |
-| `axisId` | `string` | yes (form 2) |  |
-| `factor` | `number` | yes (form 2) |  |
-| `around` | `number` | yes (form 2) |  |
+| `axisId` | `string` | yes |  |
+| `domain` | `[number, number]` | no | the domain to show, [start, end] in the axis' units; give either this or `factor` with `around` |
+| `factor` | `number` | no | how much of the current domain to show (&lt; 1 zooms in, &gt; 1 out); with `around`, instead of `domain` |
+| `around` | `number` | no | the value that keeps its place while the axis zooms by `factor` |
 
 **Result**
 
@@ -444,8 +443,8 @@ Zoom several axes at once, as one step: to the given ranges (one per axis, [star
 
 | field | type | required | description |
 | --- | --- | --- | --- |
-| `ranges` | `object[]` | yes (form 1) | a range on an axis |
-| `to` | `"brush"` | yes (form 2) |  |
+| `ranges` | `object[]` | no | one range per axis; give either this or `to` |
+| `to` | `"brush"` | no | zoom to the brush, instead of `ranges` |
 
 **Result**
 

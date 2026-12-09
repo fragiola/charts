@@ -6,7 +6,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { axisAdd, axisRemove, axisSet } from "../../src/commands/axis.ts";
 import { batch } from "../../src/commands/batch.ts";
 import { brushClear, brushSet } from "../../src/commands/brush.ts";
-import { COMMANDS } from "../../src/commands/catalogue.ts";
+import { COMMAND_DEFINITIONS } from "../../src/commands/catalogue.ts";
 import { chartSet } from "../../src/commands/chart.ts";
 import type {
     CommandEnvelope,
@@ -133,21 +133,95 @@ type SchemaResults = {
 };
 type CodeResults = { [C in CommandName]: Flat<ResultOf<C>> };
 
+/** The commands whose type is narrower than their schema (each tested on its own below). */
+type Looser = "batch" | "viewport.zoom" | "viewport.fit";
+
+describe("every schema of the catalogue is a tool definition's", () => {
+    const TOP = [
+        "object",
+        "array",
+        "string",
+        "number",
+        "integer",
+        "boolean",
+        "null",
+    ];
+
+    it("a payload schema is one object at the top, with no combinator", () => {
+        for (const [name, definition] of COMMAND_DEFINITIONS) {
+            const schema = definition.payloadSchema;
+            expect(schema.type, name).toBe("object");
+            expect(schema.oneOf ?? schema.anyOf, name).toBeUndefined();
+            expect(schema.additionalProperties, name).toBe(false);
+        }
+    });
+
+    it("a result schema has a type at the top", () => {
+        for (const [name, definition] of COMMAND_DEFINITIONS) {
+            expect(TOP, name).toContain(definition.resultSchema.type);
+        }
+    });
+
+    it("the two forms of a zoom and of a fit are told apart before the command runs", () => {
+        const zoom = COMMAND_DEFINITIONS.get("viewport.zoom");
+        const fit = COMMAND_DEFINITIONS.get("viewport.fit");
+        const paths = (
+            definition: typeof zoom,
+            payload: Record<string, unknown>,
+        ) =>
+            (definition?.payloadIssues?.(payload) ?? []).map(
+                (issue) => issue.path,
+            );
+        expect(paths(zoom, { axisId: "x", domain: [0, 1] })).toEqual([]);
+        expect(paths(zoom, { axisId: "x", factor: 2, around: 1 })).toEqual([]);
+        expect(paths(zoom, { axisId: "x" })).toEqual(["/domain"]);
+        expect(paths(zoom, { axisId: "x", factor: 2 })).toEqual(["/around"]);
+        expect(paths(zoom, { axisId: "x", around: 2 })).toEqual(["/factor"]);
+        expect(
+            paths(zoom, { axisId: "x", domain: [0, 1], factor: 2, around: 1 }),
+        ).toEqual(["/factor", "/around"]);
+        expect(paths(fit, { to: "brush" })).toEqual([]);
+        expect(paths(fit, { ranges: [] })).toEqual([]);
+        expect(paths(fit, {})).toEqual(["/ranges"]);
+        expect(paths(fit, { to: "brush", ranges: [] })).toEqual(["/to"]);
+    });
+});
+
 describe("the schemas equal their TypeScript types", () => {
     it("the table holds the whole catalogue, each definition under its own name", () => {
         expect(Object.keys(DEFINITIONS).sort()).toEqual(
-            [...COMMANDS.keys()].sort(),
+            [...COMMAND_DEFINITIONS.keys()].sort(),
         );
         for (const [name, definition] of Object.entries(DEFINITIONS)) {
             expect(definition.name).toBe(name);
-            expect(COMMANDS.get(name as CommandName)).toBe(definition);
+            expect(COMMAND_DEFINITIONS.get(name as CommandName)).toBe(
+                definition,
+            );
         }
     });
 
     it("every command's payload", () => {
         // a batch's schema takes any command as JSON; its type names each one (below)
-        expectTypeOf<Omit<SchemaPayloads, "batch">>().toEqualTypeOf<
-            Omit<CodePayloads, "batch">
+        expectTypeOf<Omit<SchemaPayloads, Looser>>().toEqualTypeOf<
+            Omit<CodePayloads, Looser>
+        >();
+        // one object at the top, for an API that takes a tool's input schema: the schema lists
+        // the fields of both forms, the type is the forms, and the command checks which one
+        expectTypeOf<SchemaPayloads["viewport.zoom"]>().toEqualTypeOf<{
+            readonly axisId: string;
+            readonly domain?: readonly [number, number];
+            readonly factor?: number;
+            readonly around?: number;
+        }>();
+        expectTypeOf<PayloadOf<"viewport.zoom">>().toExtend<
+            SchemaPayloads["viewport.zoom"]
+        >();
+        expectTypeOf<SchemaPayloads["viewport.fit"]>().toEqualTypeOf<{
+            readonly ranges?: readonly Flat<AxisRange>[];
+            readonly to?: "brush";
+        }>();
+        expectTypeOf<PayloadOf<"viewport.fit">>().toExtend<
+            SchemaPayloads["viewport.fit"]
         >();
         expectTypeOf<SchemaPayloads["batch"]>().toEqualTypeOf<{
             readonly commands: readonly Flat<CommandEnvelope>[];

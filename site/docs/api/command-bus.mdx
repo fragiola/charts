@@ -213,7 +213,7 @@ type CommandResult<R = unknown> =
 | code | when |
 | --- | --- |
 | `unknown_command` | no command has this name |
-| `invalid_payload` | the envelope or the payload does not match its JSON Schema: a missing or unknown field, a wrong type, a number out of its range |
+| `invalid_payload` | the envelope or the payload does not match its JSON Schema: a missing or unknown field, a wrong type, a number out of its range; or a `viewport.zoom` / `viewport.fit` payload that mixes or misses the fields of its two forms |
 | `not_found` | the payload names a series or an axis the chart does not have |
 | `refused` | a rule of the chart forbids it, and the message says which: a domain that is not ascending or reaches zero on a log axis, a point of a hidden series, a move with nowhere to go, an edit that would leave the document invalid, a batch inside a batch |
 | `vetoed` | a middleware said no, with `veto(message)` |
@@ -479,72 +479,50 @@ if (restoreCommands(model.get("chart-state"), view).length !== 0) {
 
 ## The catalogue
 
-`COMMANDS` is the catalogue: a `ReadonlyMap<CommandName, CommandDefinition>` of every command,
-in the order `model.get("commands")` lists them. A `CommandDefinition<C>` is a command as the
-bus holds it:
+`COMMANDS` is the catalogue: a `ReadonlyMap<CommandName, CommandInfo>` of every command, in the
+order `model.get("commands")` lists them (the same frozen objects). It needs no model. A
+`CommandInfo` is a command as a tool definition:
 
 | field | type | description |
 | --- | --- | --- |
-| `name` | `C` | the command's name, `<entity>.<verb>` |
+| `name` | `CommandName` | the command's name, `<entity>.<verb>` |
 | `description` | `string` | what the command does and when to use it, written for an assistant choosing a tool |
-| `payloadSchema` | `JsonSchema` | the JSON Schema of its payload |
+| `payloadSchema` | `JsonSchema` | the JSON Schema of its payload: one object at its top (`type: "object"`, no `oneOf`), as a tool's input schema must be |
 | `resultSchema` | `JsonSchema` | the JSON Schema of the value it returns |
-| `reduce(state, payload, context)` | function | the command's rule: the next state and the result, or the failure. The model calls it; an app runs a command through `run` |
 
-Each definition is also exported under its own name, so a tool that needs one command's schema
-imports that one. Each row links the command's payload and result:
-
-| export | command |
-| --- | --- |
-| `chartSet` | [`chart.set`](/docs/api/commands#chartset) |
-| `axisAdd` | [`axis.add`](/docs/api/commands#axisadd) |
-| `axisSet` | [`axis.set`](/docs/api/commands#axisset) |
-| `axisRemove` | [`axis.remove`](/docs/api/commands#axisremove) |
-| `seriesAdd` | [`series.add`](/docs/api/commands#seriesadd) |
-| `seriesSet` | [`series.set`](/docs/api/commands#seriesset) |
-| `seriesMove` | [`series.move`](/docs/api/commands#seriesmove) |
-| `seriesRemove` | [`series.remove`](/docs/api/commands#seriesremove) |
-| `seriesHide` | [`series.hide`](/docs/api/commands#serieshide) |
-| `seriesShow` | [`series.show`](/docs/api/commands#seriesshow) |
-| `seriesToggle` | [`series.toggle`](/docs/api/commands#seriestoggle) |
-| `viewportZoom` | [`viewport.zoom`](/docs/api/commands#viewportzoom) |
-| `viewportPan` | [`viewport.pan`](/docs/api/commands#viewportpan) |
-| `viewportFit` | [`viewport.fit`](/docs/api/commands#viewportfit) |
-| `viewportReset` | [`viewport.reset`](/docs/api/commands#viewportreset) |
-| `viewportFollow` | [`viewport.follow`](/docs/api/commands#viewportfollow) |
-| `brushSet` | [`brush.set`](/docs/api/commands#brushset) |
-| `brushClear` | [`brush.clear`](/docs/api/commands#brushclear) |
-| `selectionSet` | [`selection.set`](/docs/api/commands#selectionset) |
-| `selectionAdd` | [`selection.add`](/docs/api/commands#selectionadd) |
-| `selectionClear` | [`selection.clear`](/docs/api/commands#selectionclear) |
-| `seriesFocus` | [`series.focus`](/docs/api/commands#seriesfocus) |
-| `pointFocus` | [`point.focus`](/docs/api/commands#pointfocus) |
-| `pointBlur` | [`point.blur`](/docs/api/commands#pointblur) |
-| `focusNext` | [`focus.next`](/docs/api/commands#focusnext) |
-| `focusPrevious` | [`focus.previous`](/docs/api/commands#focusprevious) |
-| `focusFirst` | [`focus.first`](/docs/api/commands#focusfirst) |
-| `focusLast` | [`focus.last`](/docs/api/commands#focuslast) |
-| `focusPage` | [`focus.page`](/docs/api/commands#focuspage) |
-| `focusAcross` | [`focus.across`](/docs/api/commands#focusacross) |
-| `focusIn` | [`focus.in`](/docs/api/commands#focusin) |
-| `focusOut` | [`focus.out`](/docs/api/commands#focusout) |
-| `pointsShift` | [`points.shift`](/docs/api/commands#pointsshift) |
-| `batch` | [`batch`](/docs/api/commands#batch) |
+The rules of a command are not exported: a command runs through a model's `run` or `dispatch`,
+and `can` and `check` ask them. Two payloads are one of two forms, which one object cannot say:
+`viewport.zoom` takes a `domain`, or a `factor` with `around`, and `viewport.fit` takes `ranges`
+or `to`. Their schemas list the fields of both forms and each field's `description` says which
+go together; the model answers a payload that mixes or misses them with `invalid_payload`, like
+a schema failure.
 
 ```ts title="catalogue.ts"
-import { COMMANDS, validateSchema, viewportZoom } from "@fragiola/charts";
+import { COMMANDS, createChartModel, validateSchema } from "@fragiola/charts";
 
 // an assistant's tools, without a model
-const tools = [...COMMANDS.values()].map((definition) => ({
-    name: definition.name,
-    description: definition.description,
-    input_schema: definition.payloadSchema,
+const tools = [...COMMANDS.values()].map((command) => ({
+    name: command.name,
+    description: command.description,
+    input_schema: command.payloadSchema,
 }));
 if (tools.length !== COMMANDS.size) throw new Error("one tool per command");
+if (tools.some((tool) => tool.input_schema.type !== "object")) {
+    throw new Error("every input schema is an object");
+}
 
 // check a payload against one command's schema before sending it anywhere
-const issues = validateSchema(viewportZoom.payloadSchema, { axisId: "month" });
-if (issues.length === 0) throw new Error("a zoom needs a domain, or a factor and a point");
+const zoom = COMMANDS.get("viewport.zoom");
+if (!zoom) throw new Error("the catalogue has every command");
+const issues = validateSchema(zoom.payloadSchema, { axisId: "month", domain: [1] });
+if (issues[0]?.path !== "/domain") throw new Error("a domain is two numbers");
+
+// the model also checks what one object cannot say: a zoom is a domain, or a factor and a value
+const model = createChartModel({ version: 1, axes: [], series: [] });
+const incomplete = model.check("viewport.zoom", { axisId: "month", factor: 2 } as never);
+if (incomplete.ok || incomplete.error.path !== "/around") {
+    throw new Error("a factor needs the value it zooms around");
+}
 ```
 
 The same list is published as a file, `@fragiola/charts/schema/commands.json`

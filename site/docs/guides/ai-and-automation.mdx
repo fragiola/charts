@@ -191,9 +191,10 @@ Expose only what the assistant should reach for: the `focus.*` commands move the
 which is the user's, and `points.shift` belongs to the code that feeds a stream. Filtering the
 tools is a convenience, not a safeguard; the middleware below is.
 
-The payload of `viewport.zoom` and of `viewport.fit` is one of two shapes, so their schema is a
-`oneOf` of two objects. An API that wants `type: "object"` at the top of an input schema takes
-them wrapped in a property of your own, or as two tools.
+Every payload schema is one object at its top (`type: "object"`, no `oneOf`), which is what a
+tool definition's input schema must be. The payload of `viewport.zoom` and of `viewport.fit` is
+one of two forms: their schema lists the fields of both, each field's `description` says which
+go together, and a call that mixes or misses them is answered `invalid_payload`.
 
 ## Running a call
 

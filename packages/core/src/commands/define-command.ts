@@ -50,6 +50,14 @@ export interface CommandDefinition<C extends CommandName = CommandName> {
     readonly description: string;
     readonly payloadSchema: JsonSchema;
     readonly resultSchema: JsonSchema;
+    /**
+     * What the schema cannot say with one object at its top (a payload that is one of two
+     * forms): the issues of a payload that matches the schema. They are `invalid_payload`,
+     * answered with the schema's, before any middleware
+     */
+    payloadIssues?(
+        payload: Readonly<Record<string, unknown>>,
+    ): readonly ValidationIssue[];
     // a method, so the definition of one command is a `CommandDefinition` of any
     reduce(
         state: ChartState,

@@ -3,7 +3,7 @@
 // packages/core/src/commands/ and state/queries.ts): one immutable state, every change a command
 // through a bus with middleware and events, every read a key on `get` / `is`. Series values are
 // not here: they live in the data store (AGENTS.md rule 5).
-import { COMMANDS } from "../commands/catalogue.ts";
+import { COMMAND_DEFINITIONS } from "../commands/catalogue.ts";
 import type {
     CommandEnvelope,
     CommandName,
@@ -11,6 +11,7 @@ import type {
     PayloadOf,
     ResultOf,
 } from "../commands/command-types.ts";
+import { COMMANDS } from "../commands/commands.ts";
 import {
     type Applied,
     type CommandDefinition,
@@ -245,7 +246,8 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
     options: ChartModelOptions = {},
 ): ChartModel<T> {
     let state = loadDocument(json, options.createId);
-    const commands: ReadonlyMap<string, CommandDefinition> = COMMANDS;
+    const commands: ReadonlyMap<string, CommandDefinition> =
+        COMMAND_DEFINITIONS;
     const middlewares: Middleware[] = [];
     const listeners = new Set<(event: CommandEvent) => void>();
     const data = options.data as ChartData | undefined;
@@ -273,16 +275,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
             case "chart-state":
                 return current;
             case "commands":
-                commandList ??= Object.freeze(
-                    [...commands.values()].map((definition) =>
-                        Object.freeze({
-                            name: definition.name,
-                            description: definition.description,
-                            payloadSchema: definition.payloadSchema,
-                            resultSchema: definition.resultSchema,
-                        }),
-                    ),
-                );
+                commandList ??= Object.freeze([...COMMANDS.values()]);
                 return commandList;
             case "series-by":
                 return current.series.find((entry) => entry.id === input.id);
@@ -382,7 +375,12 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         payload: unknown,
         at: string,
     ): Failure | undefined {
-        const issues = validateSchema(definition.payloadSchema, payload, at);
+        let issues = validateSchema(definition.payloadSchema, payload, at);
+        if (issues.length === 0 && definition.payloadIssues) {
+            issues = definition
+                .payloadIssues(payload as Readonly<Record<string, unknown>>)
+                .map((issue) => ({ ...issue, path: `${at}${issue.path}` }));
+        }
         const [first] = issues;
         return first
             ? fail(

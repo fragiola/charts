@@ -3,7 +3,7 @@
 // table below holds, for every command of the catalogue, a payload that applies and payloads
 // that must be answered `invalid_payload`.
 import { describe, expect, it } from "vitest";
-import { COMMANDS } from "../../src/commands/catalogue.ts";
+import { COMMAND_DEFINITIONS } from "../../src/commands/catalogue.ts";
 import type { CommandName } from "../../src/commands/command-types.ts";
 import { createChartData } from "../../src/data/create-chart-data.ts";
 import { createChartModel } from "../../src/model/create-chart-model.ts";
@@ -283,7 +283,9 @@ const NOT_PAYLOADS: readonly unknown[] = [
 
 describe("dispatch: the whole catalogue", () => {
     it("the table covers every command, and nothing else", () => {
-        expect(Object.keys(TABLE).sort()).toEqual([...COMMANDS.keys()].sort());
+        expect(Object.keys(TABLE).sort()).toEqual(
+            [...COMMAND_DEFINITIONS.keys()].sort(),
+        );
     });
 
     for (const [name, row] of Object.entries(TABLE)) {
@@ -296,7 +298,7 @@ describe("dispatch: the whole catalogue", () => {
                     payload: row.valid,
                 });
                 expect(result).toMatchObject({ ok: true });
-                const definition = COMMANDS.get(name as CommandName);
+                const definition = COMMAND_DEFINITIONS.get(name as CommandName);
                 expect(
                     validateSchema(
                         definition?.resultSchema ?? {},
@@ -358,11 +360,11 @@ describe("dispatch: the whole catalogue", () => {
     }
 
     it("a command with no required field runs without a payload; the others say what is missing", () => {
-        for (const [name, definition] of COMMANDS) {
+        for (const [name, definition] of COMMAND_DEFINITIONS) {
             const result = makeModel().dispatch({ command: name });
             const required =
                 (definition.payloadSchema.required ?? []).length > 0 ||
-                definition.payloadSchema.oneOf !== undefined;
+                (definition.payloadIssues?.({}) ?? []).length > 0;
             if (required) {
                 expect(result, name).toMatchObject({
                     ok: false,

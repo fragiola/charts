@@ -1,10 +1,5 @@
 // @fragiola/charts: the renderer-agnostic, framework-free chart core (AGENTS.md rules 1 and 2).
 
-export { axisAdd, axisRemove, axisSet } from "./commands/axis.ts";
-export { batch } from "./commands/batch.ts";
-export { brushClear, brushSet } from "./commands/brush.ts";
-export { COMMANDS } from "./commands/catalogue.ts";
-export { chartSet } from "./commands/chart.ts";
 export type {
     AxisPatch,
     BatchEntry,
@@ -23,45 +18,11 @@ export type {
     ViewportResult,
     ViewportZoomPayload,
 } from "./commands/command-types.ts";
-export type { CommandDefinition } from "./commands/define-command.ts";
-export {
-    focusAcross,
-    focusFirst,
-    focusIn,
-    focusLast,
-    focusNext,
-    focusOut,
-    focusPage,
-    focusPrevious,
-} from "./commands/focus.ts";
-export { pointBlur, pointFocus } from "./commands/point.ts";
-export { pointsShift } from "./commands/points.ts";
+export { COMMANDS } from "./commands/commands.ts";
 export {
     type ChartInteraction,
     restoreCommands,
 } from "./commands/restore-commands.ts";
-export {
-    selectionAdd,
-    selectionClear,
-    selectionSet,
-} from "./commands/selection.ts";
-export {
-    seriesAdd,
-    seriesFocus,
-    seriesHide,
-    seriesMove,
-    seriesRemove,
-    seriesSet,
-    seriesShow,
-    seriesToggle,
-} from "./commands/series.ts";
-export {
-    viewportFit,
-    viewportFollow,
-    viewportPan,
-    viewportReset,
-    viewportZoom,
-} from "./commands/viewport.ts";
 export { cartesianTransform } from "./coord/cartesian-transform.ts";
 export type { CoordinateSystem } from "./coord/coordinate-system.ts";
 export { createCartesian } from "./coord/create-cartesian.ts";
