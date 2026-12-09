@@ -1,6 +1,4 @@
-// The JSON Schemas of the chart document and of the pieces commands reuse. The document stays
-// whole: the fields of every family (exploded slices, the drilled node, pinned nodes, the camera)
-// are described here, while their commands ship with the family's entry.
+// The JSON Schemas of the chart document and of the pieces commands reuse.
 
 export const rangeSchema = {
     type: "array",
@@ -73,32 +71,9 @@ export const seriesSchema = {
     properties: {
         id: { type: "string", minLength: 1 },
         kind: {
-            enum: [
-                "line",
-                "area",
-                "scatter",
-                "bar",
-                "histogram",
-                "box",
-                "violin",
-                "candlestick",
-                "ohlc",
-                "heatmap",
-                "pie",
-                "radar",
-                "gauge",
-                "polar-bar",
-                "treemap",
-                "sunburst",
-                "icicle",
-                "node",
-                "link",
-                "calendar",
-                "region",
-                "geo-point",
-                "scatter-3d",
-                "surface",
-            ],
+            enum: ["line", "area", "scatter", "bar", "layout"],
+            description:
+                'the marks the series draws; "layout" is a series the engine\'s own layout places, without axes',
         },
         xAxisId: {
             type: "string",
@@ -132,42 +107,6 @@ export const seriesSchema = {
     additionalProperties: false,
 } as const;
 
-export const pinnedNodeSchema = {
-    type: "object",
-    description: "a node pinned at a position in the layout's space",
-    properties: {
-        seriesId: { type: "string", minLength: 1 },
-        index: { type: "integer", minimum: 0 },
-        x: { type: "number" },
-        y: { type: "number" },
-    },
-    required: ["seriesId", "index", "x", "y"],
-    additionalProperties: false,
-} as const;
-
-export const cameraSchema = {
-    type: "object",
-    description:
-        "an orbit camera: yaw and pitch in radians, distance from the target, the target point",
-    properties: {
-        yaw: { type: "number" },
-        pitch: { type: "number", minimum: -1.5, maximum: 1.5 },
-        distance: { type: "number", exclusiveMinimum: 0 },
-        target: {
-            type: "array",
-            prefixItems: [
-                { type: "number" },
-                { type: "number" },
-                { type: "number" },
-            ],
-            items: false,
-            minItems: 3,
-        },
-    },
-    required: ["yaw", "pitch", "distance", "target"],
-    additionalProperties: false,
-} as const;
-
 /** The chart document, version 1. */
 export const chartSchema = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -188,10 +127,6 @@ export const chartSchema = {
         brush: { oneOf: [brushSchema, { type: "null" }] },
         selection: { type: "array", items: pointRefSchema },
         focusedPoint: { oneOf: [pointRefSchema, { type: "null" }] },
-        exploded: { type: "array", items: pointRefSchema },
-        drill: { oneOf: [pointRefSchema, { type: "null" }] },
-        pinned: { type: "array", items: pinnedNodeSchema },
-        camera: cameraSchema,
     },
     required: ["version", "axes", "series"],
     additionalProperties: false,

@@ -29,8 +29,6 @@ export type AnnouncedChange =
           readonly selected: boolean;
           /** a layout's mark's other values (`{ share }`, `{ open, high, low, close }`) */
           readonly fields?: { readonly [name: string]: number };
-          /** a hierarchy: the indexes of the point's ancestors, from the top */
-          readonly path?: readonly number[];
       }
     | {
           /** the selection changed */
@@ -64,20 +62,6 @@ export type AnnouncedChange =
           /** the keyboard cleared something: the brush, or the focus */
           readonly kind: "clear";
           readonly what: "brush" | "focus";
-      }
-    | {
-          /** a hierarchy was drilled into a node, or back to the whole tree (`point` null) */
-          readonly kind: "drill";
-          readonly point: PointRef | null;
-          /** the node's ancestors' indexes, from the top */
-          readonly path: readonly number[];
-      }
-    | {
-          /** the keyboard turned, moved or zoomed the 3D camera */
-          readonly kind: "camera";
-          readonly yaw: number;
-          readonly pitch: number;
-          readonly distance: number;
       };
 
 /** What a stream did to one series since the last data announcement. */

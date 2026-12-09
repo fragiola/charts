@@ -67,7 +67,7 @@ describe("ChartMarksCanvas and Chart.Marks hovered", () => {
                     version: 1,
                     axes: [],
                     // a kind that names no axes: the layout places the series
-                    series: [{ id: "share", kind: "calendar" }],
+                    series: [{ id: "share", kind: "layout" }],
                 }}
                 data={data}
                 host={fakeHost()}

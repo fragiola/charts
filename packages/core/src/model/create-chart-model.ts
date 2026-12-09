@@ -13,7 +13,6 @@ import type {
 } from "../commands/command-types.ts";
 import {
     type Applied,
-    type CommandDefinition,
     type Failure,
     fail,
     type ReduceContext,
@@ -34,8 +33,6 @@ import type {
 import type {
     ChartDocument,
     ChartState,
-    PinnedNode,
-    PointRef,
     SeriesDescriptor,
 } from "./chart-types.ts";
 import { loadDocument } from "./load-document.ts";
@@ -98,11 +95,6 @@ export interface ChartModelOptions {
         axisId: string,
         state: ChartState,
     ) => Range | undefined;
-    /**
-     * The commands a family adds (its entry exports them: `POLAR_COMMANDS`, ...). A command no
-     * installed family adds answers `unknown_command`.
-     */
-    readonly commands?: readonly CommandDefinition[];
 }
 
 export interface ChartModel {
@@ -143,9 +135,7 @@ const envelopeSchema = {
     additionalProperties: false,
 } as const;
 
-const EMPTY_POINTS: readonly PointRef[] = Object.freeze([]);
 const EMPTY_IDS: readonly string[] = Object.freeze([]);
-const EMPTY_PINNED: readonly PinnedNode[] = Object.freeze([]);
 
 /** The state as a document: a copy, without the empty axis ids of a layout's series. */
 function documentOf(state: ChartState): ChartDocument {
@@ -171,15 +161,7 @@ export function createChartModel(
     options: ChartModelOptions = {},
 ): ChartModel {
     let state = loadDocument(json, options.createId ?? counterIds());
-    const commands: ReadonlyMap<string, CommandDefinition> = options.commands
-        ?.length
-        ? new Map([
-              ...COMMANDS,
-              ...options.commands.map(
-                  (definition) => [definition.name, definition] as const,
-              ),
-          ])
-        : COMMANDS;
+    const commands = COMMANDS;
     const middlewares: Middleware[] = [];
     const listeners = new Set<(event: CommandEvent) => void>();
     const extentOf = (axisId: string, current: ChartState): Range | undefined =>
@@ -237,14 +219,6 @@ export function createChartModel(
                 return current.selection;
             case "focused-point":
                 return current.focusedPoint;
-            case "exploded":
-                return current.exploded ?? EMPTY_POINTS;
-            case "drill":
-                return current.drill ?? null;
-            case "pinned":
-                return current.pinned ?? EMPTY_PINNED;
-            case "camera":
-                return current.camera ?? null;
             default:
                 return undefined;
         }
@@ -259,18 +233,6 @@ export function createChartModel(
                 );
             case "point-selected":
                 return current.selection.some(
-                    (point) =>
-                        point.seriesId === input.seriesId &&
-                        point.index === input.index,
-                );
-            case "slice-exploded":
-                return (current.exploded ?? EMPTY_POINTS).some(
-                    (point) =>
-                        point.seriesId === input.seriesId &&
-                        point.index === input.index,
-                );
-            case "node-pinned":
-                return (current.pinned ?? EMPTY_PINNED).some(
                     (point) =>
                         point.seriesId === input.seriesId &&
                         point.index === input.index,

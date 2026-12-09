@@ -40,11 +40,7 @@ export interface ChartRootState {
 interface ChartRootOwnProps {
     /** the chart's document (`version: 1`), read once; or pass `model` */
     document?: ChartDocument;
-    /**
-     * a model the app created (to share it, add middleware, or keep it across remounts). With a
-     * `layout`, create it with the layout's commands (`createChartModel(document, { commands:
-     * layout.commands })`): the root installs them only in a model it creates itself.
-     */
+    /** a model the app created (to share it, add middleware, or keep it across remounts) */
     model?: ChartModel;
     // `document`, `model`, `data`, `host`, `zoomAxisId` and `layout` are read on mount only (remount with
     // a `key` to swap them); the data store's own `set` is how data changes.
@@ -182,7 +178,6 @@ export function ChartRoot(props: ChartRootProps): React.ReactElement {
                 extentOf: (axisId, state) =>
                     layout?.extent?.(axisId, state, data) ??
                     ofData(axisId, state),
-                ...(layout?.commands ? { commands: layout.commands } : {}),
             });
         const engine: ChartEngine = createChartEngine({
             model,

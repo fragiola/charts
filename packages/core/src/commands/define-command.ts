@@ -38,7 +38,7 @@ export interface CommandDefinition<C extends CommandName = CommandName> {
     readonly description: string;
     readonly payloadSchema: JsonSchema;
     readonly resultSchema: JsonSchema;
-    // a method, so a family's definition of one command is a `CommandDefinition` of any
+    // a method, so the definition of one command is a `CommandDefinition` of any
     reduce(
         state: ChartState,
         payload: PayloadOf<C>,

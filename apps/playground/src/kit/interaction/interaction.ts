@@ -1,10 +1,8 @@
 // The interaction state an app saves, shares or rewinds (the viewport, the brush, the selection,
-// the hidden series, a 3D scene's or a globe's camera) and the commands that bring a model back
-// to it. Used by the undo stack and
+// the hidden series) and the commands that bring a model back to it. Used by the undo stack and
 // the URL state: both restore through commands, never by writing state.
 import type {
     Brush,
-    Camera,
     ChartState,
     CommandEnvelope,
     PointRef,
@@ -17,8 +15,6 @@ export interface Interaction {
     readonly brush?: Brush | null;
     readonly selection?: readonly PointRef[];
     readonly hidden?: readonly string[];
-    /** the orbit camera; null: the scene's home view */
-    readonly camera?: Camera | null;
 }
 
 const sameRange = (
@@ -77,20 +73,6 @@ function commandsTo(state: ChartState, target: Interaction): CommandEnvelope[] {
             }
         }
     }
-    if (target.camera !== undefined) {
-        const now = state.camera;
-        if (target.camera === null) {
-            if (now) commands.push({ command: "camera.reset", payload: {} });
-        } else if (
-            !now ||
-            now.yaw !== target.camera.yaw ||
-            now.pitch !== target.camera.pitch ||
-            now.distance !== target.camera.distance ||
-            now.target.some((value, i) => value !== target.camera?.target[i])
-        ) {
-            commands.push({ command: "camera.set", payload: target.camera });
-        }
-    }
     if (target.selection && !samePoints(state.selection, target.selection)) {
         commands.push({
             command: "selection.set",
@@ -101,12 +83,11 @@ function commandsTo(state: ChartState, target: Interaction): CommandEnvelope[] {
 }
 
 export const interaction = {
-    /** the viewport, brush, selection and camera of a state (what undo rewinds) */
+    /** the viewport, brush and selection of a state (what undo rewinds) */
     of: (state: ChartState): Interaction => ({
         viewport: state.viewport,
         brush: state.brush,
         selection: state.selection,
-        camera: state.camera ?? null,
     }),
     /** the ids of the hidden series */
     hiddenOf: (state: ChartState): string[] =>

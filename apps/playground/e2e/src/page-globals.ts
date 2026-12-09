@@ -55,16 +55,10 @@ export interface ExposedModel {
         options?: { transient?: boolean },
     ): { ok: boolean; error?: { code: string } };
     get(key: "viewport"): Readonly<Record<string, readonly [number, number]>>;
-    /** the whole state: a 3D scene's or a globe's camera (Q8) */
+    /** the whole state */
     get(key: "chart-state"): {
-        readonly camera?: {
-            readonly yaw: number;
-            readonly pitch: number;
-            readonly distance: number;
-        };
         readonly selection: readonly unknown[];
     };
-    get(key: "pinned"): readonly unknown[];
     use(
         middleware: (context: unknown, next: () => unknown) => unknown,
     ): () => void;

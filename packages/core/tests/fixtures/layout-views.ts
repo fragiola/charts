@@ -31,9 +31,9 @@ export function testChart(
         version: 1,
         axes: [],
         // a kind that names no axes: the layout places the series (decision 41)
-        series: Object.keys(series).map((id) => ({ id, kind: "calendar" })),
+        series: Object.keys(series).map((id) => ({ id, kind: "layout" })),
     };
-    const model = createChartModel(document, { commands: layout.commands });
+    const model = createChartModel(document);
     const fake = createFakeHost();
     const engine = createChartEngine({ model, data, host: fake.host, layout });
     const element = fakeElement();

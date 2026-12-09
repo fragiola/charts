@@ -1,6 +1,6 @@
 // Undo, redo and (optionally) the URL for the chart around it, from the app kit (kit/undo,
-// kit/url-state): a map's viewport and a globe's or a 3D scene's camera are model state, so the
-// same kit rewinds and shares them. Ctrl+Z and Ctrl+Shift+Z while the chart has the focus.
+// kit/url-state): the viewport, the brush and the selection are model state, so the kit rewinds
+// and shares them. Ctrl+Z and Ctrl+Shift+Z while the chart has the focus.
 import { type CommandError, useChart } from "@fragiola/charts-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { interaction } from "./interaction/interaction.ts";

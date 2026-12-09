@@ -41,7 +41,7 @@ export function loadDocument(
     const series: SeriesDescriptor[] = input.series.map((entry) => ({
         id: entry.id ?? createId("series"),
         kind: entry.kind,
-        // a layout's series names no axes: empty ids (decision 41)
+        // a layout's series names no axes: empty ids
         xAxisId: entry.xAxisId ?? "",
         yAxisId: entry.yAxisId ?? "",
         hidden: entry.hidden ?? false,
@@ -73,10 +73,5 @@ export function loadDocument(
         brush: input.brush ?? null,
         selection: input.selection ?? [],
         focusedPoint: input.focusedPoint ?? null,
-        // the families' fields are present only when the document has them
-        ...(input.exploded ? { exploded: input.exploded } : {}),
-        ...(input.drill !== undefined ? { drill: input.drill } : {}),
-        ...(input.pinned ? { pinned: input.pinned } : {}),
-        ...(input.camera ? { camera: input.camera } : {}),
     });
 }

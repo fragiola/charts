@@ -247,12 +247,9 @@ export type {
 export type {
     AxisDescriptor,
     Brush,
-    Camera,
     CartesianSeriesKind,
     ChartDocument,
     ChartState,
-    LayoutSeriesKind,
-    PinnedNode,
     PointRef,
     ScaleKind,
     SeriesDescriptor,
@@ -272,7 +269,6 @@ export {
 export {
     CARTESIAN_SERIES_KINDS,
     isCartesianKind,
-    LAYOUT_SERIES_KINDS,
 } from "./model/series-kinds.ts";
 export { ChartValidationError, validateChart } from "./model/validate-chart.ts";
 export {
@@ -306,10 +302,8 @@ export { widenDomain } from "./scale/widen-domain.ts";
 export {
     axisSchema,
     brushSchema,
-    cameraSchema,
     chartSchema,
     followSchema,
-    pinnedNodeSchema,
     pointRefSchema,
     rangeSchema,
     seriesSchema,
