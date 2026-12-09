@@ -1,0 +1,9 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "jsx": "preserve",
+        "types": [],
+        "stripInternal": true
+    },
+    "include": ["src", "tests", "tests/**/*.vue", "*.config.ts"]
+}

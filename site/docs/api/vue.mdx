@@ -1,0 +1,226 @@
+---
+title: Vue
+description: "@fragiola/charts-vue: the same Chart.* parts and the same lower layer as the React package, written the Vue way: scoped slots, v-model, events and composables."
+---
+
+`@fragiola/charts-vue` renders every part of the SVG layer with the same contract as
+`@fragiola/charts-react`: the same `Chart.*` names, the same elements, the same `data-*`
+attributes, the same state, keyboard and ARIA. The rules (what the root makes, where a tick label
+goes, what a brush handle's slider ends are) live in the core and both adapters call them
+([the rules every adapter shares](/docs/api/engine#the-rules-every-adapter-shares)); the adapter
+renders and wires. The core is re-exported, so an app installs one package.
+
+```sh
+pnpm add @fragiola/charts-vue vue
+```
+
+```vue title="sales-chart.vue"
+<script setup lang="ts">
+import { Chart, type SeriesSpec } from "@fragiola/charts-vue";
+
+const rows = [
+    { month: "Jan", revenue: 120 },
+    { month: "Feb", revenue: 180 },
+];
+const series: SeriesSpec[] = [{ kind: "line", x: "month", y: "revenue" }];
+</script>
+
+<template>
+    <Chart.Root :rows="rows" :series="series" :aspect="2">
+        <Chart.Plot aria-label="Revenue per month">
+            <Chart.Gridlines axis-id="y" />
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.Crosshair />
+        </Chart.Plot>
+        <Chart.Tooltip />
+        <Chart.Legend />
+    </Chart.Root>
+</template>
+```
+
+Every page of this reference describes a part's props, state and attributes; this page says how
+each one is written in Vue. What is not listed here is the same in both adapters.
+
+## The contract in Vue
+
+| React | Vue |
+| --- | --- |
+| `Chart.Root`, `Chart.Plot`, ... | the same names, as the components of the `Chart` object (`import { Chart } from "@fragiola/charts-vue"`) |
+| `render` prop (an element or a function) | the `as` prop (a tag or a component), or the `#render` scoped slot: `{ props, state, children }`, bind `v-bind="props"` on your element and render `<component :is="children" />` inside it |
+| `className`, `style` (a value or a function of the state) | plain `class` and `style`, merged under the part's structural style (the structural keys win); the state is on the `data-*` attributes, which a selector reads |
+| `itemClassName` of `Chart.Series`, `lineClassName` of `Chart.Gridlines` | `item-class`, `line-class`: plain values |
+| `ref` | a template ref: the part's element (or, on a component, its root element) |
+| `onClick` and the other handlers | `@click` and the other listeners, composed after the part's own: a legend item's toggle has run when yours runs |
+| a children function | the default scoped slot, its scope named: see the parts below |
+| controlled `viewport` with `onViewportChange` | `v-model:viewport`, or `:viewport` with `@update:viewport`; `@viewport-change` also gets the command event |
+| `onIssues` | `@issues` |
+| hooks | composables, called in `setup`: they return computed refs (`.value`), or `{ state, props }` of computed refs |
+| `useChartRef().current` | `useChartRef().value` |
+| `<Chart.Root<Types>>` | `typedChart<Types>()`: a template cannot pass type arguments |
+
+An attribute bound to `undefined` is not given, as in React: `:role="undefined"` leaves the
+plot's own `group`. A boolean prop (`focusable`, `reversed`, `selected`, `hovered`, `snap`) takes
+a bare attribute as `true`.
+
+## The parts and their slots
+
+| part | renders | default slot |
+| --- | --- | --- |
+| `Chart.Root` | a `div` | the chart |
+| `Chart.Plot` | the `svg` | the SVG parts |
+| `Chart.Layer` | a `g` | the app's SVG, clipped to the plot |
+| `Chart.Series` | a `g` per visible series | `{ series }`, per series; without it, the bare part of its kind |
+| `Chart.Line`, `Chart.Area` | a `path` | none |
+| `Chart.Bars` | one `Chart.Bar` per bar | `{ bar }`, per bar |
+| `Chart.Bar` | a `path` | none |
+| `Chart.Points` | one `Chart.Point` per point | `{ point }`, per point |
+| `Chart.Point` | a `circle`, or a `path` with a `shape` | none |
+| `Chart.SelectedPoints` | a `g` | `{ point }`, per selected point |
+| `Chart.Marks` | a `g` | `{ mark }`, per mark |
+| `Chart.Mark` | a `path` | none |
+| `Chart.Guides` | a `g` | `{ guide }`, per guide |
+| `Chart.Guide` | a `path` | none |
+| `Chart.Axis` | a `g` | the axis' parts; without it, a line and the default ticks |
+| `Chart.AxisLine` | a `line` | none |
+| `Chart.AxisTicks` | no element | `{ tick, axis }`, per tick |
+| `Chart.AxisTick` | a `g` | the tick's mark and label |
+| `Chart.AxisTickMark` | a `line` | none |
+| `Chart.AxisTickLabel` | a `text` | the app's label, instead of `lines` |
+| `Chart.Gridlines` | a `g` of `line` | none |
+| `Chart.Crosshair` | a `g`, while hovering | its state (`{ hover, plot, targeted, points }`) |
+| `Chart.CrosshairLine` | a `line` | none |
+| `Chart.CrosshairMarker` | a `circle` | none |
+| `Chart.FocusIndicator` | a `circle` or a `rect` | none |
+| `Chart.Tooltip` | a `div`, while hovering | its state (`{ target, points, side, ... }`) |
+| `Chart.Legend` | a `div` | `{ series }`, per series |
+| `Chart.LegendItem` | a `button` | its state: the app's label |
+| `Chart.Brush` | a `rect` | none |
+| `Chart.BrushHandle` | a `rect` | none |
+| `Chart.Empty` | a `div`, while empty | its state (`{ plot }`) |
+| `Chart.LiveRegion` | a `div` | none |
+
+A collection part calls its slot once per entity, in a component of its own: an entity the core
+keeps (the same series view, tick or mark) is not rendered again. A template's slot that reads
+only its scope and reactive state is stable, so a hover or a zoom renders only what changed.
+
+```vue
+<Chart.Series v-slot="{ series }">
+    <Chart.Line v-if="series.kind === 'line'" class="line" />
+    <Chart.Points v-else v-slot="{ point }">
+        <Chart.Point :point="point" shape="diamond" r="5" />
+    </Chart.Points>
+</Chart.Series>
+```
+
+## The root's events
+
+| event | payload | when |
+| --- | --- | --- |
+| `update:viewport` | the viewport | every commit that changes it (`v-model:viewport`) |
+| `viewport-change` | the viewport, the command event | the same |
+| `update:hidden-series` | the hidden series' ids | every commit that shows or hides a series (`v-model:hidden-series`) |
+| `hidden-series-change` | the ids, the command event | the same |
+| `update:selection` | the selection | every commit that changes it (`v-model:selection`) |
+| `selection-change` | the selection, the command event | the same |
+| `update:brush` | the brush, or `null` | every commit that changes it (`v-model:brush`) |
+| `brush-change` | the brush, the command event | the same |
+| `update:focused-point` | the focused point, or `null` | every commit that moves it (`v-model:focused-point`) |
+| `focused-point-change` | the point, the command event | the same |
+| `focus-change` | the keyboard's focus, the command event | every commit that moves it, at any level |
+| `commit` | the command event | every commit |
+| `issues` | the rows' issues | the issues change (an empty list when they are gone) |
+
+The `default-*` props (`default-viewport`, `default-hidden-series`, `default-selection`,
+`default-brush`) seed a model the root creates, as in React. A controlled value is applied once
+the root is mounted, then whenever it changes; the same value in a new object runs no command.
+
+## Composables
+
+The hooks of [the lower layer](/docs/api/hooks), the Vue way: each is called in `setup`, reads the
+slice it returns and nothing else, and returns computed refs. An argument (an axis id, a series
+id) may be a value, a ref or a getter.
+
+| composable | returns |
+| --- | --- |
+| `useChart()` | the model, the engine and the data, read when used: another model is followed |
+| `useChartSelector(select, options?)` | a computed of the selected slice; outside the root, with `{ chart }` |
+| `useChartRef()` | a chart ref: `chart.value` is the chart, or `null` |
+| `useChartView()` | a computed of the whole view |
+| `useChartAxis(axisId, edge?)` | `{ state, props }` |
+| `useChartSeries(series?)` | `{ state, props }` |
+| `useChartLegendItem(seriesId)` | `{ state, props }`: `v-bind="props"` on the app's own control |
+| `useChartHover()` | a computed of the hover |
+| `useChartHoverPoints()` | a computed of the points at the hover's place |
+| `useChartBrush()` | a computed of the brush as drawn |
+| `useChartGesture()` | a computed of the gesture under way |
+| `useChartEmpty()` | a computed: whether the chart has no data |
+| `useChartSummary()` | a computed of the summary |
+| `useChartLayout()` | a computed of the layout's view |
+| `useChartFormat()` | a computed of the root's `format` |
+
+```vue
+<script setup lang="ts">
+import { Chart, type ChartState, useChartRef, useChartSelector } from "@fragiola/charts-vue";
+
+const chart = useChartRef();
+const zoomed = useChartSelector(
+    (state: ChartState) => Object.keys(state.viewport).length > 0,
+    { chart },
+);
+</script>
+
+<template>
+    <button :disabled="!zoomed" @click="chart.value?.model.run('viewport.reset', {})">Reset</button>
+    <Chart.Root :document="document" :data="data" :chart-ref="chart">...</Chart.Root>
+</template>
+```
+
+`chart-ref` also takes a function, called with the chart and then with `null`.
+
+## Typed ids
+
+`typedChart<Types>()` returns the same components with the registry bound: every `series-id`,
+`axis-id`, `v-model`, event and slot scope is typed, and a typo is a compile error under
+`vue-tsc`. The composables take the registry as a type argument (`useChartRef<Types>()`).
+
+```ts
+import { typedChart } from "@fragiola/charts-vue";
+
+type Types = { seriesId: "revenue" | "cost"; axisId: "time" | "amount" };
+export const Chart = typedChart<Types>();
+```
+
+## The Vue package's own types
+
+The props and state types are the React package's names (`ChartLineProps`, `ChartBarState`,
+...), with Vue's own props. These are the Vue package's own:
+
+| type | what it is |
+| --- | --- |
+| `ChartComponent` | a part's type: its props, its slots and its events |
+| `NoEmits` | the events of a part that emits none: every listener it takes is a fallthrough attribute |
+| `TypedChart` | the parts with the registry bound (`typedChart`) |
+| `PrimitiveProps` | what every part takes besides its own props: `as` |
+| `AsProp` | a tag or a component |
+| `RenderSlot` | the `#render` slot every part takes |
+| `RenderSlotProps` | its scope: `props`, `state`, `children` |
+| `SlotFunction` | a scoped slot: its scope, the nodes it renders |
+| `ChartRootEmits` | the root's events, above |
+| `ChartRootSlots` | the root's slots |
+
+Each part's slots are a type of their own, named after it: `ChartAreaSlots`, `ChartAxisSlots`,
+`ChartAxisLineSlots`, `ChartAxisTickSlots`, `ChartAxisTickLabelSlots`, `ChartAxisTickMarkSlots`,
+`ChartAxisTicksSlots`, `ChartBarSlots`, `ChartBarsSlots`, `ChartBrushSlots`,
+`ChartBrushHandleSlots`, `ChartCrosshairSlots`, `ChartCrosshairLineSlots`,
+`ChartCrosshairMarkerSlots`, `ChartEmptySlots`, `ChartFocusIndicatorSlots`, `ChartGridlinesSlots`,
+`ChartGuideSlots`, `ChartGuidesSlots`, `ChartLayerSlots`, `ChartLegendSlots`,
+`ChartLegendItemSlots`, `ChartLineSlots`, `ChartLiveRegionSlots`, `ChartMarkSlots`,
+`ChartMarksSlots`, `ChartPlotSlots`, `ChartPointSlots`, `ChartPointsSlots`,
+`ChartSelectedPointsSlots`, `ChartSeriesSlots`, `ChartTooltipSlots`.
+
+## What comes next
+
+The painter entries (`/canvas`, `/webgl`, `/worker`), the `/format` entry and the data table are
+the React package's today; their Vue forms come next.

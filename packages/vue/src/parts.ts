@@ -1,0 +1,35 @@
+// The `Chart.*` namespace: `import { Chart } from "@fragiola/charts-vue"` (packages/react's
+// parts.ts, the same names).
+export { ChartArea as Area } from "./components/chart-area.ts";
+export { ChartAxis as Axis } from "./components/chart-axis.ts";
+export { ChartAxisLine as AxisLine } from "./components/chart-axis-line.ts";
+export { ChartAxisTick as AxisTick } from "./components/chart-axis-tick.ts";
+export { ChartAxisTickLabel as AxisTickLabel } from "./components/chart-axis-tick-label.ts";
+export { ChartAxisTickMark as AxisTickMark } from "./components/chart-axis-tick-mark.ts";
+export { ChartAxisTicks as AxisTicks } from "./components/chart-axis-ticks.ts";
+export { ChartBar as Bar } from "./components/chart-bar.ts";
+export { ChartBars as Bars } from "./components/chart-bars.ts";
+export { ChartBrush as Brush } from "./components/chart-brush.ts";
+export { ChartBrushHandle as BrushHandle } from "./components/chart-brush-handle.ts";
+export { ChartCrosshair as Crosshair } from "./components/chart-crosshair.ts";
+export { ChartCrosshairLine as CrosshairLine } from "./components/chart-crosshair-line.ts";
+export { ChartCrosshairMarker as CrosshairMarker } from "./components/chart-crosshair-marker.ts";
+export { ChartEmpty as Empty } from "./components/chart-empty.ts";
+export { ChartFocusIndicator as FocusIndicator } from "./components/chart-focus-indicator.ts";
+export { ChartGridlines as Gridlines } from "./components/chart-gridlines.ts";
+export { ChartGuide as Guide } from "./components/chart-guide.ts";
+export { ChartGuides as Guides } from "./components/chart-guides.ts";
+export { ChartLayer as Layer } from "./components/chart-layer.ts";
+export { ChartLegend as Legend } from "./components/chart-legend.ts";
+export { ChartLegendItem as LegendItem } from "./components/chart-legend-item.ts";
+export { ChartLine as Line } from "./components/chart-line.ts";
+export { ChartLiveRegion as LiveRegion } from "./components/chart-live-region.ts";
+export { ChartMark as Mark } from "./components/chart-mark.ts";
+export { ChartMarks as Marks } from "./components/chart-marks.ts";
+export { ChartPlot as Plot } from "./components/chart-plot.ts";
+export { ChartPoint as Point } from "./components/chart-point.ts";
+export { ChartPoints as Points } from "./components/chart-points.ts";
+export { ChartRoot as Root } from "./components/chart-root.ts";
+export { ChartSelectedPoints as SelectedPoints } from "./components/chart-selected-points.ts";
+export { ChartSeries as Series } from "./components/chart-series.ts";
+export { ChartTooltip as Tooltip } from "./components/chart-tooltip.ts";

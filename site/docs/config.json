@@ -208,6 +208,10 @@
                 {
                     "label": "Hooks",
                     "path": "api/hooks"
+                },
+                {
+                    "label": "Vue",
+                    "path": "api/vue"
                 }
             ]
         },
