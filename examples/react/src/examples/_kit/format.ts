@@ -19,6 +19,7 @@ const TICKS: Record<TimeInterval["unit"], Intl.DateTimeFormat> = {
     minute: tick({ hour: "2-digit", minute: "2-digit" }),
     hour: tick({ day: "numeric", hour: "2-digit" }),
     day: tick({ month: "short", day: "numeric" }),
+    week: tick({ month: "short", day: "numeric" }),
     month: tick({ month: "short" }),
     year: tick({ year: "numeric" }),
 };
