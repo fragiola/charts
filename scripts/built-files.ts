@@ -16,7 +16,7 @@ export function chunksOf(source: string): string[] {
 
 /**
  * The sibling entries an ng-packagr bundle imports by the package's own name
- * (`@fragiola/pivot-table-angular/internal` is `fragiola-pivot-table-angular-internal.mjs`
+ * (`an adapter's internal entry` is `fragiola-pivot-table-angular-internal.mjs`
  * beside it): an Angular package's entry shares code with another entry only through its public
  * API, so what it pays includes that entry. A name with no such file (the core's) is not one.
  */
