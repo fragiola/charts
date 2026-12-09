@@ -883,6 +883,9 @@ export function createCanvasPainter(
     const storeOf = (view: ChartView): BackingStore =>
         backingStore(view.width, view.height, host.pixelRatio(), device);
     let previewedSince = false;
+    /** when the last frame with a preview ended, and what the last exact frame took */
+    let restedAt = 0;
+    let exactMs = 0;
     let refineFrame: number | undefined;
 
     const readTokens = (seriesIds: readonly string[]) => {
@@ -976,15 +979,29 @@ export function createCanvasPainter(
     const scheduleRefine = () => {
         refineFrame ??= host.requestFrame(onRefine);
     };
-    /** Paints exactly once a whole frame passed with no preview (the gesture rests or ended). */
+    /**
+     * Paints exactly once a whole frame passed with no preview (the gesture rests or ended). While
+     * the gesture is still under way, the rest must also have lasted as long as the last exact
+     * frame took: on a slow page a step can come a frame late, and an exact frame longer than the
+     * rest it answers holds the next steps back, which then look like another rest (a pan of
+     * 10 M points at 4× CPU spent four of its five seconds in such repaints).
+     */
     const onRefine = () => {
         refineFrame = undefined;
         if (previewedSince) {
             previewedSince = false;
+            restedAt = host.now();
             scheduleRefine();
             return;
         }
         if (stats.previewing) {
+            if (
+                (engine.is("zooming") || engine.is("panning")) &&
+                host.now() - restedAt < exactMs
+            ) {
+                scheduleRefine();
+                return;
+            }
             force += 1;
             paintIfChanged(true, true);
         }
@@ -1743,9 +1760,10 @@ export function createCanvasPainter(
         }
         // the steps' indexes start preparing in idle time after an exact frame
         if (dense) steps.get(dense);
+        exactMs = host.now() - started;
         stats = {
             ...stats,
-            paintMs: host.now() - started,
+            paintMs: exactMs,
             rasterPoints: rastered.points,
             densityCells: rastered.densityCells,
             paints: stats.paints + 1,

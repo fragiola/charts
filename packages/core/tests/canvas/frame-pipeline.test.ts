@@ -95,6 +95,50 @@ describe("the zoom preview (transform, then refine)", () => {
         expect(canvasHost.surfaces[0]?.named("drawImage")).toHaveLength(2);
     });
 
+    it("waits, during a gesture, for a rest as long as the exact frame takes", () => {
+        const { model, data } = createFixture();
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        const element = fakeElement();
+        engine.adapter.attach(element);
+        const canvasHost = previewHost({ ...STYLE });
+        // a clock the test moves; while `step` is set every reading moves it (a slow paint)
+        const clock = { time: 0, step: 20 };
+        const canvas = fakeCanvas();
+        const painter = createCanvasPainter({
+            engine,
+            model,
+            canvas: canvas.canvas,
+            host: {
+                ...canvasHost.host,
+                now: () => {
+                    clock.time += clock.step;
+                    return clock.time;
+                },
+            },
+        });
+        const exactMs = painter.get("paint-stats").paintMs;
+        expect(exactMs).toBeGreaterThanOrEqual(20);
+        clock.step = 0;
+        element.dispatchEvent(input("wheel", { clientX: 500, deltaY: -20 }));
+        fake.frame();
+        expect(painter.get("paint-stats").previewing).toBe(true);
+        canvas.clear();
+        // the frame after the step: the rest starts
+        canvasHost.frame();
+        // a frame with no step, sooner than an exact frame takes: a late step, not a rest
+        clock.time += exactMs / 2;
+        canvasHost.frame();
+        expect(painter.get("paint-stats").previewing).toBe(true);
+        expect(canvas.named("stroke")).toHaveLength(0);
+        // the rest lasted as long as the repaint: painted exactly
+        clock.time += exactMs / 2;
+        canvasHost.frame();
+        expect(painter.get("paint-stats").previewing).toBe(false);
+        expect(canvas.named("stroke").length).toBeGreaterThan(0);
+    });
+
     it("keeps previewing while the steps keep coming, until the drift is too large", () => {
         const { canvas, painter, wheel, canvasHost } = lines();
         // each step 3 % closer: the eighth passes ×1.25 from the exact frame
