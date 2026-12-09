@@ -176,6 +176,8 @@ describe("points.shift", () => {
         });
         model.run("points.shift", { seriesId: "a", by: -21 });
         expect(model.get("focused-point")).toBeNull();
+        // the focus goes up to the point's series: the walk goes on from there
+        expect(model.get("focus")).toEqual({ level: "series", seriesId: "a" });
         const state = model.get("chart-state");
         // nothing of the series to move: the same state
         model.run("points.shift", { seriesId: "c", by: -5 });

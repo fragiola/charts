@@ -346,6 +346,7 @@ describe("the points the app holds, when the head is dropped", () => {
             y: new Float64Array(450),
         });
         expect(model.get("focused-point")).toBeNull();
+        expect(model.get("focus")).toEqual({ level: "series", seriesId: "a" });
         expect(model.get("selection")).toEqual([
             { seriesId: "a", index: 50 },
             { seriesId: "b", index: 600 },

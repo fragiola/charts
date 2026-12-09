@@ -2328,7 +2328,7 @@
     },
     {
         "name": "points.shift",
-        "description": "Move every reference to a series' points (the focused point, the selection, the point the focus returns to) by a number of indexes, after the series' data moved under them: `by: -100` when its 100 oldest points were dropped. A reference that falls before the first point is let go (the focus is cleared, the point leaves the selection). The engine runs it when a data store drops a series' head; an app that replaces a series' data itself runs it with what it knows.",
+        "description": "Move every reference to a series' points (the focused point, the selection, the point the focus returns to) by a number of indexes, after the series' data moved under them: `by: -100` when its 100 oldest points were dropped. A reference that falls before the first point is let go (the focus goes up to the point's series, the point leaves the selection). The engine runs it when a data store drops a series' head; an app that replaces a series' data itself runs it with what it knows.",
         "payloadSchema": {
             "type": "object",
             "properties": {

@@ -20,7 +20,7 @@ Changed:
 - Space adds the focused point to the selection; Shift+Enter and Shift+Space are no longer bound.
 - Escape clears the brush, then goes up one level at a time (point, series, chart); it left the points at once.
 - Navigation keys need the model to know the data: pass `data` to `createChartModel` (the React root does). Without it the moves are refused.
-- `point.blur` and a removed or hidden focused series leave the focus on the chart; a focused point outside the view pans the axis in the command's own commit (it was a second commit from the engine).
+- `point.blur` and a removed or hidden focused series leave the focus on the chart; a focused point dropped from a streamed series' head (`points.shift`) leaves it on its series; a focused point outside the view pans the axis in the command's own commit (it was a second commit from the engine).
 - `Chart.FocusIndicator`'s state is a union by `level`, and it renders a `rect` at the series level.
 - A brush handle's `aria-valuemin` and `aria-valuemax` are the axis' whole extent (they were the shown range, so `aria-valuenow` could fall outside them).
 - `Chart.Legend` has `role="group"` unless you pass another.
