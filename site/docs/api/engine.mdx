@@ -166,7 +166,7 @@ action or a wrong payload does not compile, and at run time it is answered, neve
 | --- | --- | --- |
 | `"measure"` | `Size` | sets the size of the measured element, in its pixels. `attach` runs it from the host's size observation; run it yourself for a chart with no element. A size that changed emits `"view"` |
 | `"hover-at"` | `{ x, y }` | hovers a pixel of the measured element, as a pointer there would: the hover and its target are computed again |
-| `"hover-at-value"` | `{ values: HoverValues }` | hovers a place given in values, one per axis id (the first x axis and the first y axis named count): the crosshair of another chart, whatever each chart's size and zoom. A dimension with no value is taken at the plot's middle; a place outside the plot clears the hover. See [Synced charts](/docs/guides/synced-charts) |
+| `"hover-at-value"` | `{ values: HoverValues }` | hovers a place given in values, one per axis id (the first x axis and the first y axis named count): the crosshair of another chart, whatever each chart's size and zoom. A dimension with no value is taken at the plot's middle; a place outside the plot clears the hover. The values are kept: after a zoom, a resize or new data the hover is placed from them again, until `"hover-at"`, `"clear-hover"` or the pointer moves it. See [Synced charts](/docs/guides/synced-charts) |
 | `"clear-hover"` | none | clears the hover |
 | `"key"` | `KeyPress` | a key press on the plot, as the keyboard would send it (`KeyboardEvent.key`): runs the keymap's entry for it, with the commit's meta `KEYBOARD_META` |
 

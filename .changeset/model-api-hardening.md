@@ -12,3 +12,4 @@ The model API holds every promise it makes (Issue #33).
 - `point.focus` refuses an index past the series' data (`refused`, path `/index`) when the model has a data store.
 - `axis.set` with a smaller `extent`, fewer `categories` or a wider `minSpan` holds the axis' zoom to its rules at once: moved inside the extent, widened to the minimum span around its middle, kept at the end while the axis follows, reset when it covers the whole extent.
 - `ChartInteraction` has `follow` (the zoomed axes that follow their extent's end), and `restoreCommands` restores it with `viewport.follow` after the zooms.
+- `hover-at-value` keeps its values: after a zoom, a resize or new data, the hover is placed from them again (it rested on a pixel), until `hover-at`, `clear-hover` or the pointer moves it.

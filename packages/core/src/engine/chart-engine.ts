@@ -366,6 +366,11 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
     let hover: Hover | null = null;
     /** the pointer over the element, in its pixels (kept to recompute the hover after a change) */
     let pointer: { x: number; y: number } | null = null;
+    /**
+     * the values `hover-at-value` hovered: the resting pointer's pixel is found from them again
+     * after every change of the view (a zoom, a resize, new data)
+     */
+    let pointerValues: HoverValues | null = null;
     let drag: Drag | null = null;
     const touches = new Map<number, { x: number; y: number }>();
     let pinchDistance = 0;
@@ -449,8 +454,9 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             }
             stopWarming = undefined;
             // the pointer may be resting on the plot: it gets its target now
-            if (pointer && !drag && !zooming) {
-                hover = hoverOf(pointer.x, pointer.y);
+            const at = resting();
+            if (at && !drag && !zooming) {
+                hover = hoverOf(at.x, at.y);
             }
             emit("hover");
             return true;
@@ -627,6 +633,12 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         return Number.isFinite(at.x) && Number.isFinite(at.y) ? at : null;
     };
 
+    /** The resting pointer: one placed by values finds its pixel in the view as it is now. */
+    const resting = () => {
+        if (pointerValues) pointer = pixelOf(pointerValues);
+        return pointer;
+    };
+
     /** The axes a brush drag ranges over (`brushAxisIds`, else the zoom axis). */
     const brushAxes = (): AxisView[] => {
         if (!options.brushAxisIds) {
@@ -727,8 +739,9 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         // no hit test during a zoom: a step would query the points under the pointer for a
         // crosshair nobody reads mid-gesture (at 10 M points, tens of ms a step); it comes back
         // when the gesture ends (Epic E, decision 58)
-        if (pointer && !drag && !zooming) {
-            setHover(hoverOf(pointer.x, pointer.y));
+        const at = resting();
+        if (at && !drag && !zooming) {
+            setHover(hoverOf(at.x, at.y));
         }
     };
 
@@ -816,7 +829,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
     };
     const onSourceChange = () => {
         emit("view");
-        if (pointer) schedule();
+        if (pointer || pointerValues) schedule();
         startStepping();
         warmIndexes();
     };
@@ -941,8 +954,9 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         }
         // the point under a resting pointer, found again in the data as it is now: the hover
         // never names an index of the data as it was
-        if (hover && pointer && !drag && !zooming) {
-            setHover(hoverOf(pointer.x, pointer.y));
+        const at = hover ? resting() : null;
+        if (at && !drag && !zooming) {
+            setHover(hoverOf(at.x, at.y));
         }
         onSourceChange();
     };
@@ -963,7 +977,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                         (series) => series.id === hovered && !series.hidden,
                     )
                 ) {
-                    setHover(pointer ? hoverOf(pointer.x, pointer.y) : null);
+                    const at = resting();
+                    setHover(at ? hoverOf(at.x, at.y) : null);
                 }
                 onSourceChange();
                 const own = chartLayout?.announce?.(event, data);
@@ -1506,6 +1521,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 }
             }
             pointer = at;
+            pointerValues = null;
             if (drag && drag.pointerId === event.pointerId) {
                 drag.x = at.x;
                 drag.y = at.y;
@@ -1550,6 +1566,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             // the tooltip of a tap), until the next touch or the app's `clear-hover`
             if (event.pointerType === "touch") return;
             pointer = null;
+            pointerValues = null;
             if (!drag) setHover(null);
         };
         const onDoubleClick = (event: MouseEvent) => {
@@ -1954,6 +1971,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                             height: size.height,
                         };
                         emit("view");
+                        // a hover placed by values finds its pixel at the new size
+                        if (pointerValues) schedule();
                         // a layout runs at the first size (none before it): an animated one
                         // starts stepping then
                         startStepping();
@@ -1964,19 +1983,23 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 case "hover-at": {
                     const at = payload as { x: number; y: number };
                     pointer = at;
+                    pointerValues = null;
                     setHover(hoverOf(at.x, at.y));
                     return { ok: true, value: null };
                 }
                 case "hover-at-value": {
-                    const at = pixelOf(
-                        (payload as { values: HoverValues }).values,
-                    );
+                    // kept by copy: the caller's object may change
+                    pointerValues = {
+                        ...(payload as { values: HoverValues }).values,
+                    };
+                    const at = pixelOf(pointerValues);
                     pointer = at;
                     setHover(at && hoverOf(at.x, at.y));
                     return { ok: true, value: null };
                 }
                 case "clear-hover":
                     pointer = null;
+                    pointerValues = null;
                     setHover(null);
                     return { ok: true, value: null };
                 case "key": {

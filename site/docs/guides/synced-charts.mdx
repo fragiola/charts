@@ -17,7 +17,8 @@ Two keys of the engine carry it:
 
 - `engine.get("hover-values")` is the pointer's value on every axis, keyed by axis id (a band
   axis: its band place), or `null` while nothing is hovered.
-- `engine.run("hover-at-value", { values })` hovers the place those values have in this chart.
+- `engine.run("hover-at-value", { values })` hovers the place those values have in this chart,
+  and keeps them: a zoom or a resize of this chart moves the hover with them.
   The keys are axis ids; the first x axis and the first y axis named count. A dimension with no
   value is taken at the plot's middle, so one time is enough to share a vertical crosshair. A
   place outside the plot clears the hover, and an axis the chart does not have is answered with
