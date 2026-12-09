@@ -88,7 +88,9 @@ attributes of a `div`.
 
 ### Placement
 
-The part measures its own element after each render and places it with `placeTooltip` (the core's
+The part measures its own element after each render, and whenever its size changes with no
+render of its own (content of yours that grows, an image that loads, a web font: it is observed
+through its window's `ResizeObserver`), and places it with `placeTooltip` (the core's
 pure function, on [Geometry and hit testing](/docs/api/geometry-and-hit)), in this order:
 
 1. **The anchor.** With `scope="point"`, the hovered point's pixels. With `scope="axis"`, the

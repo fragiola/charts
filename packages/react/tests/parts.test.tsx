@@ -612,6 +612,48 @@ describe("the tooltip (review point 4)", () => {
         ]);
     });
 
+    it("is placed again when only its content changes size", () => {
+        sized(100, 40);
+        const observed: { callback?: () => void; target?: Element } = {};
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                constructor(callback: () => void) {
+                    observed.callback = callback;
+                }
+                observe(target: Element) {
+                    observed.target = target;
+                }
+                disconnect() {
+                    observed.target = undefined;
+                }
+            },
+        );
+        const into: Into = { current: null };
+        const { container, unmount } = render(
+            <Lines into={into}>
+                <Chart.Tooltip side="right" offset={12}>
+                    {() => null}
+                </Chart.Tooltip>
+            </Lines>,
+        );
+        act(() => {
+            into.current?.engine.run("hover-at", { x: 300, y: 190 });
+        });
+        const target = into.current?.engine.get("hover")?.target;
+        if (!target) throw new Error("no target");
+        const [tooltip] = part(container, "tooltip");
+        expect(observed.target).toBe(tooltip);
+        expect(at(tooltip)[1]).toBe(Math.round(target.py - 20));
+        // the app's content grew with no render of the tooltip: its observer places it again
+        sized(100, 80);
+        act(() => observed.callback?.());
+        expect(at(tooltip)[1]).toBe(Math.round(target.py - 40));
+        unmount();
+        expect(observed.target).toBeUndefined();
+        vi.unstubAllGlobals();
+    });
+
     it("flips when it would leave the plot, and never leaves it", () => {
         sized(100, 40);
         const into: Into = { current: null };

@@ -113,20 +113,38 @@ function TooltipElement(
     const plot = useEngineValue(["view"], (engine) => engine.get("view").plot);
     const series = useSeriesOf(target.seriesId);
     // its own size, read after each render: the placement needs it, and a size that changed
-    // renders once more before the browser paints
+    // renders once more before the browser paints. Its content may change size with no render
+    // of the tooltip (the app's component, an image, a web font): the element is observed too
     const element = React.useRef<Element | null>(null);
     const [size, setSize] = React.useState<{ width: number; height: number }>(
         NO_SIZE,
     );
-    React.useLayoutEffect(() => {
+    const measure = React.useCallback(() => {
         const box = element.current as HTMLElement | null;
         if (!box) return;
         const width = box.offsetWidth ?? 0;
         const height = box.offsetHeight ?? 0;
-        if (width !== size.width || height !== size.height) {
-            setSize({ width, height });
-        }
-    });
+        setSize((before) =>
+            width === before.width && height === before.height
+                ? before
+                : { width, height },
+        );
+    }, []);
+    React.useLayoutEffect(measure);
+    const attach = React.useCallback(
+        (node: Element | null) => {
+            element.current = node;
+            const Observer = node?.ownerDocument.defaultView?.ResizeObserver;
+            if (!node || !Observer) return;
+            const observer = new Observer(measure);
+            observer.observe(node);
+            return () => {
+                observer.disconnect();
+                if (element.current === node) element.current = null;
+            };
+        },
+        [measure],
+    );
     const points = React.useMemo(() => shared ?? [target], [shared, target]);
     // one point: on it. Every series at a place: on the place along the axis the series are
     // laid on, and with the pointer across it
@@ -158,7 +176,7 @@ function TooltipElement(
     };
     return useRenderElement("div", rest, {
         state,
-        ref: element,
+        ref: attach,
         props: {
             ...dataAttributes({
                 "charts-part": "tooltip",
