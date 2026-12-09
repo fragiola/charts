@@ -239,8 +239,7 @@ describe("the React modules that render", () => {
                                 { x: 1, y: 2 },
                                 { x: 2, y: 3 },
                             ],
-                            x: "x",
-                            series: ["y"],
+                            series: [{ kind: "line", x: "x", y: "y" }],
                             width: 400,
                             height: 200,
                         },
@@ -251,7 +250,11 @@ describe("the React modules that render", () => {
                     element,
                     inChart(element),
                     inChart(createElement(Chart.Crosshair, null, element)),
-                    inChart(createElement(Chart.Series, null, () => element)),
+                    inChart(
+                        createElement(Chart.Series, {
+                            children: () => element,
+                        }),
+                    ),
                 ];
                 let html = "";
                 for (const [index, tried] of tries.entries()) {
