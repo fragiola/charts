@@ -91,9 +91,9 @@ export type ChartDataTableProps<T extends ChartTypes = ChartTypes> =
          */
         caption?: React.ReactNode;
         /**
-         * the header row's cells: a `Chart.DataTableHeader` per column (or the app's own `th`).
-         * Default inside `Chart.Root`: a sortable header per column, labelled with the x axis'
-         * id and the series' ids
+         * the header row's cells: a `Chart.DataTableHeader` per column (or the app's own `th`);
+         * `null` for no header row. Default inside `Chart.Root`: a sortable header per column,
+         * labelled with ids (the x axis' and each series'), as the default legend is
          */
         header?: React.ReactNode;
         /**
@@ -273,8 +273,9 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
     });
     // a default header needs the chart's names for its columns: beside a chart there is none
     const headerCells =
-        header ??
-        (context ? (
+        header !== undefined ? (
+            header
+        ) : context ? (
             <>
                 <ChartDataTableHeader>
                     <ChartDataTableSort>
@@ -292,7 +293,7 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
                     </ChartDataTableHeader>
                 ))}
             </>
-        ) : null);
+        ) : null;
     const headerRows = headerCells ? 1 : 0;
     const captionId = React.useId();
 

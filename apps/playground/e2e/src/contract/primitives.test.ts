@@ -36,6 +36,8 @@ const ATTRIBUTES = [
     "type",
     "dir",
     "hidden",
+    // a table header's scope: semantics
+    "scope",
     // geometry
     "d",
     "x",
@@ -112,15 +114,22 @@ function inlineStyles(root: Locator) {
 }
 
 /** The parts that hold a series' id, and the parts that hold a value (decision 177). */
-const ID_PARTS = ["legend-label", "tooltip-label"];
-const VALUE_PARTS = ["axis-tick-label", "tooltip-title", "tooltip-value"];
+const ID_PARTS = ["data-table-sort", "legend-label", "tooltip-label"];
+const VALUE_PARTS = [
+    "axis-tick-label",
+    "data-table-cell",
+    "data-table-row-header",
+    "tooltip-title",
+    "tooltip-value",
+];
 /** The categories of the contract page's rows: the app's own strings. */
 const CATEGORIES = ["Jan", "Feb", "Mar", "Apr"];
 
 /**
  * Every text under `root` the default structure may not write, as `part: text`. Allowed, and
  * nothing else: in an id part, the id of the series the element belongs to (`data-series-id`
- * on it or around it); in a value part, a category of the rows or a number exactly as `Intl`
+ * on it or around it), or of the axis a table's x column is joined on (`data-axis-id`); in a
+ * value part, a category of the rows or a number exactly as `Intl`
  * writes it in the format's locale (en-US).
  */
 function foreignTexts(root: Locator) {
@@ -135,11 +144,15 @@ function foreignTexts(root: Locator) {
                 for (const child of node.childNodes) {
                     const text = child.textContent ?? "";
                     if (child.nodeType !== 3 || text === "") continue;
-                    const seriesId = node
-                        .closest("[data-series-id]")
-                        ?.getAttribute("data-series-id");
+                    // an id part belongs to a series, or (a table's x column) to an axis
+                    const owner = node.closest(
+                        "[data-series-id], [data-axis-id]",
+                    );
+                    const id =
+                        owner?.getAttribute("data-series-id") ??
+                        owner?.getAttribute("data-axis-id");
                     const allowed = idParts.includes(part)
-                        ? text === seriesId
+                        ? text === id
                         : valueParts.includes(part) &&
                           (categories.includes(text) ||
                               number.format(
@@ -482,6 +495,10 @@ test.describe("the primitive contract", () => {
                 "legend-item",
                 "legend-marker",
                 "tooltip-marker",
+                "data-table-header",
+                "data-table-sort",
+                "data-table-row-header",
+                "data-table-cell",
             ]) {
                 await expect(
                     root.locator(`[data-charts-part="${part}"]`),

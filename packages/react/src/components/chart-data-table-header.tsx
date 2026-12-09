@@ -13,6 +13,11 @@ export interface ChartDataTableHeaderState<T extends ChartTypes = ChartTypes> {
     readonly seriesId: T["seriesId"] | undefined;
     /** the series' place among the chart's series, from 1 (`data-series-index`) */
     readonly seriesIndex: number | undefined;
+    /**
+     * the axis the column's values are on, when the table is in a chart: the x column's is the
+     * axis the series are joined on (`data-axis-id`)
+     */
+    readonly axisId: T["axisId"] | undefined;
     /** how the table is sorted by this column; undefined: it is sorted by another */
     readonly sorted: SortDirection | undefined;
 }
@@ -28,7 +33,7 @@ export type ChartDataTableHeaderProps<T extends ChartTypes = ChartTypes> =
 /**
  * `Chart.DataTableHeader`: a column header of `Chart.DataTable` (a `th` with `scope="col"`), in
  * its `header`. It carries `aria-sort` and `data-sorted` while the table is sorted by its
- * column, and `data-series-id` / `data-series-index` for a series' column.
+ * column, `data-series-id` / `data-series-index` for a series' column, and `data-axis-id`.
  */
 export function ChartDataTableHeader<T extends ChartTypes = ChartTypes>(
     props: ChartDataTableHeaderProps<T>,
@@ -43,17 +48,21 @@ export function ChartDataTableHeader<T extends ChartTypes = ChartTypes>(
     }
     const sorted =
         table.sort.seriesId === seriesId ? table.sort.direction : undefined;
-    const seriesIndex = table.columns.find(
-        (column) => column.seriesId === seriesId,
-    )?.seriesIndex;
+    const column = table.columns.find((entry) => entry.seriesId === seriesId);
+    const seriesIndex = column?.seriesIndex;
+    const axisId =
+        seriesId === undefined
+            ? table.columns[0]?.alongAxisId
+            : column?.valueAxisId;
     const header = React.useMemo(() => ({ seriesId }), [seriesId]);
     return useRenderElement("th", rest, {
-        state: { seriesId, seriesIndex, sorted },
+        state: { seriesId, seriesIndex, axisId, sorted },
         props: {
             ...dataAttributes({
                 "charts-part": "data-table-header",
                 "series-id": seriesId,
                 "series-index": seriesIndex,
+                "axis-id": axisId,
                 sorted,
             }),
             scope: "col",

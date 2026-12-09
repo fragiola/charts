@@ -157,6 +157,7 @@ export default function A11yScatter() {
                     yLabel="y"
                     x={format.number}
                     y={format.number}
+                    perSeries
                 />
                 <FrameProbe />
             </Chart.Root>

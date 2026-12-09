@@ -121,6 +121,7 @@ const drawBars = () => <Chart.Bars />;
 // the app's text is what a live region and a data table hold: here, none
 const silent = () => "";
 const noCells = () => null;
+const TABLE_SERIES = ["product-2"];
 
 const ROWS = [
     { month: "Jan", revenue: 1200, cost: 800, units: 300, rate: 410 },
@@ -152,6 +153,7 @@ function Defaults(props: { format?: typeof FORMAT }) {
             </Chart.Plot>
             <Chart.Legend />
             <Chart.Tooltip scope="axis" />
+            <Chart.DataTable rowHeight={20} />
         </Chart.Root>
     );
 }
@@ -221,7 +223,11 @@ export default function ContractBare() {
                         <Chart.FocusIndicator />
                     </Chart.Plot>
                     <Chart.LiveRegion format={silent} />
-                    <Chart.DataTable seriesId="product-2" rowHeight={20}>
+                    <Chart.DataTable
+                        seriesIds={TABLE_SERIES}
+                        rowHeight={20}
+                        header={null}
+                    >
                         {noCells}
                     </Chart.DataTable>
                 </Chart.Root>

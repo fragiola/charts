@@ -17,6 +17,22 @@ async function open(page: Page, scenario: string) {
     return { chart, plot, region };
 }
 
+/** The colour modes every page is checked in: light, dark, and a contrast theme. */
+const MODES = [
+    {
+        name: "light",
+        media: { colorScheme: "light", forcedColors: "none" },
+    },
+    {
+        name: "dark",
+        media: { colorScheme: "dark", forcedColors: "none" },
+    },
+    {
+        name: "forced colours",
+        media: { colorScheme: "dark", forcedColors: "active" },
+    },
+] as const;
+
 const SERIES = (name: string, position: number) =>
     new RegExp(
         `^${name}, series ${position} of 2: 365 points, Jan 1, 2025 to Dec 31, 2025, values [-\\d.,]+ to [-\\d.,]+\\.$`,
@@ -401,59 +417,140 @@ test.describe("a11y-line: the keyboard on SVG", () => {
             .toBe(`${first}\u00a0`);
     });
 
-    test("the data table: the app's columns, the rows in view only, the real row count", async ({
+    test("the data table: both series joined on the day, the rows in view only, the real row count", async ({
+        page,
+    }) => {
+        await open(page, "a11y-line");
+        await page.getByTestId("toggle-table").click();
+        // the caption names the table and the scrolling region around it
+        const table = page.getByRole("region", {
+            name: "Lisbon, Porto: value by day, every point",
+        });
+        await expect(table).toHaveAttribute("data-charts-part", "data-table");
+        await expect(
+            page.getByRole("table", {
+                name: "Lisbon, Porto: value by day, every point",
+            }),
+        ).toHaveAttribute("aria-rowcount", "366");
+        for (const name of ["Day", "Lisbon", "Porto"]) {
+            await expect(
+                table.getByRole("columnheader", { name }),
+            ).toBeVisible();
+        }
+        const rows = table.locator('[data-charts-part="data-table-row"]');
+        expect(await rows.count()).toBeLessThan(40);
+        await expect(rows.first()).toHaveAttribute("aria-rowindex", "2");
+        // a row is one day: its header, then a value per series
+        await expect(rows.first().getByRole("rowheader")).toHaveText(
+            "Jan 1, 2025",
+        );
+        await expect(rows.first().getByRole("cell")).toHaveCount(2);
+        await table.evaluate((element) => {
+            element.scrollTop = 200 * 24;
+        });
+        await expect(rows.first()).toHaveAttribute("data-row", String(200 - 8));
+        await expect(rows.first()).toHaveAttribute(
+            "aria-rowindex",
+            String(200 - 8 + 2),
+        );
+        await expect(rows.first().getByRole("rowheader")).toHaveText(/2025$/);
+    });
+
+    test("the data table sorts by a column: aria-sort on its header, the rows in that order, by keyboard", async ({
         page,
     }) => {
         await open(page, "a11y-line");
         await page.getByTestId("toggle-table").click();
         const table = page.getByTestId("data-table");
+        const header = (name: string) =>
+            table.getByRole("columnheader", { name });
+        await expect(header("Day")).toHaveAttribute("aria-sort", "ascending");
+        await expect(header("Lisbon")).not.toHaveAttribute("aria-sort");
+        const rows = table.locator('[data-charts-part="data-table-row"]');
+        const values = async (column: number) => {
+            const texts = await rows
+                .locator(`td:nth-of-type(${column})`)
+                .allTextContents();
+            return texts.map((text) => Number(text.replaceAll(",", "")));
+        };
+        // the sort button is a tab stop named by the app; Enter sorts ascending
+        const sortLisbon = header("Lisbon").getByRole("button", {
+            name: "Lisbon",
+        });
+        await sortLisbon.focus();
+        await page.keyboard.press("Enter");
+        await expect(header("Lisbon")).toHaveAttribute(
+            "aria-sort",
+            "ascending",
+        );
+        await expect(header("Day")).not.toHaveAttribute("aria-sort");
+        const ascending = await values(1);
+        expect(ascending.length).toBeGreaterThan(5);
+        expect(ascending).toEqual([...ascending].sort((a, b) => a - b));
+        // the same count and the same places: a sort moves rows, it does not renumber them
         await expect(table.locator("table")).toHaveAttribute(
             "aria-rowcount",
             "366",
         );
-        await expect(
-            table.getByRole("columnheader", { name: "Day" }),
-        ).toBeVisible();
-        const rows = table.locator('[data-charts-part="data-table-row"]');
-        expect(await rows.count()).toBeLessThan(40);
         await expect(rows.first()).toHaveAttribute("aria-rowindex", "2");
-        await table.evaluate((element) => {
-            element.scrollTop = 200 * 24;
-        });
-        await expect(rows.first()).toHaveAttribute(
-            "data-index",
-            String(200 - 8),
+        // again: descending
+        await page.keyboard.press("Enter");
+        await expect(header("Lisbon")).toHaveAttribute(
+            "aria-sort",
+            "descending",
         );
-        await expect(rows.first().locator("td").first()).toHaveText(/2025$/);
+        const descending = await values(1);
+        expect(descending).toEqual([...descending].sort((a, b) => b - a));
+        expect(descending[0]).toBeGreaterThan(ascending[0] as number);
+        // back by day
+        await header("Day").getByRole("button").click();
+        await expect(header("Day")).toHaveAttribute("aria-sort", "ascending");
+        await expect(rows.first().getByRole("rowheader")).toHaveText(
+            "Jan 1, 2025",
+        );
     });
 
-    test("no axe violation at any level, with the handles, the keymap help and the table open", async ({
-        page,
-    }) => {
-        const { plot } = await open(page, "a11y-line");
-        await page.evaluate(() =>
-            window.__chartsChart?.model?.dispatch({
-                command: "brush.set",
-                payload: {
-                    ranges: [
-                        {
-                            axisId: "time",
-                            range: [Date.UTC(2025, 2, 1), Date.UTC(2025, 4, 1)],
-                        },
-                    ],
-                },
-            }),
-        );
-        await plot.focus();
-        await page.getByTestId("keymap-help").locator("summary").click();
-        await page.getByTestId("toggle-table").click();
-        await plot.focus();
-        for (const key of ["ArrowRight", "Enter", "ArrowRight"]) {
-            await page.keyboard.press(key);
-            const results = await new AxeBuilder({ page }).analyze();
-            expect(results.violations, key).toEqual([]);
-        }
-    });
+    for (const mode of MODES) {
+        test(`no axe violation at any level, with the handles, the keymap help and the table open (${mode.name})`, async ({
+            page,
+        }) => {
+            await page.emulateMedia(mode.media);
+            const { plot } = await open(page, "a11y-line");
+            await page.evaluate(() =>
+                window.__chartsChart?.model?.dispatch({
+                    command: "brush.set",
+                    payload: {
+                        ranges: [
+                            {
+                                axisId: "time",
+                                range: [
+                                    Date.UTC(2025, 2, 1),
+                                    Date.UTC(2025, 4, 1),
+                                ],
+                            },
+                        ],
+                    },
+                }),
+            );
+            await plot.focus();
+            await page.getByTestId("keymap-help").locator("summary").click();
+            await page.getByTestId("toggle-table").click();
+            await expect(
+                page.getByTestId("data-table").getByRole("rowheader").first(),
+            ).toBeVisible();
+            // sorted by a series: the header's aria-sort and the arrow are in the page
+            await page
+                .getByTestId("data-table")
+                .getByRole("button", { name: "Porto" })
+                .click();
+            await plot.focus();
+            for (const key of ["ArrowRight", "Enter", "ArrowRight"]) {
+                await page.keyboard.press(key);
+                const results = await new AxeBuilder({ page }).analyze();
+                expect(results.violations, key).toEqual([]);
+            }
+        });
+    }
 
     test("the accessibility tree: a named group with its sliders, a status, the legend", async ({
         page,
@@ -591,26 +688,40 @@ test.describe("a11y-scatter: the keyboard on canvas", () => {
         `);
     });
 
-    test("a 50 k-row data table renders a few dozen rows; no axe violation at the series and point levels", async ({
-        page,
-    }) => {
-        const { plot } = await open(page, "a11y-scatter");
-        await page.getByTestId("toggle-table").click();
-        const table = page.getByTestId("data-table");
-        const count = Number(
-            await table.locator("table").getAttribute("aria-rowcount"),
-        );
-        expect(count).toBeGreaterThan(10_000);
-        expect(
-            await table.locator('[data-charts-part="data-table-row"]').count(),
-        ).toBeLessThan(40);
-        await plot.focus();
-        for (const key of ["ArrowRight", "Enter"]) {
-            await page.keyboard.press(key);
-            const results = await new AxeBuilder({ page }).analyze();
-            expect(results.violations, key).toEqual([]);
-        }
-    });
+    for (const mode of MODES) {
+        test(`a 50 k-row data table renders a few dozen rows; no axe violation at the series and point levels (${mode.name})`, async ({
+            page,
+        }) => {
+            await page.emulateMedia(mode.media);
+            const { plot } = await open(page, "a11y-scatter");
+            await page.getByTestId("toggle-table").click();
+            const table = page.getByTestId("data-table");
+            // the table reads the store the canvas draws from: one cluster, every point
+            await expect(table).toHaveAccessibleName(
+                "North cluster: y by x, every point",
+            );
+            const count = Number(
+                await table.locator("table").getAttribute("aria-rowcount"),
+            );
+            expect(count).toBeGreaterThan(10_000);
+            expect(
+                await table
+                    .locator('[data-charts-part="data-table-row"]')
+                    .count(),
+            ).toBeLessThan(40);
+            // an unsorted series is joined in x order
+            const xs = (
+                await table.getByRole("rowheader").allTextContents()
+            ).map((text) => Number(text.replaceAll(",", "")));
+            expect(xs).toEqual([...xs].sort((a, b) => a - b));
+            await plot.focus();
+            for (const key of ["ArrowRight", "Enter"]) {
+                await page.keyboard.press(key);
+                const results = await new AxeBuilder({ page }).analyze();
+                expect(results.violations, key).toEqual([]);
+            }
+        });
+    }
 });
 
 test("line-1m: the keyboard on 3 × 1 M points, and a million-row table", async ({
@@ -641,13 +752,48 @@ test("line-1m: the keyboard on 3 × 1 M points, and a million-row table", async 
         "aria-rowcount",
         "1000001",
     );
+    // the three series share their instants: one row each, three values a row
+    const rows = table.locator('[data-charts-part="data-table-row"]');
+    expect(await rows.count()).toBeLessThan(40);
+    await expect(rows.first().getByRole("cell")).toHaveCount(3);
+    for (const name of ["Time", "Alpha"]) {
+        await expect(table.getByRole("columnheader", { name })).toBeVisible();
+    }
+    // a million rows of 24 px are taller than a browser lets an element be: the scroll range
+    // is capped, and still ends on the last row, with its real index
     expect(
-        await table.locator('[data-charts-part="data-table-row"]').count(),
-    ).toBeLessThan(40);
+        await table.evaluate((element) => element.scrollHeight),
+    ).toBeLessThan(16_000_000);
     await table.evaluate((element) => {
         element.scrollTop = element.scrollHeight;
     });
+    await expect(rows.last()).toHaveAttribute("aria-rowindex", "1000001");
+    await expect(rows.last()).toHaveAttribute("data-row", "999999");
+    await table.evaluate((element) => {
+        element.scrollTop = (element.scrollHeight - element.clientHeight) / 2;
+    });
+    const firstRow = async () =>
+        Number(await rows.first().getAttribute("data-row"));
+    await expect.poll(firstRow).toBeLessThan(501_000);
+    const middle = await firstRow();
+    expect(middle).toBeGreaterThan(499_000);
+    await expect(rows.first()).toHaveAttribute(
+        "aria-rowindex",
+        String(middle + 2),
+    );
+    // sorted by a series, a million rows: the smallest value first
+    await table.evaluate((element) => {
+        element.scrollTop = 0;
+    });
+    await expect.poll(firstRow).toBe(0);
+    await table.getByRole("button", { name: "Alpha" }).click();
     await expect(
-        table.locator('[data-charts-part="data-table-row"]').last(),
-    ).toHaveAttribute("aria-rowindex", "1000001");
+        table.getByRole("columnheader", { name: "Alpha" }),
+    ).toHaveAttribute("aria-sort", "ascending");
+    const sorted = (
+        await rows.locator("td:nth-of-type(1)").allTextContents()
+    ).map((text) => Number(text.replaceAll(",", "")));
+    expect(sorted.length).toBeGreaterThan(5);
+    expect(sorted).toEqual([...sorted].sort((a, b) => a - b));
+    await expect(rows.first()).toHaveAttribute("aria-rowindex", "2");
 });
