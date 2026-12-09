@@ -137,15 +137,16 @@ export async function readMeta(slug: string): Promise<ExampleMeta> {
 }
 
 // Statements start a line (so an import written inside a string, e.g. a demo file's
-// contents, is not taken for one); dynamic imports can appear anywhere.
+// contents, is not taken for one); dynamic imports can appear anywhere, and so can a file named
+// by its URL (`new URL("./paint-worker.ts", import.meta.url)`: how a worker is started).
 const SPECIFIER =
-    /^\s*(?:import|export)\s+(?:type\s+)?(?:[^'"]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/gm;
+    /^\s*(?:import|export)\s+(?:type\s+)?(?:[^'"]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)|new URL\(\s*["'](\.[^"']+)["']\s*,\s*import\.meta\.url/gm;
 
-/** The module specifiers a source file imports (static, re-exports and dynamic). */
+/** The module specifiers a source file imports (static, re-exports, dynamic and by URL). */
 export function importsOf(source: string): string[] {
     const specifiers: string[] = [];
     for (const match of source.matchAll(SPECIFIER)) {
-        const specifier = match[1] ?? match[2];
+        const specifier = match[1] ?? match[2] ?? match[3];
         if (specifier) specifiers.push(specifier);
     }
     return specifiers;

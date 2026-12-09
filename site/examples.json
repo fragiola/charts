@@ -1,9 +1,11 @@
 {
     "levels": [
         { "id": "basics", "title": "Basics" },
-        { "id": "composition", "title": "Composition" },
-        { "id": "renderers", "title": "Renderers" },
-        { "id": "accessibility", "title": "Accessibility" }
+        { "id": "styling", "title": "Styling recipes" },
+        { "id": "interaction", "title": "Interaction" },
+        { "id": "data", "title": "Data and renderers" },
+        { "id": "accessibility", "title": "Accessibility" },
+        { "id": "model-api", "title": "Model API" }
     ],
     "themes": ["light", "dark", "ide", "paper", "terminal"]
 }

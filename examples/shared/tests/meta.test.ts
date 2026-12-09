@@ -43,7 +43,7 @@ describe("the metadata", () => {
             validateMeta("x", { ...meta, category: "intermediate" }),
         ).toThrow(/category must be one of/);
         expect(() =>
-            validateMeta("x", { ...meta, category: "renderers" }),
+            validateMeta("x", { ...meta, category: "data" }),
         ).not.toThrow();
     });
 

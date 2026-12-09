@@ -7,4 +7,5 @@ export default {
     category: "basics",
     order: 5,
     features: ["rows", "bar", "orientation", "height"],
+    docs: "/docs/guides/bars-and-stacking",
 } satisfies ExampleMeta;

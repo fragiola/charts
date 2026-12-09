@@ -18,4 +18,5 @@ export default {
         "focus.* commands",
         "aria-describedby",
     ],
+    docs: "/docs/guides/keyboard",
 } satisfies ExampleMeta;

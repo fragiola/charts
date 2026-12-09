@@ -7,7 +7,7 @@ import type { ExampleMeta } from "../src/meta-types.ts";
 const meta: ExampleMeta = {
     title: "T",
     description: "D",
-    category: "renderers",
+    category: "data",
     order: 1,
     features: [],
     layout: "flow",

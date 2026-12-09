@@ -16,4 +16,5 @@ export default {
         "Chart.Axis",
         "Chart.Tooltip",
     ],
+    docs: "/docs/getting-started/first-chart",
 } satisfies ExampleMeta;

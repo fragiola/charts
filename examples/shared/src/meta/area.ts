@@ -7,4 +7,5 @@ export default {
     category: "basics",
     order: 6,
     features: ["rows", "area", "curve", "band scale", "Chart.Crosshair"],
+    docs: "/docs/guides/bars-and-stacking",
 } satisfies ExampleMeta;

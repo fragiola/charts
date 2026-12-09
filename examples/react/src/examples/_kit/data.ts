@@ -4,6 +4,7 @@
 import { type ChartData, createChartData } from "@fragiola/charts-react";
 
 const DAY_MS = 86_400_000;
+const MINUTE_MS = 60_000;
 const YEAR_START = Date.UTC(2025, 0, 1);
 const DAYS = 365;
 
@@ -43,7 +44,7 @@ function daily(options: {
 
 export const CITY_IDS = ["lisbon", "porto"] as const;
 const PRODUCT_IDS = ["core", "cloud", "support"] as const;
-const CLUSTER_IDS = ["north", "east", "south", "west"] as const;
+export const CLUSTER_IDS = ["north", "east", "south", "west"] as const;
 
 /** Two farms' daily output through 2025, in MWh. */
 function energy(): ChartData {
@@ -119,6 +120,106 @@ function clusters(points: number): ChartData {
     return data;
 }
 
+/**
+ * `series` random walks of `points` values each, one a minute from the start of 2025: sorted x,
+ * the shape of a sensor's or a market's history. A million of these is 16 MB of typed arrays and
+ * takes a few milliseconds to hand to the store, which keeps the arrays as they are.
+ */
+function walks(ids: readonly string[], points: number): ChartData {
+    const data = createChartData();
+    ids.forEach((id, index) => {
+        const next = seeded(101 + index * 7);
+        const x = new Float64Array(points);
+        const y = new Float64Array(points);
+        let value = 100 + index * 40;
+        for (let i = 0; i < points; i++) {
+            value += (next() - 0.5) * 2;
+            x[i] = YEAR_START + i * MINUTE_MS;
+            y[i] = value;
+        }
+        data.set(id, { x, y });
+    });
+    return data;
+}
+
+/**
+ * A feed: a store that keeps its last `window` points (`maxLength`), filled with a walk, and the
+ * points that come next. What a socket or a poll would hand the app, here from a seed.
+ */
+function feed(seriesId: string, window: number) {
+    const next = seeded(41);
+    const data = createChartData({ maxLength: window });
+    const x = new Float64Array(window);
+    const y = new Float64Array(window);
+    let lastX = YEAR_START;
+    let lastY = 50;
+    for (let i = 0; i < window; i++) {
+        lastX += MINUTE_MS;
+        lastY += (next() - 0.5) * 2;
+        x[i] = lastX;
+        y[i] = lastY;
+    }
+    data.set(seriesId, { x, y });
+    return {
+        data,
+        /** the next `count` points, a minute apart */
+        next(count: number): { x: Float64Array; y: Float64Array } {
+            const moreX = new Float64Array(count);
+            const moreY = new Float64Array(count);
+            for (let i = 0; i < count; i++) {
+                lastX += MINUTE_MS;
+                lastY += (next() - 0.5) * 2;
+                moreX[i] = lastX;
+                moreY[i] = lastY;
+            }
+            return { x: moreX, y: moreY };
+        },
+    };
+}
+
+export const STATION_IDS = ["coast", "valley", "peak"] as const;
+
+/**
+ * Three weather stations' rainfall per week of the first half of 2025, in mm, sampled as real
+ * stations are: the coast every week, the valley every second week, and the peak every week
+ * except four it was snowed in, with one reading lost (a gap: a point with no value).
+ */
+function stations(): ChartData {
+    const next = seeded(53);
+    const data = createChartData();
+    const weeks = Array.from({ length: 26 }, (_, week) => week);
+    const reading = (base: number) =>
+        Math.round((base + next() * 30) * 10) / 10;
+    const fill = (id: string, kept: readonly number[], base: number) => {
+        data.set(id, {
+            x: Float64Array.from(
+                kept,
+                (week) => YEAR_START + week * 7 * DAY_MS,
+            ),
+            y: Float64Array.from(kept, () => reading(base)),
+        });
+    };
+    fill("coast", weeks, 18);
+    fill(
+        "valley",
+        weeks.filter((week) => week % 2 === 0),
+        10,
+    );
+    fill(
+        "peak",
+        weeks.filter((week) => week < 9 || week > 12),
+        32,
+    );
+    // the reading of week 20 was lost: the point is there, its value is not
+    const peak = data.get("peak");
+    if (peak) {
+        const y = Float64Array.from(peak.y);
+        y[16] = Number.NaN;
+        data.set("peak", { x: peak.x, y });
+    }
+    return data;
+}
+
 /** The two farms' output as rows, one object per day of the first quarter: what an API returns. */
 function energyRows(): { day: Date; Solar: number; Wind: number }[] {
     const solar = daily({
@@ -172,6 +273,9 @@ export const demo = {
     temperatures,
     revenue,
     clusters,
+    walks,
+    feed,
+    stations,
     energyRows,
     usersRows,
     measurements,
