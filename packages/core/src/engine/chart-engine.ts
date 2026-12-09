@@ -184,10 +184,19 @@ export interface EngineAdapter {
     /**
      * wires a handle of the brush: the element drags (and, focused, moves by the arrow keys,
      * Home and End) one end of the brush's range on an axis, by `brush.set` (transient steps
-     * while it drags, then one commit). Its presses and keys stay its own: the plot neither
-     * pans nor navigates for them. Returns the cleanup
+     * while it drags, then one commit). The end stays inside the axis' whole extent (Home and
+     * End are its ends, outside a zoomed view too) and a keyboard step from the other end (on a
+     * band axis: a band, and the ends snap to bands' edges). Its presses and keys stay its own:
+     * the plot neither pans nor navigates for them. Returns the cleanup
      */
     attachBrushHandle(element: Element, handle: BrushHandle): () => void;
+    /**
+     * wires the brush's body: the element drags the drawn ranges (the first on each dimension)
+     * as they are, and, focused, moves them by the arrow keys, Home and End (a slider over the
+     * first range's lower end); by `brush.set`, as a handle does. A range keeps its width and
+     * stays inside its axis' whole extent. Its presses and keys stay its own. Returns the cleanup
+     */
+    attachBrushBody(element: Element): () => void;
     /** the space around the plot and the page's direction */
     setLayout(layout: {
         readonly insets?: Insets;
@@ -1790,62 +1799,96 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         return detach;
     };
 
+    /** An axis' whole extent in its units (a band axis: `[0, categories]`), ascending. */
+    const sliderExtent = (axis: AxisView): Range => {
+        const extent =
+            model.get("axis-extent-by", { axisId: axis.axisId }) ?? axis.domain;
+        return extent[0] <= extent[1] ? extent : [extent[1], extent[0]];
+    };
+
+    /** The value at a pixel of an axis, along its dimension, unclamped. */
+    const valueOfPixel = (axis: AxisView, pixel: number) =>
+        axis.scale.invert(pixel) as number;
+
+    /** The plot's span along an axis' dimension: its start pixel and its length. */
+    const plotSpan = (axis: AxisView) => {
+        const { plot } = view();
+        return axis.dimension === "x"
+            ? { low: plot.x, length: plot.width }
+            : { low: plot.y, length: plot.height };
+    };
+
     /**
-     * A brush handle: its drag and its keys move one end of the brush's range on its axis. The
-     * other ends, and the other axes' ranges, stay; an end never passes the other one, nor the
-     * plot's edge.
+     * +1 when an axis' values grow with its pixels, -1 when they shrink (a y axis, a mirrored x
+     * axis): which way the slider keys go.
      */
-    const attachBrushHandle = (element: Element, handle: BrushHandle) => {
-        /** the brush with this handle's end at a pixel of the axis' dimension, or undefined */
-        const brushAt = (pixel: number) => {
-            const brush = model.get("brush");
-            const current = view();
-            const axis = Object.hasOwn(current.axisBy, handle.axisId)
-                ? current.axisBy[handle.axisId]
-                : undefined;
-            const own = brush?.ranges.find(
-                (entry) => entry.axisId === handle.axisId,
-            );
-            if (!brush || !axis || !own) return undefined;
-            const { plot } = current;
-            const low = axis.dimension === "x" ? plot.x : plot.y;
-            const high =
-                low + (axis.dimension === "x" ? plot.width : plot.height);
-            const value = axis.scale.invert(
-                Math.min(high, Math.max(low, pixel)),
-            );
-            const [start, end] = own.range;
-            const range =
-                handle.edge === "start"
-                    ? ([Math.min(value, end), end] as const)
-                    : ([start, Math.max(value, start)] as const);
-            return {
-                axis,
-                ranges: brush.ranges.map((entry) =>
-                    entry === own ? { axisId: entry.axisId, range } : entry,
-                ),
-            };
-        };
-        /** the pixel of this handle's end now, along its axis' dimension */
-        const pixelNow = () => {
-            const axis = view().axisBy[handle.axisId];
-            const own = model
-                .get("brush")
-                ?.ranges.find((entry) => entry.axisId === handle.axisId);
-            if (!axis || !own) return undefined;
-            return pixelAt(axis, own.range[handle.edge === "start" ? 0 : 1]);
-        };
-        const pixelOfEvent = (event: PointerEvent) => {
-            const axis = view().axisBy[handle.axisId];
-            const at = local(measured ?? element, event);
-            return axis?.dimension === "y" ? at.y : at.x;
-        };
+    const risingOf = (axis: AxisView) => {
+        const { low, length } = plotSpan(axis);
+        return valueOfPixel(axis, low + length) >= valueOfPixel(axis, low)
+            ? 1
+            : -1;
+    };
+
+    /** A keyboard step along an axis, in pixels: a hundredth of the plot, a tenth with Shift. */
+    const keyStep = (axis: AxisView, shift: boolean) =>
+        Math.max(1, plotSpan(axis).length * (shift ? 0.1 : 0.01));
+
+    /** A keyboard step on a band axis, in bands: one, a tenth of them with Shift. */
+    const bandStep = (axis: AxisView, shift: boolean) =>
+        shift
+            ? Math.max(1, Math.round((sliderExtent(axis)[1] as number) * 0.1))
+            : 1;
+
+    /**
+     * The brush with one range replaced, committed as a keyboard step, or as a transient step of
+     * a drag (the drag's end commits the brush as it is).
+     */
+    const setRanges = (
+        replace: ReadonlyMap<string, Range>,
+        how: "drag" | "key",
+    ) => {
+        const brush = model.get("brush");
+        if (!brush) return;
+        const ranges = brush.ranges.map((entry) => {
+            const range = replace.get(entry.axisId);
+            return range ? { axisId: entry.axisId, range } : entry;
+        });
+        if (how === "drag") {
+            setGesture(() => {
+                handling = true;
+            });
+            model.run("brush.set", { ranges }, { transient: true });
+        } else {
+            model.run("brush.set", { ranges }, { meta: KEYBOARD_META });
+        }
+    };
+
+    /** Ends a drag of a handle or of the body: one commit of the brush as its last step left it. */
+    const endBrushDrag = (moved: boolean) => {
+        const brush = moved ? model.get("brush") : null;
+        setGesture(() => {
+            handling = false;
+        });
+        if (brush) model.run("brush.set", { ranges: [...brush.ranges] });
+    };
+
+    /**
+     * Pointer capture for a brush element: what a press on it starts. Its presses are its own
+     * (no pan, no brush drawn over this one); a capture that goes elsewhere ends the drag.
+     */
+    const brushDrag = (
+        element: Element,
+        drag: {
+            start(event: PointerEvent): boolean;
+            move(event: PointerEvent): boolean;
+        },
+    ) => {
         let pointerId: number | undefined;
         let moved = false;
         const onDown = (event: PointerEvent) => {
-            // the handle's press is not the plot's: no pan, no brush drawn over this one
             event.stopPropagation();
             if (event.button !== 0 || pointerId !== undefined) return;
+            if (!drag.start(event)) return;
             pointerId = event.pointerId;
             moved = false;
             try {
@@ -1857,17 +1900,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         const onMove = (event: PointerEvent) => {
             if (event.pointerId !== pointerId) return;
             event.stopPropagation();
-            const next = brushAt(pixelOfEvent(event));
-            if (!next) return;
-            moved = true;
-            setGesture(() => {
-                handling = true;
-            });
-            model.run(
-                "brush.set",
-                { ranges: next.ranges },
-                { transient: true },
-            );
+            if (drag.move(event)) moved = true;
         };
         const onUp = (event: PointerEvent) => {
             if (event.pointerId !== pointerId) return;
@@ -1880,82 +1913,14 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             } catch {
                 // released already
             }
-            const brush = moved ? model.get("brush") : null;
-            setGesture(() => {
-                handling = false;
-            });
-            // the drag's one non-transient commit: the brush as its last step left it
-            if (brush) model.run("brush.set", { ranges: [...brush.ranges] });
-        };
-        const stop = (event: Event) => event.stopPropagation();
-        const onKey = (event: KeyboardEvent) => {
-            // the handle's keys are its own: the plot does not navigate its points for them
-            event.stopPropagation();
-            // a slider has no key with Alt, Ctrl or Command: those are the browser's
-            if (event.altKey || event.ctrlKey || event.metaKey) return;
-            const current = view();
-            const axis = current.axisBy[handle.axisId];
-            const at = pixelNow();
-            if (!axis || at === undefined) return;
-            const length =
-                axis.dimension === "x"
-                    ? current.plot.width
-                    : current.plot.height;
-            const low =
-                axis.dimension === "x" ? current.plot.x : current.plot.y;
-            const step = Math.max(1, length * (event.shiftKey ? 0.1 : 0.01));
-            // a slider's keys: along its axis an arrow moves the handle the way it points;
-            // across it Up and Right raise the value, and Home is the lowest value, wherever
-            // the axis draws it (a y axis' is at the bottom, a mirrored x axis' at the right)
-            const rising =
-                (axis.scale.invert(low + length) as number) >=
-                (axis.scale.invert(low) as number)
-                    ? 1
-                    : -1;
-            const horizontal = axis.dimension === "x";
-            let pixel: number;
-            switch (event.key) {
-                case "ArrowLeft":
-                    pixel = at - step * (horizontal ? 1 : rising);
-                    break;
-                case "ArrowRight":
-                    pixel = at + step * (horizontal ? 1 : rising);
-                    break;
-                case "ArrowUp":
-                    pixel = at - step * (horizontal ? -rising : 1);
-                    break;
-                case "ArrowDown":
-                    pixel = at + step * (horizontal ? -rising : 1);
-                    break;
-                case "Home":
-                    pixel = rising > 0 ? low : low + length;
-                    break;
-                case "End":
-                    pixel = rising > 0 ? low + length : low;
-                    break;
-                default:
-                    return;
-            }
-            event.preventDefault();
-            const next = brushAt(pixel);
-            if (next) {
-                model.run(
-                    "brush.set",
-                    { ranges: next.ranges },
-                    { meta: KEYBOARD_META },
-                );
-            }
+            endBrushDrag(moved);
         };
         element.addEventListener("pointerdown", onDown as EventListener);
         element.addEventListener("pointermove", onMove as EventListener);
         element.addEventListener("pointerup", onUp as EventListener);
         element.addEventListener("pointercancel", onUp as EventListener);
-        // a capture that goes elsewhere ends the drag: no pointerup comes to this element
         element.addEventListener("lostpointercapture", onUp as EventListener);
-        element.addEventListener("dblclick", stop);
-        element.addEventListener("keydown", onKey as EventListener);
-        const detach = () => {
-            if (!attachments.delete(detach)) return;
+        return () => {
             element.removeEventListener("pointerdown", onDown as EventListener);
             element.removeEventListener("pointermove", onMove as EventListener);
             element.removeEventListener("pointerup", onUp as EventListener);
@@ -1964,14 +1929,301 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 "lostpointercapture",
                 onUp as EventListener,
             );
-            element.removeEventListener("dblclick", stop);
-            element.removeEventListener("keydown", onKey as EventListener);
             if (pointerId !== undefined) {
                 pointerId = undefined;
                 setGesture(() => {
                     handling = false;
                 });
             }
+        };
+    };
+
+    /** The pixel of a pointer event along an axis' dimension, in the measured element. */
+    const pixelOfEvent = (
+        element: Element,
+        axis: AxisView,
+        event: PointerEvent,
+    ) => {
+        const at = local(measured ?? element, event);
+        return axis.dimension === "y" ? at.y : at.x;
+    };
+
+    /**
+     * A brush handle: its drag and its keys move one end of the brush's range on its axis. The
+     * other ends, and the other axes' ranges, stay. An end stays inside the axis' whole extent
+     * (a drag also inside the plot), and never comes closer to the other end than a keyboard
+     * step (a band axis: one band, and its ends sit on bands' edges).
+     */
+    const attachBrushHandle = (element: Element, handle: BrushHandle) => {
+        const end = handle.edge === "start" ? 0 : 1;
+        /** the brush's range on the handle's axis, and that axis */
+        const own = () => {
+            const axis = view().axisBy[handle.axisId];
+            const range = model
+                .get("brush")
+                ?.ranges.find((entry) => entry.axisId === handle.axisId)?.range;
+            return axis && range ? { axis, range } : undefined;
+        };
+        /** this handle's end moved to a value, kept in the extent and away from the other end */
+        const moved = (axis: AxisView, range: Range, wanted: number): Range => {
+            const band = axis.scale.kind === "band";
+            const [low, high] = sliderExtent(axis);
+            const current = range[end];
+            const other = range[1 - end] as number;
+            let value = band ? Math.round(wanted) : wanted;
+            // inside the extent (an end the app put outside it may stay where it is)
+            value = Math.min(
+                Math.max(value, Math.min(low, current)),
+                Math.max(high, current),
+            );
+            // a step from the other end: the pixel a keyboard step away, a band away on a band axis
+            const rising = risingOf(axis);
+            const toward = end === 0 ? -1 : 1;
+            const limit = band
+                ? other + toward
+                : valueOfPixel(
+                      axis,
+                      pixelAt(axis, other) +
+                          toward * rising * keyStep(axis, false),
+                  );
+            // a range already narrower than that may not narrow further, nor cross
+            value =
+                end === 0
+                    ? Math.min(value, Math.max(Math.min(limit, other), current))
+                    : Math.max(
+                          value,
+                          Math.min(Math.max(limit, other), current),
+                      );
+            return end === 0 ? [value, other] : [other, value];
+        };
+        const detachDrag = brushDrag(element, {
+            start: () => own() !== undefined,
+            move: (event) => {
+                const found = own();
+                if (!found) return false;
+                const { low, length } = plotSpan(found.axis);
+                const pixel = Math.min(
+                    low + length,
+                    Math.max(low, pixelOfEvent(element, found.axis, event)),
+                );
+                const range = moved(
+                    found.axis,
+                    found.range,
+                    valueOfPixel(found.axis, pixel),
+                );
+                setRanges(new Map([[handle.axisId, range]]), "drag");
+                return true;
+            },
+        });
+        const stop = (event: Event) => event.stopPropagation();
+        const onKey = (event: KeyboardEvent) => {
+            // the handle's keys are its own: the plot does not navigate its points for them
+            event.stopPropagation();
+            // a slider has no key with Alt, Ctrl or Command: those are the browser's
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            const found = own();
+            if (!found) return;
+            const { axis, range } = found;
+            const [low, high] = sliderExtent(axis);
+            const at = range[end] as number;
+            // a slider's keys: along its axis an arrow moves the handle the way it points;
+            // across it Up and Right raise the value. Home and End are the lowest and highest
+            // values of the axis' whole extent, wherever the axis draws them
+            const raise = sliderDirection(axis, event.key);
+            let value: number;
+            if (event.key === "Home") value = low;
+            else if (event.key === "End") value = high;
+            else if (raise === 0) return;
+            else if (axis.scale.kind === "band") {
+                value = at + raise * bandStep(axis, event.shiftKey);
+            } else {
+                value = valueOfPixel(
+                    axis,
+                    pixelAt(axis, at) +
+                        raise * risingOf(axis) * keyStep(axis, event.shiftKey),
+                );
+            }
+            event.preventDefault();
+            setRanges(
+                new Map([[handle.axisId, moved(axis, range, value)]]),
+                "key",
+            );
+        };
+        element.addEventListener("dblclick", stop);
+        element.addEventListener("keydown", onKey as EventListener);
+        const detach = () => {
+            if (!attachments.delete(detach)) return;
+            detachDrag();
+            element.removeEventListener("dblclick", stop);
+            element.removeEventListener("keydown", onKey as EventListener);
+        };
+        attachments.add(detach);
+        return detach;
+    };
+
+    /**
+     * Which way a key moves a slider on an axis: +1 raises the value, -1 lowers it, 0 is no
+     * arrow. Along the axis an arrow goes the way it points on screen; across it, Up and Right
+     * raise the value.
+     */
+    const sliderDirection = (axis: AxisView, key: string): number => {
+        const rising = risingOf(axis);
+        const horizontal = axis.dimension === "x";
+        switch (key) {
+            case "ArrowRight":
+                return horizontal ? rising : 1;
+            case "ArrowLeft":
+                return horizontal ? -rising : -1;
+            // a pixel grows downwards: Up is the way of a smaller pixel
+            case "ArrowUp":
+                return horizontal ? 1 : -rising;
+            case "ArrowDown":
+                return horizontal ? -1 : rising;
+            default:
+                return 0;
+        }
+    };
+
+    /**
+     * The brush's body: its drag moves the drawn ranges (the first on each dimension) as they
+     * are, and, focused, its keys move the first one (with two, each arrow moves the range of
+     * its own dimension the way it points). A range keeps its width and stays inside its axis'
+     * whole extent; on a band axis it moves by whole bands.
+     */
+    const attachBrushBody = (element: Element) => {
+        /** the drawn ranges: the first per dimension whose axis is drawn */
+        const drawn = () => {
+            const brush = model.get("brush");
+            const current = view();
+            const found: { axis: AxisView; range: Range }[] = [];
+            for (const entry of brush?.ranges ?? []) {
+                const axis = Object.hasOwn(current.axisBy, entry.axisId)
+                    ? current.axisBy[entry.axisId]
+                    : undefined;
+                if (
+                    !axis ||
+                    found.some((own) => own.axis.dimension === axis.dimension)
+                )
+                    continue;
+                found.push({ axis, range: entry.range });
+            }
+            return found;
+        };
+        /** a range moved by a distance: pixels (bands on a band axis), kept inside the extent */
+        const shifted = (axis: AxisView, range: Range, by: number): Range => {
+            const [low, high] = sliderExtent(axis);
+            const [start, end] = range;
+            if (axis.scale.kind === "band") {
+                const bands = Math.round(by);
+                const move = Math.min(
+                    Math.max(bands, Math.min(0, low - start)),
+                    Math.max(0, high - end),
+                );
+                return [start + move, end + move];
+            }
+            // in pixels, so a log axis moves by ratio; both ends stay inside the extent
+            const p0 = pixelAt(axis, start);
+            const p1 = pixelAt(axis, end);
+            const e0 = pixelAt(axis, low);
+            const e1 = pixelAt(axis, high);
+            const least = Math.min(e0, e1) - Math.min(p0, p1);
+            const most = Math.max(e0, e1) - Math.max(p0, p1);
+            const move = Math.min(
+                Math.max(by, Math.min(0, least)),
+                Math.max(0, most),
+            );
+            if (move === 0) return range;
+            // an end moved onto an edge of the extent is that edge's value, exactly
+            const at = (pixel: number) =>
+                pixel === e0
+                    ? low
+                    : pixel === e1
+                      ? high
+                      : valueOfPixel(axis, pixel);
+            return [at(p0 + move), at(p1 + move)];
+        };
+        let from:
+            | {
+                  readonly x: number;
+                  readonly y: number;
+                  readonly ranges: readonly { axis: AxisView; range: Range }[];
+              }
+            | undefined;
+        const detachDrag = brushDrag(element, {
+            start: (event) => {
+                const ranges = drawn();
+                if (ranges.length === 0) return false;
+                const at = local(measured ?? element, event);
+                from = { x: at.x, y: at.y, ranges };
+                return true;
+            },
+            move: (event) => {
+                if (!from) return false;
+                const at = local(measured ?? element, event);
+                const replace = new Map<string, Range>();
+                for (const { axis, range } of from.ranges) {
+                    const by =
+                        axis.dimension === "x" ? at.x - from.x : at.y - from.y;
+                    const distance =
+                        axis.scale.kind === "band" && axis.scale.step > 0
+                            ? (by / axis.scale.step) *
+                              (risingOf(axis) > 0 ? 1 : -1)
+                            : by;
+                    replace.set(axis.axisId, shifted(axis, range, distance));
+                }
+                setRanges(replace, "drag");
+                return true;
+            },
+        });
+        const onKey = (event: KeyboardEvent) => {
+            // the body's keys are its own, as a handle's are
+            event.stopPropagation();
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            const ranges = drawn();
+            const first = ranges[0];
+            if (!first) return;
+            const vertical =
+                event.key === "ArrowUp" || event.key === "ArrowDown";
+            // with a range per dimension, each arrow moves its own dimension's
+            const target =
+                ranges.length > 1 && (vertical || event.key.startsWith("Arrow"))
+                    ? (ranges.find(
+                          (own) =>
+                              own.axis.dimension === (vertical ? "y" : "x"),
+                      ) ?? first)
+                    : first;
+            const { axis, range } = target;
+            const band = axis.scale.kind === "band";
+            const [low, high] = sliderExtent(axis);
+            let by: number;
+            if (event.key === "Home" || event.key === "End") {
+                // to the extent's lowest or highest values
+                const toLow = event.key === "Home";
+                if (band) by = toLow ? low - range[0] : high - range[1];
+                else {
+                    const edge = pixelAt(axis, toLow ? low : high);
+                    const own = pixelAt(axis, toLow ? range[0] : range[1]);
+                    by = edge - own;
+                }
+            } else {
+                const raise = sliderDirection(axis, event.key);
+                if (raise === 0) return;
+                by = band
+                    ? raise * bandStep(axis, event.shiftKey)
+                    : raise * risingOf(axis) * keyStep(axis, event.shiftKey);
+            }
+            event.preventDefault();
+            setRanges(
+                new Map([[axis.axisId, shifted(axis, range, by)]]),
+                "key",
+            );
+        };
+        element.addEventListener("keydown", onKey as EventListener);
+        const detach = () => {
+            if (!attachments.delete(detach)) return;
+            detachDrag();
+            from = undefined;
+            element.removeEventListener("keydown", onKey as EventListener);
         };
         attachments.add(detach);
         return detach;
@@ -2154,6 +2406,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         adapter: {
             attach,
             attachBrushHandle,
+            attachBrushBody,
             setLayout: (next) => {
                 const insets = next.insets ?? layout.insets;
                 const direction = next.direction ?? layout.direction;

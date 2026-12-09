@@ -430,7 +430,8 @@ does. The React package calls `attach` from `Chart.Plot`, `attachBrushHandle` fr
 | member | description |
 | --- | --- |
 | `attach(element)` | wires the measured element: the host's size observation (which runs `"measure"`), the gestures and keys above, the focus, and `touch-action`. Returns the cleanup, which removes all of it |
-| `attachBrushHandle(element, handle)` | wires a handle of the brush: the element drags one end of the brush's range on an axis, and, focused, moves it by the arrow keys, Home and End (Shift: a larger step), by `brush.set` (transient steps while it drags, then one commit). Its presses and keys stay its own: the plot neither pans nor navigates for them. Returns the cleanup |
+| `attachBrushHandle(element, handle)` | wires a handle of the brush: the element drags one end of the brush's range on an axis, and, focused, moves it by the arrow keys, Home and End (Shift: a larger step), by `brush.set` (transient steps while it drags, then one commit). The end stays inside the axis' whole extent (Home and End are its ends) and a keyboard step from the other end; on a band axis it snaps to the bands' edges, a band apart at least. Its presses and keys stay its own: the plot neither pans nor navigates for them. Returns the cleanup |
+| `attachBrushBody(element)` | wires the brush's body: the element drags the drawn ranges (the first on each dimension) as they are, and, focused, moves them by the arrow keys, Home and End, by `brush.set` as a handle does. A range keeps its width and stays inside its axis' whole extent; on a band axis it moves by whole bands. Its presses and keys stay its own. Returns the cleanup |
 | `setLayout(layout)` | sets the space around the plot and the page's direction: `{ insets?: Insets, direction?: "ltr" \| "rtl" }`. A field left out keeps its value; a change emits `"view"` |
 | `destroy()` | ends the engine's life ([below](#life-cycle)) |
 
