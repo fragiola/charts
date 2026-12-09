@@ -369,7 +369,7 @@ the listener.
 | field | type | description |
 | --- | --- | --- |
 | `command` | `CommandName` | the command that was committed |
-| `payload` | `PayloadOf<C, T>` | its payload, as the caller gave it (a payload a middleware replaced is not this one) |
+| `payload` | `PayloadOf<C, T>` | the payload it ran with: a middleware's replacement when one gave it, so a listener that syncs or replays commands sends what was applied |
 | `result` | `CommandResult<ResultOf<C, T>>` | its result: always `ok` |
 | `before` | `ChartState<T>` | the state before the commit |
 | `after` | `ChartState<T>` | the state after it; compare its parts with `before`'s by `===` to see what moved |
@@ -427,7 +427,7 @@ if (steps.length !== 3) throw new Error("the batch event lists its three command
 | type | shape | description |
 | --- | --- | --- |
 | `BatchEntry<T>` | `{ command, payload }` | one command of a batch, typed: any command but `batch`, with its payload. `payload` may be left out for a command whose payload can be empty |
-| `BatchStep` | `{ command, payload, result }` | one command of a batch as its event reports it: its name, its payload and the value it returned |
+| `BatchStep` | `{ command, payload, result }` | one command of a batch as its event reports it: its name, the payload it ran with (a middleware's replacement when one gave it) and the value it returned |
 
 Each command runs on the state the one before it left. When one fails, the batch fails with
 that command's error, its `path` under the command's place in the batch

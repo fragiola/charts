@@ -531,3 +531,48 @@ describe("the read verbs have no side effects", () => {
         expect(calls).toBe(1);
     });
 });
+
+describe("listeners get the payload a command ran with", () => {
+    it("a middleware's replacement, not the caller's payload", () => {
+        const model = makeModel();
+        model.use((context, next) => {
+            if (context.command === "viewport.zoom") {
+                context.payload = { ...context.payload, domain: [20, 40] };
+            }
+            return next();
+        });
+        const payloads: unknown[] = [];
+        model.subscribe((event) => payloads.push(event.payload));
+        expect(
+            model.run("viewport.zoom", { axisId: "x", domain: [10, 90] }).ok,
+        ).toBe(true);
+        expect(model.get("viewport")).toEqual({ x: [20, 40] });
+        expect(payloads).toEqual([{ axisId: "x", domain: [20, 40] }]);
+    });
+
+    it("a batch step's replacement, in the batch event's steps", () => {
+        const model = makeModel();
+        model.use((context, next) => {
+            if (context.command === "viewport.zoom") {
+                context.payload = { ...context.payload, domain: [20, 40] };
+            }
+            return next();
+        });
+        const steps: unknown[] = [];
+        model.subscribe((event) => {
+            for (const step of event.commands ?? []) steps.push(step.payload);
+        });
+        expect(
+            model.run("batch", {
+                commands: [
+                    {
+                        command: "viewport.zoom",
+                        payload: { axisId: "x", domain: [10, 90] },
+                    },
+                ],
+            }).ok,
+        ).toBe(true);
+        expect(model.get("viewport")).toEqual({ x: [20, 40] });
+        expect(steps).toEqual([{ axisId: "x", domain: [20, 40] }]);
+    });
+});

@@ -84,6 +84,7 @@ export type Middleware<T extends ChartTypes = ChartTypes> = (
 /** One command of a batch, as its event reports it. */
 export interface BatchStep {
     readonly command: string;
+    /** the payload the command ran with: a middleware's replacement, if one gave it */
     readonly payload: unknown;
     readonly result: unknown;
 }
@@ -98,7 +99,10 @@ export interface CommandEventBase<T extends ChartTypes = ChartTypes> {
     readonly commands?: readonly BatchStep[];
 }
 
-/** One commit, as listeners get it. Checking `command` narrows `payload` and `result`. */
+/**
+ * One commit, as listeners get it. Checking `command` narrows `payload` and `result`. `payload`
+ * is the one the command ran with: a middleware's replacement, if one gave it.
+ */
 export type CommandEvent<T extends ChartTypes = ChartTypes> = {
     [C in CommandName]: CommandEventBase<T> & {
         readonly command: C;
@@ -204,6 +208,8 @@ interface ErrorPaths {
     readonly step?: string;
 }
 const IN_RUN: ErrorPaths = { payload: "" };
+/** A command that applied, with the payload it ran with (a middleware may have replaced it). */
+type Ran = Applied<unknown> & { readonly payload: unknown };
 const IN_ENVELOPE: ErrorPaths = { command: "/command", payload: "/payload" };
 
 /** A reducer's failure, its payload-relative paths moved under `prefix`. */
@@ -407,7 +413,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         dryRun: boolean,
         batchLog: BatchStep[] | undefined,
         at: ErrorPaths,
-    ): Applied<unknown> | Failure {
+    ): Ran | Failure {
         const definition = commands.get(command);
         if (!definition) {
             return fail(
@@ -418,7 +424,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         }
         const malformed = invalid(definition, payload, at.payload);
         if (malformed) return malformed;
-        let outcome: Applied<unknown> | Failure | undefined;
+        let outcome: Ran | Failure | undefined;
         // the command is known and its payload matches its schema: the union holds
         const context = {
             command,
@@ -463,7 +469,7 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                 if (result.ok) {
                     batchLog?.push({
                         command: inner,
-                        payload: innerPayload,
+                        payload: result.payload,
                         result: result.value,
                     });
                 }
@@ -480,12 +486,15 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                 outcome = rewritten;
                 return outcome;
             }
+            const ran = context.payload;
             const reduced = definition.reduce(
                 base,
-                context.payload as never,
+                ran as never,
                 reduceContext,
             );
-            outcome = reduced.ok ? reduced : under(at.payload, reduced);
+            outcome = reduced.ok
+                ? { ...reduced, payload: ran }
+                : under(at.payload, reduced);
             return outcome.ok ? { ok: true, value: outcome.value } : outcome;
         };
         const chain = (index: number): CommandResult => {
@@ -547,7 +556,8 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         state = outcome.state;
         const event = {
             command,
-            payload,
+            // what ran: a middleware's replacement, if one gave it
+            payload: outcome.payload,
             result,
             before,
             after: state,
