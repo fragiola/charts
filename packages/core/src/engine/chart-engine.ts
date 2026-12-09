@@ -1408,6 +1408,17 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             "pointercancel",
             onPointerCancel as EventListener,
         );
+        // The capture went away with no release (another element took the pointer): its
+        // `pointerup` will not come here, so the gesture ends now, as a cancelled one. After a
+        // release the pointer is followed no more and this does nothing. Only the plot's own
+        // capture counts: a child's, replaced by the plot's on a touch, bubbles here too.
+        const onLostCapture = (event: PointerEvent) => {
+            if (event.target === element) onPointerUp(event, true);
+        };
+        element.addEventListener(
+            "lostpointercapture",
+            onLostCapture as EventListener,
+        );
         element.addEventListener(
             "pointerleave",
             onPointerLeave as EventListener,
@@ -1449,6 +1460,10 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             element.removeEventListener(
                 "pointercancel",
                 onPointerCancel as EventListener,
+            );
+            element.removeEventListener(
+                "lostpointercapture",
+                onLostCapture as EventListener,
             );
             element.removeEventListener(
                 "pointerleave",

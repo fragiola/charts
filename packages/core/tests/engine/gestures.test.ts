@@ -196,6 +196,59 @@ describe("touch-action and pointer capture", () => {
         expect(engine.is("brushing")).toBe(false);
     });
 
+    it("a drag whose capture is lost ends there: the release went to another element", () => {
+        const { model, engine, fake, events, send } = setup();
+        model.run("viewport.zoom", { axisId: "x", domain: [400_000, 600_000] });
+        events.length = 0;
+        send("pointerdown", { pointerId: 7, clientX: 500, clientY: 200 });
+        send("pointermove", { pointerId: 7, clientX: 450, clientY: 200 });
+        fake.frame();
+        expect(engine.is("panning")).toBe(true);
+        // no pointerup comes: something else took the pointer
+        send("lostpointercapture", {
+            pointerId: 7,
+            clientX: 450,
+            clientY: 200,
+        });
+        expect(engine.is("panning")).toBe(false);
+        expect(commands(events)).toEqual([
+            ["viewport.pan", true],
+            ["viewport.pan", false],
+        ]);
+        // the chart is not stuck in the lost drag: the next one pans
+        events.length = 0;
+        send("pointerdown", { pointerId: 7, clientX: 500, clientY: 200 });
+        send("pointermove", { pointerId: 7, clientX: 450, clientY: 200 });
+        fake.frame();
+        expect(engine.is("panning")).toBe(true);
+        send("pointerup", { pointerId: 7, clientX: 450, clientY: 200 });
+        // the capture let go by a release is no second end
+        send("lostpointercapture", {
+            pointerId: 7,
+            clientX: 450,
+            clientY: 200,
+        });
+        expect(commands(events)).toEqual([
+            ["viewport.pan", true],
+            ["viewport.pan", false],
+        ]);
+    });
+
+    it("a pinch whose finger loses its capture ends, and is not a tap", () => {
+        const { model, engine, touch } = setup();
+        model.run("selection.set", { points: [{ seriesId: "a", index: 3 }] });
+        touch("pointerdown", 1, 450);
+        touch("pointerdown", 2, 550);
+        expect(engine.is("zooming")).toBe(true);
+        touch("lostpointercapture", 2, 550);
+        expect(engine.is("zooming")).toBe(false);
+        touch("lostpointercapture", 1, 450);
+        expect(model.get("selection")).toEqual([{ seriesId: "a", index: 3 }]);
+        // and a new touch starts clean
+        touch("pointerdown", 3, 500);
+        expect(engine.is("zooming")).toBe(false);
+    });
+
     it("a cancelled press is not a click: the browser took the touch for its scroll", () => {
         const { model, touch } = setup({ touchAction: "pan-y" });
         model.run("selection.set", { points: [{ seriesId: "a", index: 3 }] });
