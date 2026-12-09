@@ -232,6 +232,7 @@ A `MarkStyle` is a mark's look; an absent fill or stroke is not filled or not st
 | `stroke` | `string` | the stroke colour |
 | `lineWidth` | `number` | the stroke's width in CSS pixels |
 | `opacity` | `number` | the mark's opacity, 0 to 1 |
+| `dash` | `readonly number[]` | the stroke's dash, lengths in CSS pixels as `setLineDash` takes them; absent or empty: solid. A path starts the list again; the WebGL marks painter draws up to 16 lengths, a longer list solid |
 
 A `MarksPainter` has `get`, `run` and `destroy`, as the series painters have.
 `get("paint-stats")` (the one key of `MarksPainterGetMap`) returns a `MarksPaintStats`.
@@ -374,7 +375,7 @@ without the part named, for the app to give to another renderer.
 | field | type | description |
 | --- | --- | --- |
 | `seriesId` | `string` | the series |
-| `reason` | `"color" \| "point-size" \| "dash"` | `"color"`: a series whose colour is not one the page parses (an invalid value, a gradient's name); the series is left out, never drawn in a colour it was not given. `"point-size"`: a scatter whose points are larger, in device pixels, than the largest point the driver draws; the series is left out. `"dash"`: a line or an area whose `dash` token asks for a dashed stroke; the series is drawn solid |
+| `reason` | `"color" \| "point-size" \| "dash"` | `"color"`: a series whose colour is not one the page parses (an invalid value, a gradient's name); the series is left out, never drawn in a colour it was not given. `"point-size"`: a scatter whose points are larger, in device pixels, than the largest point the driver draws; the series is left out. `"dash"`: a line or an area whose `dash` token lists more than 16 lengths, more than the WebGL program holds; the series is drawn solid |
 | `drawn` | `boolean` | whether the series is drawn all the same, without the part named |
 
 `WebglPainterActionMap` (`WebglPainterAction` is the union of its names) has the canvas

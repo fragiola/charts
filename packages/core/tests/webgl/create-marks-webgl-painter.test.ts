@@ -6,10 +6,19 @@ import type { Mark } from "../../src/marks/mark.ts";
 import { createMarksWebglPainter } from "../../src/webgl/create-marks-webgl-painter.ts";
 import { tessellateBuffers } from "../../src/webgl/tessellate-buffers.ts";
 import { everyShapeMarks } from "../fixtures/every-shape-marks.ts";
-import { fakeGl, fakeWebglCanvas, fakeWebglHost } from "../fixtures/fake-gl.ts";
+import {
+    fakeGl,
+    fakeWebglCanvas,
+    fakeWebglHost,
+    gpuMemory,
+} from "../fixtures/fake-gl.ts";
 import { drag, shapesChart, wheel } from "../fixtures/shapes-chart.ts";
 
 const FILLED: MarkStyle = { fill: "red", stroke: "blue", lineWidth: 2 };
+/** the dash's attribute at a location of its own (the fake's others: their name's length) */
+const ALONG = 99;
+const alongAt = (_program: unknown, name: unknown) =>
+    name === "a_along" ? ALONG : String(name).length;
 
 describe("mark buffers as WebGL geometry", () => {
     it("gives every shape kind its fills, points and outlines, a polygon a batch of its own", () => {
@@ -209,5 +218,69 @@ describe("the WebGL marks painter", () => {
         expect(gl.named("bufferSubData").length).toBeGreaterThan(0);
         painter.destroy();
         expect(gl.named("deleteBuffer")).toHaveLength(3);
+    });
+
+    it("dashes a look's outlines along each path, as the transform places them", () => {
+        const chart = shapesChart();
+        const gpu = gpuMemory();
+        const gl = fakeGl({ ...gpu.driver, getAttribLocation: alongAt });
+        const host = fakeWebglHost({}, gl.gl);
+        const painter = createMarksWebglPainter({
+            engine: chart.engine,
+            canvas: fakeWebglCanvas(),
+            host: host.host,
+            style: () => ({ ...FILLED, dash: [4, 2] }),
+        });
+        expect(gl.uniform("u_dashCount")).toEqual([2]);
+        expect(gl.uniform("u_dashPeriod")).toEqual([6]);
+        const alongs = () => {
+            const pointer = gpu
+                .draws()
+                .flat()
+                .find((each) => each.location === ALONG);
+            return Array.from(pointer?.memory ?? []);
+        };
+        const before = alongs();
+        expect(before.length).toBeGreaterThan(0);
+        // each path starts at 0 and goes on from segment to segment
+        const runs: number[][] = [];
+        for (const value of before) {
+            if (value === 0) runs.push([]);
+            runs.at(-1)?.push(value);
+        }
+        expect(runs.length).toBeGreaterThan(1);
+        for (const run of runs) {
+            expect(
+                run.every((v, i) => i === 0 || v > (run[i - 1] as number)),
+            ).toBe(true);
+        }
+        // a rectangle's outline: one path of four sides, opposite sides alike
+        const rect = runs.find((run) => run.length === 4) as number[];
+        const side = (i: number) =>
+            ((rect[i + 1] ?? 0) as number) - (rect[i] as number);
+        expect(side(2)).toBeCloseTo(side(0), 3);
+        // a zoom stretches the paths on the screen: the lengths are written again
+        wheel(chart.engine, chart.element, chart.fake);
+        const after = alongs();
+        expect(Math.max(...after)).toBeGreaterThan(Math.max(...before));
+        painter.destroy();
+        expect(gl.named("deleteBuffer")).toHaveLength(4);
+    });
+
+    it("draws a solid look's outlines with no dash", () => {
+        const chart = shapesChart();
+        const gl = fakeGl({ getAttribLocation: alongAt });
+        createMarksWebglPainter({
+            engine: chart.engine,
+            canvas: fakeWebglCanvas(),
+            host: fakeWebglHost({}, gl.gl).host,
+            style: () => FILLED,
+        });
+        expect(gl.uniform("u_dashCount")).toEqual([0]);
+        expect(
+            gl
+                .named("vertexAttribPointer")
+                .some((call) => call.args[0] === ALONG),
+        ).toBe(false);
     });
 });

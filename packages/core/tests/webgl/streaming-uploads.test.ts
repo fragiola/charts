@@ -10,7 +10,12 @@ import type { ChartDocument } from "../../src/model/chart-types.ts";
 import { createChartModel } from "../../src/model/create-chart-model.ts";
 import { createWebglPainter } from "../../src/webgl/create-webgl-painter.ts";
 import { seriesGeometry } from "../../src/webgl/series-geometry.ts";
-import { fakeGl, fakeWebglCanvas, fakeWebglHost } from "../fixtures/fake-gl.ts";
+import {
+    fakeGl,
+    fakeWebglCanvas,
+    fakeWebglHost,
+    gpuMemory,
+} from "../fixtures/fake-gl.ts";
 import { createFakeHost, fakeElement } from "../fixtures/fake-host.ts";
 
 type Series = Partial<ChartDocument["series"][number]>;
@@ -102,7 +107,7 @@ function setup(
         const series = engine.get("view").series[0];
         if (!series) throw new Error("no series");
         const geometry = seriesGeometry(series.buffers, series.transform);
-        const [values, , , , extras] = gpu.lastLineDraw();
+        const [values, , , , extras] = gpu.lastDraw();
         if (!geometry || !values) throw new Error("nothing drawn");
         const at = values.offset / 16;
         const slot = (memory: Float32Array, i: number, part: number) =>
@@ -141,55 +146,6 @@ function setup(
         fake,
         host,
         holdsTheValues,
-    };
-}
-
-/**
- * A driver that keeps what is written to each buffer, and the buffers and offsets the attributes
- * of the last line draw (a capsule fan) read: the values, then a path's extras.
- */
-function gpuMemory() {
-    const memory = new Map<unknown, Float32Array>();
-    let bound: unknown;
-    let pointers: { memory: Float32Array; offset: number }[] = [];
-    let lastLine: typeof pointers = [];
-    const driver = {
-        bindBuffer: (_target: unknown, buffer: unknown) => {
-            bound = buffer;
-        },
-        bufferData: (_target: unknown, size: unknown) => {
-            memory.set(bound, new Float32Array((size as number) / 4));
-        },
-        bufferSubData: (...args: unknown[]) => {
-            const [, offset, source, from = 0, length] = args as [
-                unknown,
-                number,
-                Float32Array,
-                number,
-                number,
-            ];
-            memory
-                .get(bound)
-                ?.set(source.subarray(from, from + length), offset / 4);
-        },
-        useProgram: () => {
-            pointers = [];
-        },
-        vertexAttribPointer: (...args: unknown[]) => {
-            pointers.push({
-                memory: memory.get(bound) ?? new Float32Array(),
-                offset: args[5] as number,
-            });
-        },
-        // (an area's fill is drawn before its line: the last draw is the line's)
-        drawArraysInstanced: () => {
-            if (pointers.length >= 4) lastLine = pointers;
-        },
-    };
-    return {
-        driver,
-        /** `[from hi, from lo, to hi, to lo, from base, from slope, ...]` of the last line draw */
-        lastLineDraw: () => lastLine,
     };
 }
 

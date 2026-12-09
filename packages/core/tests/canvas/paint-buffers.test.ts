@@ -144,6 +144,39 @@ describe("the buffer painter", () => {
         expect(two.every((rect) => one.includes(rect))).toBe(true);
         expect(at(1)).toEqual(one);
     });
+
+    it("strokes a dashed look with its dash, and the next stroke solid", () => {
+        const builder = createMarkBuffersBuilder();
+        builder.mark("s", 0, 0, 0, 0).rect(10, 10, 20, 20);
+        builder.mark("s", 1, 0, 0, 0).rect(50, 10, 20, 20);
+        const buffers = builder.finish();
+        const looks: MarkStyle[] = [
+            { stroke: "blue", lineWidth: 2, dash: [4, 2] },
+            { stroke: "green", lineWidth: 2 },
+        ];
+        const recorder = fakeContext();
+        paintBuffers(
+            recorder.context,
+            buffers,
+            resolveLooks(buffers, (mark) => looks[mark.index] ?? null),
+            { transform: identityTransform() },
+        );
+        const order = recorder.calls
+            .filter(
+                (call) => call.name === "setLineDash" || call.name === "stroke",
+            )
+            .map((call) =>
+                call.name === "stroke"
+                    ? `stroke ${String(call.strokeStyle)}`
+                    : `dash ${JSON.stringify(call.args[0])}`,
+            );
+        expect(order).toEqual([
+            "dash [4,2]",
+            "stroke blue",
+            "dash []",
+            "stroke green",
+        ]);
+    });
 });
 
 describe("the marks painter on the pipeline", () => {
