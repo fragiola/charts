@@ -20,11 +20,38 @@ describe("createChartData", () => {
         expect(stored?.extent).toEqual({ x: [1, 3], y: [-2, 5] });
         data.set("b", { x, y });
         expect(data.revision("a")).toBe(1);
-        expect(data.revision("b")).toBe(2);
+        expect(data.revision("b")).toBe(1);
         data.set("a", { x, y });
-        expect(data.revision("a")).toBe(3);
+        expect(data.revision("a")).toBe(2);
+        expect(data.get("a")?.revision).toBe(2);
         expect(data.revision()).toBe(3);
         expect(data.revision("none")).toBe(0);
+    });
+
+    it("counts each series' own changes, and a series set again after delete goes on from its count", () => {
+        const data = createChartData();
+        data.set("a", { x: [1, 2], y: [1, 2] });
+        for (let i = 0; i < 5; i++) data.set("b", { x: [1], y: [i] });
+        expect(data.append("a", { x: [3], y: [3] })).toMatchObject({
+            ok: true,
+            value: { revision: 2 },
+        });
+        expect(data.update("a", { y: 4 })).toMatchObject({
+            ok: true,
+            value: { revision: 3 },
+        });
+        // b's changes are not a's
+        expect(data.revision("a")).toBe(3);
+        expect(data.revision("b")).toBe(5);
+        expect(data.revision()).toBe(8);
+        data.delete("a");
+        expect(data.revision("a")).toBe(0);
+        // a revision never comes back: a cache keyed by it cannot read stale values
+        expect(data.set("a", { x: [9], y: [9] })).toMatchObject({
+            ok: true,
+            value: { revision: 5 },
+        });
+        expect(data.revision()).toBe(10);
     });
 
     it("refuses an unsorted x for a line, with the index, and accepts it for a scatter", () => {

@@ -1,6 +1,6 @@
 // The data store: series values as typed arrays, by series id, outside the model (AGENTS.md
-// rule 6, docs/decisions.md). Each series has a revision; the engine recomputes a series'
-// geometry only when its revision (or the view) changed.
+// rule 6, docs/decisions.md). Each series has a revision, the count of its changes; the engine
+// recomputes a series' geometry only when its revision (or the view) changed.
 //
 // A stream grows a series by `append`, which costs in proportion to what was appended: the
 // columns have spare capacity (doubled when it runs out), the extent grows with the new values,
@@ -38,6 +38,7 @@ export interface PointInput {
 /** A series as stored: its arrays, revision and extents (kept current by every change). */
 export interface StoredSeries extends SeriesData {
     readonly length: number;
+    /** the series' revision: how many times it changed (set, appended, updated, deleted) */
     readonly revision: number;
     /** x is ascending (required for lines and areas) */
     readonly sorted: boolean;
@@ -125,7 +126,11 @@ export interface ChartData<T extends ChartTypes = ChartTypes> {
     }>;
     get(seriesId: T["seriesId"]): StoredSeries | undefined;
     delete(seriesId: T["seriesId"]): boolean;
-    /** a series' revision (0 when it has none); the store's own when no id is given */
+    /**
+     * a series' revision, the count of its changes (0 while the store does not have it; a
+     * series set again after `delete` goes on from its count); with no id, the store's own, the
+     * count of every change
+     */
     revision(seriesId?: T["seriesId"]): number;
     subscribe(
         listener: (seriesId: T["seriesId"], change: DataChange) => void,
@@ -316,13 +321,22 @@ export function createChartData<T extends ChartTypes = ChartTypes>(
     const slots = new Map<string, Slot>();
     const listeners = new Set<(seriesId: string, change: DataChange) => void>();
     let revision = 0;
+    /** each series' count of changes, kept after a `delete` so a count never comes back */
+    const counts = new Map<string, number>();
+    /** a change of a series: the store's count and the series' own, which it returns */
+    const bump = (seriesId: string) => {
+        revision += 1;
+        const count = (counts.get(seriesId) ?? 0) + 1;
+        counts.set(seriesId, count);
+        return count;
+    };
 
     const notify = (seriesId: string, change: DataChange) => {
         for (const listener of [...listeners]) listener(seriesId, change);
     };
 
-    /** The slot as the series readers get: views of exactly its points. */
-    const snapshot = (slot: Slot) => {
+    /** The slot as the series readers get: views of exactly its points, at its revision. */
+    const snapshot = (slot: Slot, revision: number) => {
         const view = (column: Float64Array) =>
             slot.offset === 0 && column.length === slot.length
                 ? column
@@ -434,11 +448,11 @@ export function createChartData<T extends ChartTypes = ChartTypes>(
             stored: undefined as unknown as StoredSeries,
         };
         scanExtent(slot);
-        revision += 1;
-        snapshot(slot);
+        const seriesRevision = bump(seriesId);
+        snapshot(slot, seriesRevision);
         slots.set(seriesId, slot);
         notify(seriesId, { kind: "set", appended: 0, dropped: 0 });
-        return { ok: true, value: { seriesId, revision } };
+        return { ok: true, value: { seriesId, revision: seriesRevision } };
     };
 
     return {
@@ -536,14 +550,14 @@ export function createChartData<T extends ChartTypes = ChartTypes>(
             } else {
                 growExtent(slot, before, slot.length);
             }
-            revision += 1;
-            snapshot(slot);
+            const seriesRevision = bump(seriesId);
+            snapshot(slot, seriesRevision);
             notify(seriesId, { kind: "append", appended: count, dropped });
             return {
                 ok: true,
                 value: {
                     seriesId,
-                    revision,
+                    revision: seriesRevision,
                     appended: count,
                     dropped,
                     length: slot.length,
@@ -607,16 +621,16 @@ export function createChartData<T extends ChartTypes = ChartTypes>(
             }
             streamWork.written += slot.columns.length;
             windowExtent(slot);
-            revision += 1;
-            snapshot(slot);
+            const seriesRevision = bump(seriesId);
+            snapshot(slot, seriesRevision);
             notify(seriesId, { kind: "update", appended: 0, dropped: 0 });
-            return { ok: true, value: { seriesId, revision } };
+            return { ok: true, value: { seriesId, revision: seriesRevision } };
         },
         get: (seriesId) => slots.get(seriesId)?.stored,
         delete(seriesId) {
             const deleted = slots.delete(seriesId);
             if (deleted) {
-                revision += 1;
+                bump(seriesId);
                 notify(seriesId, { kind: "delete", appended: 0, dropped: 0 });
             }
             return deleted;
