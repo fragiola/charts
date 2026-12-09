@@ -83,6 +83,42 @@ describe("formatAxisTicks: the labels of any axis of a chart with nothing config
         ]);
     });
 
+    it("a time axis is labelled on its own wall clock when no zone is given", () => {
+        // found in review: the labels were the host's clock (New York here) on ticks placed on
+        // the chart's, so Tokyo's midnights read as the morning before
+        const rows = [
+            { day: new Date(Date.UTC(2026, 0, 30, 15)), rate: 0.5 },
+            { day: new Date(Date.UTC(2026, 1, 3, 15)), rate: 2.5 },
+        ];
+        const spec: ChartSpec = {
+            series: [{ kind: "line", x: "day", y: "rate" }],
+            timeZone: "Asia/Tokyo",
+            x: { tickCount: 4 },
+        };
+        const x = chart(spec, rows).view.axisBy.x;
+        if (!x) throw new Error("no axis");
+        expect(x.interval).toEqual({ unit: "day", step: 1 });
+        const days = (options: { timeZone?: string }) =>
+            formatAxisTicks(x, { locale: "en-US", ...options }).map(
+                (label) => label.lines[0],
+            );
+        expect(days({})).toEqual(["31", "1", "2", "3", "4"]);
+        expect(days({})).toEqual(days({ timeZone: "Asia/Tokyo" }));
+        // a zone given is the zone written in
+        expect(days({ timeZone: "UTC" })).toEqual(["30", "31", "1", "2", "3"]);
+        // and the axis' own zone, when it has one, not the chart's
+        const own = chart(
+            { ...spec, x: { tickCount: 4, timeZone: "UTC" } },
+            rows,
+        ).view.axisBy.x;
+        if (!own) throw new Error("no axis");
+        expect(
+            formatAxisTicks(own, { locale: "en-US" }).map(
+                (label) => label.lines[0],
+            ),
+        ).toEqual(["31", "1", "2", "3"]);
+    });
+
     it("a band axis' categories, and a value axis shortened", () => {
         const { model, view } = chart(
             { series: [{ kind: "bar", x: "city", y: "people" }] },

@@ -4,6 +4,8 @@ import type { FormatOptions, NumberNotation } from "./format-options.ts";
 import { formatTimeTicks } from "./format-time-ticks.ts";
 
 export interface AxisTickOptions extends FormatOptions {
+    /** the zone a time axis' dates are written in; default: the axis' own (its ticks' wall clock) */
+    readonly timeZone?: string;
     /** a band axis' categories (its descriptor's): a tick's label is its category */
     readonly categories?: readonly string[];
     /** how a linear or a log axis' numbers are written (default `"standard"`) */
@@ -32,9 +34,14 @@ export function formatAxisTicks(
     if (axis.scale.kind === "band") {
         lines = values.map((value) => [options.categories?.[value] ?? ""]);
     } else if (axis.interval) {
-        lines = formatTimeTicks(values, axis.interval, options).map(
-            (label) => label.lines,
-        );
+        // on the wall clock the ticks were placed on (the axis' zone), unless one is given
+        const timeZone =
+            options.timeZone ??
+            (axis.scale.kind === "time" ? axis.scale.timeZone : undefined);
+        lines = formatTimeTicks(values, axis.interval, {
+            ...options,
+            ...(timeZone !== undefined ? { timeZone } : {}),
+        }).map((label) => label.lines);
     } else {
         lines = formatNumberTicks(values, options).map((label) => [label]);
     }
