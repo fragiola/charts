@@ -24,6 +24,16 @@ export {
     paintMark,
 } from "./canvas/create-canvas-painter.ts";
 export {
+    type CrosshairPainter,
+    type CrosshairPainterGetMap,
+    type CrosshairPainterOptions,
+    type CrosshairPaintFunction,
+    type CrosshairPaintState,
+    type CrosshairPaintStats,
+    type CrosshairTokens,
+    createCrosshairPainter,
+} from "./canvas/create-crosshair-painter.ts";
+export {
     createMarksPainter,
     type MarkStyle,
     type MarksPainter,
