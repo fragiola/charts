@@ -249,11 +249,12 @@ In token mode a mark's look comes from CSS custom properties on the canvas eleme
 theme change only and never per frame. The names, the cascade and how a theme sets them are in
 [Tokens](/docs/concepts/tokens); these are the functions and types the painters read them with.
 
-`readChartTokens(style: TokenSource, seriesIds: readonly string[], scheme?: "light" | "dark"): ChartTokens`
+`readChartTokens(style: TokenSource, seriesIds: readonly string[], scheme?: ColorScheme): ChartTokens`
 reads the tokens of these series from a computed style. `seriesIds` are the document's series in
 order: a series' index is its place in them, from 1. A series' token is looked up by its id, then
 by its index, then chart-wide. A value written with `light-dark()` takes its branch for `scheme`
 (the canvas element's colour scheme, `CanvasHost.colorScheme`; default `"light"`).
+`ColorScheme` is `"light" | "dark"`.
 
 `ChartTokens`:
 
