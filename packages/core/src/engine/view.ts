@@ -95,9 +95,15 @@ interface BarLayout {
     buffers?: MarkBuffers;
 }
 
+/**
+ * A series with nothing to draw yet (added before its data, or on axes it has no marks for):
+ * no rectangle, and the same empty buffers for every one (the object is frozen: nothing is
+ * cached on it).
+ */
 const NO_BARS: BarLayout = Object.freeze({
     rects: EMPTY_BARS,
     orientation: "vertical" as const,
+    buffers: barBuffers(EMPTY_BARS),
 });
 
 /** A value as it is: the bars' own space. */

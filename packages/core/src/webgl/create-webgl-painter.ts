@@ -1062,6 +1062,16 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
     const paintIfChanged = () => {
         // (the driver's limits are known from here on: what it cannot draw is left out)
         if (!setUp() || !gl) return;
+        // a series that left the chart takes its buffers with it (a hidden one keeps them: it
+        // is drawn again without an upload)
+        if (uploads.size > 0) {
+            const ids = new Set(seriesIds());
+            for (const [seriesId, upload] of uploads) {
+                if (ids.has(seriesId)) continue;
+                release(gl, upload);
+                uploads.delete(seriesId);
+            }
+        }
         const all = engine.get("view");
         const current = currentTokens();
         const skipped = new Set(

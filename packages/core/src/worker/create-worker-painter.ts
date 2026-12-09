@@ -477,7 +477,22 @@ export function createWorkerPainter(
         const series = view.series.filter(
             (entry) => kinds.includes(entry.kind) && DRAWN.includes(entry.kind),
         );
-        const ids = model.get("chart-state").series.map((entry) => entry.id);
+        const described = model.get("chart-state").series;
+        const ids = described.map((entry) => entry.id);
+        // The worker keeps the values of the chart's scatter series only (a hidden one too: it
+        // is drawn again without a copy). A series that left the chart, lost its data or became
+        // a line takes them with it, whether or not a frame follows.
+        for (const seriesId of [...posted.keys()]) {
+            const kept =
+                data.get(seriesId) !== undefined &&
+                described.some(
+                    (entry) =>
+                        entry.id === seriesId && entry.kind === "scatter",
+                );
+            if (kept) continue;
+            posted.delete(seriesId);
+            post({ type: "drop", seriesId });
+        }
         const current =
             tokens && tokenIds === ids.join("\u0000")
                 ? tokens
@@ -565,13 +580,6 @@ export function createWorkerPainter(
                 size: own.pointSize,
                 shape: own.pointShape,
             });
-        }
-        // values of series that left the chart are dropped in the worker
-        for (const seriesId of [...posted.keys()]) {
-            if (!data.get(seriesId)) {
-                posted.delete(seriesId);
-                post({ type: "drop", seriesId });
-            }
         }
         nextId += 1;
         send({
