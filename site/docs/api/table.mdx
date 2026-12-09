@@ -147,8 +147,9 @@ order. `SortDirection` is `"ascending" | "descending"`.
 function windowRows(options: RowWindowOptions): RowWindow;
 ```
 
-The rows of a virtualised table that are rendered for a scroll position. Row heights are fixed,
-so the window is a division, with no measuring. Browsers cap an element's height: a table taller
+The rows of a virtualised table that are rendered for a scroll position: the rows the view
+reaches, and `overscan` more past each edge. Row heights are fixed, so the window is a division,
+with no measuring. Browsers cap an element's height: a table taller
 than `maxHeight` keeps that height and maps its scroll range onto all of its rows, so a table of
 any size scrolls from its first row to its last.
 

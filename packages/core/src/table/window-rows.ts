@@ -34,13 +34,15 @@ export interface RowWindow {
 
 const MAX_HEIGHT = 15_000_000;
 
+/** A share of a row too small to be a row in view: what floating point leaves past an edge. */
+const EDGE = 1e-9;
+
 /** The window of rows for a scroll position. */
 export function windowRows(options: RowWindowOptions): RowWindow {
     const { rowCount, rowHeight, overscan } = options;
     const viewHeight = Math.max(0, options.viewHeight);
     const full = rowCount * rowHeight;
     const height = Math.min(full, options.maxHeight ?? MAX_HEIGHT);
-    const shown = Math.ceil(viewHeight / rowHeight) + 1;
     const range = Math.max(0, height - viewHeight);
     const scrollTop = Math.min(range, Math.max(0, options.scrollTop));
     // the row at the top of the view, with its fraction: one pixel is one pixel of rows while
@@ -51,8 +53,10 @@ export function windowRows(options: RowWindowOptions): RowWindow {
             : (scrollTop / range) *
               Math.max(0, rowCount - viewHeight / rowHeight);
     const first = Math.floor(top);
+    // one past the last row the view reaches (a row that starts at its bottom edge is not in it)
+    const last = Math.ceil(top + viewHeight / rowHeight - EDGE);
     const start = Math.max(0, Math.min(rowCount, first - overscan));
-    const end = Math.max(start, Math.min(rowCount, first + shown + overscan));
+    const end = Math.max(start, Math.min(rowCount, last + overscan));
     const rendered = (end - start) * rowHeight;
     // the rendered rows sit where the view is: row `top` at `scrollTop`
     const before = Math.max(

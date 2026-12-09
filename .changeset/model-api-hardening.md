@@ -15,3 +15,4 @@ The model API holds every promise it makes (Issue #33).
 - `hover-at-value` keeps its values: after a zoom, a resize or new data, the hover is placed from them again (it rested on a pixel), until `hover-at`, `clear-hover` or the pointer moves it.
 - `barMode: "stacked"` (the unnamed stack) with a log value axis is a validation issue (`/axes/<i>/barMode`, "must not stack bars on a log axis"), refused like a named `stack` already was.
 - `data.revision(seriesId)`, `StoredSeries.revision` and the `revision` of `set` / `append` / `update` are the series' own revision, the count of its changes (they were the store-wide counter at its last change). A series set again after `delete` goes on from its count; `revision()` still counts every change of the store.
+- `windowRows` renders the rows the view reaches and its overscan, no extra row (it gave one more when the view's edges fell between rows).

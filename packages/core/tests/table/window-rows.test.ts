@@ -10,13 +10,44 @@ describe("windowRows", () => {
             viewHeight: 100,
             overscan: 2,
         });
+        // rows 100 to 104 fill the view exactly, two more each side
         expect(window).toEqual({
             start: 98,
-            end: 108,
+            end: 107,
             before: 98 * 20,
-            after: (1000 - 108) * 20,
+            after: (1000 - 107) * 20,
             height: 20_000,
         });
+    });
+
+    it("renders no row past the view: a sixth row only when the view cuts two rows", () => {
+        const options = {
+            rowCount: 1000,
+            rowHeight: 20,
+            viewHeight: 100,
+            overscan: 0,
+        };
+        expect(windowRows({ ...options, scrollTop: 2000 })).toMatchObject({
+            start: 100,
+            end: 105,
+        });
+        expect(windowRows({ ...options, scrollTop: 2010 })).toMatchObject({
+            start: 100,
+            end: 106,
+        });
+        // a view that is not a whole number of rows
+        expect(
+            windowRows({ ...options, viewHeight: 90, scrollTop: 0 }),
+        ).toMatchObject({ start: 0, end: 5 });
+        // fractions that floating point does not hold exactly
+        expect(
+            windowRows({
+                ...options,
+                rowHeight: 0.1,
+                viewHeight: 0.3,
+                scrollTop: 0.1,
+            }),
+        ).toMatchObject({ start: 1, end: 4 });
     });
 
     it("stays inside the rows at both ends, and is empty for no row", () => {
