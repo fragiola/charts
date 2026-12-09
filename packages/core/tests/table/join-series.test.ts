@@ -82,9 +82,19 @@ describe("joinSeries", () => {
 
     it("puts a key that is not a number last, and is empty for no column or no point", () => {
         const join = joinSeries([{ keys: f(1, Number.NaN), length: 2 }]);
+        // the row keeps the key it has: a point with no x is not a point at infinity
         expect(rows(join)).toEqual([
             [1, 0],
-            [Number.POSITIVE_INFINITY, 1],
+            [Number.NaN, 1],
+        ]);
+        const mixed = joinSeries([
+            { keys: f(1, Number.POSITIVE_INFINITY), length: 2 },
+            { keys: f(Number.NaN, Number.NaN), length: 2 },
+        ]);
+        expect(rows(mixed)).toEqual([
+            [1, 0, -1],
+            [Number.POSITIVE_INFINITY, 1, 0],
+            [Number.NaN, -1, 1],
         ]);
         expect(joinSeries([]).rowCount).toBe(0);
         expect(joinSeries([{ keys: f(), length: 0 }]).rowCount).toBe(0);

@@ -95,7 +95,10 @@ export function joinSeries(columns: readonly TableColumn[]): SeriesJoin {
     const indexes = new Int32Array(rowCount * columnCount);
     let row = 0;
     merge(columns, (key, cursors, runs, at) => {
-        keys[row] = key;
+        // a key that is not a number was sorted as infinite: the row keeps the key itself (its
+        // first point's), so a point with no x is not shown at infinity
+        let own = key;
+        let read = key !== Number.POSITIVE_INFINITY;
         const base = row * columnCount;
         for (let c = 0; c < columnCount; c++) {
             if (at >= (runs[c] as number)) {
@@ -103,9 +106,15 @@ export function joinSeries(columns: readonly TableColumn[]): SeriesJoin {
                 continue;
             }
             const rank = (cursors[c] as number) + at;
-            const indexAt = (columns[c] as TableColumn).indexAt;
-            indexes[base + c] = indexAt ? indexAt(rank) : rank;
+            const column = columns[c] as TableColumn;
+            const index = column.indexAt ? column.indexAt(rank) : rank;
+            indexes[base + c] = index;
+            if (!read && column.keys) {
+                own = column.keys[index] as number;
+                read = true;
+            }
         }
+        keys[row] = own;
         row++;
     });
     return Object.freeze({ columnCount, rowCount, keys, indexes });
