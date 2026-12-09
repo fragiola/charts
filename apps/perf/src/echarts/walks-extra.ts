@@ -1,10 +1,12 @@
 // Q3 and Q5 baselines in ECharts 6 (canvas) beside the playground's line scenarios: three synced
 // walks of 1 M points (`echarts.connect`), a live feed of 1 M points that grows by 100 points
-// every 100 ms and keeps its window, and the 5 000-point walk of the hybrid alignment page.
+// every 100 ms and keeps its window (the whole dataset set again: `appendData` does not take a
+// dataset with sampling), and the 5 000-point walk of the hybrid alignment page.
 // Configured from ECharts' documented options; nothing here is copied into packages/*.
 import { randomWalk } from "charts-datasets";
 import * as echarts from "echarts";
 import { allFinished, chartFrame, galleryFrame } from "../kit/chart-frame.ts";
+import { feed } from "../kit/feed.ts";
 import { probe } from "../kit/probe.ts";
 import { walks } from "../kit/walks.ts";
 
@@ -63,37 +65,41 @@ export function syncedEcharts(root: HTMLElement): void {
     echarts.connect(charts);
 }
 
-const WINDOW = 1_000_000;
-const MINUTE = 60_000;
-
 export function liveFeedEcharts(root: HTMLElement): void {
     const container = chartFrame(root, "ECharts: live feed");
-    const [walk] = randomWalk({ points: WINDOW, series: 1, seed: 11 });
-    if (!walk) return;
-    let x = walk.x;
-    let y = walk.y;
-    let seed = 17;
-    const step = () => {
-        seed = (seed * 16807) % 2147483647;
-        return (seed / 2147483647 - 0.5) * 2;
-    };
+    const source = feed.create();
+    let x = source.start.x;
+    let y = source.start.y;
     const chart = echarts.init(container, undefined, { renderer: "canvas" });
     chart.on("finished", () => probe.firstRender());
-    chart.setOption(lineOption([{ x, y }], "time"));
+    const option = lineOption([{ x, y }], "time");
+    // `?view=tail`: the last 2 000 points in view (a share of the window, so it follows), the
+    // rest filtered out, so the value axis and the sampling are the view's
+    const zoom =
+        feed.view() === "tail"
+            ? {
+                  start: 100 - (feed.tail / feed.window) * 100,
+                  end: 100,
+                  filterMode: "filter",
+              }
+            : {};
+    chart.setOption({
+        ...option,
+        dataZoom: option.dataZoom.map((one) => ({ ...one, ...zoom })),
+    });
     // every 100 ms: 100 points more, the oldest 100 dropped (the window stays 1 M)
-    setInterval(() => {
-        const nextX = new Float64Array(WINDOW);
-        const nextY = new Float64Array(WINDOW);
-        nextX.set(x.subarray(100));
-        nextY.set(y.subarray(100));
-        for (let i = WINDOW - 100; i < WINDOW; i++) {
-            nextX[i] = (nextX[i - 1] as number) + MINUTE;
-            nextY[i] = (nextY[i - 1] as number) + step();
-        }
+    feed.run(() => {
+        const more = source.next();
+        const nextX = new Float64Array(feed.window);
+        const nextY = new Float64Array(feed.window);
+        nextX.set(x.subarray(feed.perTick));
+        nextY.set(y.subarray(feed.perTick));
+        nextX.set(more.x, feed.window - feed.perTick);
+        nextY.set(more.y, feed.window - feed.perTick);
         x = nextX;
         y = nextY;
         chart.setOption({ dataset: [{ source: { x, y } }] });
-    }, 100);
+    });
 }
 
 export function walk5kEcharts(root: HTMLElement): void {

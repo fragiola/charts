@@ -1,4 +1,4 @@
-import type { PointRef } from "@fragiola/charts";
+import { type PointRef, pointPixels } from "@fragiola/charts";
 import * as React from "react";
 import { useChartContext, useModelValue } from "../hooks/internal.ts";
 import { useChartView } from "../hooks/use-chart-view.ts";
@@ -74,16 +74,16 @@ function datumsOf(
         );
         const stored = data.get(ref.seriesId);
         if (!series || !stored || ref.index >= stored.length) continue;
-        const xScale = view.axisBy[series.xAxisId]?.scale;
-        const yScale = view.axisBy[series.yAxisId]?.scale;
-        if (!xScale || !yScale) continue;
+        const pixels = pointPixels(
+            view,
+            { id: series.seriesId, ...series },
+            stored,
+            ref.index,
+        );
+        if (!pixels) continue;
         const x = stored.x[ref.index] as number;
         const y = stored.y[ref.index] as number;
-        const px =
-            xScale.kind === "band"
-                ? xScale.position(ref.index) + xScale.bandwidth / 2
-                : xScale.map(x);
-        const py = yScale.kind === "band" ? Number.NaN : yScale.map(y);
+        const { px, py } = pixels;
         list.push({ seriesId: ref.seriesId, index: ref.index, x, y, px, py });
     }
     return list;

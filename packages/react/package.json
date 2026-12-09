@@ -52,6 +52,12 @@
             "import": "./dist/worker.js",
             "default": "./dist/worker.js"
         },
+        "./format": {
+            "@fragiola/source": "./src/format.ts",
+            "types": "./dist/format.d.ts",
+            "import": "./dist/format.js",
+            "default": "./dist/format.js"
+        },
         "./package.json": "./package.json"
     },
     "files": [
@@ -81,6 +87,11 @@
                 "types": "./dist/worker.d.ts",
                 "import": "./dist/worker.js",
                 "default": "./dist/worker.js"
+            },
+            "./format": {
+                "types": "./dist/format.d.ts",
+                "import": "./dist/format.js",
+                "default": "./dist/format.js"
             },
             "./package.json": "./package.json"
         }

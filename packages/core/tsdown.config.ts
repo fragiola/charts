@@ -2,12 +2,13 @@ import { defineConfig } from "tsdown";
 
 export default defineConfig({
     // the main entry and one entry per opt-in subpath (`@fragiola/charts/<subpath>`): the main entry never
-    // imports a painter (tests/canvas/entry.test.ts and its siblings)
+    // imports one (tests/canvas/entry.test.ts and its siblings)
     entry: {
         index: "src/index.ts",
         canvas: "src/canvas.ts",
         webgl: "src/webgl.ts",
         worker: "src/worker.ts",
+        format: "src/format.ts",
     },
     format: "esm",
     platform: "browser",

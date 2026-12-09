@@ -55,6 +55,11 @@ interface ChartRootOwnProps {
     /** the axis wheel, drag and brush act on */
     zoomAxisId?: string;
     /**
+     * a stream's data announcement (a record of kind `"data"`): at most one per this many
+     * milliseconds (default 5000), or `false` for none; read on mount
+     */
+    announceData?: number | false;
+    /**
      * The family's layout (`createPolarLayout()`, `createTreemapLayout()`, ...), read on mount:
      * it places the marks (`Chart.Marks`) and its commands join the model. One layout per chart:
      * a layout keeps its chart's keyboard and hit state, so two roots never share one.
@@ -153,6 +158,7 @@ export function ChartRoot(props: ChartRootProps): React.ReactElement {
         data,
         host,
         zoomAxisId,
+        announceData,
         layout,
         insets,
         dir,
@@ -184,6 +190,7 @@ export function ChartRoot(props: ChartRootProps): React.ReactElement {
             host,
             zoomAxisId,
             ...(layout ? { layout } : {}),
+            ...(announceData !== undefined ? { announceData } : {}),
         });
         return { model, engine, data };
     });

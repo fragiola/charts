@@ -1,0 +1,38 @@
+import type { SeriesData } from "../data/series-data.ts";
+import type { ChartView } from "./engine-types.ts";
+
+/**
+ * The pixels a point of a cartesian series is drawn at: a bar's end, a stacked point's place in
+ * its stack, else its values through its axes (the middle of its band on a band axis).
+ * Undefined when the series' axes are not in the view.
+ */
+export function pointPixels(
+    view: ChartView,
+    series: {
+        readonly id: string;
+        readonly xAxisId: string;
+        readonly yAxisId: string;
+    },
+    stored: SeriesData,
+    index: number,
+): { readonly px: number; readonly py: number } | undefined {
+    const xScale = view.axisBy[series.xAxisId]?.scale;
+    const yScale = view.axisBy[series.yAxisId]?.scale;
+    if (!xScale || !yScale) return undefined;
+    const drawn = view.series.find((entry) => entry.seriesId === series.id);
+    if (drawn?.kind === "bar") {
+        const bar = drawn.bars.find((entry) => entry.index === index);
+        if (bar) return { px: bar.anchorX, py: bar.anchorY };
+    }
+    const y = drawn?.stack?.y1[index] ?? (stored.y[index] as number);
+    return {
+        px:
+            xScale.kind === "band"
+                ? xScale.position(index) + xScale.bandwidth / 2
+                : xScale.map(stored.x[index] as number),
+        py:
+            yScale.kind === "band"
+                ? yScale.position(index) + yScale.bandwidth / 2
+                : yScale.map(y),
+    };
+}

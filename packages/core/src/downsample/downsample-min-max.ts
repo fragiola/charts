@@ -87,7 +87,7 @@ export function downsampleMinMax(
     if (index && count > buckets * index.block) {
         // bucket by bucket: its first and last point, and its extremes from the index's whole
         // blocks plus the points of the partial blocks at its edges
-        const { block, low, high } = index;
+        const { block, shift, low, high } = index;
         let i = start;
         while (i < end) {
             const slot = slotOf(i);
@@ -110,19 +110,24 @@ export function downsampleMinMax(
                     if (value > (y[max] as number)) max = j;
                 }
             };
-            const firstBlock = Math.ceil(i / block);
-            const lastBlock = Math.floor(stop / block);
+            // the whole blocks inside the bucket (the index has none past its last whole one)
+            const firstBlock = Math.ceil((i + shift) / block);
+            const lastBlock = Math.min(
+                low.length,
+                Math.floor((stop + shift) / block),
+            );
             if (firstBlock >= lastBlock) {
                 scan(i, stop);
             } else {
-                scan(i, firstBlock * block);
+                scan(i, firstBlock * block - shift);
                 for (let b = firstBlock; b < lastBlock; b++) {
-                    const l = low[b] as number;
-                    const h = high[b] as number;
+                    const at = b * block - shift;
+                    const l = at + (low[b] as number);
+                    const h = at + (high[b] as number);
                     if ((y[l] as number) < (y[min] as number)) min = l;
                     if ((y[h] as number) > (y[max] as number)) max = h;
                 }
-                scan(lastBlock * block, stop);
+                scan(lastBlock * block - shift, stop);
             }
             flush();
             i = stop;

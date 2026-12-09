@@ -26,6 +26,7 @@ export const SRC_ENTRIES: ReadonlySet<string> = new Set([
     "canvas.ts",
     "webgl.ts",
     "worker.ts",
+    "format.ts",
 ]);
 
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

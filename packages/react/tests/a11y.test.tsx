@@ -24,11 +24,14 @@ function A11yChart(props: {
     into?: { current: ChartContextValue | null };
     format?: AnnounceFormatter;
     throttleMs?: number;
+    data?: ReturnType<typeof createData>;
+    announceData?: number | false;
 }) {
     return (
         <Chart.Root
             document={LINES}
-            data={createData()}
+            data={props.data ?? createData()}
+            announceData={props.announceData}
             host={fakeHost()}
             insets={{ start: 40, bottom: 20 }}
         >
@@ -140,6 +143,41 @@ describe("Chart.LiveRegion", () => {
             vi.advanceTimersByTime(300);
         });
         expect(region.textContent).toBe("point 6 of 1000");
+    });
+
+    it("hands appended data to the formatter as a record, and not at all when turned off", () => {
+        const data = createData();
+        const last = data.get("a")?.x.at(-1) ?? 0;
+        const seen: unknown[] = [];
+        const { container, unmount } = render(
+            <A11yChart
+                data={data}
+                throttleMs={0}
+                format={(announcement) => {
+                    seen.push(announcement);
+                    return announcement.kind === "data"
+                        ? `${announcement.series[0]?.appended} new`
+                        : "";
+                }}
+            />,
+        );
+        act(() => {
+            data.append("a", { x: [last + 1, last + 2], y: [1, 2] });
+        });
+        expect(regionOf(container).textContent).toBe("2 new");
+        expect(seen.at(-1)).toMatchObject({
+            kind: "data",
+            series: [{ seriesId: "a", appended: 2 }],
+        });
+        unmount();
+
+        const quiet = render(
+            <A11yChart data={data} throttleMs={0} announceData={false} />,
+        );
+        act(() => {
+            data.append("a", { x: [last + 3], y: [3] });
+        });
+        expect(regionOf(quiet.container).textContent).toBe("");
     });
 });
 

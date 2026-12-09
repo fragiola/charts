@@ -1,7 +1,12 @@
 // Time ticks across zoom levels, from milliseconds to years, calendar-aligned on the wall clock of
 // a zone: hours on multiples of the step within the day, days at midnight (or when the day starts,
-// on a DST day whose midnight is skipped), months on their first day, years on January 1. No date
-// library: wall clocks go through `Intl` (src/time-zone/). Values only; formatting is the app's.
+// on a DST day whose midnight is skipped), weeks on their Monday (ISO 8601), months on their first
+// day, years on January 1. No date library: wall clocks go through `Intl` (src/time-zone/). Values
+// only; formatting is the app's.
+//
+// Across a DST change: a wall clock the clocks skip lands past the gap, and the hour they repeat
+// keeps its ticks (the second 01:00 and its minutes), so ticks below a day stay evenly spaced in
+// real time wherever the step allows it.
 import { fromEpochDay, toEpochDay } from "../time-zone/epoch-day.ts";
 import {
     instantToLocal,
@@ -16,6 +21,7 @@ export type TimeUnit =
     | "minute"
     | "hour"
     | "day"
+    | "week"
     | "month"
     | "year";
 
@@ -36,6 +42,7 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
 const MONTH = 30 * DAY;
 const YEAR = 365 * DAY;
 
@@ -45,6 +52,7 @@ const UNIT_MS: Record<TimeUnit, number> = {
     minute: MINUTE,
     hour: HOUR,
     day: DAY,
+    week: WEEK,
     month: MONTH,
     year: YEAR,
 };
@@ -59,6 +67,7 @@ const INTERVALS: readonly TimeInterval[] = [
     ...[1, 2, 5, 10, 15, 30].map((step) => ({ unit: "minute" as const, step })),
     ...[1, 2, 3, 6, 12].map((step) => ({ unit: "hour" as const, step })),
     ...[1, 2].map((step) => ({ unit: "day" as const, step })),
+    { unit: "week", step: 1 },
     ...[1, 2, 3, 6].map((step) => ({ unit: "month" as const, step })),
 ];
 
@@ -121,6 +130,20 @@ function localCandidates(
         }
         return candidates;
     }
+    if (unit === "week") {
+        // Mondays: the local epoch's day 0 (1970-01-01) is a Thursday
+        let epochDay = Math.floor(localStart / DAY);
+        epochDay -= (((epochDay + 3) % 7) + 7) % 7;
+        while (candidates.length < MAX_CANDIDATES) {
+            const local = epochDay * DAY;
+            if (local > localEnd) {
+                break;
+            }
+            candidates.push(local);
+            epochDay += 7 * step;
+        }
+        return candidates;
+    }
     if (unit === "day") {
         let epochDay = Math.floor(localStart / DAY);
         while (candidates.length < MAX_CANDIDATES) {
@@ -168,19 +191,44 @@ export function timeTicks(
         return { values: [], interval };
     }
     const zone = resolveTimeZone(timeZone);
+    // below a day, the wall clocks of an hour the clocks repeat are met once: the ticks of its
+    // second pass are the ones a step after the last, in real time
+    const size = UNIT_MS[interval.unit] * interval.step;
+    const repeats = size < DAY && zone !== "UTC";
     const values: number[] = [];
+    let previous = Number.NaN;
+    const add = (instant: number) => {
+        if (instant >= low && instant <= high) values.push(instant);
+    };
+    const localLow = instantToLocal(low, zone);
     for (const local of localCandidates(
         interval,
-        instantToLocal(low, zone),
+        localLow,
         instantToLocal(high, zone) + DAY,
     )) {
-        const instant = localToInstant(local, zone);
-        if (instant < low || instant > high) {
+        let instant = localToInstant(local, zone);
+        if (repeats && instant < low) {
+            // a repeated wall clock whose first pass is before the range: its second pass, on
+            // the clock the range starts on (a range that starts inside the repeated hour)
+            const second = local - (localLow - low);
+            if (second > instant && instantToLocal(second, zone) === local) {
+                instant = second;
+            }
+        }
+        if (instant <= previous) {
             continue;
         }
-        if (values.length === 0 || instant > (values.at(-1) as number)) {
-            values.push(instant);
+        if (repeats) {
+            for (
+                let between = previous + size;
+                instant - between >= size && values.length < MAX_CANDIDATES;
+                between += size
+            ) {
+                add(between);
+            }
         }
+        add(instant);
+        previous = instant;
     }
     return { values, interval };
 }

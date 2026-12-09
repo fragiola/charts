@@ -84,6 +84,15 @@ function sentence(
             return announcement.point
                 ? `Showing ${voice.seriesName(announcement.point.seriesId)} ${announcement.point.index}.`
                 : "Showing everything.";
+        case "data":
+            // the newest state of a stream, said at most once per the engine's interval
+            return announcement.series
+                .map((series) =>
+                    series.y === undefined || Number.isNaN(series.y)
+                        ? `${voice.seriesName(series.seriesId)}: ${COUNT.format(series.appended)} new points.`
+                        : `${voice.seriesName(series.seriesId)}: ${COUNT.format(series.appended)} new points, now ${voice.y(series.y)} at ${voice.x(series.x as number)}.`,
+                )
+                .join(" ");
         case "camera":
             return `Camera at ${Math.round((announcement.yaw * 180) / Math.PI)}°, tilted ${Math.round((announcement.pitch * 180) / Math.PI)}°.`;
     }

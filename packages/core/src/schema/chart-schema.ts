@@ -27,6 +27,13 @@ export const viewportSchema = {
     additionalProperties: rangeSchema,
 } as const;
 
+export const followSchema = {
+    type: "array",
+    description:
+        "the ids of the zoomed axes whose domain follows the end of their extent as the data grows",
+    items: { type: "string", minLength: 1 },
+} as const;
+
 export const brushSchema = {
     type: "object",
     properties: {
@@ -37,7 +44,7 @@ export const brushSchema = {
     additionalProperties: false,
 } as const;
 
-const axisSchema = {
+export const axisSchema = {
     type: "object",
     properties: {
         id: { type: "string", minLength: 1 },
@@ -47,14 +54,21 @@ const axisSchema = {
         minSpan: { type: "number", exclusiveMinimum: 0 },
         nice: { type: "boolean" },
         timeZone: { type: "string", minLength: 1 },
+        tickCount: { type: "integer", minimum: 1 },
         categories: { type: "array", items: { type: "string" } },
         barMode: { enum: ["grouped", "stacked"] },
+        bandPadding: { type: "number", minimum: 0, maximum: 1 },
+        bandPaddingOuter: { type: "number", minimum: 0 },
+        bandAlign: { type: "number", minimum: 0, maximum: 1 },
+        barGap: { type: "number", minimum: 0, maximum: 1 },
+        stackOffset: { enum: ["none", "expand", "diverging"] },
+        stackOrder: { enum: ["series", "reverse"] },
     },
     required: ["dimension", "scale"],
     additionalProperties: false,
 } as const;
 
-const seriesSchema = {
+export const seriesSchema = {
     type: "object",
     properties: {
         id: { type: "string", minLength: 1 },
@@ -97,6 +111,22 @@ const seriesSchema = {
             description: "required for a cartesian kind",
         },
         hidden: { type: "boolean" },
+        stack: {
+            type: "string",
+            description:
+                "the stack a line, area or bar series piles in, with the series of the same name on the same axes",
+        },
+        curve: {
+            enum: [
+                "linear",
+                "step-before",
+                "step-after",
+                "step-middle",
+                "monotone",
+            ],
+        },
+        connectGaps: { type: "boolean" },
+        orientation: { enum: ["vertical", "horizontal"] },
     },
     required: ["kind"],
     additionalProperties: false,
@@ -145,9 +175,16 @@ export const chartSchema = {
     type: "object",
     properties: {
         version: { const: 1 },
+        timeZone: {
+            type: "string",
+            minLength: 1,
+            description:
+                'an IANA time zone name, "UTC" or "local"; absent: the host\'s zone',
+        },
         axes: { type: "array", items: axisSchema },
         series: { type: "array", items: seriesSchema },
         viewport: viewportSchema,
+        follow: followSchema,
         brush: { oneOf: [brushSchema, { type: "null" }] },
         selection: { type: "array", items: pointRefSchema },
         focusedPoint: { oneOf: [pointRefSchema, { type: "null" }] },

@@ -44,6 +44,42 @@ export interface WebglPainterOptions {
     readonly kind?: SeriesKind | readonly SeriesKind[];
 }
 
+/**
+ * A series this painter has no program for, in whole or in part. It never draws one wrong: a
+ * series it cannot draw right is left out (`drawn` false) for another renderer of the chart
+ * (SVG or the canvas painter draw every one of these), and the one fallback it takes is to draw
+ * an area's line without its fill.
+ *
+ * - `"bars"`: a bar series (no rectangle program here);
+ * - `"curve"`: a line that is not straight between its points (steps, monotone);
+ * - `"connect-gaps"`: a line that runs over its missing points;
+ * - `"area-fill"`: an area's fill (its line is drawn, at its stacked place when it is stacked).
+ */
+export interface WebglUnsupported {
+    readonly seriesId: string;
+    readonly reason: "bars" | "curve" | "connect-gaps" | "area-fill";
+    /** whether the series is drawn all the same, without the part named */
+    readonly drawn: boolean;
+}
+
+/** What `painter.get("unsupported")` answers for a series, or undefined when it draws it whole. */
+function unsupportedOf(series: SeriesView): WebglUnsupported | undefined {
+    const { seriesId } = series;
+    if (series.kind === "bar") {
+        return { seriesId, reason: "bars", drawn: false };
+    }
+    if (series.kind !== "line" && series.kind !== "area") return undefined;
+    if (series.curve !== "linear") {
+        return { seriesId, reason: "curve", drawn: false };
+    }
+    if (series.connectGaps) {
+        return { seriesId, reason: "connect-gaps", drawn: false };
+    }
+    return series.kind === "area"
+        ? { seriesId, reason: "area-fill", drawn: true }
+        : undefined;
+}
+
 /** What the last paints cost (a report for the perf harness, never a gate). */
 export interface WebglPaintStats {
     /** the last paint's CPU time (uniforms and draw calls), ms */
@@ -66,6 +102,11 @@ export interface WebglPaintStats {
 export interface WebglPainterGetMap {
     tokens: ChartTokens;
     "paint-stats": WebglPaintStats;
+    /**
+     * the series of the painter's kinds it has no program for, as the view is now (empty: it
+     * draws every one whole); the same array while nothing about them changes
+     */
+    unsupported: readonly WebglUnsupported[];
 }
 
 export interface WebglPainterActionMap {
@@ -489,10 +530,46 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         return drawn;
     };
 
+    let unsupported: readonly WebglUnsupported[] = Object.freeze([]);
+    /** The series of the painter's kinds it has no program for, as the view is now. */
+    const readUnsupported = () => {
+        const next: WebglUnsupported[] = [];
+        for (const entry of engine.get("view").series) {
+            const missing = kinds.includes(entry.kind)
+                ? unsupportedOf(entry)
+                : undefined;
+            if (missing) next.push(missing);
+        }
+        const same =
+            next.length === unsupported.length &&
+            next.every((entry, i) => {
+                const known = unsupported[i];
+                return (
+                    known?.seriesId === entry.seriesId &&
+                    known.reason === entry.reason
+                );
+            });
+        if (!same) {
+            unsupported = Object.freeze(
+                next.map((entry) => Object.freeze(entry)),
+            );
+        }
+        return unsupported;
+    };
+
     /** Paints when anything drawn changed since the last paint. */
     const paintIfChanged = () => {
         const all = engine.get("view");
-        const series = all.series.filter((entry) => kinds.includes(entry.kind));
+        const skipped = new Set(
+            readUnsupported()
+                .filter((entry) => !entry.drawn)
+                .map((entry) => entry.seriesId),
+        );
+        // never a series drawn wrong: one with no program here is another renderer's
+        const series = all.series.filter(
+            (entry) =>
+                kinds.includes(entry.kind) && !skipped.has(entry.seriesId),
+        );
         const ids = model.get("chart-state").series.map((entry) => entry.id);
         const current =
             tokens && tokenIds === ids.join("\u0000")
@@ -611,6 +688,8 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                                 .series.map((entry) => entry.id),
                         )
                     );
+                case "unsupported":
+                    return readUnsupported();
                 case "paint-stats":
                     return stats;
                 default:

@@ -51,10 +51,53 @@ describe("createChartData", () => {
         ).toBe(false);
         expect(
             data.set("a", {
-                x: [1, 2] as unknown as Float64Array,
+                x: ["a", "b"] as unknown as Float64Array,
                 y: new Float64Array(2),
+            }),
+        ).toMatchObject({ ok: false, error: { path: "/x" } });
+        expect(
+            data.set("a", {
+                x: new Float64Array(2),
+                y: "12" as unknown as Float64Array,
+            }),
+        ).toMatchObject({ ok: false, error: { path: "/y" } });
+    });
+
+    it("keeps Float64Arrays as they are: no copy", () => {
+        const data = createChartData();
+        const x = Float64Array.of(0, 1, 2);
+        const y = Float64Array.of(5, 6, 7);
+        data.set("a", { x, y });
+        expect(data.get("a")?.x).toBe(x);
+        expect(data.get("a")?.y).toBe(y);
+    });
+
+    it("copies plain arrays, dates and other typed arrays once into Float64Arrays", () => {
+        const data = createChartData();
+        const days = [
+            new Date(Date.UTC(2026, 0, 1)),
+            new Date(Date.UTC(2026, 0, 2)),
+        ];
+        expect(
+            data.set("a", {
+                x: days,
+                y: [3, null],
+                fields: { volume: Int32Array.of(10, 20) },
             }).ok,
-        ).toBe(false);
+        ).toBe(true);
+        const stored = data.get("a");
+        expect(stored?.x).toBeInstanceOf(Float64Array);
+        expect([...(stored?.x ?? [])]).toEqual([
+            Date.UTC(2026, 0, 1),
+            Date.UTC(2026, 0, 2),
+        ]);
+        // a missing value is a gap
+        expect([...(stored?.y ?? [])]).toEqual([3, Number.NaN]);
+        expect(stored?.fields?.volume).toEqual(Float64Array.of(10, 20));
+        expect(stored?.extent).toEqual({
+            x: [Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 1)],
+            y: [3, 3],
+        });
     });
 
     it("notifies on set and delete", () => {

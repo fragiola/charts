@@ -62,6 +62,10 @@ export interface CommandMap {
         payload: { readonly axisId?: string };
         result: { readonly axisIds: readonly string[] };
     };
+    "viewport.follow": {
+        payload: { readonly axisId: string; readonly follow?: boolean };
+        result: ViewportResult & { readonly following: boolean };
+    };
     "brush.set": { payload: Brush; result: Brush };
     "brush.clear": { payload: Empty; result: null };
     "selection.set": { payload: SelectionPayload; result: SelectionResult };
@@ -69,6 +73,15 @@ export interface CommandMap {
     "selection.clear": { payload: Empty; result: SelectionResult };
     "point.focus": { payload: PointRef; result: PointRef };
     "point.blur": { payload: Empty; result: null };
+    "points.shift": {
+        payload: { readonly seriesId: string; readonly by: number };
+        result: {
+            readonly seriesId: string;
+            readonly by: number;
+            /** the references that fell before the series' first point and were let go */
+            readonly dropped: number;
+        };
+    };
     batch: {
         payload: { readonly commands: readonly CommandEnvelope[] };
         result: { readonly results: readonly unknown[] };

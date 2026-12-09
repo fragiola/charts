@@ -38,7 +38,11 @@ export interface ChartGetMap {
         payload: undefined;
         value: readonly SeriesDescriptor[];
     };
+    /** the chart's time zone as a name `Intl` takes: the document's, else the host's */
+    "time-zone": { payload: undefined; value: string };
     viewport: { payload: undefined; value: Viewport };
+    /** the zoomed axes that follow the end of their extent as the data grows */
+    follow: { payload: undefined; value: readonly string[] };
     brush: { payload: undefined; value: Brush | null };
     selection: { payload: undefined; value: readonly PointRef[] };
     "focused-point": { payload: undefined; value: PointRef | null };
@@ -60,6 +64,11 @@ export interface ChartIsMap {
     "node-pinned": PointRef;
     /** one axis, or any axis when none is given */
     "viewport-zoomed": { readonly axisId?: string } | undefined;
+    /**
+     * the axis shows the end of its data and will as it grows: it is not zoomed, or it is and
+     * follows (`viewport.follow`)
+     */
+    "viewport-following": { readonly axisId: string };
 }
 
 export type ChartGetKey = keyof ChartGetMap;

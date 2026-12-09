@@ -6,6 +6,8 @@ import { useModelValue, useSeriesView } from "./internal.ts";
 export interface ChartSeriesState {
     readonly series: SeriesView;
     readonly seriesId: string;
+    /** its place among the document's series, from 1 (`data-series-index`) */
+    readonly seriesIndex: number;
     readonly kind: SeriesView["kind"];
     /** a point of this series is selected */
     readonly selected: boolean;
@@ -24,11 +26,13 @@ export function useChartSeries(series?: SeriesView): {
         state: {
             series: view,
             seriesId: view.seriesId,
+            seriesIndex: view.index,
             kind: view.kind,
             selected,
         },
         props: dataAttributes({
             "series-id": view.seriesId,
+            "series-index": view.index,
             kind: view.kind,
             selected,
         }),

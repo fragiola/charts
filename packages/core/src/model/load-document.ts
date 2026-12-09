@@ -45,12 +45,31 @@ export function loadDocument(
         xAxisId: entry.xAxisId ?? "",
         yAxisId: entry.yAxisId ?? "",
         hidden: entry.hidden ?? false,
+        // the options are present only when the document has them
+        ...(entry.stack !== undefined ? { stack: entry.stack } : {}),
+        ...(entry.curve !== undefined ? { curve: entry.curve } : {}),
+        ...(entry.connectGaps !== undefined
+            ? { connectGaps: entry.connectGaps }
+            : {}),
+        ...(entry.orientation !== undefined
+            ? { orientation: entry.orientation }
+            : {}),
     }));
     return deepFreeze({
         version: 1,
+        // absent means the host's zone, and stays absent: a round trip writes nothing new
+        ...(input.timeZone !== undefined ? { timeZone: input.timeZone } : {}),
         axes,
         series,
         viewport: input.viewport ?? {},
+        // only the zoomed axes follow: one that is not shows its whole extent anyway
+        ...(input.follow?.some((id) => input.viewport?.[id])
+            ? {
+                  follow: [...new Set(input.follow)].filter(
+                      (id) => input.viewport?.[id],
+                  ),
+              }
+            : {}),
         brush: input.brush ?? null,
         selection: input.selection ?? [],
         focusedPoint: input.focusedPoint ?? null,

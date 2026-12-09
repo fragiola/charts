@@ -5,12 +5,14 @@
 // (fragiola/flow and fragiola/calendar, packages/core/src/engine/), written fresh.
 
 import type { CommandResult } from "../commands/command-types.ts";
-import type { ChartData } from "../data/create-chart-data.ts";
+import type { ChartData, DataChange } from "../data/create-chart-data.ts";
 import { dataExtentOf } from "../data/data-extent-of.ts";
 import type { Direction } from "../geometry/inline-range.ts";
 import {
+    type AnnouncedSeriesData,
     announcementOf,
     type ChartAnnouncement,
+    DATA_META,
     KEYBOARD_META,
 } from "../keyboard/announcement.ts";
 import {
@@ -32,7 +34,7 @@ import type {
 } from "../marks/chart-layout.ts";
 import { isBufferView } from "../marks/create-buffer-view.ts";
 import type { Mark } from "../marks/mark.ts";
-import type { PointRef } from "../model/chart-types.ts";
+import type { ChartState, PointRef } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
 import { type ChartHost, hostOf, type Size } from "./chart-host.ts";
 import type {
@@ -47,6 +49,7 @@ import type {
     ViewStats,
 } from "./engine-types.ts";
 import { hoverAt, pendingIndexes } from "./hover-at.ts";
+import { pointPixels } from "./point-pixels.ts";
 import { runWhenIdle } from "./run-when-idle.ts";
 import { clearTouchAction, writeTouchAction } from "./structural-style.ts";
 import { createViewComputer, type ViewLayout } from "./view.ts";
@@ -61,6 +64,16 @@ const CLICK_SLOP = 3;
 const KEY_ZOOM = 0.8;
 /** Shift with an arrow pans by this share of the span. */
 const KEY_PAN = 0.1;
+/** At most one data announcement per this many milliseconds, unless the engine is told otherwise. */
+const ANNOUNCE_DATA_MS = 5000;
+/**
+ * By model: how many points had left each series' head when its references were last moved
+ * (`points.shift`). Several engines may show one model: the first to hear of a drop moves them.
+ */
+const shifted = new WeakMap<
+    ChartModel,
+    Map<string, { readonly lineage: object; readonly first: number }>
+>();
 const NO_INSETS: Insets = Object.freeze({
     top: 0,
     bottom: 0,
@@ -139,13 +152,23 @@ export interface ChartEngineOptions {
     readonly data: ChartData;
     /** frames, timers, clock and size; default: the attached element's window */
     readonly host?: ChartHost;
-    /** the axis wheel, drag and brush act on; default: the first x axis that is not a band */
+    /**
+     * the axis wheel, drag and brush act on; default: the first x axis that is not a band, else
+     * the first x axis (a band axis zooms and pans over its bands). A y axis follows the
+     * pointer's y
+     */
     readonly zoomAxisId?: string;
     /**
      * The family's layout (polar, hierarchy, ...): it places the marks and answers hover, keys
      * and gestures for them. Without one, the chart is cartesian.
      */
     readonly layout?: ChartLayout;
+    /**
+     * Appended and updated data is announced (a record of kind `"data"`) at most once per this
+     * many milliseconds: the first change at once, then the newest state when the interval
+     * ends. Default 5000; `false`: never.
+     */
+    readonly announceData?: number | false;
 }
 
 interface Drag {
@@ -158,9 +181,12 @@ interface Drag {
     /** a press the layout took */
     readonly press?: LayoutPress;
     y: number;
-    /** the x the last pan step was computed from */
+    /** the pointer the last pan step was computed from */
     lastX: number;
+    lastY: number;
     x: number;
+    /** the zoom axis runs along y: a move along y makes the press a drag, as one along x does */
+    readonly vertical: boolean;
     moved: boolean;
 }
 
@@ -171,14 +197,16 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
     let host = options.host;
     const listeners = new Set<(change: EngineChange) => void>();
     const extentOf = dataExtentOf(data);
+    /** an axis' whole domain: its own extent, else its layout's, else its data's */
+    const wholeExtent = (axisId: string, state: ChartState) =>
+        state.axes.find((axis) => axis.id === axisId)?.extent ??
+        chartLayout?.extent?.(axisId, state, data) ??
+        extentOf(axisId, state);
     const viewComputer = createViewComputer(
         model,
         data,
         () => host?.now() ?? 0,
-        (axisId, state) =>
-            state.axes.find((axis) => axis.id === axisId)?.extent ??
-            chartLayout?.extent?.(axisId, state, data) ??
-            extentOf(axisId, state),
+        wholeExtent,
         chartLayout,
     );
 
@@ -198,6 +226,8 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
     let wheelX = 0;
     let wheelY = 0;
     let zooming = false;
+    /** the axis a wheel or pinch zoom found following its data's end, until the gesture ends */
+    let wheelFollows: string | undefined;
     let wheelTimer: number | undefined;
     /** the layout took this wheel gesture: its `wheelEnd` commits it, not the cartesian zoom */
     let layoutWheeled = false;
@@ -304,8 +334,10 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
     const zoomAxis = (): AxisView | undefined => {
         const current = view();
         if (options.zoomAxisId) return current.axisBy[options.zoomAxisId];
-        return current.axes.find(
-            (axis) => axis.dimension === "x" && axis.scale.kind !== "band",
+        return (
+            current.axes.find(
+                (axis) => axis.dimension === "x" && axis.scale.kind !== "band",
+            ) ?? current.axes.find((axis) => axis.dimension === "x")
         );
     };
 
@@ -325,8 +357,9 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         emit("hover");
     };
 
-    const valueAt = (axis: AxisView, x: number) =>
-        axis.scale.kind === "band" ? Number.NaN : axis.scale.invert(x);
+    /** an axis' value under the pointer (a band axis: the band place), along its dimension */
+    const valueAt = (axis: AxisView, x: number, y: number) =>
+        axis.scale.invert(axis.dimension === "y" ? y : x);
 
     /** Applies the input gathered since the last frame. */
     const flush = () => {
@@ -346,12 +379,22 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         }
         const axis = zoomAxis();
         if (axis && wheelDelta !== 0) {
+            // an axis that follows its data's end zooms around that end, so a zoom keeps a live
+            // chart live (a pan takes it away); else around the value under the pointer
+            // (to the gesture's end: data appended under it leaves the domain short of the new
+            // end, which the gesture's end moves it to, `endWheel`)
+            const shown = model.get("viewport")[axis.axisId];
+            if (!shown) wheelFollows = undefined;
+            else if (model.get("follow").includes(axis.axisId)) {
+                wheelFollows = axis.axisId;
+            }
+            const end = wheelFollows === axis.axisId ? shown?.[1] : undefined;
             model.run(
                 "viewport.zoom",
                 {
                     axisId: axis.axisId,
                     factor: Math.exp(wheelDelta * WHEEL_SPEED),
-                    around: valueAt(axis, wheelX),
+                    around: end ?? valueAt(axis, wheelX, wheelY),
                 },
                 { transient: true },
             );
@@ -359,24 +402,31 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         }
         if (axis && drag?.moved) {
             const current = zoomAxis() ?? axis;
-            if (drag.mode === "pan" && drag.x !== drag.lastX) {
+            if (
+                drag.mode === "pan" &&
+                (drag.x !== drag.lastX || drag.y !== drag.lastY)
+            ) {
                 model.run(
                     "viewport.pan",
                     {
                         axisId: current.axisId,
                         by:
-                            valueAt(current, drag.lastX) -
-                            valueAt(current, drag.x),
+                            valueAt(current, drag.lastX, drag.lastY) -
+                            valueAt(current, drag.x, drag.y),
                     },
                     { transient: true },
                 );
                 drag.lastX = drag.x;
+                drag.lastY = drag.y;
             } else if (drag.mode === "brush") {
                 model.run(
                     "brush.set",
                     {
                         axisId: current.axisId,
-                        range: [drag.startValue, valueAt(current, drag.x)],
+                        range: [
+                            drag.startValue,
+                            valueAt(current, drag.x, drag.y),
+                        ],
                     },
                     { transient: true },
                 );
@@ -428,6 +478,21 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         setGesture(() => {
             zooming = false;
         });
+        const followed = wheelFollows;
+        wheelFollows = undefined;
+        if (
+            followed !== undefined &&
+            model.get("viewport")[followed] &&
+            !model.get("follow").includes(followed)
+        ) {
+            // the data grew under a zoom around its end: the axis follows it again
+            model.run(
+                "viewport.follow",
+                { axisId: followed },
+                { meta: DATA_META },
+            );
+        }
+        settleViewport();
         if (pointer) schedule();
     };
 
@@ -461,6 +526,132 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         startStepping();
         warmIndexes();
     };
+
+    // ---- a stream: the viewport, the point references and the announcement follow the data ----
+    /** the data changed during a gesture: the viewport waits for its end */
+    let unsettled = false;
+    /**
+     * Applies the viewport policy to the data as it is now. A zoomed axis that follows its
+     * extent's end (`ChartState.follow`) is moved to it; one that does not stays where it is,
+     * and is only brought back inside the extent when the data under it is gone. Never during a
+     * gesture: a drag or a zoom keeps the picture under the pointer, and the policy is applied
+     * when it ends.
+     */
+    const settleViewport = () => {
+        if (drag || zooming || touches.size > 1) return;
+        if (!unsettled) return;
+        unsettled = false;
+        const state = model.get("chart-state");
+        for (const axisId of Object.keys(state.viewport)) {
+            const domain = state.viewport[axisId];
+            const extent = wholeExtent(axisId, state);
+            if (!domain || !extent) continue;
+            if (state.follow?.includes(axisId)) {
+                if (domain[1] !== extent[1]) {
+                    model.run(
+                        "viewport.follow",
+                        { axisId },
+                        { meta: DATA_META },
+                    );
+                }
+            } else if (domain[0] < extent[0] || domain[1] > extent[1]) {
+                model.run(
+                    "viewport.pan",
+                    { axisId, by: 0 },
+                    { meta: DATA_META },
+                );
+            }
+        }
+    };
+    /**
+     * A series lost points at its head, so every index into it moved down: the focused point
+     * and the selection are moved with their points, once per model (`points.shift`).
+     */
+    const shiftPoints = (seriesId: string, dropped: number) => {
+        const stored = data.get(seriesId);
+        if (!stored) return;
+        let known = shifted.get(model);
+        if (!known) {
+            known = new Map();
+            shifted.set(model, known);
+        }
+        const last = known.get(seriesId);
+        const sameSeries = last?.lineage === stored.lineage;
+        if (sameSeries && last.first >= stored.first) return;
+        known.set(seriesId, { lineage: stored.lineage, first: stored.first });
+        const by = sameSeries ? last.first - stored.first : -dropped;
+        const state = model.get("chart-state");
+        if (
+            state.focusedPoint?.seriesId === seriesId ||
+            state.selection.some((point) => point.seriesId === seriesId)
+        ) {
+            model.run("points.shift", { seriesId, by }, { meta: DATA_META });
+        }
+    };
+    /** what the stream did to each series since the last data announcement */
+    const streamed = new Map<string, { appended: number; dropped: number }>();
+    let dataTimer: number | undefined;
+    let lastDataAnnouncement = Number.NEGATIVE_INFINITY;
+    const announceInterval = options.announceData ?? ANNOUNCE_DATA_MS;
+    const announceData = () => {
+        if (dataTimer !== undefined) host?.clearTimer(dataTimer);
+        dataTimer = undefined;
+        if (streamed.size === 0) return;
+        const series: AnnouncedSeriesData[] = [];
+        for (const [seriesId, change] of streamed) {
+            const stored = data.get(seriesId);
+            if (!stored) continue;
+            const last = stored.length - 1;
+            series.push({
+                seriesId,
+                ...change,
+                length: stored.length,
+                ...(last >= 0
+                    ? {
+                          x: stored.x[last] as number,
+                          y: stored.y[last] as number,
+                      }
+                    : {}),
+            });
+        }
+        streamed.clear();
+        if (series.length === 0) return;
+        lastDataAnnouncement = host?.now() ?? 0;
+        announcement = { kind: "data", series, meta: DATA_META };
+        emit("announcement");
+    };
+    const stopAnnouncingData = () => {
+        if (dataTimer !== undefined) host?.clearTimer(dataTimer);
+        dataTimer = undefined;
+        streamed.clear();
+    };
+    const onDataChange = (seriesId: string, change: DataChange) => {
+        if (change.dropped > 0) shiftPoints(seriesId, change.dropped);
+        unsettled = true;
+        settleViewport();
+        if (
+            announceInterval !== false &&
+            (change.kind === "append" || change.kind === "update")
+        ) {
+            const known = streamed.get(seriesId);
+            streamed.set(seriesId, {
+                appended: (known?.appended ?? 0) + change.appended,
+                dropped: (known?.dropped ?? 0) + change.dropped,
+            });
+            // the first change is said at once, then the newest state when the interval ends
+            const wait = host
+                ? lastDataAnnouncement + announceInterval - host.now()
+                : 0;
+            if (wait <= 0) announceData();
+            else dataTimer ??= host?.setTimer(announceData, wait);
+        }
+        // the point under a resting pointer, found again in the data as it is now: the hover
+        // never names an index of the data as it was
+        if (hover && pointer && !drag && !zooming) {
+            setHover(hoverOf(pointer.x, pointer.y));
+        }
+        onSourceChange();
+    };
     /** bumped by `destroy`: releases handed out before it are spent */
     let epoch = 0;
     const retain = () => {
@@ -486,7 +677,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     emit("announcement");
                 }
             });
-            const stopData = data.subscribe(onSourceChange);
+            const stopData = data.subscribe(onDataChange);
             stopSources = () => {
                 stopModel();
                 stopData();
@@ -503,6 +694,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 // nobody reads the hover any more: no idle work for it
                 stopWarming?.();
                 stopWarming = undefined;
+                stopAnnouncingData();
             }
         };
     };
@@ -557,25 +749,15 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             : undefined;
         const stored = point ? data.get(point.seriesId) : undefined;
         if (point && series && stored) {
-            const xScale = current.axisBy[series.xAxisId]?.scale;
-            const yScale = current.axisBy[series.yAxisId]?.scale;
-            if (xScale && yScale) {
-                const x = stored.x[point.index] as number;
-                const y = stored.y[point.index] as number;
-                const px =
-                    xScale.kind === "band"
-                        ? xScale.position(point.index) + xScale.bandwidth / 2
-                        : xScale.map(x);
-                const py =
-                    yScale.kind === "band"
-                        ? yScale.position(point.index) + yScale.bandwidth / 2
-                        : yScale.map(y);
+            const pixels = pointPixels(current, series, stored, point.index);
+            if (pixels) {
+                const { px, py } = pixels;
                 const { plot } = current;
                 target = Object.freeze({
                     seriesId: point.seriesId,
                     index: point.index,
-                    x,
-                    y,
+                    x: stored.x[point.index] as number,
+                    y: stored.y[point.index] as number,
                     px,
                     py,
                     inPlot:
@@ -597,7 +779,11 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         if (!series || !stored) return;
         const domain = model.get("viewport")[series.xAxisId];
         if (!domain) return;
-        const x = stored.x[point.index] as number;
+        // a band axis counts in band places: the point's band's middle
+        const x =
+            model.get("axis-by", { id: series.xAxisId })?.scale === "band"
+                ? point.index + 0.5
+                : (stored.x[point.index] as number);
         const span = domain[1] - domain[0];
         const margin = span * KEY_PAN;
         let by = 0;
@@ -641,7 +827,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             case "pan-forward":
             case "pan-back": {
                 const axis = zoomAxis();
-                if (!axis || axis.scale.kind === "band") return;
+                if (!axis) return;
                 const [d0, d1] = axis.domain;
                 if (action === "pan-forward" || action === "pan-back") {
                     const by = (d1 - d0) * KEY_PAN;
@@ -656,7 +842,14 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     return;
                 }
                 const target = point ? focusTarget() : null;
-                const around = target?.inPlot ? target.x : (d0 + d1) / 2;
+                // around the focused point when it is in the plot (a band axis: its band's middle)
+                const around = !target?.inPlot
+                    ? (d0 + d1) / 2
+                    : axis.scale.kind === "band"
+                      ? target.index + 0.5
+                      : axis.dimension === "y"
+                        ? target.y
+                        : target.x;
                 model.run(
                     "viewport.zoom",
                     {
@@ -731,7 +924,10 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             wheelY = at.y;
             wheelDelta +=
                 event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-            if (!zooming) setHover(null);
+            if (!zooming) {
+                setHover(null);
+                wheelFollows = undefined;
+            }
             setGesture(() => {
                 zooming = true;
             });
@@ -752,6 +948,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     drag = null;
                     // no hit test while the zoom runs (decision 58), as for the wheel
                     setHover(null);
+                    if (!zooming) wheelFollows = undefined;
                     setGesture(() => {
                         zooming = true;
                     });
@@ -777,11 +974,13 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 y: at.y,
                 startX: at.x,
                 startY: at.y,
-                startValue: axis ? valueAt(axis, at.x) : Number.NaN,
+                startValue: axis ? valueAt(axis, at.x, at.y) : Number.NaN,
                 // a Shift press that does not move adds, as Ctrl and Cmd do
                 additive: event.ctrlKey || event.metaKey || event.shiftKey,
                 lastX: at.x,
+                lastY: at.y,
                 x: at.x,
+                vertical: axis?.dimension === "y",
                 moved: false,
             };
         };
@@ -801,6 +1000,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                         wheelDelta +=
                             Math.log(pinchDistance / distance) / WHEEL_SPEED;
                         wheelX = (a.x + b.x) / 2;
+                        wheelY = (a.y + b.y) / 2;
                         schedule();
                     }
                     pinchDistance = distance;
@@ -814,7 +1014,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 if (
                     !drag.moved &&
                     (Math.abs(at.x - drag.startX) > CLICK_SLOP ||
-                        (drag.press &&
+                        ((drag.press || drag.vertical) &&
                             Math.abs(at.y - drag.startY) > CLICK_SLOP))
                 ) {
                     setGesture(() => {
@@ -852,13 +1052,16 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     model.run("viewport.pan", {
                         axisId: axis.axisId,
                         by:
-                            valueAt(axis, current.lastX) -
-                            valueAt(axis, current.x),
+                            valueAt(axis, current.lastX, current.lastY) -
+                            valueAt(axis, current.x, current.y),
                     });
                 } else {
                     model.run("brush.set", {
                         axisId: axis.axisId,
-                        range: [current.startValue, valueAt(axis, current.x)],
+                        range: [
+                            current.startValue,
+                            valueAt(axis, current.x, current.y),
+                        ],
                     });
                 }
             } else if (!current.moved && hitReady()) {
@@ -883,6 +1086,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             setGesture(() => {
                 drag = null;
             });
+            settleViewport();
             schedule();
         };
         const onPointerLeave = () => {
@@ -1125,6 +1329,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 emit("view");
             },
             destroy: () => {
+                stopAnnouncingData();
                 stopStepping();
                 stopWarming?.();
                 stopWarming = undefined;

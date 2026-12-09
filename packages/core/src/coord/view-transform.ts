@@ -4,6 +4,7 @@
 // when drawing. A zoom or a pan changes the transform, never the layout. Each dimension maps
 // on its own: a straight map (`k · value + t`) that a painter folds into a canvas transform or a
 // WebGL uniform, or a curved one (a log axis) that a painter maps point by point.
+import type { BandScale } from "../scale/create-band-scale.ts";
 import type { LinearScale } from "../scale/create-linear-scale.ts";
 import type { LogScale } from "../scale/create-log-scale.ts";
 import type { TimeScale } from "../scale/create-time-scale.ts";
@@ -83,10 +84,19 @@ export function affineTransform(
     });
 }
 
-/** A scale's map as a transform dimension: straight for linear and time, curved for log. */
+/**
+ * A scale's map as a transform dimension: straight for linear and time, curved for log. A band
+ * scale's is straight over its band places (band `i` starts at `i`, a step wide): what a bar's
+ * rectangle is placed in, so a zoom or a pan of the bands is a transform too.
+ */
 export function scaleAxisTransform(
-    scale: LinearScale | TimeScale | LogScale,
+    scale: LinearScale | TimeScale | LogScale | BandScale,
 ): AxisTransform {
+    if (scale.kind === "band") {
+        return scale.range[1] < scale.range[0]
+            ? straightAxis(-scale.step, 0, scale.position(0) + scale.bandwidth)
+            : straightAxis(scale.step, 0, scale.position(0));
+    }
     const [d0, d1] = scale.domain;
     const [r0, r1] = scale.range;
     if (scale.kind !== "log") {
@@ -121,8 +131,8 @@ export function scaleAxisTransform(
 
 /** The transform of two scales (a cartesian series' axes). */
 export function scaleTransform(
-    x: LinearScale | TimeScale | LogScale,
-    y: LinearScale | TimeScale | LogScale,
+    x: LinearScale | TimeScale | LogScale | BandScale,
+    y: LinearScale | TimeScale | LogScale | BandScale,
 ): ViewTransform {
     return Object.freeze({
         x: scaleAxisTransform(x),

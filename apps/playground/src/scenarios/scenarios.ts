@@ -33,6 +33,12 @@ export const SCENARIOS: readonly Scenario[] = [
         load: () => import("./bars-composition/bars-composition.tsx"),
     },
     {
+        id: "great-defaults",
+        title: "Line, bars and scatter from rows, nothing configured",
+        question: "Q6",
+        load: () => import("./great-defaults/great-defaults.tsx"),
+    },
+    {
         id: "custom-render",
         title: "A re-composed line chart",
         question: "Q6",
@@ -87,6 +93,12 @@ export const SCENARIOS: readonly Scenario[] = [
         load: () => import("./hybrid-alignment/hybrid-alignment.tsx"),
     },
     {
+        id: "geometry-alignment",
+        title: "Stacks, curves and bars, canvas and SVG aligned",
+        question: "Q3",
+        load: () => import("./geometry-alignment/geometry-alignment.tsx"),
+    },
+    {
         id: "a11y-line",
         title: "Keyboard and screen readers, SVG",
         question: "Q4",
@@ -130,7 +142,7 @@ export const SCENARIOS: readonly Scenario[] = [
     },
     {
         id: "live-feed",
-        title: "A live feed, 1 M points",
+        title: "A live feed: append, follow, 1 M points",
         question: "Q5",
         load: () => import("./live-feed/live-feed.tsx"),
     },

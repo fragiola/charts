@@ -61,7 +61,7 @@ const MemoSeriesItem = React.memo(SeriesItem);
 
 /**
  * `Chart.Series`: the series layer (a `g` clipped to the plot), and a `g` per visible series
- * (`data-charts-part="series"`, `data-series-id`, `data-kind`, `data-selected`) around the app's
+ * (`data-charts-part="series"`, `data-series-id`, `data-series-index`, `data-kind`, `data-selected`) around the app's
  * children for it.
  */
 export function ChartSeries(props: ChartSeriesProps): React.ReactElement {

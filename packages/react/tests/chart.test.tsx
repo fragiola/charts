@@ -67,6 +67,10 @@ describe("Chart.Root, Chart.Plot, Chart.Series", () => {
         expect(
             [...groups].map((g) => g.getAttribute("data-series-id")),
         ).toEqual(["a", "b"]);
+        // the series' place in the document, from 1: what a theme's tokens are keyed by
+        expect(
+            [...groups].map((g) => g.getAttribute("data-series-index")),
+        ).toEqual(["1", "2"]);
         const paths = container.querySelectorAll(
             'path[data-charts-part="line"]',
         );
@@ -210,6 +214,7 @@ describe("the primitive contract", () => {
         );
         expect(item?.hasAttribute("data-hidden")).toBe(false);
         expect(item?.getAttribute("aria-pressed")).toBe("true");
+        expect(item?.getAttribute("data-series-index")).toBe("1");
         fireEvent.click(item as Element);
         expect(item?.getAttribute("data-hidden")).toBe("");
         expect(item?.getAttribute("aria-pressed")).toBe("false");
@@ -679,6 +684,15 @@ describe("the other parts", () => {
         ]);
         // the first value is applied before any commit listener: no change to report
         expect(onHiddenSeriesChange).not.toHaveBeenCalled();
+        // hiding a series moves no index: the one left keeps its tokens
+        rerender(chart(["a"], []));
+        expect(
+            container
+                .querySelector('[data-charts-part="series"]')
+                ?.getAttribute("data-series-index"),
+        ).toBe("2");
+        rerender(chart(["b"], [{ seriesId: "a", index: 2 }]));
+        onHiddenSeriesChange.mockClear();
         rerender(chart([], []));
         expect(
             container.querySelectorAll('[data-charts-part="series"]'),

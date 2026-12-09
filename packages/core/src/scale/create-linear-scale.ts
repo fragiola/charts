@@ -22,20 +22,31 @@ export interface LinearScaleOptions {
     readonly clamp?: boolean;
 }
 
-/** Widens a domain outward to multiples of its tick step (kept when degenerate). */
+/**
+ * Widens a domain outward to multiples of its tick step (kept when degenerate). The ends are
+ * the ticks themselves (`index × step`): exact decimals, never `-0`, and an end that already is
+ * a tick but for its last bit stays where it is.
+ */
 export function niceLinearDomain(domain: Range, count: number): Range {
     const [d0, d1] = domain;
     const reversed = d1 < d0;
     let low = reversed ? d1 : d0;
     let high = reversed ? d0 : d1;
+    const slack = 1e-9;
     // twice: widening can change the step (d3-scale's behaviour, rewritten)
     for (let pass = 0; pass < 2; pass++) {
         const step = linearTickStep(low, high, count);
         if (step === 0) {
             break;
         }
-        low = Math.floor(low / step) * step;
-        high = Math.ceil(high / step) * step;
+        if (step >= 1) {
+            low = Math.floor(low / step + slack) * step + 0;
+            high = Math.ceil(high / step - slack) * step + 0;
+        } else {
+            const inverse = Math.round(1 / step);
+            low = Math.floor(low * inverse + slack) / inverse + 0;
+            high = Math.ceil(high * inverse - slack) / inverse + 0;
+        }
     }
     return reversed ? [high, low] : [low, high];
 }

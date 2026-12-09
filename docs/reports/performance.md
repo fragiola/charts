@@ -11,6 +11,8 @@ How ECharts and zrender keep every series type fast, and what Fragiola adopts:
 [Epic G's section](#epic-g-one-render-pipeline-for-every-chart).
 Every family on that pipeline, and every playground scenario measured once against ECharts or ECharts GL:
 [Epic H's section](#epic-h-every-family-on-the-render-pipeline-measured-once-against-echarts).
+Streaming (`data.append`) beside uPlot's `setData` and lightweight-charts' `update()`:
+[the streaming section](#streaming-dataappend-beside-uplot-lightweight-charts-and-echarts).
 
 - **Q7 — partly** (Epic C; Epic E turned its 11 worse cases at 5 M and 10 M to better or equal on
   the CPU paths, leaving A, D and E, and WebGL on a GPU open). Up to 1 M points Fragiola's best renderer is **better or equal** than the best
@@ -31,6 +33,92 @@ Every family on that pipeline, and every playground scenario measured once again
   so every WebGL number here is SwiftShader, a software rasterizer: 0.4–17 fps for Fragiola's
   WebGL painter, 0.1–3.1 fps for ECharts GL. On a real GPU a WebGL frame costs the CPU next to
   nothing (it is uniforms), so the WebGL rows say nothing about WebGL on users' machines.
+
+## Streaming: `data.append` beside uPlot, lightweight-charts and ECharts
+
+Epic #9, Issue #8. A line of 1 M points takes 100 points more every 100 ms, with no input: the
+playground's `live-feed` on `data.append` (SVG, a window of 1 M: the oldest 100 are dropped with
+each tick) beside three pages of the perf app fed the same walk (`apps/perf/src/kit/feed.ts`):
+
+- **uPlot 1.6.32**, `setData` with the whole columns each tick (it has no append), the window kept
+  at 1 M by sliding the columns in place;
+- **lightweight-charts 5.3.0**, `setData` once and then `update()` for each of the 100 points of a
+  tick, its incremental path; it cannot drop the oldest points short of `setData`, so its series
+  grows; its time scale shifts with each new bar; all 1 M in view needs `minBarSpacing` far under
+  its default;
+- **ECharts 6.1.0**, `setOption` with the whole dataset each tick (the page Epic H already had).
+
+Two views: **`streaming`**, the whole window in view, and **`streaming-tail`**, the last 2 000
+points in view and following the newest (Fragiola: `viewport.zoom` to the tail, which then
+follows by the model's policy; uPlot: `setScale` each tick; lightweight-charts:
+`setVisibleLogicalRange` once; ECharts: a `dataZoom` share with `filterMode: "filter"`).
+
+`pnpm perf streaming` on 8 December 2026 (working tree on `889b2b5`; [streaming.json](data/streaming.json),
+[streaming-tail.json](data/streaming-tail.json)), 5 s per run, 3 runs, 1× and 4× CPU.
+**Every number is software**: headless Chromium on SwiftShader, as the rest of this report;
+`pnpm perf:gpu` was not run. Only these two scenarios ran (the full matrix was not rerun), and
+the `streaming-tail` test failed twice in its own preparation before the run reported here (the
+harness read the viewport's end wrongly; fixed in the spec, no library involved). **Nothing gates
+on these numbers.**
+
+The feed changes the chart ten times a second, so **10 presented frames a second is every tick
+shown**; fewer means ticks piled up. "Tick" is what the page's own timer measured around the
+library call and the microtasks it queued (p50, ms); what a library leaves to its next frame is in
+the frames, not there. For Fragiola the tick is `data.append` alone, and "view" is the engine's
+view computation it caused.
+
+**`streaming`: the whole 1 M in view**
+
+| | CPU | presented fps (3 runs) | frame p95, ms | tick p50, ms | first render, ms | heap, MB |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fragiola (SVG) | 1× | 9.95 / 9.98 / 9.98 | 107–111 | 0.5 (view 6.8) | 106 | 15 |
+| uPlot | 1× | 9.99 / 9.99 / 9.99 | 121–132 | 30.0 | 134 | 12 |
+| lightweight-charts | 1× | 0.89 / 0.83 / 0.82 | 1 302–1 410 | 966 | 2 228 | 1 252 |
+| ECharts | 1× | 3.21 / 3.02 / 3.08 | 335–375 | 323 | 546 | 184 |
+| Fragiola (SVG) | 4× | 9.99 / 9.99 / 9.99 | 101–102 | 0.5 (view 6.7) | 368 | 26 |
+| uPlot | 4× | 9.99 / 9.99 / 9.99 | 103 | 45.6 | 379 | 28 |
+| lightweight-charts | 4× | 0.20 / 0.18 / 0.18 | 5 144–5 503 | 3 937 | 8 630 | 1 100 |
+| ECharts | 4× | 0.72 / 0.73 / 0.73 | 1 381–1 448 | 1 333 | 1 967 | 115 |
+
+**`streaming-tail`: the last 2 000 points in view, following**
+
+| | CPU | presented fps (3 runs) | frame p95, ms | tick p50, ms | first render, ms | heap, MB |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fragiola (SVG) | 1× | 9.98 / 9.97 / 9.98 | 105–106 | 0.6 (view 2.1) | 103 | 15 |
+| uPlot | 1× | 9.98 / 9.99 / 9.98 | 100–105 | 4.5 | 125 | 17 |
+| lightweight-charts | 1× | 0.75 / 0.92 / 1.01 | 1 115–1 342 | 921 | 2 250 | 938 |
+| ECharts | 1× | 3.09 / 3.02 / 3.21 | 349–354 | 314 | 520 | 137 |
+| Fragiola (SVG) | 4× | 9.99 / 9.99 / 9.99 | 101 | 0.5 (view 1.6) | 412 | 45 |
+| uPlot | 4× | 9.99 / 9.99 / 9.99 | 101–102 | 6.1 | 337 | 22 |
+| lightweight-charts | 4× | 0.20 / 0.22 / 0.22 | 4 495–4 943 | 3 526 | 8 099 | 698 |
+| ECharts | 4× | 0.73 / 0.74 / 0.75 | 1 379–1 395 | 1 336 | 1 998 | 57 |
+
+What the numbers say, and what they do not:
+
+- **Fragiola and uPlot both show every tick** in both views, at 1× and 4×. They differ in what a
+  tick costs the main thread: `data.append` is 0.5–0.6 ms whatever the view, and the view after it
+  1.6–7 ms (the whole window in view is downsampled again from the block index; the tail is
+  2 000 points); uPlot's `setData` goes through the columns again, 30–46 ms with the whole
+  window in view and 4.5–6 ms on the tail. First render at 4× is uPlot's on the tail (337 against
+  412 ms) and level on the whole window.
+- **lightweight-charts does not keep up at 1 M points**: one tick's 100 `update()` calls took
+  about 0.9 s (3.5–3.9 s at 4×), in both views, so under one frame a second was presented. The
+  cost followed the series' length, not the view: an ad hoc run of the same page at
+  `?points=100000` measured about 90 ms a tick and at `?points=10000` about 25–40 ms (one load
+  each, not in the JSON). It is built for one bar at a time on tens of thousands of bars, in
+  object rows (1.0–1.25 GB of heap here): 100 new time points ten times a second on 1 M is outside
+  that. Its `enableConflation` option was tried and changed nothing here (840–880 ms a tick with
+  and without); the page leaves it off (`?conflate` turns it on).
+- **ECharts** sets the whole dataset again and samples it (LTTB): about 0.32 s a tick, 3 frames a
+  second.
+- The pages are not the same work: Fragiola, uPlot and ECharts keep a window and drop the head,
+  lightweight-charts grows; Fragiola draws SVG, the others canvas. Fragiola's page also has what
+  the playground scenario carries (hover, focus, selection, the live region), which the baseline
+  pages do not.
+- Fragiola's dropped frames with the whole window in view at 1× (20–49 in 5 s, 0 at 4× and 0 on
+  the tail) are vsyncs the trace counts while a tick's frame is rastered (39–44 ms p50 of software
+  raster a frame, against 11 ms of script): every tick was still
+  presented. uPlot's rows show the same (72–95 at 1×, 121–153 at 4×).
 
 ## Epic H: every family on the render pipeline, measured once against ECharts
 

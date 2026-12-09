@@ -20,6 +20,7 @@ export type {
 } from "./commands/command-types.ts";
 export type { CommandDefinition } from "./commands/define-command.ts";
 export { pointBlur, pointFocus } from "./commands/point.ts";
+export { pointsShift } from "./commands/points.ts";
 export {
     selectionAdd,
     selectionClear,
@@ -27,6 +28,7 @@ export {
 } from "./commands/selection.ts";
 export { seriesHide, seriesShow, seriesToggle } from "./commands/series.ts";
 export {
+    viewportFollow,
     viewportPan,
     viewportReset,
     viewportZoom,
@@ -46,14 +48,39 @@ export {
     sizeFactor,
     type ViewTransform,
 } from "./coord/view-transform.ts";
+export { CURVES, type Curve } from "./curve/curve.ts";
 export {
+    type AppendResult,
     type ChartData,
+    type ChartDataOptions,
     createChartData,
+    type DataChange,
+    type PointInput,
+    type SeriesInput,
     type SetOptions,
     type StoredSeries,
 } from "./data/create-chart-data.ts";
+export {
+    type Cell,
+    type ColumnType,
+    createDataTable,
+    type DataColumn,
+    type DataTable,
+    type DataTableOptions,
+    type FieldAccessor,
+} from "./data/create-data-table.ts";
 export { dataExtentOf } from "./data/data-extent-of.ts";
+export { type ColumnInput, floatColumn } from "./data/float-column.ts";
 export type { SeriesData } from "./data/series-data.ts";
+export type {
+    AxisSpec,
+    ChartSpec,
+    SeriesSpec,
+    SpecSeriesKind,
+} from "./defaults/chart-spec.ts";
+export { fillChartData } from "./defaults/fill-chart-data.ts";
+export { inferChart } from "./defaults/infer-chart.ts";
+export { validateChartSpec } from "./defaults/validate-chart-spec.ts";
 export {
     type DensityGrid,
     type DensityRegion,
@@ -67,7 +94,9 @@ export type {
     DownsampleOptions,
 } from "./downsample/downsampled.ts";
 export {
+    createGrowingMinMaxIndex,
     createMinMaxIndex,
+    type GrowingMinMaxIndex,
     MIN_MAX_BLOCK,
     type MinMaxIndex,
 } from "./downsample/min-max-index.ts";
@@ -96,8 +125,10 @@ export type {
     Tick,
     ViewStats,
 } from "./engine/engine-types.ts";
+export { pointPixels } from "./engine/point-pixels.ts";
 export { areaPath } from "./geometry/area-path.ts";
 export {
+    type BandLayout,
     type BarRect,
     type BarRectsOptions,
     type BarSeries,
@@ -127,8 +158,10 @@ export type { Hit } from "./hit/hit.ts";
 export { nearestByX } from "./hit/nearest-by-x.ts";
 export {
     type AnnouncedChange,
+    type AnnouncedSeriesData,
     type AnnounceFormatter,
     type ChartAnnouncement,
+    DATA_META,
     KEYBOARD_META,
 } from "./keyboard/announcement.ts";
 export {
@@ -200,6 +233,10 @@ export {
     materializeMark,
     shapeAt,
 } from "./marks/materialize-mark.ts";
+export {
+    type BarOrientation,
+    barOrientation,
+} from "./model/bar-orientation.ts";
 export type {
     ChartGetKey,
     ChartGetMap,
@@ -265,18 +302,34 @@ export {
     type TimeScaleOptions,
 } from "./scale/create-time-scale.ts";
 export type { Range } from "./scale/range.ts";
+export { widenDomain } from "./scale/widen-domain.ts";
 export {
+    axisSchema,
     brushSchema,
     cameraSchema,
     chartSchema,
+    followSchema,
     pinnedNodeSchema,
     pointRefSchema,
     rangeSchema,
+    seriesSchema,
     viewportSchema,
 } from "./schema/chart-schema.ts";
 export type { FromSchema } from "./schema/from-schema.ts";
 export type { JsonSchema, ValidationIssue } from "./schema/json-schema.ts";
 export { validateSchema } from "./schema/validate-schema.ts";
+export {
+    type SeriesStack,
+    type SeriesStacks,
+    seriesStacks,
+} from "./stack/series-stacks.ts";
+export {
+    type StackedColumn,
+    type StackOffset,
+    type StackOptions,
+    type StackOrder,
+    stackSeries,
+} from "./stack/stack-series.ts";
 export { linearTickStep, linearTicks } from "./tick/linear-ticks.ts";
 export {
     type TimeInterval,
@@ -286,6 +339,7 @@ export {
     timeTickInterval,
     timeTicks,
 } from "./tick/time-ticks.ts";
+export { isTimeZone } from "./time-zone/is-time-zone.ts";
 export { LOCAL_TIME_ZONE } from "./time-zone/resolve-time-zone.ts";
 export {
     type BinOptions,

@@ -20,6 +20,10 @@ import {
 } from "../commands/define-command.ts";
 import type { Range } from "../scale/range.ts";
 import { validateSchema } from "../schema/validate-schema.ts";
+import {
+    LOCAL_TIME_ZONE,
+    resolveTimeZone,
+} from "../time-zone/resolve-time-zone.ts";
 import type {
     ChartGetKey,
     ChartGetMap,
@@ -81,7 +85,10 @@ export interface CommandEvent {
 export interface ChartModelOptions {
     /** ids for axes and series the document leaves without one */
     readonly createId?: (kind: "axis" | "series") => string;
-    /** the clock (no rule reads it yet; injectable as every Fragiola model's) */
+    /**
+     * the clock (injectable as every Fragiola model's). No rule of the model reads the current
+     * time: ticks, domains and formats come from the data and the viewport
+     */
     readonly now?: () => number;
     /**
      * An axis' full domain when its descriptor has no `extent`: the data's extent
@@ -137,6 +144,7 @@ const envelopeSchema = {
 } as const;
 
 const EMPTY_POINTS: readonly PointRef[] = Object.freeze([]);
+const EMPTY_IDS: readonly string[] = Object.freeze([]);
 const EMPTY_PINNED: readonly PinnedNode[] = Object.freeze([]);
 
 /** The state as a document: a copy, without the empty axis ids of a layout's series. */
@@ -217,8 +225,12 @@ export function createChartModel(
                 }
                 return visible;
             }
+            case "time-zone":
+                return resolveTimeZone(current.timeZone ?? LOCAL_TIME_ZONE);
             case "viewport":
                 return current.viewport;
+            case "follow":
+                return current.follow ?? EMPTY_IDS;
             case "brush":
                 return current.brush;
             case "selection":
@@ -267,6 +279,13 @@ export function createChartModel(
                 return input.axisId === undefined
                     ? Object.keys(current.viewport).length > 0
                     : (input.axisId as string) in current.viewport;
+            case "viewport-following":
+                return (
+                    !((input.axisId as string) in current.viewport) ||
+                    (current.follow ?? EMPTY_IDS).includes(
+                        input.axisId as string,
+                    )
+                );
             default:
                 return false;
         }

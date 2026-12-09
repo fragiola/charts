@@ -1,5 +1,6 @@
 // The scripted interactions of the harness, each for a fixed duration over a target element:
-// continuous wheel zoom, drag pan, pointer sweep. They drive real input (CDP
+// continuous wheel zoom, drag pan, pointer sweep, and `stream`, which sends nothing: the page's own
+// feed is what changes it. They drive real input (CDP
 // `Input.dispatchMouseEvent`), so the page sees the events a person makes, at a steady 60 per
 // second: each event is sent without waiting for the page to acknowledge the last one, as a
 // trackpad or a mouse keeps sending while the page is busy (Chromium coalesces what queues up).
@@ -7,7 +8,11 @@
 // was measured changing three times slower than a person drives it.
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
-export type Interaction = "wheel-zoom" | "drag-pan" | "pointer-sweep";
+export type Interaction =
+    | "wheel-zoom"
+    | "drag-pan"
+    | "pointer-sweep"
+    | "stream";
 
 /** One input event per frame at 60 Hz. */
 const STEP_MS = 1000 / 60;
@@ -155,6 +160,16 @@ async function pointerSweep(
     });
 }
 
+/** No input: the page streams by itself for the duration. */
+async function streamAlone(
+    page: Page,
+    _cdp: CDPSession,
+    _target: Locator,
+    durationMs: number,
+) {
+    await page.waitForTimeout(durationMs);
+}
+
 export const INTERACTIONS: Record<
     Interaction,
     (
@@ -167,4 +182,5 @@ export const INTERACTIONS: Record<
     "wheel-zoom": wheelZoom,
     "drag-pan": dragPan,
     "pointer-sweep": pointerSweep,
+    stream: streamAlone,
 };

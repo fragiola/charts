@@ -74,7 +74,7 @@ describe("viewport commands", () => {
         expect(out.ok && out.value.domain).toBeNull();
     });
 
-    it("refuses a span below the minimum, a band axis, an unknown axis, an empty domain", () => {
+    it("refuses a span below the minimum, less than a band, an unknown axis, an empty domain", () => {
         const { model } = createFixture();
         // extent 999 000 ms: the default minimum span is ~1 ms
         const tiny = model.run("viewport.zoom", {
@@ -106,9 +106,10 @@ describe("viewport commands", () => {
             ],
             series: [],
         });
+        // a band axis zooms over its bands, never below one of them
         const refused = band.run("viewport.zoom", {
             axisId: "x",
-            domain: [0, 1],
+            domain: [0, 0.5],
         });
         expect(!refused.ok && refused.error.code).toBe("refused");
         // an axis' own minSpan

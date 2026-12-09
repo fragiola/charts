@@ -1,0 +1,332 @@
+// The core math's geometry drawn twice from one view: on the canvas (reds, token mode) and in SVG
+// over it (blues), so the e2e alignment test can show either layer alone and compare where their
+// ink falls, pixel by pixel, at rest and zoomed. One case per page (`?case=`): stacked areas (with
+// a gap), 100 % areas on a monotone curve, every curve and `connectGaps`, stacked bars with
+// negatives, 100 % bars, and horizontal bars grouped and stacked. In the stacked cases the middle
+// series is drawn nearly white in both layers, so both of its edges count in the comparison.
+import {
+    type BarRect,
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type ChartSeriesState,
+    createChartData,
+    type SeriesView,
+} from "@fragiola/charts-react";
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import { useRef, useState } from "react";
+import { FrameProbe } from "../../kit/frame-probe.tsx";
+import type { ProbedPainter } from "../../kit/probe.ts";
+
+const INSETS = { top: 16, bottom: 16, start: 16, end: 16 };
+const IDS = ["one", "two", "three", "four", "five"] as const;
+
+/** A repeatable wave: no random source, the same picture on every run. */
+function wave(
+    length: number,
+    phase: number,
+    low: number,
+    high: number,
+): Float64Array {
+    return new Float64Array(length).map((_, index) => {
+        const unit =
+            (Math.sin(index * 0.9 + phase) +
+                Math.sin(index * 0.37 + phase * 2)) /
+                4 +
+            0.5;
+        return low + unit * (high - low);
+    });
+}
+
+const indices = (length: number) =>
+    new Float64Array(length).map((_, index) => index);
+
+interface Case {
+    readonly title: string;
+    readonly document: ChartDocument;
+    readonly data: ChartData;
+}
+
+function areas(
+    title: string,
+    axis: Partial<ChartDocument["axes"][number]>,
+    series: Partial<ChartDocument["series"][number]>,
+): Case {
+    const data = createChartData();
+    const x = indices(40);
+    IDS.slice(0, 3).forEach((id, index) => {
+        const y = wave(40, index * 1.7, 5, 30);
+        // a gap in the middle series: the layers above keep their own values over it
+        if (index === 1) y.fill(Number.NaN, 18, 21);
+        data.set(id, { x, y });
+    });
+    return {
+        title,
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                { id: "y", dimension: "y", scale: "linear", ...axis },
+            ],
+            series: IDS.slice(0, 3).map((id) => ({
+                id,
+                kind: "area" as const,
+                xAxisId: "x",
+                yAxisId: "y",
+                stack: "all",
+                ...series,
+            })),
+        },
+    };
+}
+
+/** Every curve, or `only` one of them (the series' id) on its own. */
+function curves(only: string | null): Case {
+    const data = createChartData();
+    const x = indices(24);
+    const shapes = [
+        { curve: "monotone" },
+        { curve: "step-before" },
+        { curve: "step-after" },
+        { curve: "step-middle" },
+        { curve: "monotone", connectGaps: true },
+    ] as const;
+    shapes.forEach((_, index) => {
+        const y = wave(24, index * 2.3, index * 12, index * 12 + 10);
+        if (index === 2 || index === 4) y.fill(Number.NaN, 10, 13);
+        data.set(IDS[index] as string, { x, y });
+    });
+    return {
+        title: "Curves and connectGaps",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                { id: "y", dimension: "y", scale: "linear" },
+            ],
+            series: shapes
+                .map((shape, index) => ({
+                    id: IDS[index] as string,
+                    kind: "line" as const,
+                    xAxisId: "x",
+                    yAxisId: "y",
+                    ...shape,
+                }))
+                .filter((series) => only === null || series.id === only),
+        },
+    };
+}
+
+function bars(
+    title: string,
+    options: {
+        band?: Partial<ChartDocument["axes"][number]>;
+        value?: Partial<ChartDocument["axes"][number]>;
+        horizontal?: boolean;
+        negatives?: boolean;
+    },
+): Case {
+    const categories = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"];
+    const data = createChartData();
+    const places = indices(categories.length);
+    IDS.slice(0, 3).forEach((id, index) => {
+        const values = wave(
+            categories.length,
+            index * 1.3,
+            options.negatives ? -20 : 5,
+            40,
+        );
+        if (options.horizontal) {
+            // a horizontal bar's value is its x: not ascending
+            data.set(id, { x: values, y: places }, { sorted: false });
+        } else {
+            data.set(id, { x: places, y: values });
+        }
+    });
+    const horizontal = options.horizontal === true;
+    return {
+        title,
+        data,
+        document: {
+            version: 1,
+            axes: [
+                {
+                    id: "band",
+                    dimension: horizontal ? "y" : "x",
+                    scale: "band",
+                    categories,
+                    ...options.band,
+                },
+                {
+                    id: "value",
+                    dimension: horizontal ? "x" : "y",
+                    scale: "linear",
+                    ...options.value,
+                },
+            ],
+            series: IDS.slice(0, 3).map((id) => ({
+                id,
+                kind: "bar" as const,
+                xAxisId: horizontal ? "value" : "band",
+                yAxisId: horizontal ? "band" : "value",
+            })),
+        },
+    };
+}
+
+const CASES: Record<string, (only: string | null) => Case> = {
+    "stacked-areas": () => areas("Stacked areas, with a gap", {}, {}),
+    "expand-areas": () =>
+        areas(
+            "100 % areas on a monotone curve",
+            { stackOffset: "expand" },
+            { curve: "monotone" },
+        ),
+    curves,
+    "stacked-bars": () =>
+        bars("Stacked bars, with negatives", {
+            band: { barMode: "stacked" },
+            negatives: true,
+        }),
+    "expand-bars": () =>
+        bars("100 % bars", {
+            band: { barMode: "stacked", bandPadding: 0.4, bandAlign: 0 },
+            value: { stackOffset: "expand" },
+        }),
+    "horizontal-bars": () =>
+        bars("Horizontal bars, grouped", {
+            band: { barGap: 0.2 },
+            horizontal: true,
+            negatives: true,
+        }),
+    "horizontal-stacked-bars": () =>
+        bars("Horizontal bars, stacked in reverse order", {
+            band: { barMode: "stacked" },
+            value: { stackOrder: "reverse" },
+            horizontal: true,
+        }),
+};
+
+type Shown = "both" | "canvas" | "svg";
+
+// the canvas' reds and the SVG's blues; in a stack the second series is nearly white in both
+const CANVAS_COLORS =
+    "[--charts-series-one-color:#ff0000] [--charts-series-three-color:#d00000] [--charts-series-four-color:#ff0000] [--charts-series-five-color:#d00000] [--charts-line-width:2] [--charts-area-opacity:1]";
+const CANVAS_SECOND = {
+    faint: "[--charts-series-two-color:#fff4f4]",
+    // the curves case has no layers to tell apart: every line solid
+    solid: "[--charts-series-two-color:#d00000]",
+};
+const SVG_COLORS: Record<string, string> = {
+    one: "text-[#0000ff]",
+    three: "text-[#0000d0]",
+    four: "text-[#0000ff]",
+    five: "text-[#0000d0]",
+};
+const SVG_SECOND = { faint: "text-[#f4f4ff]", solid: "text-[#0000d0]" };
+
+const LINE =
+    "fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]";
+const drawBar = (bar: BarRect) => (
+    <Chart.Bar bar={bar} className="fill-current" />
+);
+const drawSeries = (series: SeriesView) =>
+    series.kind === "bar" ? (
+        <Chart.Bars>{drawBar}</Chart.Bars>
+    ) : (
+        <>
+            {series.kind === "area" ? (
+                <Chart.Area className="fill-current" />
+            ) : null}
+            <Chart.Line className={LINE} />
+        </>
+    );
+
+export default function GeometryAlignment() {
+    const [shown, setShown] = useState<Shown>("both");
+    const [{ id, shape }] = useState(() => {
+        const query = new URLSearchParams(window.location.search);
+        const asked = query.get("case") ?? "";
+        const name = asked in CASES ? asked : "stacked-areas";
+        return {
+            id: name,
+            shape: (CASES[name] as (only: string | null) => Case)(
+                query.get("only"),
+            ),
+        };
+    });
+    const painter = useRef<ProbedPainter | null>(null);
+    const keep = (value: ProbedPainter | null) => {
+        painter.current = value;
+    };
+    const second = id === "curves" ? "solid" : "faint";
+    const seriesColor = (state: ChartSeriesState) =>
+        state.seriesId === "two"
+            ? SVG_SECOND[second]
+            : SVG_COLORS[state.seriesId];
+    return (
+        <div className="flex flex-col gap-3">
+            <nav className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-muted">Case:</span>
+                {Object.keys(CASES).map((name) => (
+                    <a
+                        key={name}
+                        href={`?case=${name}`}
+                        aria-current={name === id ? "page" : undefined}
+                        className="rounded-md border border-line bg-base px-2 py-1 focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-soft"
+                    >
+                        {name}
+                    </a>
+                ))}
+            </nav>
+            <div className="flex items-center gap-2 text-sm">
+                <span className="text-muted">Show:</span>
+                {(["both", "canvas", "svg"] as const).map((value) => (
+                    <button
+                        key={value}
+                        type="button"
+                        data-testid={`show-${value}`}
+                        aria-pressed={shown === value}
+                        onClick={() => setShown(value)}
+                        className="rounded-md border border-line bg-base px-2 py-1 focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-soft"
+                    >
+                        {value === "both"
+                            ? "Both"
+                            : value === "canvas"
+                              ? "Canvas (red)"
+                              : "SVG (blue)"}
+                    </button>
+                ))}
+                <span data-testid="case-title" className="text-muted">
+                    {shape.title}
+                </span>
+            </div>
+            <Chart.Root
+                document={shape.document}
+                data={shape.data}
+                insets={INSETS}
+                data-testid="chart"
+                data-case={id}
+                className="h-[360px] w-full select-none rounded-lg border border-line bg-[#ffffff]"
+            >
+                <ChartCanvas
+                    painterRef={keep}
+                    className={`${CANVAS_COLORS} ${CANVAS_SECOND[second]} ${
+                        shown === "svg" ? "invisible" : ""
+                    }`}
+                />
+                <Chart.Plot className="cursor-crosshair">
+                    <Chart.Series
+                        className={shown === "canvas" ? "invisible" : ""}
+                        itemClassName={seriesColor}
+                    >
+                        {drawSeries}
+                    </Chart.Series>
+                </Chart.Plot>
+                <FrameProbe painter={painter} />
+            </Chart.Root>
+        </div>
+    );
+}

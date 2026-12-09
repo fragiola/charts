@@ -1,0 +1,10 @@
+---
+"@fragiola/charts": minor
+"@fragiola/charts-react": minor
+---
+
+Great defaults: a chart from rows and a list of series kinds. `createDataTable(rows | columns, { fields, types })` copies an app's records once into typed columns (a `Date` is a time in epoch ms, a string a category index with its categories, a number a number; a value of another type is a gap listed in `issues`; a `Float64Array` column is kept as it is). `inferChart(spec, table)` writes a normal, explicit document from a `ChartSpec` (`series: [{ kind, x, y }]`): the scale of each axis from its field's type, a band axis' categories, each value axis' `extent` from the data (zero for bars, areas and stacks; `extents: "data"` leaves it to the store), `nice` on the linear axes something is measured on, a bar's `orientation`, a stack's offset and order, series ids from their fields; `validateChartSpec` returns what a table cannot draw, and `fillChartData(data, spec, table)` stores the series from the same columns (no copy). `createChartData().set` takes plain arrays, `Date`s and any typed array beside `Float64Array`s (`SeriesInput`, `floatColumn`), copied once; a `Float64Array` is still stored as it is.
+
+The document gains `timeZone` (an IANA name, `"UTC"` or `"local"`; absent: the host's zone, and never written back), read by the time axes and by `get("time-zone")`, and an axis' `tickCount`; a zone name the runtime does not know is a validation issue (`isTimeZone`). `SeriesView.index` is a series' place in the document from 1: series parts and legend items carry `data-series-index`, and the painters read `--charts-series-<n>-<token>` when a series has no token by its id.
+
+Changed: a time axis with no `timeZone` of its own, in a document with none, ticks on the host's zone (it was UTC): name `"UTC"` to keep it. An area's value axis reaches zero, as a bar's does. The default tick density is one per 80 px along x and per 40 px along y (it was 90 and 50). `ChartSeriesState` and `ChartLegendItemState` gain `seriesIndex`.

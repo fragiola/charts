@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { createChartData } from "../../src/data/create-chart-data.ts";
+import { dataExtentOf } from "../../src/data/data-extent-of.ts";
 import { createChartEngine } from "../../src/engine/chart-engine.ts";
 import { isBufferView } from "../../src/marks/create-buffer-view.ts";
+import { createChartModel } from "../../src/model/create-chart-model.ts";
 import { createFixture } from "../fixtures/chart.ts";
 import { createFakeHost, fakeElement, input } from "../fixtures/fake-host.ts";
 import { drag, shapesChart, wheel } from "../fixtures/shapes-chart.ts";
@@ -35,6 +38,117 @@ describe("the render pipeline: a viewport step runs no layout", () => {
         const xScale = after.axisBy.x?.scale;
         if (!xScale || xScale.kind === "band") throw new Error("no x scale");
         expect(a?.transform.x.map(500_000)).toBeCloseTo(xScale.map(500_000));
+    });
+
+    it("stacked areas keep their layers and their buffers through a zoom and a pan", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "time" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: ["a", "b", "c"].map((id) => ({
+                    id,
+                    kind: "area" as const,
+                    xAxisId: "x",
+                    yAxisId: "y",
+                    stack: "all",
+                    curve: "monotone" as const,
+                })),
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        const x = new Float64Array(1000).map((_, i) => i * 1000);
+        for (const id of ["a", "b", "c"]) {
+            data.set(id, {
+                x,
+                y: new Float64Array(1000).map((_, i) => 5 + Math.sin(i / 20)),
+            });
+        }
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        const element = fakeElement();
+        engine.adapter.attach(element);
+        const before = engine.get("view");
+        // one layout per series: its layer's columns as buffers
+        const runs = engine.get("view-stats").layoutRuns;
+        expect(runs).toBe(3);
+        const layers = before.series.map((series) => series.stack);
+        expect(layers.every((layer) => layer !== undefined)).toBe(true);
+        wheel(engine, element, fake);
+        drag(element, fake);
+        const after = engine.get("view");
+        expect(after.axisBy.x?.domain).not.toEqual(before.axisBy.x?.domain);
+        expect(engine.get("view-stats").layoutRuns).toBe(runs);
+        after.series.forEach((series, i) => {
+            // the same layer (the stack was not made again: no value read), the same buffers
+            expect(series.stack).toBe(layers[i]);
+            expect(series.buffers).toBe(before.series[i]?.buffers);
+            expect(series.transform).not.toBe(before.series[i]?.transform);
+            const run = series.buffers.runs[0];
+            expect(run?.kind === "polyline" && run.ys).toBe(series.stack?.y1);
+            expect(run?.kind === "polyline" && run.base).toBe(series.stack?.y0);
+        });
+        // reading the zoomed geometry (the SVG's path) runs no layout either
+        expect(after.series[2]?.path).not.toBe(before.series[2]?.path);
+        expect(engine.get("view-stats").layoutRuns).toBe(runs);
+    });
+
+    it("bars keep their rectangles through a zoom and a pan of their band axis", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    {
+                        id: "x",
+                        dimension: "x",
+                        scale: "band",
+                        categories: Array.from(
+                            { length: 40 },
+                            (_, i) => `c${i}`,
+                        ),
+                        barMode: "stacked",
+                    },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: ["a", "b"].map((id) => ({
+                    id,
+                    kind: "bar" as const,
+                    xAxisId: "x",
+                    yAxisId: "y",
+                })),
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        const x = new Float64Array(40).map((_, i) => i);
+        for (const id of ["a", "b"]) {
+            data.set(id, { x, y: new Float64Array(40).map((_, i) => 1 + i) });
+        }
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        const element = fakeElement();
+        engine.adapter.attach(element);
+        const before = engine.get("view");
+        const buffers = before.series.map((series) => series.buffers);
+        const runs = engine.get("view-stats").layoutRuns;
+        expect(runs).toBe(2);
+        wheel(engine, element, fake);
+        drag(element, fake);
+        const after = engine.get("view");
+        expect(after.axisBy.x?.zoomed).toBe(true);
+        expect(after.axisBy.x?.domain).not.toEqual(before.axisBy.x?.domain);
+        after.series.forEach((series, i) => {
+            expect(series.buffers).toBe(buffers[i]);
+            expect(series.transform).not.toBe(before.series[i]?.transform);
+            expect(series.bars).not.toBe(before.series[i]?.bars);
+            expect(series.bars).toHaveLength(40);
+        });
+        expect(engine.get("view-stats").layoutRuns).toBe(runs);
     });
 
     it("a buffer layout runs once, and its view follows the viewport by transform", () => {

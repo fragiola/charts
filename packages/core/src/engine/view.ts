@@ -9,10 +9,15 @@ import {
     scaleTransform,
     type ViewTransform,
 } from "../coord/view-transform.ts";
+import type { Curve } from "../curve/curve.ts";
+import type { AreaBase } from "../curve/trace-area.ts";
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
+import type { SeriesData } from "../data/series-data.ts";
 import { downsampleMinMax } from "../downsample/downsample-min-max.ts";
 import {
+    createGrowingMinMaxIndex,
     createMinMaxIndex,
+    type GrowingMinMaxIndex,
     type MinMaxIndex,
 } from "../downsample/min-max-index.ts";
 import { areaPath } from "../geometry/area-path.ts";
@@ -25,8 +30,12 @@ import {
     type BufferView,
     createBufferView,
 } from "../marks/create-buffer-view.ts";
-import { emptyMarkBuffers, type MarkBuffers } from "../marks/mark-buffers.ts";
+import type { MarkBuffers } from "../marks/mark-buffers.ts";
 import { barBuffers, seriesBuffers } from "../marks/series-buffers.ts";
+import {
+    type BarOrientation,
+    barOrientation,
+} from "../model/bar-orientation.ts";
 import type {
     AxisDescriptor,
     ChartState,
@@ -38,8 +47,15 @@ import { createLinearScale } from "../scale/create-linear-scale.ts";
 import { createLogScale } from "../scale/create-log-scale.ts";
 import { createTimeScale } from "../scale/create-time-scale.ts";
 import type { Range } from "../scale/range.ts";
+import { widenDomain } from "../scale/widen-domain.ts";
+import { seriesStacks, stackNameOf } from "../stack/series-stacks.ts";
+import type { StackedColumn } from "../stack/stack-series.ts";
 import { linearTicks } from "../tick/linear-ticks.ts";
 import { timeTicks } from "../tick/time-ticks.ts";
+import {
+    LOCAL_TIME_ZONE,
+    resolveTimeZone,
+} from "../time-zone/resolve-time-zone.ts";
 import type {
     AxisView,
     ChartView,
@@ -58,12 +74,38 @@ export interface ViewLayout {
 }
 
 /** Pixels per tick, by dimension: about one tick per 90 px across, per 50 px down. */
-const TICK_SPACING = { x: 90, y: 50 } as const;
+const TICK_SPACING = { x: 80, y: 40 } as const;
 
 const EMPTY_BARS: readonly BarRect[] = Object.freeze([]);
+const EMPTY_POINTS = new Float32Array();
 /** The kinds the cartesian view draws itself; a layout draws the others (decision 41). */
 const SERIES_VIEW_KINDS = new Set(["line", "area", "scatter", "bar"]);
 const FALLBACK_DOMAIN: Range = [0, 1];
+/** A band axis' paddings when its descriptor names none. */
+const BAND_PADDING = 0.2;
+const BAND_PADDING_OUTER = 0.1;
+
+/**
+ * A bar series' rectangles in the space of its axes (band places and values), and their
+ * buffers: made when the bars, their data or their axes' descriptors change, never on a zoom.
+ */
+interface BarLayout {
+    readonly rects: readonly BarRect[];
+    readonly orientation: BarOrientation;
+    buffers?: MarkBuffers;
+}
+
+const NO_BARS: BarLayout = Object.freeze({
+    rects: EMPTY_BARS,
+    orientation: "vertical" as const,
+});
+
+/** A value as it is: the bars' own space. */
+const AS_IS = { map: (value: number) => value };
+/** On a log axis: a value it has no place for (zero, a negative one) is no bar. */
+const POSITIVE = {
+    map: (value: number) => (value > 0 ? value : Number.NaN),
+};
 
 interface AxisEntry {
     readonly key: readonly unknown[];
@@ -73,69 +115,79 @@ interface AxisEntry {
 interface SeriesEntry {
     readonly key: readonly unknown[];
     readonly view: SeriesView;
+    /** the values the view was made from */
+    readonly stored: StoredSeries | undefined;
 }
 
 const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
     a.length === b.length &&
     a.every((value, index) => Object.is(value, b[index]));
 
-/** The domain bars need on a value axis: zero, and every bar's end (stacked: the sums). */
-function barDomain(
-    axisId: string,
-    state: ChartState,
-    data: ChartData,
-): Range | undefined {
-    const bars = state.series.filter(
-        (entry) => entry.kind === "bar" && entry.yAxisId === axisId,
-    );
-    if (bars.length === 0) return undefined;
-    let low = 0;
-    let high = 0;
-    const stackedAxes = new Set(
-        state.axes
-            .filter((axis) => axis.barMode === "stacked")
-            .map((axis) => axis.id),
-    );
-    const sums = new Map<string, { positive: number[]; negative: number[] }>();
-    for (const entry of bars) {
-        const stored = data.get(entry.id);
-        if (!stored) continue;
-        const stacked = stackedAxes.has(entry.xAxisId);
-        const totals = sums.get(entry.xAxisId) ?? {
-            positive: [],
-            negative: [],
-        };
-        sums.set(entry.xAxisId, totals);
-        for (let i = 0; i < stored.length; i++) {
-            const value = stored.y[i] as number;
-            if (Number.isNaN(value)) continue;
-            if (!stacked) {
-                low = Math.min(low, value);
-                high = Math.max(high, value);
-                continue;
-            }
-            const side = value >= 0 ? totals.positive : totals.negative;
-            side[i] = (side[i] ?? 0) + value;
-            low = Math.min(low, side[i] as number);
-            high = Math.max(high, side[i] as number);
-        }
-    }
-    return low < high ? [low, high] : undefined;
-}
-
 /** Series at least this long get a min-max block index (built once, on first use). */
 const INDEXED_LENGTH = 100_000;
-/** By stored series (a new object on every `data.set`); null: the series has gaps. */
-const minMaxIndexes = new WeakMap<StoredSeries, MinMaxIndex | null>();
+/**
+ * By columns that are not a stored series (a stacked series' edge, new with its stack); null:
+ * the series has gaps.
+ */
+const minMaxIndexes = new WeakMap<SeriesData, MinMaxIndex | null>();
+/** By a stored series' lineage: its index grows with the series, a `set` starts a new one. */
+const growingIndexes = new WeakMap<object, GrowingMinMaxIndex>();
 
-function minMaxIndexOf(stored: StoredSeries): MinMaxIndex | undefined {
-    if (stored.length < INDEXED_LENGTH) return undefined;
-    let index = minMaxIndexes.get(stored);
+function minMaxIndexOf(source: SeriesData): MinMaxIndex | undefined {
+    if (source.x.length < INDEXED_LENGTH) return undefined;
+    if ("lineage" in source) {
+        const stored = source as StoredSeries;
+        let growing = growingIndexes.get(stored.lineage);
+        if (!growing) {
+            growing = createGrowingMinMaxIndex();
+            growingIndexes.set(stored.lineage, growing);
+        }
+        return growing.of(stored.y, stored.first);
+    }
+    let index = minMaxIndexes.get(source);
     if (index === undefined) {
-        index = createMinMaxIndex(stored) ?? null;
-        minMaxIndexes.set(stored, index);
+        index = createMinMaxIndex(source) ?? null;
+        minMaxIndexes.set(source, index);
     }
     return index ?? undefined;
+}
+
+/**
+ * Whether a line's or an area's picture is the same after its series grew: the points appended
+ * (and a last point that `update` may have changed) are past the shown x range, which already
+ * ended inside the series. Its view is then kept as it is: an append costs a chart that is
+ * scrolled back nothing.
+ */
+function untouched(
+    previous: SeriesEntry,
+    key: readonly unknown[],
+    stored: StoredSeries | undefined,
+    xAxis: AxisView,
+): boolean {
+    const before = previous.stored;
+    const [descriptor, , , , , , stack] = key as [
+        SeriesDescriptor,
+        ...unknown[],
+    ];
+    if (
+        !before ||
+        !stored ||
+        stack !== undefined ||
+        (descriptor.kind !== "line" && descriptor.kind !== "area") ||
+        xAxis.scale.kind === "band" ||
+        !stored.sorted ||
+        before.lineage !== stored.lineage ||
+        before.first !== stored.first ||
+        before.length < 2 ||
+        stored.length < before.length
+    ) {
+        return false;
+    }
+    // every part of the key but the revision is the same
+    if (!key.every((value, i) => i === 2 || Object.is(value, previous.key[i])))
+        return false;
+    const [from, to] = xAxis.domain;
+    return (before.x[before.length - 2] as number) > Math.max(from, to);
 }
 
 function buildAxis(
@@ -144,29 +196,39 @@ function buildAxis(
     zoomed: boolean,
     range: Range,
     length: number,
+    /** the chart's zone, for a time axis with none of its own */
+    timeZone: string,
 ): AxisView {
-    const count = Math.max(
-        2,
-        Math.round(length / TICK_SPACING[axis.dimension]),
-    );
+    // the tick density follows the plot's pixels, unless the axis says how many
+    const count =
+        axis.tickCount ??
+        Math.max(2, Math.round(length / TICK_SPACING[axis.dimension]));
     if (axis.scale === "band") {
         const categories = axis.categories ?? [];
         const scale = createBandScale({
             domain: categories,
             range,
-            paddingInner: 0.2,
-            paddingOuter: 0.1,
+            paddingInner: axis.bandPadding ?? BAND_PADDING,
+            paddingOuter: axis.bandPaddingOuter ?? BAND_PADDING_OUTER,
+            align: axis.bandAlign ?? 0.5,
+            ...(zoomed ? { shown: domain } : {}),
         });
-        const ticks: Tick[] = categories.map((_, index) => ({
-            value: index,
-            position: scale.position(index) + scale.bandwidth / 2,
-        }));
+        // the categories whose band's middle is in the range (a zoom leaves the others out)
+        const low = Math.min(range[0], range[1]) - 1e-6;
+        const high = Math.max(range[0], range[1]) + 1e-6;
+        const ticks: Tick[] = [];
+        categories.forEach((_, index) => {
+            const position = scale.position(index) + scale.bandwidth / 2;
+            if (position >= low && position <= high) {
+                ticks.push({ value: index, position });
+            }
+        });
         return Object.freeze({
             axisId: axis.id,
             dimension: axis.dimension,
             scale,
-            domain: [0, categories.length] as Range,
-            zoomed: false,
+            domain: scale.shown,
+            zoomed,
             ticks: Object.freeze(ticks),
         });
     }
@@ -196,7 +258,7 @@ function buildAxis(
         let scale = createTimeScale({
             domain,
             range,
-            timeZone: axis.timeZone ?? "UTC",
+            timeZone: resolveTimeZone(axis.timeZone ?? timeZone),
         });
         if (axis.nice && !zoomed) scale = scale.nice(count);
         const { values, interval } = timeTicks(
@@ -232,59 +294,150 @@ function buildAxis(
     });
 }
 
-/** The geometry of one line, area or scatter series. */
+/** A rectangle of the bars' space, in pixels. */
+function barInPixels(bar: BarRect, transform: ViewTransform): BarRect {
+    const x0 = transform.x.map(bar.x);
+    const x1 = transform.x.map(bar.x + bar.width);
+    const y0 = transform.y.map(bar.y);
+    const y1 = transform.y.map(bar.y + bar.height);
+    return {
+        seriesId: bar.seriesId,
+        index: bar.index,
+        value: bar.value,
+        x: Math.min(x0, x1),
+        y: Math.min(y0, y1),
+        width: Math.abs(x1 - x0),
+        height: Math.abs(y1 - y0),
+        anchorX: transform.x.map(bar.anchorX),
+        anchorY: transform.y.map(bar.anchorY),
+    };
+}
+
+/** A stacked series' edges as columns to draw and downsample: its end, and its start. */
+interface StackedSource {
+    readonly stored: StoredSeries;
+    readonly upper: SeriesData;
+    readonly lower: SeriesData;
+}
+
+/** By layer (a new one whenever its stack is made again). */
+const stackedSources = new WeakMap<StackedColumn, StackedSource>();
+
+function stackedSourceOf(
+    stack: StackedColumn,
+    stored: StoredSeries,
+): StackedSource {
+    let source = stackedSources.get(stack);
+    if (!source || source.stored !== stored) {
+        source = {
+            stored,
+            upper: { x: stored.x, y: stack.y1 },
+            lower: { x: stored.x, y: stack.y0 },
+        };
+        stackedSources.set(stack, source);
+    }
+    return source;
+}
+
+/** The geometry of one series. */
 function buildSeries(
     descriptor: SeriesDescriptor,
+    /** its place among the document's series, from 1 */
+    index: number,
     stored: StoredSeries | undefined,
     xAxis: AxisView,
     yAxis: AxisView,
     plot: PlotRect,
-    bars: readonly BarRect[],
+    bars: BarLayout,
+    /** the series' layer, when it is in a stack */
+    stack: StackedColumn | undefined,
     /** runs a lazy part (projection, downsampling) when it is first read, counting its time */
     timed: <T>(work: () => T) => T,
     /** the series' buffers, counted as a layout run when new */
     buffersOf: (made: () => MarkBuffers) => MarkBuffers,
 ): SeriesView {
+    const curve: Curve = descriptor.curve ?? "linear";
+    const connectGaps = descriptor.connectGaps ?? false;
     const base = {
         seriesId: descriptor.id,
+        index,
         kind: descriptor.kind,
         xAxisId: descriptor.xAxisId,
         yAxisId: descriptor.yAxisId,
+        curve,
+        connectGaps,
+        orientation: bars.orientation,
+        ...(stack ? { stack } : {}),
     };
-    // no geometry of its own: a bar series' rectangles (made on first read), or nothing
+    // no points of its own: a bar series' rectangles, placed in its axes' space once and mapped
+    // to pixels when read, or nothing
     const flat = () => {
-        let buffers: MarkBuffers | undefined;
+        const transform: ViewTransform = scaleTransform(
+            xAxis.scale,
+            yAxis.scale,
+        );
+        let pixels: readonly BarRect[] | undefined;
         const view = {
             ...base,
-            points: new Float32Array(),
+            points: EMPTY_POINTS,
             length: 0,
             start: 0,
             downsampled: false,
             path: "",
             line: "",
-            bars,
-            transform: identityTransform(),
+            base: EMPTY_POINTS,
+            baseLength: 0,
+            transform,
         };
+        Object.defineProperty(view, "bars", {
+            enumerable: true,
+            get: () => {
+                pixels ??=
+                    bars.rects.length > 0
+                        ? Object.freeze(
+                              timed(() =>
+                                  bars.rects.map((bar) =>
+                                      barInPixels(bar, transform),
+                                  ),
+                              ),
+                          )
+                        : EMPTY_BARS;
+                return pixels;
+            },
+        });
         Object.defineProperty(view, "buffers", {
             enumerable: true,
             get: () => {
-                buffers ??=
-                    bars.length > 0
-                        ? buffersOf(() => timed(() => barBuffers(bars)))
-                        : emptyMarkBuffers();
-                return buffers;
+                bars.buffers ??= buffersOf(() =>
+                    timed(() => barBuffers(bars.rects)),
+                );
+                return bars.buffers;
             },
         });
         return Object.freeze(view) as SeriesView;
     };
-    if (!stored || descriptor.kind === "bar" || xAxis.scale.kind === "band") {
+    if (
+        !stored ||
+        descriptor.kind === "bar" ||
+        xAxis.scale.kind === "band" ||
+        yAxis.scale.kind === "band"
+    ) {
         return flat();
     }
     const xScale = xAxis.scale;
-    const yScale = yAxis.scale.kind === "band" ? undefined : yAxis.scale;
-    if (!yScale) return flat();
+    const yScale = yAxis.scale;
+    const stacked =
+        stack && descriptor.kind !== "scatter"
+            ? stackedSourceOf(stack, stored)
+            : undefined;
+    const source: SeriesData = stacked?.upper ?? stored;
+    const lower = descriptor.kind === "area" ? stacked?.lower : undefined;
     const buffers = buffersOf(() =>
-        seriesBuffers(descriptor.id, descriptor.kind, stored),
+        seriesBuffers(descriptor.id, descriptor.kind, source, {
+            curve,
+            connectGaps,
+            ...(lower ? { base: lower.y } : {}),
+        }),
     );
     const transform: ViewTransform = scaleTransform(xScale, yScale);
     if (descriptor.kind === "scatter") {
@@ -298,7 +451,9 @@ function buildSeries(
             downsampled: false,
             path: "",
             line: "",
-            bars,
+            base: EMPTY_POINTS,
+            baseLength: 0,
+            bars: EMPTY_BARS,
             buffers,
             transform,
         };
@@ -330,18 +485,21 @@ function buildSeries(
               downsampled: boolean;
               path: string;
               line: string;
+              base: Float32Array;
+              baseLength: number;
           }
         | undefined;
     const build = () => {
         const [from, to] = xAxis.domain;
+        const sampling = {
+            from: Math.min(from, to),
+            to: Math.max(from, to),
+            buckets: Math.max(1, Math.round(plot.width)),
+        };
         const sampled = downsampleMinMax(
-            stored,
-            {
-                from: Math.min(from, to),
-                to: Math.max(from, to),
-                buckets: Math.max(1, Math.round(plot.width)),
-            },
-            minMaxIndexOf(stored),
+            source,
+            sampling,
+            minMaxIndexOf(source),
         );
         const points = projectPoints(
             sampled.x,
@@ -350,28 +508,62 @@ function buildSeries(
             transform.x,
             transform.y,
         );
-        const [d0, d1] = yAxis.domain;
-        const zero = yScale.map(
-            Math.min(Math.max(0, Math.min(d0, d1)), Math.max(d0, d1)),
-        );
-        const line = linePath(points, sampled.length);
+        const downsampled = sampled.length < sampled.end - sampled.start;
+        // a downsampled line has more points than pixels: its pieces are under a pixel wide, so
+        // it is drawn straight whatever its curve
+        const trace = {
+            curve: downsampled ? ("linear" as const) : curve,
+            connectGaps,
+        };
+        const line = linePath(points, sampled.length, trace);
+        let edge: Float32Array = EMPTY_POINTS;
+        let edgeLength = 0;
+        let path = line;
+        if (descriptor.kind === "area") {
+            let areaBase: AreaBase;
+            if (lower) {
+                // the lower edge: the same points when every point is drawn, else its own
+                // sample of the same range (the same runs, gap for gap)
+                const below = downsampled
+                    ? downsampleMinMax(lower, sampling, minMaxIndexOf(lower))
+                    : {
+                          x: sampled.x,
+                          y: lower.y.subarray(sampled.start, sampled.end),
+                          length: sampled.length,
+                      };
+                edge = projectPoints(
+                    below.x,
+                    below.y,
+                    below.length,
+                    transform.x,
+                    transform.y,
+                );
+                edgeLength = below.length;
+                areaBase = { points: edge, length: edgeLength };
+            } else {
+                const [d0, d1] = yAxis.domain;
+                areaBase = yScale.map(
+                    Math.min(Math.max(0, Math.min(d0, d1)), Math.max(d0, d1)),
+                );
+            }
+            path = areaPath(points, sampled.length, areaBase, trace);
+        }
         return {
             points,
             length: sampled.length,
             start: sampled.start,
-            downsampled: sampled.length < sampled.end - sampled.start,
-            path:
-                descriptor.kind === "area"
-                    ? areaPath(points, sampled.length, zero)
-                    : line,
+            downsampled,
+            path,
             line,
+            base: edge,
+            baseLength: edgeLength,
         };
     };
     const compute = () => {
         geometry ??= timed(build);
         return geometry;
     };
-    const view = { ...base, bars, buffers, transform };
+    const view = { ...base, bars: EMPTY_BARS, buffers, transform };
     for (const key of [
         "points",
         "length",
@@ -379,6 +571,8 @@ function buildSeries(
         "downsampled",
         "path",
         "line",
+        "base",
+        "baseLength",
     ] as const) {
         Object.defineProperty(view, key, {
             enumerable: true,
@@ -409,7 +603,7 @@ export function createViewComputer(
     let axisCache = new Map<string, AxisEntry>();
     let seriesCache = new Map<string, SeriesEntry>();
     let barCache:
-        | { key: readonly unknown[]; bars: Map<string, BarRect[]> }
+        | { key: readonly unknown[]; bars: Map<string, BarLayout> }
         | undefined;
     let stats: ViewStats = {
         computeMs: 0,
@@ -468,16 +662,21 @@ export function createViewComputer(
         const xRange = inlineRange(plot.x, plot.x + plot.width, direction);
         const yRange: Range = [plot.y + plot.height, plot.y];
 
+        const timeZone = chart.timeZone ?? LOCAL_TIME_ZONE;
         const nextAxes = new Map<string, AxisEntry>();
+        /** the axes' domains when not zoomed (a log axis' bars start at its lowest value) */
+        const fullDomains = new Map<string, Range>();
         const axisBy: Record<string, AxisView> = {};
         for (const axis of chart.axes) {
             const zoomedDomain = chart.viewport[axis.id];
-            const fullDomain =
-                axis.dimension === "y" && !axis.extent
-                    ? (barDomain(axis.id, chart, data) ??
-                      extentOf(axis.id, chart))
-                    : extentOf(axis.id, chart);
-            const domain = zoomedDomain ?? fullDomain ?? FALLBACK_DOMAIN;
+            const domain =
+                zoomedDomain ??
+                (axis.scale === "band"
+                    ? FALLBACK_DOMAIN
+                    : widenDomain(extentOf(axis.id, chart), axis.scale));
+            if (axis.scale !== "band" && zoomedDomain === undefined) {
+                fullDomains.set(axis.id, domain);
+            }
             const range = axis.dimension === "x" ? xRange : yRange;
             const key = [
                 axis,
@@ -486,6 +685,7 @@ export function createViewComputer(
                 range[0],
                 range[1],
                 zoomedDomain !== undefined,
+                timeZone,
             ];
             const previous = axisCache.get(axis.id);
             const entry =
@@ -499,6 +699,7 @@ export function createViewComputer(
                               zoomedDomain !== undefined,
                               range,
                               axis.dimension === "x" ? plot.width : plot.height,
+                              timeZone,
                           ),
                       };
             nextAxes.set(axis.id, entry);
@@ -507,44 +708,77 @@ export function createViewComputer(
         axisCache = nextAxes;
 
         const visible = model.get("visible-series");
+        const stacks = seriesStacks(chart, data, true).bySeries;
         const barSeries = visible.filter((entry) => entry.kind === "bar");
+        // a log axis has no zero: its bars start at the lowest value of its whole domain
+        const logBase = (axisId: string) =>
+            fullDomains.get(axisId)?.[0] ??
+            widenDomain(extentOf(axisId, chart), "log")[0];
         const barKey = [
-            ...barSeries.flatMap((entry) => [
-                entry,
-                data.revision(entry.id),
-                axisBy[entry.xAxisId],
-                axisBy[entry.yAxisId],
-            ]),
+            chart.axes,
+            ...barSeries.flatMap((entry) => [entry, data.revision(entry.id)]),
+            ...chart.axes
+                .filter((axis) => axis.scale === "log")
+                .map((axis) => logBase(axis.id)),
         ];
         if (!barCache || !sameKey(barCache.key, barKey)) {
-            const bars = new Map<string, BarRect[]>();
-            const byAxis = new Map<string, SeriesDescriptor[]>();
+            const bars = new Map<string, BarLayout>();
+            const byAxes = new Map<string, SeriesDescriptor[]>();
             for (const entry of barSeries) {
                 const group = `${entry.xAxisId}\u0000${entry.yAxisId}`;
-                byAxis.set(group, [...(byAxis.get(group) ?? []), entry]);
+                byAxes.set(group, [...(byAxes.get(group) ?? []), entry]);
             }
-            for (const group of byAxis.values()) {
+            const axisOf = (id: string) =>
+                chart.axes.find((entry) => entry.id === id);
+            for (const group of byAxes.values()) {
                 const first = group[0] as SeriesDescriptor;
-                const band = axisBy[first.xAxisId]?.scale;
-                const value = axisBy[first.yAxisId]?.scale;
-                if (band?.kind !== "band" || !value || value.kind === "band")
-                    continue;
-                const axis = chart.axes.find(
-                    (entry) => entry.id === first.xAxisId,
+                const orientation = barOrientation(first, chart.axes);
+                const horizontal = orientation === "horizontal";
+                const band = axisOf(horizontal ? first.yAxisId : first.xAxisId);
+                const value = axisOf(
+                    horizontal ? first.xAxisId : first.yAxisId,
                 );
-                for (const rect of barRects({
-                    band,
-                    value,
-                    mode: axis?.barMode ?? "grouped",
-                    series: group.map((entry) => ({
-                        seriesId: entry.id,
-                        values: data.get(entry.id)?.y ?? [],
-                    })),
-                })) {
-                    bars.set(rect.seriesId, [
-                        ...(bars.get(rect.seriesId) ?? []),
-                        rect,
-                    ]);
+                // bars need a band axis and a value axis (bars on a time axis: a follow-up)
+                if (band?.scale !== "band" || !value || value.scale === "band")
+                    continue;
+                const padding = Math.min(
+                    1,
+                    Math.max(0, band.bandPadding ?? BAND_PADDING),
+                );
+                const rects = barRects({
+                    band: {
+                        bandwidth: 1 - padding,
+                        position: (index) => index,
+                        domain: band.categories ?? [],
+                    },
+                    value: value.scale === "log" ? POSITIVE : AS_IS,
+                    mode: "grouped",
+                    orientation,
+                    series: group.map((entry) => {
+                        const stored = data.get(entry.id);
+                        const name = stackNameOf(entry, chart.axes);
+                        return {
+                            seriesId: entry.id,
+                            values: (horizontal ? stored?.x : stored?.y) ?? [],
+                            ...(name !== undefined ? { stack: name } : {}),
+                        };
+                    }),
+                    ...(band.barGap !== undefined
+                        ? { groupPadding: band.barGap }
+                        : {}),
+                    ...(value.stackOffset ? { offset: value.stackOffset } : {}),
+                    ...(value.stackOrder ? { order: value.stackOrder } : {}),
+                    ...(value.scale === "log"
+                        ? { base: logBase(value.id) }
+                        : {}),
+                });
+                for (const entry of group) {
+                    bars.set(entry.id, {
+                        orientation,
+                        rects: Object.freeze(
+                            rects.filter((rect) => rect.seriesId === entry.id),
+                        ),
+                    });
                 }
             }
             barCache = { key: barKey, bars };
@@ -558,31 +792,47 @@ export function createViewComputer(
             const xAxis = axisBy[descriptor.xAxisId];
             const yAxis = axisBy[descriptor.yAxisId];
             if (!xAxis || !yAxis) continue;
-            const bars = barCache.bars.get(descriptor.id) ?? EMPTY_BARS;
+            const bars = barCache.bars.get(descriptor.id) ?? NO_BARS;
+            const stack = stacks.get(descriptor.id);
+            const index = chart.series.indexOf(descriptor) + 1;
             const key = [
                 descriptor,
+                index,
                 data.revision(descriptor.id),
                 xAxis,
                 yAxis,
                 bars,
+                stack,
             ];
             const previous = seriesCache.get(descriptor.id);
             let entry = previous;
             if (!previous || !sameKey(previous.key, key)) {
-                recomputed++;
-                entry = {
-                    key,
-                    view: buildSeries(
-                        descriptor,
-                        data.get(descriptor.id),
-                        xAxis,
-                        yAxis,
-                        plot,
-                        Object.freeze(bars),
-                        timed,
-                        buffersOf,
-                    ),
-                };
+                const stored = data.get(descriptor.id);
+                if (previous && untouched(previous, key, stored, xAxis)) {
+                    entry = {
+                        key,
+                        view: previous.view,
+                        stored: previous.stored,
+                    };
+                } else {
+                    recomputed++;
+                    entry = {
+                        key,
+                        stored,
+                        view: buildSeries(
+                            descriptor,
+                            index,
+                            stored,
+                            xAxis,
+                            yAxis,
+                            plot,
+                            bars,
+                            stack,
+                            timed,
+                            buffersOf,
+                        ),
+                    };
+                }
             }
             nextSeries.set(descriptor.id, entry as SeriesEntry);
             series.push((entry as SeriesEntry).view);

@@ -2,32 +2,47 @@
 // are buffers in data space that point at the data store's own arrays (no copy), made once per
 // stored series; its axes' scales are the view transform. A zoom or a pan changes the transform
 // only: the painters draw these columns through it (the canvas' density grid and gesture steps,
-// WebGL's uniforms), and the hover reads the same columns through the scatter index. A bar
-// series' rectangles depend on its band axis' layout (grouped or stacked bars in a band), so
-// they are buffers in pixels, made again when an axis changes (tens to thousands of bars).
-import type { StoredSeries } from "../data/create-chart-data.ts";
+// WebGL's uniforms), and the hover reads the same columns through the scatter index. A stacked
+// series' columns are its layer's (its end as y, its start as the area's base), made once per
+// stack. A bar series' rectangles are buffers in the space of its two axes (band places along
+// the band axis, values along the other), so a zoom or a pan of either is a transform too.
+import type { Curve } from "../curve/curve.ts";
+import type { SeriesData } from "../data/series-data.ts";
 import type { BarRect } from "../geometry/bar-rects.ts";
 import type { SeriesKind } from "../model/chart-types.ts";
 import { createMarkBuffersBuilder } from "./create-mark-buffers-builder.ts";
 import type { CircleRun, MarkBuffers, PolylineRun } from "./mark-buffers.ts";
 
-const built = new WeakMap<StoredSeries, Map<string, MarkBuffers>>();
+/** How a line or an area series is drawn, beside its columns. */
+export interface SeriesBuffersOptions {
+    readonly curve?: Curve;
+    readonly connectGaps?: boolean;
+    /** a stacked area's lower edge, per point */
+    readonly base?: Float64Array;
+}
+
+const built = new WeakMap<SeriesData, Map<string, MarkBuffers>>();
 
 /**
  * The buffers of a scatter (a circle per point), line or area series (one polyline through every
- * point, gaps where a value is missing) in data space, made once per stored series. A circle's
- * radius and the line's width are 0: the look's (the app's tokens or paint function).
+ * point, gaps where a value is missing) in data space, made once per columns (a stored series,
+ * or a stacked series' layer). A circle's radius and the line's width are 0: the look's (the
+ * app's tokens or paint function).
  */
 export function seriesBuffers(
     seriesId: string,
     kind: SeriesKind,
-    stored: StoredSeries,
+    stored: SeriesData,
+    options: SeriesBuffersOptions = {},
 ): MarkBuffers {
     let byKind = built.get(stored);
-    const key = `${kind}\u0000${seriesId}`;
+    const curve = options.curve ?? "linear";
+    const key = [kind, seriesId, curve, options.connectGaps ? 1 : 0].join(
+        "\u0000",
+    );
     const known = byKind?.get(key);
     if (known) return known;
-    const n = stored.length;
+    const n = stored.x.length;
     const base = {
         length: kind === "scatter" ? n : 1,
         series: 0,
@@ -56,6 +71,9 @@ export function seriesBuffers(
                   anchorX: n > 0 ? (stored.x[0] as number) : 0,
                   anchorY: n > 0 ? (stored.y[0] as number) : 0,
                   value: n > 0 ? (stored.y[0] as number) : 0,
+                  ...(curve !== "linear" ? { curve } : {}),
+                  ...(options.connectGaps ? { connectGaps: true } : {}),
+                  ...(options.base ? { base: options.base } : {}),
               };
     const buffers: MarkBuffers = Object.freeze({
         runs: Object.freeze([Object.freeze(run)]),
@@ -71,18 +89,15 @@ export function seriesBuffers(
     return buffers;
 }
 
-/** A bar series' rectangles as buffers, in pixels (the identity transform draws them). */
+/**
+ * A bar series' rectangles as buffers, in the space the rectangles are in (the view's: band
+ * places and values, drawn through its axes' transform).
+ */
 export function barBuffers(bars: readonly BarRect[]): MarkBuffers {
     const builder = createMarkBuffersBuilder();
     for (const bar of bars) {
         builder
-            .mark(
-                bar.seriesId,
-                bar.index,
-                bar.x + bar.width / 2,
-                bar.y,
-                bar.value,
-            )
+            .mark(bar.seriesId, bar.index, bar.anchorX, bar.anchorY, bar.value)
             .rect(bar.x, bar.y, bar.width, bar.height);
     }
     return builder.finish();

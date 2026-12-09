@@ -10,6 +10,8 @@
 // Sizes: a circle's radius and a polyline's width are pixels (a point stays a point when zoomed);
 // every other length is in layout units and scales with the transform.
 
+import type { Curve } from "../curve/curve.ts";
+
 /** A column: a value per mark, or one value for every mark of the run. */
 export type Column = Float64Array | Float32Array | Int32Array | number;
 
@@ -95,6 +97,20 @@ export interface PolylineRun extends RunBase {
     readonly markStart: Uint32Array;
     /** pixels */
     readonly width: Column;
+    /**
+     * A cartesian series' run only (`seriesBuffers`): how its vertices are joined, in pixels
+     * (absent: straight). A series painter with no program for a curve leaves the series out
+     * and says so, never a straight line in its place; a layout's polylines are straight (the
+     * marks painters draw them so) and set none of these three.
+     */
+    readonly curve?: Curve;
+    /** a series' run: the line runs over its missing vertices (`NaN`) instead of breaking at them */
+    readonly connectGaps?: boolean;
+    /**
+     * a series' run: an area's lower edge at each vertex, in layout units (a stacked area: the
+     * top of the layer below); absent: the line alone, or an area down to its axis' zero
+     */
+    readonly base?: Float64Array | Float32Array;
 }
 
 export interface RibbonRun extends RunBase {
