@@ -61,6 +61,7 @@ const ENTRIES: Record<string, Set<string>> = {
     "@fragiola/charts-react/canvas": entryNames("canvas.ts", "canvas.ts"),
     "@fragiola/charts-react/webgl": entryNames("webgl.ts", "webgl.ts"),
     "@fragiola/charts-react/worker": entryNames("worker.ts", "worker.ts"),
+    "@fragiola/charts-react/format": entryNames("format.ts", "format.ts"),
 };
 const REACT = new Set(
     Object.entries(ENTRIES)
