@@ -265,16 +265,34 @@ const legendItem = (series: SeriesDescriptor) => (
 
 ## The keyboard
 
-The keys work as soon as there is a plot: Tab reaches it, the arrow keys walk the points, Up and
-Down change series, `+` and `-` zoom, Enter selects. Show where the focus is with
-`Chart.FocusIndicator`, inside the plot:
+The keys work as soon as there is a plot. Tab reaches it, and the focus then has three levels: the
+chart, a series, a point.
+
+| Key | On the chart or a series | On a point |
+| --- | --- | --- |
+| Left, Right | The previous or next series | The previous or next point |
+| Up, Down | The previous or next series | The same place in the previous or next series |
+| Home, End | The first or last series | The first or last point in view |
+| Ctrl+Home, Ctrl+End | The first or last series | The first or last point of the series |
+| Page Up, Page Down | The previous or next series | A tenth of the view back or forward |
+| Enter, Space | Open the series: its points | Select the point, or add it to the selection |
+| Escape | Back to the chart | Back to the series |
+
+`+` and `-` zoom, Shift with an arrow pans, and `?` announces the keys. Every key runs a command
+(`focus.next`, `focus.in`, `focus.out`, ...), so a script or an assistant moves the focus the same
+way, and `model.get("focus")` says where it is. `engine.get("keymap")` gives the keys as data, and
+the `keymap` prop of `Chart.Root` changes them.
+
+Show where the focus is with `Chart.FocusIndicator`, inside the plot. It frames the series at the
+series level and rings the point at the point level (`data-level` says which):
 
 ```tsx title="output-chart.tsx"
 <Chart.FocusIndicator r={6} className="focus" />
 ```
 
-`Chart.LiveRegion` says each move to a screen reader in a sentence your formatter writes, and
-`Chart.DataTable` gives the same data as a table. The keyboard and screen reader example composes
+`Chart.LiveRegion` says each move to a screen reader in a sentence your formatter writes (a series'
+summary, a point, a selection, the shown range), and `Chart.DataTable` gives the same data as a
+table. Tab goes on from the plot to the brush's handles, then to the legend. The keyboard and screen reader example composes
 all three:
 
 <Example id="accessible-line" />

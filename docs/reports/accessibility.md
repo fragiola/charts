@@ -57,9 +57,39 @@ engine exposes the last one (`get("announcement")`, change `"announcement"`).
 frame, never tweened), so there is nothing for `prefers-reduced-motion` to skip; recorded
 (decision 24) rather than adding a host read with no effect.
 
+## Structured navigation (Epic #22, Issue #20)
+
+What the sections above say about the keys is the POC's; this is what replaced it.
+
+- **Three levels of focus**, model state: the chart, a series, a point (`model.get("focus")`).
+  The moves are commands (`focus.next`, `focus.previous`, `focus.first`, `focus.last`,
+  `focus.page`, `focus.across`, `focus.in`, `focus.out`, and `series.focus` beside `point.focus`):
+  `can` and `check` say why a move is refused (the last point, no series shown, no data). The
+  whole navigation runs through `dispatch` with no key event (a core test and an e2e).
+  `packages/core/src/navigation/` holds the walk; the model takes the data store (`data`) and
+  `navigation: { wrap, remember }`, both off by default.
+- **Keys** (`engine.get("keymap")`, `KeymapEntry { key, shift?, ctrl?, action, command? }`, the
+  engine's `keymap` option remaps them): arrows next/previous (mirrored in a right-to-left page),
+  Up/Down across series, Home/End the first/last in view, Ctrl+Home/End the first/last of the
+  series, PageUp/PageDown, Enter drills in then selects, Space drills in then adds to the
+  selection, Escape clears the brush, then goes up one level, and from the chart does nothing
+  (Tab leaves). `?` announces the keymap as a record. Tab is never bound, and no entry puts a
+  modifier on Tab, Enter, Space or Escape.
+- **Records**: `series { seriesId, position, count, points, x, y, from }` (the series' summary),
+  `focus` gained `from` (the level left), `keymap { keymap }`, `clear { what: "focus" }` when the
+  focus is back on the chart.
+- **The DOM**: one tab stop on the plot; then the brush's handles, two `slider`s whose
+  `aria-valuemin`/`aria-valuemax` are the axis' whole extent and whose `aria-valuetext` is the
+  app's (`valueText`); then the legend's buttons, in a `group` the app names. The focus indicator
+  is a rectangle around the series at the series level and a circle at the point level
+  (`data-level`). `Chart.Root announce={format}` renders a live region when the app composes none.
+- **Renderers**: the same on SVG, canvas, WebGL and the worker: the focus, the indicator, the
+  live region and the sliders are the DOM over the marks.
+
 ## Evidence
 
-- Core unit tests (`packages/core/tests/keyboard/`): every key, RTL mirroring, x order on an
+- Core unit tests (`packages/core/tests/navigation/`, `tests/keyboard/`): every move at every
+  level, wrap and remembered focus, the dispatch-only walk; every key, RTL mirroring, x order on an
   unsorted series, gaps, hidden series, the page jump, bringing a point into view, zoom and pan
   around the focus, Escape's order, the announcement records and that transient steps and
   pointer zooms are not announced.
@@ -67,18 +97,21 @@ frame, never tweened), so there is nothing for `prefers-reduced-motion` to skip;
   indicator, the live region's role and attributes, the formatter's text and nothing else, the
   throttle (fake timers), the data table's windowing and row indexes.
 - E2E (`e2e/src/a11y/keyboard.test.ts`), on the production build:
-  - `a11y-line` (SVG): Tab reaches the plot; arrows, Down/Up, Home/End, PageDown, Enter,
-    Shift+Enter, `+`/`-`, Escape, each checked on the focus indicator's `data-*`, the live
+  - `a11y-line` (SVG): Tab reaches the plot; arrows at the series and point levels, Down/Up,
+    Home/End, Ctrl+Home/End in a zoomed view, PageDown, Enter, Space, `+`/`-`, `?`, Escape level
+    by level, the tab order through the sliders and the legend, each checked on the focus indicator's `data-*`, the live
     region's text and the viewport (`data-zoomed`);
   - `a11y-scatter` (canvas, 300 k unsorted points): the arrows walk a cluster in increasing x,
-    Down switches cluster, Enter selects, the focus ring is drawn over the canvas;
+    Down switches cluster, Enter opens a cluster then selects, the focus ring is drawn over the canvas;
   - the throttle: twenty quick ArrowRight presses produce fewer than twenty sentences, the first
     and the last among them;
   - the data table: `aria-rowcount` 366 / 1 000 001 (`line-1m`) / tens of thousands
     (`a11y-scatter`) with fewer than 40 rows rendered, scrolled to the end with the last row's
     real index;
-  - axe with the focus, the keymap help and the table open: no violation, both scenarios;
-  - an accessibility-tree snapshot (`toMatchAriaSnapshot`): the named group and the status;
+  - axe at the chart, series and point levels, with the handles, the keymap help and the table
+    open: no violation, both scenarios;
+  - an accessibility-tree snapshot (`toMatchAriaSnapshot`): the named group with its sliders,
+    the status and the legend, the same tree at every level;
   - `line-1m` (3 × 1 M points): the keyboard reaches point 1 000 000 with End.
 - Contract (`e2e/src/contract/primitives.test.ts`): on the bare chart, after arrows, Enter and
   `+`, the live region, focus indicator and data table hold **no text** (the formatter returns

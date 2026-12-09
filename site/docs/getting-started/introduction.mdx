@@ -26,8 +26,8 @@ core (`@fragiola/charts`), which the React package re-exports, so an app install
 - **Painters you opt into.** `ChartCanvas`, `ChartWebgl` and `ChartWorkerCanvas` draw the same
   view on a canvas, each from its own entry (`@fragiola/charts-react/canvas`, `/webgl`,
   `/worker`). You choose one per chart: the library never switches renderer by itself.
-- **Keyboard and accessibility.** The plot is one tab stop; arrow keys walk the points and the
-  series. `Chart.FocusIndicator`, `Chart.LiveRegion` and `Chart.DataTable` are part of the main
+- **Keyboard and accessibility.** The plot is one tab stop; the arrow keys walk the series, Enter
+  opens one and the arrows walk its points, Escape goes back up. `Chart.FocusIndicator`, `Chart.LiveRegion` and `Chart.DataTable` are part of the main
   entry, and work the same over SVG and over a canvas.
 
 ## What stays yours
@@ -51,7 +51,7 @@ core (`@fragiola/charts`), which the React package re-exports, so an app install
 <Example id="composed-line" />
 
 Wheel to zoom, drag to pan, double click to reset, and click a legend entry to hide a series. Tab
-to the chart and use the arrow keys.
+to the chart, press an arrow key to reach a series, then Enter for its points.
 
 ## Where to go next
 
