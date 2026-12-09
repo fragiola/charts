@@ -1506,6 +1506,11 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         element.addEventListener("keydown", onKeyDown as EventListener);
         element.addEventListener("focus", onFocus);
         element.addEventListener("blur", onBlur);
+        // an element that has the focus already (an engine that replaces another on the same
+        // plot) is focused: no focus event comes to say so
+        if (!focused && element.ownerDocument?.activeElement === element) {
+            onFocus();
+        }
         const detach = () => {
             // once: by the adapter, or by `destroy` before it
             if (!attachments.delete(detach)) return;
