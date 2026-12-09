@@ -26,12 +26,17 @@ export const MAX_DASH = 16;
 
 /**
  * The lengths a dash token's list is drawn with (an odd list repeated, as a canvas does), or
- * undefined: solid (no list), or longer than the programs take.
+ * undefined: solid (no list, a list a canvas ignores: a length below 0 or not finite), or longer
+ * than the programs take.
  */
 export function dashPattern(
     dash: readonly number[] | undefined,
 ): readonly number[] | undefined {
     if (!dash?.some((length) => length > 0)) return undefined;
+    // `setLineDash` ignores such a list (the stroke stays solid), and so does an SVG dash array
+    if (!dash.every((length) => Number.isFinite(length) && length >= 0)) {
+        return undefined;
+    }
     const pattern = dash.length % 2 === 1 ? [...dash, ...dash] : dash;
     return pattern.length <= MAX_DASH ? pattern : undefined;
 }

@@ -267,6 +267,24 @@ describe("the WebGL marks painter", () => {
         expect(gl.named("deleteBuffer")).toHaveLength(4);
     });
 
+    it("draws a dash a canvas would ignore solid, as the canvas does", () => {
+        for (const dash of [
+            [-2, 4],
+            [Number.POSITIVE_INFINITY],
+            [Number.NaN, 3],
+        ]) {
+            const chart = shapesChart();
+            const gl = fakeGl({ getAttribLocation: alongAt });
+            createMarksWebglPainter({
+                engine: chart.engine,
+                canvas: fakeWebglCanvas(),
+                host: fakeWebglHost({}, gl.gl).host,
+                style: () => ({ ...FILLED, dash }),
+            });
+            expect(gl.uniform("u_dashCount"), String(dash)).toEqual([0]);
+        }
+    });
+
     it("draws a solid look's outlines with no dash", () => {
         const chart = shapesChart();
         const gl = fakeGl({ getAttribLocation: alongAt });
