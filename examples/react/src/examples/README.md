@@ -41,7 +41,8 @@ in sidebar order; the site export contract calls a category a `level`).
 
 | category | what belongs in it |
 |---|---|
-| `basics` | how a chart is assembled from its parts: series, axes, gridlines, a crosshair, a tooltip, a legend |
+| `basics` | a chart in a few lines: rows and a `series` list on the root, every part drawing its default structure (lines, bars, areas, scatters, two value axes, an empty state) |
+| `composition` | the same charts with their parts replaced: a document and a data store, the app's own ticks, tooltip, legend and controls |
 | `renderers` | the same chart drawn another way: the canvas layer under the SVG parts, for many points |
 | `accessibility` | what a person reaches without a pointer or without sight: the keys, the announcements, the data table |
 
@@ -69,9 +70,15 @@ example's files, the shared demo content it imports and nothing else.
   overlays in `index.tsx`): `_kit/` never renders a part or calls `useChart`
   (`tests/examples.test.ts`). Each example is whole on its own: a reader copies one folder (and the
   `_kit/` files it imports), never another example's.
-- **Copyable imports only**: `react`, `@fragiola/charts-react` and its subpaths (`/canvas`),
+- **Copyable imports only**: `react`, `@fragiola/charts-react` and its subpaths (`/canvas`,
+  `/format`),
   Fragiola UI through `#/components/ui/*` and `#/components/atoms/*`, `#/lib/cn`, and relative
   files.
+- **A few-lines example styles the default structure from outside**: a part with no children
+  renders bare elements, so its class in `styles.ts` reaches them by their `data-charts-part`
+  (`[&_[data-charts-part=line]]:…`), and a series takes the theme's colour by its place
+  (`data-series-index`). Its tick labels and tooltip values come from `chartFormat`
+  (`@fragiola/charts-react/format`), given to the root.
 - **Classes live in `styles.ts`**: no class string and no `cn()` in a `.tsx`. A part whose look
   follows its state reads its `data-*` (`data-selected:`, `data-focus-visible:`).
 - **Theme-agnostic**: colours are Fragiola UI's palette roles (`bg-palette-base`,

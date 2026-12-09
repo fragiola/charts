@@ -119,4 +119,60 @@ function clusters(points: number): ChartData {
     return data;
 }
 
-export const demo = { energy, temperatures, revenue, clusters };
+/** The two farms' output as rows, one object per day of the first quarter: what an API returns. */
+function energyRows(): { day: Date; Solar: number; Wind: number }[] {
+    const solar = daily({
+        seed: 11,
+        mean: 42,
+        swing: 24,
+        noise: 14,
+        peak: 180,
+    });
+    const wind = daily({ seed: 23, mean: 38, swing: 14, noise: 26, peak: 20 });
+    return Array.from({ length: 90 }, (_, day) => ({
+        day: new Date(solar.x[day] as number),
+        Solar: Math.round((solar.y[day] as number) * 10) / 10,
+        Wind: Math.round((wind.y[day] as number) * 10) / 10,
+    }));
+}
+
+/** Three plans' active users per week of the first half of 2025, as rows. */
+function usersRows(): {
+    week: Date;
+    Free: number;
+    Team: number;
+    Business: number;
+}[] {
+    const next = seeded(19);
+    return Array.from({ length: 26 }, (_, week) => ({
+        week: new Date(YEAR_START + week * 7 * DAY_MS),
+        Free: Math.round(900 + week * 22 + next() * 120),
+        Team: Math.round(420 + week * 31 + next() * 90),
+        Business: Math.round(150 + week * 18 + next() * 60),
+    }));
+}
+
+/** `count` people's height (cm) and weight (kg), as rows in no order. */
+function measurements(count: number): { height: number; weight: number }[] {
+    const next = seeded(29);
+    const normal = () =>
+        Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
+    return Array.from({ length: count }, () => {
+        const height = 170 + normal() * 9;
+        const weight = 70 + (height - 170) * 0.9 + normal() * 7;
+        return {
+            height: Math.round(height * 10) / 10,
+            weight: Math.round(weight * 10) / 10,
+        };
+    });
+}
+
+export const demo = {
+    energy,
+    temperatures,
+    revenue,
+    clusters,
+    energyRows,
+    usersRows,
+    measurements,
+};

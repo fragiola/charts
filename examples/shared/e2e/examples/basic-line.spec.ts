@@ -1,73 +1,76 @@
 import { expect, test } from "@playwright/test";
-import { hoverPlot, openExample, PLOT, part, pointIn } from "../helpers";
+import { hoverPlot, openExample, PLOT, part } from "../helpers";
 
-// basic-line: two daily series in SVG, with the app's labels on every part.
+// basic-line: a line from rows in a few lines, every part drawing its default structure.
 
-test("draws two lines and the app's labels on the axes and the legend", async ({
+test("draws the line, both axes and their labels from the rows alone", async ({
     page,
 }) => {
     const stage = await openExample(page, "basic-line");
     await expect(stage.locator(PLOT)).toHaveAccessibleName(
-        "Daily output of the solar and wind farms in 2025",
+        "Revenue per month in 2025",
     );
-    await expect(part(stage, "line")).toHaveCount(2);
-    for (const line of await part(stage, "line").all()) {
-        expect((await line.getAttribute("d"))?.length).toBeGreaterThan(100);
-    }
-    // a time axis' ticks are formatted by the app, at the axis' interval: months
-    const months = await part(stage, "axis", { "data-axis-id": "day" })
+    await expect(part(stage, "line")).toHaveCount(1);
+    const months = await part(stage, "axis", { "data-axis-id": "x" })
         .locator("text")
         .allTextContents();
+    expect(months).toHaveLength(12);
     expect(months.slice(0, 3)).toEqual(["Jan", "Feb", "Mar"]);
-    // (a line has no box of its own: it is counted, not seen)
-    expect(await part(stage, "gridline").count()).toBeGreaterThan(3);
-    await expect(
-        stage.getByRole("group", { name: "Series" }).getByRole("button"),
-    ).toHaveText(["Solar", "Wind"]);
+    const values = await part(stage, "axis", { "data-axis-id": "y" })
+        .locator("text")
+        .allTextContents();
+    expect(values.length).toBeGreaterThan(2);
+    for (const value of values) expect(value).toMatch(/^\d+$/);
+    expect(await part(stage, "gridline").count()).toBeGreaterThan(2);
 });
 
-test("the pointer shows a crosshair and a tooltip in the app's words", async ({
+test("a point sits in the middle of its month's band, over its tick", async ({
+    page,
+}) => {
+    const stage = await openExample(page, "basic-line");
+    const path = await part(stage, "line").getAttribute("d");
+    const xs = [...(path ?? "").matchAll(/[ML]\s*(-?[\d.]+)/g)].map((match) =>
+        Number(match[1]),
+    );
+    expect(xs).toHaveLength(12);
+    const plot = await stage.locator(PLOT).boundingBox();
+    const marks = part(stage, "axis", { "data-axis-id": "x" }).locator(
+        '[data-charts-part="axis-tick-mark"]',
+    );
+    await expect(marks).toHaveCount(12);
+    for (const [index, x] of xs.entries()) {
+        const box = await marks.nth(index).boundingBox();
+        if (!box || !plot) throw new Error("no bounding box");
+        expect(Math.abs(box.x + box.width / 2 - plot.x - x)).toBeLessThan(1);
+    }
+});
+
+test("the pointer shows the crosshair and a tooltip of the row's values", async ({
     page,
 }) => {
     const stage = await openExample(page, "basic-line");
     await expect(part(stage, "tooltip")).toHaveCount(0);
     await hoverPlot(page, stage);
-    await expect(part(stage, "crosshair-line")).toHaveCount(1);
     await expect(part(stage, "crosshair-marker")).toBeVisible();
-    const tooltip = stage.getByTestId("tooltip");
-    await expect(tooltip).toContainText(/Solar|Wind/);
-    await expect(tooltip).toContainText(/[A-Z][a-z]{2} \d{1,2}, 2025/);
-    await expect(tooltip).toContainText(/[\d.]+ MWh/);
-    // it leaves with the pointer
+    const tooltip = part(stage, "tooltip");
+    await expect(part(tooltip, "tooltip-title")).toHaveText(/^[A-Z][a-z]{2}$/);
+    await expect(part(tooltip, "tooltip-label")).toHaveText("revenue");
+    await expect(part(tooltip, "tooltip-value")).toHaveText(/^\d+$/);
     await page.mouse.move(2, 2);
     await expect(part(stage, "tooltip")).toHaveCount(0);
 });
 
-test("the legend hides and shows a series", async ({ page }) => {
-    const stage = await openExample(page, "basic-line");
-    const wind = stage.getByRole("button", { name: "Wind" });
-    await expect(wind).toHaveAttribute("aria-pressed", "true");
-    await wind.click();
-    await expect(wind).toHaveAttribute("aria-pressed", "false");
-    await expect(wind).toHaveAttribute("data-hidden", "");
-    await expect(part(stage, "line")).toHaveCount(1);
-    await expect(
-        part(stage, "series", { "data-series-id": "solar" }),
-    ).toHaveCount(1);
-    await wind.click();
-    await expect(part(stage, "line")).toHaveCount(2);
-});
-
-test("the wheel zooms the time axis, and a double click shows the year again", async ({
+test("the chart keeps its aspect as its container narrows", async ({
     page,
 }) => {
     const stage = await openExample(page, "basic-line");
-    const root = part(stage, "root");
-    await expect(root).not.toHaveAttribute("data-zoomed");
-    const point = await pointIn(stage.locator(PLOT));
-    await page.mouse.move(point.x, point.y);
-    await page.mouse.wheel(0, -600);
-    await expect(root).toHaveAttribute("data-zoomed", "");
-    await page.mouse.dblclick(point.x, point.y);
-    await expect(root).not.toHaveAttribute("data-zoomed");
+    const ratio = async () => {
+        const box = await part(stage, "root").boundingBox();
+        if (!box) throw new Error("no bounding box");
+        return box.width / box.height;
+    };
+    expect(await ratio()).toBeCloseTo(2, 1);
+    await page.setViewportSize({ width: 480, height: 700 });
+    await expect.poll(ratio).toBeCloseTo(2, 1);
+    await expect(part(stage, "line")).toHaveCount(1);
 });

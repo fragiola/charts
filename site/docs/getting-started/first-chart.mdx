@@ -7,7 +7,7 @@ A chart is a **document** that says which axes and series there are, a **data st
 their values, and the **parts** you compose inside `Chart.Root`. The package draws nothing you did
 not write: each part is an unstyled element, and every label is yours.
 
-<Example id="basic-line" />
+<Example id="composed-line" />
 
 ## The document
 
@@ -315,7 +315,53 @@ The parts above, in the order they stack:
 </Chart.Root>
 ```
 
+## The same chart in a few lines
+
+When the data is an array of objects, the root builds the document for you. Give it `rows` and one
+entry per series: the scales, the axes (`"x"` and `"y"`), the domains and the ticks are inferred,
+and each part with no children draws its default structure. The words stay yours: `format` is an
+`Intl` formatter from `@fragiola/charts-react/format`, and the look is your CSS.
+
+<Example id="basic-line" />
+
+```tsx title="chart.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+const format = chartFormat({ locale: "en" });
+
+<Chart.Root rows={sales} series={series} format={format} aspect={2}>
+    <Chart.Plot aria-label="Revenue per month in 2025" aria-roledescription="line chart">
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Crosshair />
+        <Chart.FocusIndicator r={6} />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+Both paths are the same parts and end in the same document: give a part children when you want to
+replace what it draws.
+
 <Cards>
-<Card title="Stacked and grouped bars" href="/examples/stacked-bars" description="Three series on a band axis, with hover and selection styled from the bars' state." />
+<Card title="Lines over time" href="/examples/time-lines" description="Two series from rows with a Date field, a legend and a tooltip for every series at the pointer's day." />
+<Card title="Grouped bars" href="/examples/grouped-bars" description="Three bar series side by side in each category." />
+<Card title="Stacked bars" href="/examples/stacked-bars" description="The same series piled in one stack per category." />
+<Card title="Horizontal bars" href="/examples/horizontal-bars" description="The category field on y, the bars along x." />
+<Card title="Area" href="/examples/area" description="An area filled down to zero, smoothed with a monotone curve." />
+<Card title="Stacked area" href="/examples/stacked-area" description="Three areas piled over a time axis." />
+<Card title="Scatter" href="/examples/scatter" description="A point per row from two number fields." />
+<Card title="Bars and a line on two axes" href="/examples/mixed-axes" description="Two series sharing the categories, each on its own value axis." />
+<Card title="Empty state" href="/examples/empty-state" description="Rows that come and go under one root, with the app's message when there are none." />
+</Cards>
+
+## More examples
+
+<Cards>
+<Card title="Bars with a mode switch and selection" href="/examples/selectable-bars" description="Three series on a band axis, with hover and selection styled from the bars' state." />
 <Card title="Scatter on a canvas" href="/examples/scatter-canvas" description="Twenty thousand points painted on a canvas, under an SVG layer for the axes and the keyboard." />
 </Cards>
