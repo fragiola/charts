@@ -128,6 +128,27 @@ describe("a log axis in a chart", () => {
         ...(viewport ? { viewport } : {}),
     });
 
+    it("a stack on a log axis is a validation issue: its first layer would start at zero", () => {
+        const base = document();
+        expect(
+            validateChart({
+                ...base,
+                series: [
+                    {
+                        id: "a",
+                        kind: "bar",
+                        xAxisId: "x",
+                        yAxisId: "y",
+                        stack: "s",
+                    },
+                    { id: "b", kind: "bar", xAxisId: "x", yAxisId: "y" },
+                ],
+            }),
+        ).toEqual([
+            { path: "/series/0/stack", message: "must not pile on a log axis" },
+        ]);
+    });
+
     it("an extent that reaches zero is a validation issue with its path, not a throw", () => {
         expect(validateChart(document({ extent: [0, 100] }))).toEqual([
             {

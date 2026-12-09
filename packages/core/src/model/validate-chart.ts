@@ -45,6 +45,7 @@ export function validateChart(json: unknown): ValidationIssue[] {
             id?: string;
             kind: SeriesKind;
             xAxisId?: string;
+            stack?: string;
             yAxisId?: string;
         }[];
         viewport?: Record<string, number[]>;
@@ -126,6 +127,17 @@ export function validateChart(json: unknown): ValidationIssue[] {
                     message: `names a ${axis.dimension} axis`,
                 });
             }
+        }
+        if (
+            entry.stack !== undefined &&
+            (axes.get(entry.xAxisId ?? "")?.scale === "log" ||
+                axes.get(entry.yAxisId ?? "")?.scale === "log")
+        ) {
+            // a stack's first layer starts at zero, which a log scale has no place for
+            issues.push({
+                path: `/series/${index}/stack`,
+                message: "must not pile on a log axis",
+            });
         }
     });
     for (const [axisId, domain] of Object.entries(input.viewport ?? {})) {
