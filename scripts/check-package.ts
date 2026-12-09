@@ -13,8 +13,8 @@
 //   that installs the adapter's tarball only (the core tarball comes as its dependency),
 //   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
 //   React package's own devDependencies). The app draws a chart from every entry (`/canvas`,
-//   `/webgl`, `/worker`) and starts its own worker script, which serves the worker painter: the
-//   build must emit that worker as a chunk of its own.
+//   `/webgl`, `/worker`, with labels from `/format`) and starts its own worker script, which
+//   serves the worker painter: the build must emit that worker as a chunk of its own.
 //
 // The scratch directories live under `~/.cache/fragiola-charts` (`CHECK_PACKAGE_DIR` moves them):
 // an install is too large for a small tmpfs `/tmp`.
@@ -176,8 +176,9 @@ function smokeVersion(dir: string, name: string): string {
 
 // Everything from the React package, the core included: a React app installs that one only. A
 // line chart in SVG with its axes, tooltip, legend and keyboard parts, the same data on a canvas,
-// with WebGL and in a worker, from the three opt-in entries. The worker is the app's own script
-// (src/paint-worker.ts), started the way a bundler understands.
+// with WebGL and in a worker, from the three opt-in painter entries, and its tick labels from the
+// format entry. The worker is the app's own script (src/paint-worker.ts), started the way a
+// bundler understands.
 const REACT_SMOKE_MAIN = `import {
     Chart,
     type ChartDocument,
@@ -190,6 +191,7 @@ const REACT_SMOKE_MAIN = `import {
     useChartLegendItem,
 } from "@fragiola/charts-react";
 import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import { formatNumberTicks } from "@fragiola/charts-react/format";
 import { ChartWebgl } from "@fragiola/charts-react/webgl";
 import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
 import { createRoot } from "react-dom/client";
@@ -213,7 +215,7 @@ const model = createChartModel(DOCUMENT);
 
 const startWorker = () =>
     new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
-const tick = (each: Tick) => <Chart.AxisTick tick={each}><text>{each.value}</text></Chart.AxisTick>;
+const tick = (each: Tick) => <Chart.AxisTick tick={each}><text>{formatNumberTicks([each.value])[0]}</text></Chart.AxisTick>;
 const line = (series: SeriesView) => (series.kind === "line" ? <Chart.Line className="line" /> : <Chart.Points />);
 const legendItem = (series: SeriesDescriptor) => <LegendItem seriesId={series.id} />;
 
