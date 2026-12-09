@@ -34,3 +34,6 @@ Thumbs.db
 # pnpm size work folders and partial perf runs
 .size-*/
 docs/reports/data/*.partial.json
+
+# The pages' code blocks, written out to be compiled and run (site/tests/snippets.test.ts)
+site/.snippets/
