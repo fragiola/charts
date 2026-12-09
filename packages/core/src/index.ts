@@ -119,7 +119,9 @@ export {
     type MinMaxIndex,
 } from "./downsample/min-max-index.ts";
 export { lowerBound, visibleRange } from "./downsample/visible-range.ts";
+export { axisPixel } from "./engine/axis-pixel.ts";
 export {
+    type BrushHandle,
     type ChartEngine,
     type ChartEngineOptions,
     createChartEngine,
@@ -144,6 +146,7 @@ export type {
     Tick,
     ViewStats,
 } from "./engine/engine-types.ts";
+export { hoverPoints } from "./engine/hover-points.ts";
 export { pointPixels } from "./engine/point-pixels.ts";
 export type { TouchAction } from "./engine/structural-style.ts";
 export { areaPath } from "./geometry/area-path.ts";
@@ -156,6 +159,14 @@ export {
 } from "./geometry/bar-rects.ts";
 export { type Direction, inlineRange } from "./geometry/inline-range.ts";
 export { linePath } from "./geometry/line-path.ts";
+export {
+    placeTooltip,
+    type TooltipAlign,
+    type TooltipBounds,
+    type TooltipPlacement,
+    type TooltipPlacementOptions,
+    type TooltipSide,
+} from "./geometry/place-tooltip.ts";
 export { type PixelMap, projectPoints } from "./geometry/project-points.ts";
 export {
     type BufferIndex,

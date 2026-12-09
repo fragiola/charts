@@ -38,6 +38,7 @@ import type { ChartState, ChartTypes, PointRef } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
 import type { JsonSchema } from "../schema/json-schema.ts";
 import { validateSchema } from "../schema/validate-schema.ts";
+import { axisPixel } from "./axis-pixel.ts";
 import { type ChartHost, hostOf, type Size } from "./chart-host.ts";
 import type {
     AxisView,
@@ -51,6 +52,7 @@ import type {
     ViewStats,
 } from "./engine-types.ts";
 import { hoverAt, pendingIndexes } from "./hover-at.ts";
+import { hoverPoints } from "./hover-points.ts";
 import { pointPixels } from "./point-pixels.ts";
 import { runWhenIdle } from "./run-when-idle.ts";
 import {
@@ -104,6 +106,12 @@ export interface EngineGetMap<T extends ChartTypes = ChartTypes> {
      * hovered: what another chart takes in `hover-at-value` to show the same place
      */
     "hover-values": HoverValues | null;
+    /**
+     * every visible series' point at the hover's place on its category or x axis (the hovered
+     * point first among its series' order): what a tooltip listing all the series shows. Empty
+     * while nothing is hovered; the same array while the hover and the view are the same
+     */
+    "hover-points": readonly HoverTarget<T>[];
 }
 
 /** A value per axis id, in each axis' units. */
@@ -149,6 +157,13 @@ export interface EngineActionMap {
 export interface EngineAdapter {
     /** wires the measured element: size observation, gestures, `touch-action`; returns the cleanup */
     attach(element: Element): () => void;
+    /**
+     * wires a handle of the brush: the element drags (and, focused, moves by the arrow keys,
+     * Home and End) one end of the brush's range on an axis, by `brush.set` (transient steps
+     * while it drags, then one commit). Its presses and keys stay its own: the plot neither
+     * pans nor navigates for them. Returns the cleanup
+     */
+    attachBrushHandle(element: Element, handle: BrushHandle): () => void;
     /** the space around the plot and the page's direction */
     setLayout(layout: {
         readonly insets?: Insets;
@@ -159,6 +174,12 @@ export interface EngineAdapter {
      * elements still attached (their cleanups then do nothing)
      */
     destroy(): void;
+}
+
+/** A handle of the brush: an end of its range on an axis (`start` is the lower value). */
+export interface BrushHandle {
+    readonly axisId: string;
+    readonly edge: "start" | "end";
 }
 
 /** An engine verb's arguments: an action and its payload (none for an action that takes none). */
@@ -467,16 +488,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
     const valueAt = (axis: AxisView, x: number, y: number) =>
         axis.scale.invert(axis.dimension === "y" ? y : x);
 
-    /** the pixel of an axis' value (a band axis: of a band place), the inverse of `valueAt` */
-    const pixelAt = (axis: AxisView, value: number) => {
-        const { scale } = axis;
-        if (scale.kind !== "band") return scale.map(value);
-        // a band's position is its lower coordinate: its far side on a mirrored axis
-        return (
-            scale.position(value) +
-            (scale.range[1] < scale.range[0] ? scale.bandwidth : 0)
-        );
-    };
+    const pixelAt = axisPixel;
 
     /** the hover's values, kept while the hover and the view are the same */
     let valuesCache:
@@ -497,6 +509,33 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             };
         }
         return valuesCache.values;
+    };
+
+    /** every series' point at the hover, kept while the hover and the view are the same */
+    let pointsCache:
+        | {
+              hover: Hover | null;
+              view: ChartView;
+              points: readonly HoverTarget[];
+          }
+        | undefined;
+    const NO_POINTS: readonly HoverTarget[] = Object.freeze([]);
+    const hoverPointsNow = (): readonly HoverTarget[] => {
+        if (!hover) return NO_POINTS;
+        const current = view();
+        if (pointsCache?.hover !== hover || pointsCache.view !== current) {
+            const points = current.layout
+                ? hover.target
+                    ? [hover.target]
+                    : []
+                : hoverPoints(current, data, hover);
+            pointsCache = {
+                hover,
+                view: current,
+                points: points.length > 0 ? Object.freeze(points) : NO_POINTS,
+            };
+        }
+        return pointsCache.points;
     };
 
     /**
@@ -633,10 +672,12 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         }
     };
 
+    /** a brush handle is being dragged */
+    let handling = false;
     const setGesture = (update: () => void) => {
-        const before = `${drag?.moved ? drag.mode : ""}${zooming}`;
+        const before = `${drag?.moved ? drag.mode : ""}${zooming}${handling}`;
         update();
-        if (`${drag?.moved ? drag.mode : ""}${zooming}` !== before)
+        if (`${drag?.moved ? drag.mode : ""}${zooming}${handling}` !== before)
             emit("gesture");
     };
 
@@ -1111,7 +1152,10 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
 
     /** the cleanups of the elements attached now: `destroy` runs the ones the adapter has not */
     const attachments = new Set<() => void>();
+    /** the element measured last: the pixels of the view are its own */
+    let measured: Element | undefined;
     const attach = (element: Element) => {
+        measured = element;
         host ??= hostOf(element);
         const activeHost = host;
         const release = retain();
@@ -1491,6 +1535,172 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         return detach;
     };
 
+    /**
+     * A brush handle: its drag and its keys move one end of the brush's range on its axis. The
+     * other ends, and the other axes' ranges, stay; an end never passes the other one, nor the
+     * plot's edge.
+     */
+    const attachBrushHandle = (element: Element, handle: BrushHandle) => {
+        /** the brush with this handle's end at a pixel of the axis' dimension, or undefined */
+        const brushAt = (pixel: number) => {
+            const brush = model.get("brush");
+            const current = view();
+            const axis = Object.hasOwn(current.axisBy, handle.axisId)
+                ? current.axisBy[handle.axisId]
+                : undefined;
+            const own = brush?.ranges.find(
+                (entry) => entry.axisId === handle.axisId,
+            );
+            if (!brush || !axis || !own) return undefined;
+            const { plot } = current;
+            const low = axis.dimension === "x" ? plot.x : plot.y;
+            const high =
+                low + (axis.dimension === "x" ? plot.width : plot.height);
+            const value = axis.scale.invert(
+                Math.min(high, Math.max(low, pixel)),
+            );
+            const [start, end] = own.range;
+            const range =
+                handle.edge === "start"
+                    ? ([Math.min(value, end), end] as const)
+                    : ([start, Math.max(value, start)] as const);
+            return {
+                axis,
+                ranges: brush.ranges.map((entry) =>
+                    entry === own ? { axisId: entry.axisId, range } : entry,
+                ),
+            };
+        };
+        /** the pixel of this handle's end now, along its axis' dimension */
+        const pixelNow = () => {
+            const axis = view().axisBy[handle.axisId];
+            const own = model
+                .get("brush")
+                ?.ranges.find((entry) => entry.axisId === handle.axisId);
+            if (!axis || !own) return undefined;
+            return pixelAt(axis, own.range[handle.edge === "start" ? 0 : 1]);
+        };
+        const pixelOfEvent = (event: PointerEvent) => {
+            const axis = view().axisBy[handle.axisId];
+            const at = local(measured ?? element, event);
+            return axis?.dimension === "y" ? at.y : at.x;
+        };
+        let pointerId: number | undefined;
+        let moved = false;
+        const onDown = (event: PointerEvent) => {
+            // the handle's press is not the plot's: no pan, no brush drawn over this one
+            event.stopPropagation();
+            if (event.button !== 0 || pointerId !== undefined) return;
+            pointerId = event.pointerId;
+            moved = false;
+            try {
+                (element as HTMLElement).setPointerCapture?.(event.pointerId);
+            } catch {
+                // a pointer that is no longer active cannot be captured
+            }
+        };
+        const onMove = (event: PointerEvent) => {
+            if (event.pointerId !== pointerId) return;
+            event.stopPropagation();
+            const next = brushAt(pixelOfEvent(event));
+            if (!next) return;
+            moved = true;
+            setGesture(() => {
+                handling = true;
+            });
+            model.run(
+                "brush.set",
+                { ranges: next.ranges },
+                { transient: true },
+            );
+        };
+        const onUp = (event: PointerEvent) => {
+            if (event.pointerId !== pointerId) return;
+            event.stopPropagation();
+            pointerId = undefined;
+            try {
+                (element as HTMLElement).releasePointerCapture?.(
+                    event.pointerId,
+                );
+            } catch {
+                // released already
+            }
+            const brush = moved ? model.get("brush") : null;
+            setGesture(() => {
+                handling = false;
+            });
+            // the drag's one non-transient commit: the brush as its last step left it
+            if (brush) model.run("brush.set", { ranges: [...brush.ranges] });
+        };
+        const stop = (event: Event) => event.stopPropagation();
+        const onKey = (event: KeyboardEvent) => {
+            // the handle's keys are its own: the plot does not navigate its points for them
+            event.stopPropagation();
+            const current = view();
+            const axis = current.axisBy[handle.axisId];
+            const at = pixelNow();
+            if (!axis || at === undefined) return;
+            const length =
+                axis.dimension === "x"
+                    ? current.plot.width
+                    : current.plot.height;
+            const low =
+                axis.dimension === "x" ? current.plot.x : current.plot.y;
+            const step = Math.max(1, length * (event.shiftKey ? 0.1 : 0.01));
+            let pixel: number;
+            switch (event.key) {
+                case "ArrowLeft":
+                case "ArrowUp":
+                    pixel = at - step;
+                    break;
+                case "ArrowRight":
+                case "ArrowDown":
+                    pixel = at + step;
+                    break;
+                case "Home":
+                    pixel = low;
+                    break;
+                case "End":
+                    pixel = low + length;
+                    break;
+                default:
+                    return;
+            }
+            event.preventDefault();
+            const next = brushAt(pixel);
+            if (next) {
+                model.run(
+                    "brush.set",
+                    { ranges: next.ranges },
+                    { meta: KEYBOARD_META },
+                );
+            }
+        };
+        element.addEventListener("pointerdown", onDown as EventListener);
+        element.addEventListener("pointermove", onMove as EventListener);
+        element.addEventListener("pointerup", onUp as EventListener);
+        element.addEventListener("pointercancel", onUp as EventListener);
+        element.addEventListener("dblclick", stop);
+        element.addEventListener("keydown", onKey as EventListener);
+        const detach = () => {
+            if (!attachments.delete(detach)) return;
+            element.removeEventListener("pointerdown", onDown as EventListener);
+            element.removeEventListener("pointermove", onMove as EventListener);
+            element.removeEventListener("pointerup", onUp as EventListener);
+            element.removeEventListener("pointercancel", onUp as EventListener);
+            element.removeEventListener("dblclick", stop);
+            element.removeEventListener("keydown", onKey as EventListener);
+            if (pointerId !== undefined) {
+                pointerId = undefined;
+                setGesture(() => {
+                    handling = false;
+                });
+            }
+        };
+        attachments.add(detach);
+        return detach;
+    };
+
     /** Why an action would not run: unknown, a payload that is not its shape, or a key not in the keymap. */
     const refusalOf = (
         action: string,
@@ -1620,6 +1830,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                     return announcement;
                 case "hover-values":
                     return hoverValues();
+                case "hover-points":
+                    return hoverPointsNow();
                 default:
                     return undefined;
             }
@@ -1631,7 +1843,10 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 case "panning":
                     return drag?.moved === true && drag.mode === "pan";
                 case "brushing":
-                    return drag?.moved === true && drag.mode === "brush";
+                    return (
+                        handling ||
+                        (drag?.moved === true && drag.mode === "brush")
+                    );
                 case "zooming":
                     return zooming;
                 case "pressing":
@@ -1657,6 +1872,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         },
         adapter: {
             attach,
+            attachBrushHandle,
             setLayout: (next) => {
                 const insets = next.insets ?? layout.insets;
                 const direction = next.direction ?? layout.direction;
