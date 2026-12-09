@@ -49,7 +49,8 @@ export function Revenue() {
 ```
 
 The chart fills its container's width; `aspect`, or `width` and `height`, give it its size (a
-size in pixels is also what a server renders). The elements carry `data-charts-part` and no
+size in pixels is also what a server renders; a server-rendered chart also names its `locale`
+and, with dates, its `timeZone`, since the server's are not the browser's). The elements carry `data-charts-part` and no
 colour: style them with your CSS. Bars, areas, scatters, stacks and a second value axis are the
 same few lines with another `series`.
 

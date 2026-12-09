@@ -107,7 +107,12 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      * inferred ids are `"x"` and `"y"`
      */
     axes?: { readonly [axisId: string]: AxisSpec };
-    /** the time zone of a chart inferred from rows (an IANA name or `"UTC"`); default: the host's */
+    /**
+     * the time zone of a chart inferred from rows (an IANA name or `"UTC"`); default: the
+     * host's. A chart rendered on a server gives one (and its `format` a `locale`): the
+     * server's zone and locale are not the browser's, so the ticks of a time axis and every
+     * written value would differ when the page hydrates
+     */
     timeZone?: string;
     /**
      * `"fixed"` (default) writes each value axis' extent from the rows; `"data"` leaves it to

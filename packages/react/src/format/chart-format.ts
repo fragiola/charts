@@ -7,9 +7,16 @@ import {
 import type { ChartFormat } from "../hooks/use-chart-format.ts";
 
 export interface ChartFormatOptions {
-    /** a BCP 47 tag or a list of them (default: the runtime's locale) */
+    /**
+     * a BCP 47 tag or a list of them (default: the runtime's locale). Give one to a chart
+     * rendered on a server: the server's locale is not the browser's, and the text would
+     * differ when the page hydrates
+     */
     readonly locale?: string | readonly string[];
-    /** the zone a time axis' dates are written in (default: the axis' own, the chart's) */
+    /**
+     * the zone a time axis' dates are written in (default: the axis' own, the chart's; a
+     * chart with none is in the runtime's zone, which a server and a browser do not share)
+     */
     readonly timeZone?: string;
     /** how a linear or a log axis' numbers are written (default `"standard"`) */
     readonly notation?: NumberNotation;
