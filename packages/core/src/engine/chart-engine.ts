@@ -185,6 +185,8 @@ interface Drag {
     lastX: number;
     lastY: number;
     x: number;
+    /** the zoom axis runs along y: a move along y makes the press a drag, as one along x does */
+    readonly vertical: boolean;
     moved: boolean;
 }
 
@@ -953,6 +955,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 lastX: at.x,
                 lastY: at.y,
                 x: at.x,
+                vertical: axis?.dimension === "y",
                 moved: false,
             };
         };
@@ -972,6 +975,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                         wheelDelta +=
                             Math.log(pinchDistance / distance) / WHEEL_SPEED;
                         wheelX = (a.x + b.x) / 2;
+                        wheelY = (a.y + b.y) / 2;
                         schedule();
                     }
                     pinchDistance = distance;
@@ -985,7 +989,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 if (
                     !drag.moved &&
                     (Math.abs(at.x - drag.startX) > CLICK_SLOP ||
-                        (drag.press &&
+                        ((drag.press || drag.vertical) &&
                             Math.abs(at.y - drag.startY) > CLICK_SLOP))
                 ) {
                     setGesture(() => {

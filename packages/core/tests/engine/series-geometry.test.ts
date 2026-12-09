@@ -615,5 +615,68 @@ describe("a band axis zooms and pans", () => {
         const scale = engine.get("view").axisBy.c?.scale;
         expect(model.get("viewport").c).toBeDefined();
         expect(scale?.kind === "band" && scale.invert(100)).toBeCloseTo(3);
+        // found in review: a drag straight down was a click, as only x made a press a drag
+        fake.advance(1000);
+        const zoomed = model.get("viewport").c;
+        if (!zoomed) throw new Error("not zoomed");
+        element.dispatchEvent(
+            input("pointerdown", { clientX: 500, clientY: 100 }),
+        );
+        element.dispatchEvent(
+            input("pointermove", { clientX: 500, clientY: 150, buttons: 1 }),
+        );
+        fake.frame();
+        element.dispatchEvent(
+            input("pointerup", { clientX: 500, clientY: 150 }),
+        );
+        fake.frame();
+        const panned = model.get("viewport").c;
+        if (!panned) throw new Error("not zoomed");
+        // the axis runs up: dragging down brings the bands above into view
+        expect(panned[0]).toBeGreaterThan(zoomed[0]);
+        expect(panned[1] - panned[0]).toBeCloseTo(zoomed[1] - zoomed[0]);
+    });
+
+    it("a pinch zooms a y zoom axis around the fingers' y", () => {
+        // found in review: it zoomed around the y of the last wheel (the top, with none)
+        const data = createChartData();
+        const model = createChartModel(BARS({}, {}, true), {
+            extentOf: dataExtentOf(data),
+        });
+        data.set("m", { x: column(1, 2, 3, 4), y: index }, { sorted: false });
+        const fake = createFakeHost();
+        const engine = createChartEngine({
+            model,
+            data,
+            host: fake.host,
+            zoomAxisId: "c",
+        });
+        engine.adapter.setLayout({ insets: INSETS });
+        const element = fakeElement();
+        engine.adapter.attach(element);
+        const placeAt = (y: number) => {
+            const scale = engine.get("view").axisBy.c?.scale;
+            return scale?.kind === "band" ? scale.invert(y) : Number.NaN;
+        };
+        const under = placeAt(300);
+        const touch = (type: string, pointerId: number, clientX: number) =>
+            element.dispatchEvent(
+                input(type, {
+                    pointerType: "touch",
+                    pointerId,
+                    clientX,
+                    clientY: 300,
+                }),
+            );
+        touch("pointerdown", 1, 450);
+        touch("pointerdown", 2, 550);
+        touch("pointermove", 1, 350);
+        touch("pointermove", 2, 650);
+        fake.frame();
+        touch("pointerup", 2, 650);
+        touch("pointerup", 1, 350);
+        fake.frame();
+        expect(model.get("viewport").c).toBeDefined();
+        expect(placeAt(300)).toBeCloseTo(under);
     });
 });
