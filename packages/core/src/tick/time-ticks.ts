@@ -200,12 +200,21 @@ export function timeTicks(
     const add = (instant: number) => {
         if (instant >= low && instant <= high) values.push(instant);
     };
+    const localLow = instantToLocal(low, zone);
     for (const local of localCandidates(
         interval,
-        instantToLocal(low, zone) - (repeats ? DAY : 0),
+        localLow,
         instantToLocal(high, zone) + DAY,
     )) {
-        const instant = localToInstant(local, zone);
+        let instant = localToInstant(local, zone);
+        if (repeats && instant < low) {
+            // a repeated wall clock whose first pass is before the range: its second pass, on
+            // the clock the range starts on (a range that starts inside the repeated hour)
+            const second = local - (localLow - low);
+            if (second > instant && instantToLocal(second, zone) === local) {
+                instant = second;
+            }
+        }
         if (instant <= previous) {
             continue;
         }

@@ -555,3 +555,37 @@ describe("timeTicks: degenerate domains", () => {
         expect(ticks.values.length).toBeGreaterThanOrEqual(5);
     });
 });
+
+describe("timeTicks below ten seconds, off UTC", () => {
+    // found in review: the candidates started a whole day before the range, and ran out before
+    // reaching it whenever a day holds more steps than a call makes
+    it("has the ticks UTC has, in every zone a whole number of minutes from it", () => {
+        const from = Date.UTC(2026, 5, 10, 15, 0, 0, 250);
+        for (const span of [50, 700, 4000, 20_000, 45_000]) {
+            const utc = timeTicks(from, from + span, 8, "UTC");
+            expect(utc.values.length).toBeGreaterThan(3);
+            for (const zone of [
+                "local",
+                "America/New_York",
+                "Asia/Kolkata",
+                "Australia/Lord_Howe",
+            ]) {
+                expect(timeTicks(from, from + span, 8, zone)).toEqual(utc);
+            }
+        }
+    });
+
+    it("keeps its second ticks through the hour the clocks repeat", () => {
+        // New York, 2026-11-01: 05:59:50Z is 01:59:50 EDT, ten seconds before the second 01:00
+        const from = Date.UTC(2026, 10, 1, 5, 59, 50);
+        const ticks = timeTicks(from, from + 20_000, 10, "America/New_York");
+        expect(ticks.interval).toEqual({ unit: "second", step: 2 });
+        expect(ticks.values).toHaveLength(11);
+        expect(gaps(ticks.values).every((gap) => gap === 2000)).toBe(true);
+        // and inside its second pass
+        const later = from + 30 * MINUTE;
+        const inside = timeTicks(later, later + 20_000, 10, "America/New_York");
+        expect(inside.values).toHaveLength(11);
+        expect(gaps(inside.values).every((gap) => gap === 2000)).toBe(true);
+    });
+});
