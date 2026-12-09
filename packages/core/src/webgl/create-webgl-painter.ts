@@ -152,6 +152,8 @@ interface Upload {
     lastX: number;
     /** the last x at or before every `SAMPLE`-th slot */
     readonly samples: number[];
+    /** the widest step of x between two slots, per `SAMPLE` slots */
+    readonly gaps: number[];
     /** the stored series the slots follow (`data`), and the point slot 0 is */
     readonly lineage?: object;
     readonly base: number;
@@ -398,7 +400,20 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             for (let slot = from; slot < from + count; slot++) {
                 const value = x[slot - upload.first] as number;
                 if (value < upload.lastX) upload.sorted = false;
-                else if (value >= upload.lastX) upload.lastX = value;
+                else if (value >= upload.lastX) {
+                    // the step from the slot before: a step of both their blocks
+                    const gap = value - upload.lastX;
+                    if (gap < Number.POSITIVE_INFINITY) {
+                        const { gaps } = upload;
+                        const block = Math.floor(slot / SAMPLE);
+                        const before = Math.floor((slot - 1) / SAMPLE);
+                        if (!(gap <= (gaps[block] ?? 0))) gaps[block] = gap;
+                        if (before >= 0 && !(gap <= (gaps[before] ?? 0))) {
+                            gaps[before] = gap;
+                        }
+                    }
+                    upload.lastX = value;
+                }
                 if (slot % SAMPLE === 0) {
                     upload.samples[slot / SAMPLE] = upload.lastX;
                 }
@@ -500,6 +515,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             sorted: true,
             lastX: Number.NEGATIVE_INFINITY,
             samples: [],
+            gaps: [],
             ...(stored ? { lineage: stored.lineage } : {}),
             base: stored?.first ?? 0,
         };
@@ -693,6 +709,8 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         color: Rgba,
         alpha: number,
         list: Programs,
+        /** device pixels per CSS pixel along x */
+        deviceScale: number,
     ): number => {
         const [from, to] = visibleSlots(upload, axes.x, view);
         const segments = to - from - 1;
@@ -712,27 +730,36 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                   ),
               )
             : 1;
-        const set = (program: Program) => {
+        /** The program's uniforms and attributes, taking one vertex in `stride`. */
+        const set = (program: Program, stride = 1) => {
+            const pieces = stride > 1 ? 1 : subs;
             use(context, program);
             project(context, program, upload, axes.x, axes.y, view);
-            context.uniform1i(program.uniform("u_curve"), curved ? 1 : 0);
-            context.uniform1i(program.uniform("u_subs"), subs);
-            const extra = upload.extra;
+            context.uniform1i(
+                program.uniform("u_curve"),
+                curved && stride === 1 ? 1 : 0,
+            );
+            context.uniform1i(program.uniform("u_subs"), pieces);
+            const { buffer, extra } = upload;
+            const span = stride * STRIDE;
+            const next = from + stride;
             bind(
                 context,
                 program,
-                upload.buffer,
+                buffer,
                 ["a_fromHi", "a_fromLo"],
                 from,
-                subs,
+                pieces,
+                span,
             );
             bind(
                 context,
                 program,
-                upload.buffer,
+                buffer,
                 ["a_toHi", "a_toLo"],
-                from + 1,
-                subs,
+                next,
+                pieces,
+                span,
             );
             bind(
                 context,
@@ -740,20 +767,43 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 extra,
                 ["a_fromBase", "a_fromSlope"],
                 from,
-                subs,
+                pieces,
+                span,
             );
             bind(
                 context,
                 program,
                 extra,
                 ["a_toBase", "a_toSlope"],
-                from + 1,
-                subs,
+                next,
+                pieces,
+                span,
             );
         };
         if (series.kind === "area") {
+            // Vertices closer than a device pixel: the fill takes one vertex in `stride` (the
+            // attributes' stride, no upload), as many as the widest step of x in sight keeps
+            // within a pixel, so its pieces are about a pixel wide and each pixel is filled
+            // once, not once per vertex. Its upper edge then runs inside the band the line
+            // covers in every pixel column; and, like every renderer's downsampled series, it
+            // is straight between the vertices it takes.
+            let stride = 1;
+            if (upload.sorted) {
+                let widest = 0;
+                const last = Math.floor((to - 1) / SAMPLE);
+                for (
+                    let block = Math.floor(from / SAMPLE);
+                    block <= last;
+                    block++
+                ) {
+                    const gap = upload.gaps[block] ?? 0;
+                    if (gap > widest) widest = gap;
+                }
+                const pixels = widest * Math.abs(axes.x.k) * deviceScale;
+                if (pixels > 0) stride = Math.max(1, Math.floor(1 / pixels));
+            }
             const program = list.fills;
-            set(program);
+            set(program, stride);
             context.uniform1i(
                 program.uniform("u_baseMode"),
                 geometry.base ? 1 : 0,
@@ -767,7 +817,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 context.TRIANGLE_STRIP,
                 0,
                 5,
-                segments * subs,
+                stride > 1 ? Math.floor(segments / stride) : segments * subs,
             );
         }
         const program = list.segments;
@@ -875,6 +925,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                     color,
                     alpha,
                     list,
+                    store.scaleX,
                 );
             }
         }

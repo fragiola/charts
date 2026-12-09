@@ -276,4 +276,54 @@ describe("the WebGL painter's programs", () => {
         expect(gl.named("drawArraysInstanced")).toHaveLength(1);
         expect(painter.get("paint-stats").points).toBe(4);
     });
+
+    it("fills a dense area a pixel at a time: one vertex in several, by the attributes' stride", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "linear" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [{ id: "a", kind: "area", xAxisId: "x", yAxisId: "y" }],
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        const n = 10_000;
+        data.set("a", {
+            x: Float64Array.from({ length: n }, (_, i) => i),
+            y: Float64Array.from({ length: n }, (_, i) => 1 + (i % 9)),
+        });
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({
+            insets: { top: 0, bottom: 0, start: 0, end: 0 },
+        });
+        engine.adapter.attach(fakeElement());
+        const gl = fakeGl();
+        const host = fakeWebglHost({ "--charts-color": "red" }, gl.gl);
+        createWebglPainter({
+            engine,
+            model,
+            canvas: fakeWebglCanvas(),
+            host: host.host,
+        });
+        // 10 000 vertices on 1 000 device pixels, a little over a tenth of a pixel apart: the
+        // fill takes one in nine, the line every one
+        const [fill, line] = gl.named("drawArraysInstanced");
+        expect(fill?.args).toEqual([gl.gl.TRIANGLE_STRIP, 0, 5, 1111]);
+        expect(line?.args[3]).toBe(9999);
+        const strides = gl
+            .named("vertexAttribPointer")
+            .map((call) => call.args[4]);
+        expect(strides.slice(0, 4)).toEqual([144, 144, 144, 144]);
+        expect(strides.slice(-4)).toEqual([16, 16, 16, 16]);
+        // zoomed to where every vertex has its pixels, every vertex is taken, and nothing is uploaded
+        gl.clear();
+        model.run("viewport.zoom", { axisId: "x", domain: [100, 600] });
+        expect(gl.named("bufferData")).toHaveLength(0);
+        expect(gl.named("bufferSubData")).toHaveLength(0);
+        expect(gl.named("vertexAttribPointer")[0]?.args[4]).toBe(16);
+    });
 });
