@@ -326,4 +326,47 @@ describe("the WebGL painter's programs", () => {
         expect(gl.named("bufferSubData")).toHaveLength(0);
         expect(gl.named("vertexAttribPointer")[0]?.args[4]).toBe(16);
     });
+
+    it("never asks for a stride WebGL refuses: a very dense area's fill takes one vertex in fifteen at most", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "linear" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [{ id: "a", kind: "area", xAxisId: "x", yAxisId: "y" }],
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        const n = 100_000;
+        data.set("a", {
+            x: Float64Array.from({ length: n }, (_, i) => i),
+            y: Float64Array.from({ length: n }, (_, i) => 1 + (i % 9)),
+        });
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({
+            insets: { top: 0, bottom: 0, start: 0, end: 0 },
+        });
+        engine.adapter.attach(fakeElement());
+        const gl = fakeGl();
+        const host = fakeWebglHost({ "--charts-color": "red" }, gl.gl);
+        createWebglPainter({
+            engine,
+            model,
+            canvas: fakeWebglCanvas(),
+            host: host.host,
+        });
+        // 100 vertices a device pixel. WebGL takes a stride of 255 bytes at most
+        // (`vertexAttribPointer` is an INVALID_VALUE beyond, and the draw that follows draws
+        // nothing): fifteen slots of sixteen bytes
+        const strides = gl
+            .named("vertexAttribPointer")
+            .map((call) => call.args[4] as number);
+        expect(Math.max(...strides)).toBe(240);
+        const [fill] = gl.named("drawArraysInstanced");
+        expect(fill?.args).toEqual([gl.gl.TRIANGLE_STRIP, 0, 5, 6666]);
+    });
 });

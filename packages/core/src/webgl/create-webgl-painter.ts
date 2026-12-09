@@ -180,6 +180,11 @@ interface Upload {
 const FLOAT = 4;
 const STRIDE = 4 * FLOAT;
 /**
+ * The most slots an attribute may step over: WebGL takes a stride of 255 bytes at most (a wider
+ * one is an `INVALID_VALUE`, the attribute keeps no buffer and the draw draws nothing).
+ */
+const MAX_STRIDE_SLOTS = Math.floor(255 / STRIDE);
+/**
  * A big series is uploaded this many points at a time (4 MB): the first frame draws the first
  * chunk of every series and the next frames add chunks within `UPLOAD_BUDGET_MS`, so a 10 M point
  * upload never blocks a frame. The points of a series are in no spatial order, so a first chunk
@@ -860,10 +865,14 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             // within a pixel, so its pieces are about a pixel wide and each pixel is filled
             // once, not once per vertex. Its upper edge then runs inside the band the line
             // covers in every pixel column; and, like every renderer's downsampled series, it
-            // is straight between the vertices it takes.
+            // is straight between the vertices it takes. (No more than the widest stride WebGL
+            // takes: a denser fill has several pieces a pixel, each pixel still filled once.)
             const stride =
                 slotPixels > 0 && slotPixels < 1
-                    ? Math.max(1, Math.floor(1 / slotPixels))
+                    ? Math.min(
+                          MAX_STRIDE_SLOTS,
+                          Math.max(1, Math.floor(1 / slotPixels)),
+                      )
                     : 1;
             const program = list.fills;
             set(program, stride);
