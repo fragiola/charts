@@ -127,8 +127,12 @@ export default function A11yScatter() {
                         aria-describedby={summaryId}
                         className="cursor-crosshair rounded-lg outline-none data-focus-visible:outline-2 data-focus-visible:outline-ring"
                     >
-                        <Chart.Axis axisId="x">{xTick}</Chart.Axis>
-                        <Chart.Axis axisId="y">{yTick}</Chart.Axis>
+                        <Chart.Axis axisId="x">
+                            <Chart.AxisTicks>{xTick}</Chart.AxisTicks>
+                        </Chart.Axis>
+                        <Chart.Axis axisId="y">
+                            <Chart.AxisTicks>{yTick}</Chart.AxisTicks>
+                        </Chart.Axis>
                         <Chart.SelectedPoints>
                             {selectedPoint}
                         </Chart.SelectedPoints>

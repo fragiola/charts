@@ -56,8 +56,8 @@ function kitImportsOfReact(source: string): {
 const ALLOWED = [
     /^react$/,
     /^react-dom$/,
-    // the adapter and its opt-in painters (`@fragiola/charts-react/canvas`)
-    /^@fragiola\/charts-react(?:\/(?:canvas|webgl|worker))?$/,
+    // the adapter, its opt-in painters (`@fragiola/charts-react/canvas`) and its `Intl` formats
+    /^@fragiola\/charts-react(?:\/(?:canvas|webgl|worker|format))?$/,
     /^lucide-react$/,
     /^#\/components\/(ui|atoms)\/[a-z-]+$/,
     /^#\/lib\/cn$/,

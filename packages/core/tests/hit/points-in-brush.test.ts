@@ -120,4 +120,75 @@ describe("pointsInBrush", () => {
             }),
         ).toEqual([{ seriesId: "bars", index: 2 }]);
     });
+    it("a point on a band axis is in its category's band, a bar in the band of its index", () => {
+        const document: ChartDocument = {
+            version: 1,
+            axes: [
+                {
+                    id: "c",
+                    dimension: "x",
+                    scale: "band",
+                    categories: ["a", "b", "c"],
+                },
+                { id: "y", dimension: "y", scale: "linear" },
+                {
+                    id: "g",
+                    dimension: "y",
+                    scale: "band",
+                    categories: ["low", "high"],
+                },
+            ],
+            series: [
+                // several points per category: a point's index is not its category's
+                { id: "strip", kind: "scatter", xAxisId: "c", yAxisId: "y" },
+                { id: "line", kind: "line", xAxisId: "c", yAxisId: "y" },
+                { id: "grid", kind: "scatter", xAxisId: "c", yAxisId: "g" },
+                { id: "bars", kind: "bar", xAxisId: "c", yAxisId: "y" },
+            ],
+        };
+        const data = createChartData();
+        const model = createChartModel(document, {
+            extentOf: dataExtentOf(data),
+        });
+        data.set(
+            "strip",
+            { x: [0, 0, 1, 1, 2, 2], y: [1, 2, 3, 4, 5, 6] },
+            { sorted: false },
+        );
+        data.set("line", { x: [1, 2], y: [7, 8] });
+        data.set(
+            "grid",
+            { x: [2, 1, 0, 1], y: [1, 1, 0, 0] },
+            { sorted: false },
+        );
+        data.set("bars", { x: [0, 1, 2], y: [5, 6, 7] });
+        const inside = () =>
+            pointsInBrush(model.get("chart-state"), data).map(
+                (point) => `${point.seriesId}:${point.index}`,
+            );
+        // the band of "b"
+        model.run("brush.set", { ranges: [{ axisId: "c", range: [1, 2] }] });
+        expect(inside()).toEqual([
+            "strip:2",
+            "strip:3",
+            "line:0",
+            "grid:1",
+            "grid:3",
+            "bars:1",
+        ]);
+        // and the band of "high" on the category y axis
+        model.run("brush.set", {
+            ranges: [
+                { axisId: "c", range: [1, 2] },
+                { axisId: "g", range: [1, 2] },
+            ],
+        });
+        expect(inside()).toEqual([
+            "strip:2",
+            "strip:3",
+            "line:0",
+            "grid:1",
+            "bars:1",
+        ]);
+    });
 });

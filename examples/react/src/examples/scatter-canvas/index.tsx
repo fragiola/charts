@@ -127,8 +127,12 @@ export default function ScatterCanvas() {
                     className={styles.plot}
                 >
                     <Chart.Brush className={styles.brush} />
-                    <Chart.Axis axisId="x">{xTick}</Chart.Axis>
-                    <Chart.Axis axisId="y">{yTick}</Chart.Axis>
+                    <Chart.Axis axisId="x">
+                        <Chart.AxisTicks>{xTick}</Chart.AxisTicks>
+                    </Chart.Axis>
+                    <Chart.Axis axisId="y">
+                        <Chart.AxisTicks>{yTick}</Chart.AxisTicks>
+                    </Chart.Axis>
                     <Chart.SelectedPoints>{selectedPoint}</Chart.SelectedPoints>
                     <Chart.Crosshair>
                         <Chart.CrosshairMarker
@@ -141,7 +145,11 @@ export default function ScatterCanvas() {
                         className={styles.focusIndicator}
                     />
                 </Chart.Plot>
-                <Chart.Tooltip data-testid="tooltip" className={styles.tooltip}>
+                <Chart.Tooltip
+                    data-testid="tooltip"
+                    offset={12}
+                    className={styles.tooltip}
+                >
                     {tooltipContent}
                 </Chart.Tooltip>
                 <Chart.Legend

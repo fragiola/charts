@@ -178,6 +178,24 @@ describe("the engine's keyboard", () => {
         expect(engine.run("key", { key: "q" }).ok).toBe(false);
     });
 
+    it("is focused from the start on an element that has the focus already", () => {
+        const { model, data } = createFixture();
+        const engine = createChartEngine({
+            model,
+            data,
+            host: createFakeHost().host,
+        });
+        // an engine that replaces another on the same plot: no focus event comes
+        const element = fakeElement();
+        Object.defineProperty(element, "ownerDocument", {
+            value: { activeElement: element },
+        });
+        const detach = engine.adapter.attach(element);
+        expect(engine.is("focused")).toBe(true);
+        detach();
+        expect(engine.is("focused")).toBe(false);
+    });
+
     it("turns a pointer focus into a keyboard focus at the first key", () => {
         const { engine, element, press } = setup();
         element.dispatchEvent(new Event("focus"));

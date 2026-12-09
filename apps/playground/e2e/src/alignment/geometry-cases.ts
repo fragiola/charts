@@ -32,6 +32,16 @@ export const CASES: readonly GeometryCase[] = [
     { id: "time-seconds", part: "area" },
     // a log axis: an area, steps and a smooth curve, straight in pixels
     { id: "log-lines", part: "line", centres: false },
+    // points on a band axis: each in the middle of its category's band (Issue #18)
+    { id: "band-line", part: "line" },
+    { id: "band-lines", part: "line", centres: false },
+    { id: "band-area", part: "area" },
+    // three series' points share each category's columns: several blocks of ink per column, so
+    // an edge column lit for one block only moves the column's centre by pixels (as the piled
+    // bars below, seen at a fractional ratio); their edges are held by the distance
+    { id: "band-scatter", part: "plot", centres: false },
+    // a line over the bars of the same categories (a bar's part: the worker draws no bars)
+    { id: "band-mixed", part: "bar", centres: false },
     { id: "scatter-squares", part: "plot" },
     { id: "scatter-circles", part: "point" },
     { id: "grouped-bars", part: "bar" },

@@ -93,9 +93,7 @@ const valueTick = (tick: Tick) => (
         </text>
     </Chart.AxisTick>
 );
-const drawLine = () => (
-    <Chart.Line className="fill-none stroke-current stroke-[1.25]" />
-);
+const drawLine = () => <Chart.Line className="stroke-current stroke-[1.25]" />;
 const selectedPoint = (point: ChartPointDatum) => (
     <Chart.Point point={point} r={4} className="fill-current text-series-2" />
 );
@@ -259,8 +257,12 @@ export default function LiveFeed() {
                         {drawLine}
                     </Chart.Series>
                     <Chart.Brush className="fill-accent/10 stroke-accent" />
-                    <Chart.Axis axisId="time">{timeTick}</Chart.Axis>
-                    <Chart.Axis axisId="value">{valueTick}</Chart.Axis>
+                    <Chart.Axis axisId="time">
+                        <Chart.AxisTicks>{timeTick}</Chart.AxisTicks>
+                    </Chart.Axis>
+                    <Chart.Axis axisId="value">
+                        <Chart.AxisTicks>{valueTick}</Chart.AxisTicks>
+                    </Chart.Axis>
                     <Chart.SelectedPoints>{selectedPoint}</Chart.SelectedPoints>
                     <Chart.Crosshair>
                         <Chart.CrosshairLine className="stroke-muted [stroke-dasharray:3_3]" />
@@ -274,7 +276,8 @@ export default function LiveFeed() {
                 </Chart.Plot>
                 <Chart.Tooltip
                     data-testid="tooltip"
-                    className="flex flex-col gap-0.5 rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md translate-x-3 -translate-y-1/2"
+                    offset={12}
+                    className="flex flex-col gap-0.5 rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md"
                 >
                     {tooltipContent}
                 </Chart.Tooltip>

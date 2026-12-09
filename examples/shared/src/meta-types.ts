@@ -9,12 +9,18 @@
 // `level` is its category's id (scripts/manifest.ts, site/export.ts).
 
 /** The gallery's groups, in the order the sidebar lists them. */
-export const CATEGORIES = ["basics", "renderers", "accessibility"] as const;
+export const CATEGORIES = [
+    "basics",
+    "composition",
+    "renderers",
+    "accessibility",
+] as const;
 
 export type Category = (typeof CATEGORIES)[number];
 
 export const CATEGORY_TITLES: Record<Category, string> = {
     basics: "Basics",
+    composition: "Composition",
     renderers: "Renderers",
     accessibility: "Accessibility",
 };
@@ -48,6 +54,7 @@ export type ExampleLayout = (typeof LAYOUTS)[number];
 /** The frame height of an example that names none. */
 export const DEFAULT_HEIGHT: Record<Category, number> = {
     basics: 460,
+    composition: 460,
     renderers: 520,
     accessibility: 560,
 };

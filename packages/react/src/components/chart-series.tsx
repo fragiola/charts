@@ -7,7 +7,11 @@ import {
 } from "../hooks/use-chart-series.ts";
 import { MemoCall } from "../utils/memo-call.tsx";
 import { type SvgPartProps, useRenderElement } from "../utils/use-render.ts";
+import { ChartArea } from "./chart-area.tsx";
+import { ChartBars } from "./chart-bars.tsx";
+import { ChartLine } from "./chart-line.tsx";
 import { PlotClipContext } from "./chart-plot.tsx";
+import { ChartPoints } from "./chart-points.tsx";
 
 /** The series layer's state. */
 export interface ChartSeriesLayerState {
@@ -22,9 +26,11 @@ export type ChartSeriesProps<T extends ChartTypes = ChartTypes> = SvgPartProps<
     kind?: SeriesKind | readonly SeriesKind[];
     /**
      * Called once per visible series, inside its `g` (`Chart.SeriesItem`); a stable function
-     * re-renders only the series whose geometry changed.
+     * re-renders only the series whose geometry changed. Without it, each series is drawn by
+     * the bare part of its kind: a `Chart.Line`, a `Chart.Area` under its `Chart.Line`,
+     * `Chart.Bars` or `Chart.Points`.
      */
-    children: (series: SeriesView<T>) => React.ReactNode;
+    children?: (series: SeriesView<T>) => React.ReactNode;
     /** props of each series' `g`, or a function of its state */
     itemClassName?:
         | string
@@ -61,6 +67,27 @@ function SeriesItem(props: {
 
 const MemoSeriesItem = React.memo(SeriesItem);
 
+/** A series drawn by the bare part of its kind (a layout's series has none). */
+const drawByKind = (series: SeriesView): React.ReactNode => {
+    switch (series.kind) {
+        case "line":
+            return <ChartLine />;
+        case "area":
+            return (
+                <>
+                    <ChartArea />
+                    <ChartLine />
+                </>
+            );
+        case "bar":
+            return <ChartBars />;
+        case "scatter":
+            return <ChartPoints />;
+        default:
+            return null;
+    }
+};
+
 /**
  * `Chart.Series`: the series layer (a `g` clipped to the plot), and a `g` per visible series
  * (`data-charts-part="series"`, `data-series-id`, `data-series-index`, `data-kind`, `data-selected`) around the app's
@@ -89,7 +116,7 @@ export function ChartSeries<T extends ChartTypes = ChartTypes>(
                     key={view.seriesId}
                     series={view}
                     className={itemClassName}
-                    draw={children}
+                    draw={children ?? drawByKind}
                 />
             )),
         },

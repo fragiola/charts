@@ -17,3 +17,15 @@ export function axisLine(axis: AxisView): AxisLine | undefined {
     const p0 = axis.scale.map(d0);
     return { d0, p0, a: (axis.scale.map(d1) - p0) / (d1 - d0) };
 }
+
+/**
+ * The line a point series' values are placed on along an axis: the axis' own, and a band axis'
+ * through the middles of its bands (the category `i` is the value `i`).
+ */
+export function pointAxisLine(axis: AxisView): AxisLine | undefined {
+    const { scale } = axis;
+    if (scale.kind !== "band") return axisLine(axis);
+    const a = scale.position(1) - scale.position(0);
+    if (a === 0) return undefined;
+    return { d0: 0, p0: scale.position(0) + scale.bandwidth / 2, a };
+}

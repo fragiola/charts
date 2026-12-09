@@ -18,6 +18,16 @@ export interface SeriesSpec {
     readonly curve?: Curve;
     readonly connectGaps?: boolean;
     readonly hidden?: boolean;
+    /**
+     * the id of its x axis, to give it one of its own or one it shares by name; default: the
+     * axis inferred for its dimension and scale (`"x"`, then `"x-2"`, ...)
+     */
+    readonly xAxisId?: string;
+    /**
+     * the id of its y axis: a second value axis is a series naming one (`yAxisId: "rate"`);
+     * default: the axis inferred for its dimension and scale (`"y"`, then `"y-2"`, ...)
+     */
+    readonly yAxisId?: string;
 }
 
 /** What a spec may set on an inferred axis: anything of its descriptor but what places it. */
@@ -36,6 +46,8 @@ export interface ChartSpec {
     readonly x?: AxisSpec;
     /** set over what is inferred for the first y axis (`"y"`) */
     readonly y?: AxisSpec;
+    /** set over what is inferred for any axis, by its id (over `x` and `y` for those two) */
+    readonly axes?: { readonly [axisId: string]: AxisSpec };
     /**
      * `"fixed"` (default) writes each value axis' `extent` from the table's values; `"data"`
      * leaves it out, so the axis follows the data store as it changes (a stream)

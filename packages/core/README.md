@@ -15,6 +15,39 @@ The painters are opt-in entries the main entry never imports: `@fragiola/charts/
 pnpm add @fragiola/charts
 ```
 
+## A chart from rows
+
+A chart is a JSON document (axes and series) and a data store. From an array of objects, the core
+writes both: a string field is a band axis, a `Date` a time axis, a number a linear one.
+
+```ts
+import {
+    createChartData,
+    createChartModel,
+    createDataTable,
+    fillChartData,
+    inferChart,
+} from "@fragiola/charts";
+
+const sales = [
+    { month: "Jan", revenue: 42 },
+    { month: "Feb", revenue: 48 },
+    { month: "Mar", revenue: 45 },
+];
+const spec = { series: [{ kind: "line", x: "month", y: "revenue" }] } as const;
+
+const table = createDataTable(sales);
+const document = inferChart(spec, table); // axes "x" (band) and "y" (linear), one line series
+const data = createChartData();
+fillChartData(data, spec, table);
+
+const model = createChartModel(document);
+model.run("series.hide", { seriesId: "revenue" });
+```
+
+`createChartEngine({ model, data })` then measures a plot and computes the view a renderer draws:
+scales, ticks, each series' geometry, the point under a pointer.
+
 A React app installs [`@fragiola/charts-react`](https://www.npmjs.com/package/@fragiola/charts-react)
 instead: it re-exports this package whole.
 

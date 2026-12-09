@@ -57,21 +57,35 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
     const axisByKey = new Map<string, PlannedAxis>();
     const ids = new Map<string, number>();
 
+    /** The axis a series' field is on: the one it names, else one per dimension and scale. */
     const axisFor = (
         dimension: "x" | "y",
         column: DataColumn,
         field: string,
-    ): PlannedAxis => {
+        named: string | undefined,
+    ): PlannedAxis | undefined => {
         const scale = SCALE_OF[column.type];
         // a band axis is one category field's; the other scales are shared by every field
-        const key = `${dimension}:${scale}:${scale === "band" ? field : ""}`;
-        let axis = axisByKey.get(key);
+        const key =
+            named !== undefined
+                ? `#${named}`
+                : `${dimension}:${scale}:${scale === "band" ? field : ""}`;
+        let axis =
+            axisByKey.get(key) ??
+            (named !== undefined
+                ? axes.find((entry) => entry.id === named)
+                : undefined);
         if (!axis) {
-            const count =
-                axes.filter((entry) => entry.dimension === dimension).length +
-                1;
+            let id = named;
+            // the first free of `x`, `x-2`, `x-3`, ...
+            let count = 0;
+            while (id === undefined) {
+                count += 1;
+                const free = count === 1 ? dimension : `${dimension}-${count}`;
+                if (!axes.some((entry) => entry.id === free)) id = free;
+            }
             axis = {
-                id: count === 1 ? dimension : `${dimension}-${count}`,
+                id,
                 dimension,
                 scale,
                 ...(column.categories ? { categories: column.categories } : {}),
@@ -79,9 +93,17 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                 spanned: false,
                 stacked: false,
             };
-            axisByKey.set(key, axis);
             axes.push(axis);
         }
+        // an axis named by two series is one axis: the same dimension, scale and categories
+        if (
+            axis.dimension !== dimension ||
+            axis.scale !== scale ||
+            axis.categories !== column.categories
+        ) {
+            return undefined;
+        }
+        axisByKey.set(key, axis);
         return axis;
     };
 
@@ -132,18 +154,17 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                     });
                 }
             } else {
-                for (const [name, column] of [
-                    ["x", x],
-                    ["y", y],
-                ] as const) {
-                    if (column.type === "category") {
-                        issues.push({
-                            path: `${path}/${name}`,
-                            message: `a ${entry.kind} series takes numbers or dates, not strings`,
-                        });
-                    }
+                // a point on a category axis is in the middle of its category's band; a line or
+                // an area runs along x and measures on y, so its y is never a category
+                if (entry.kind !== "scatter" && y.type === "category") {
+                    issues.push({
+                        path: `${path}/y`,
+                        message: `a ${entry.kind} series measures numbers or dates on y, not strings`,
+                    });
                 }
-                if (entry.kind !== "scatter" && x.type !== "category") {
+                // (categories are numbered in order of first appearance: one that comes back
+                // after another is a descent)
+                if (entry.kind !== "scatter") {
                     const row = firstDescent(x.values);
                     if (row >= 0) {
                         issues.push({
@@ -168,8 +189,20 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                 });
                 return;
             }
-            const xAxis = axisFor("x", x, entry.x);
-            const yAxis = axisFor("y", y, entry.y);
+            const xAxis = axisFor("x", x, entry.x, entry.xAxisId);
+            const yAxis = axisFor("y", y, entry.y, entry.yAxisId);
+            for (const [name, axis] of [
+                ["xAxisId", xAxis],
+                ["yAxisId", yAxis],
+            ] as const) {
+                if (!axis) {
+                    issues.push({
+                        path: `${path}/${name}`,
+                        message: `names an axis ("${entry[name]}") of another dimension, scale or category field`,
+                    });
+                }
+            }
+            if (!xAxis || !yAxis) return;
             const value = horizontal ? xAxis : yAxis;
             value.measured = true;
             if (entry.kind === "scatter") xAxis.measured = true;

@@ -18,7 +18,7 @@ export const styles = {
     gridline:
         "[stroke-dasharray:var(--charts-grid-dash)] [stroke-width:var(--charts-grid-width)] [stroke:var(--charts-grid)]",
     series: (state: ChartSeriesState) => colorOf(state.seriesId),
-    line: "fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:var(--charts-line-width)]",
+    line: "stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:var(--charts-line-width)]",
     brush: "fill-palette-accent/10 stroke-palette-accent",
     tickMark:
         "[stroke-width:var(--charts-axis-width)] [stroke:var(--charts-axis)]",

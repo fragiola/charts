@@ -362,6 +362,130 @@ describe("inferChart: the edges of the data", () => {
     });
 });
 
+describe("inferChart: points on categories, and axes a series names", () => {
+    it("a line over strings: a band axis with the categories, and the line beside the bars on it", () => {
+        const document = inferChart(
+            {
+                series: [
+                    { kind: "bar", x: "city", y: "sales" },
+                    { kind: "line", x: "city", y: "returns" },
+                ],
+            },
+            cities,
+        );
+        expect(document.axes).toEqual([
+            {
+                id: "x",
+                dimension: "x",
+                scale: "band",
+                categories: ["Lisbon", "Porto", "Faro"],
+            },
+            {
+                id: "y",
+                dimension: "y",
+                scale: "linear",
+                nice: true,
+                extent: [0, 5],
+            },
+        ]);
+        expect(document.series.map((entry) => entry.kind)).toEqual([
+            "bar",
+            "line",
+        ]);
+        expect(validateChart(document)).toEqual([]);
+    });
+
+    it("an area and a scatter take a category x too; a scatter a category y", () => {
+        expect(
+            validateChartSpec(
+                {
+                    series: [
+                        { kind: "area", x: "city", y: "sales" },
+                        { kind: "scatter", x: "city", y: "returns" },
+                        { kind: "scatter", x: "sales", y: "city" },
+                    ],
+                },
+                cities,
+            ),
+        ).toEqual([]);
+    });
+
+    it("a line whose category comes back is not in the order of x", () => {
+        const table = createDataTable([
+            { city: "Lisbon", sales: 1 },
+            { city: "Porto", sales: 2 },
+            { city: "Lisbon", sales: 3 },
+        ]);
+        expect(
+            validateChartSpec(
+                { series: [{ kind: "line", x: "city", y: "sales" }] },
+                table,
+            ).map((issue) => issue.path),
+        ).toEqual(["/series/0/x"]);
+    });
+
+    it("a series that names its y axis gets a second value axis, with its own extent", () => {
+        const spec: ChartSpec = {
+            series: [
+                { kind: "bar", x: "city", y: "sales" },
+                { kind: "line", x: "city", y: "returns", yAxisId: "rate" },
+            ],
+            axes: { rate: { tickCount: 3 }, y: { nice: false } },
+        };
+        const document = inferChart(spec, cities);
+        expect(document.axes.map((axis) => axis.id)).toEqual([
+            "x",
+            "y",
+            "rate",
+        ]);
+        expect(document.axes[1]).toEqual({
+            id: "y",
+            dimension: "y",
+            scale: "linear",
+            nice: false,
+            extent: [0, 5],
+        });
+        expect(document.axes[2]).toEqual({
+            id: "rate",
+            dimension: "y",
+            scale: "linear",
+            nice: true,
+            tickCount: 3,
+            extent: [0, 2],
+        });
+        expect(document.series[1]).toMatchObject({
+            xAxisId: "x",
+            yAxisId: "rate",
+        });
+        // two series naming the same axis share it; an inferred id is never one a series named
+        const shared = inferChart(
+            {
+                series: [
+                    { kind: "line", x: "city", y: "sales", yAxisId: "y-2" },
+                    { kind: "line", x: "city", y: "returns", yAxisId: "y-2" },
+                    { kind: "line", x: "city", y: "sales", id: "again" },
+                ],
+            },
+            cities,
+        );
+        expect(shared.axes.map((axis) => axis.id)).toEqual(["x", "y-2", "y"]);
+    });
+
+    it("an axis named for another dimension or scale is an issue", () => {
+        expect(
+            validateChartSpec(
+                {
+                    series: [
+                        { kind: "bar", x: "city", y: "sales" },
+                        { kind: "line", x: "city", y: "returns", yAxisId: "x" },
+                    ],
+                },
+                cities,
+            ).map((issue) => issue.path),
+        ).toEqual(["/series/1/yAxisId"]);
+    });
+});
+
 describe("validateChartSpec", () => {
     const issuesOf = (spec: ChartSpec, table = cities) =>
         validateChartSpec(spec, table).map((issue) => issue.path);
@@ -372,8 +496,8 @@ describe("validateChartSpec", () => {
                 series: [
                     { kind: "bar", x: "city", y: "nothing" },
                     { kind: "bar", x: "sales", y: "returns" },
-                    { kind: "line", x: "city", y: "sales" },
-                    { kind: "scatter", x: "sales", y: "city" },
+                    { kind: "line", x: "sales", y: "city" },
+                    { kind: "area", x: "returns", y: "city" },
                     { kind: "pie" as "bar", x: "city", y: "sales" },
                     { kind: "bar", x: "city", y: "sales", id: "a" },
                     { kind: "bar", x: "city", y: "returns", id: "a" },
@@ -382,8 +506,10 @@ describe("validateChartSpec", () => {
         ).toEqual([
             "/series/0/y",
             "/series/1",
+            "/series/2/y",
             "/series/2/x",
             "/series/3/y",
+            "/series/3/x",
             "/series/4/kind",
             "/series/6/id",
         ]);

@@ -49,8 +49,28 @@ export function useSeriesView(series?: SeriesView): SeriesView {
     return view;
 }
 
+/**
+ * A series as drawn now, by id: the enclosing `Chart.Series` call's when it is that series (no
+ * subscription is read), else the view's; undefined for a hidden or unknown series. What gives a
+ * bar, a point, a marker or a tooltip its `data-series-index`.
+ */
+export function useSeriesOf(
+    seriesId: string | undefined,
+): SeriesView | undefined {
+    const context = React.useContext(SeriesContext);
+    return useEngineValue(["view"], (engine) =>
+        context && context.seriesId === seriesId
+            ? context
+            : seriesId === undefined
+              ? undefined
+              : engine
+                    .get("view")
+                    .series.find((entry) => entry.seriesId === seriesId),
+    );
+}
+
 /** `getSnapshot` for `useSyncExternalStore`: the last value while `equal` holds. */
-function useCachedRead<T>(
+export function useCachedRead<T>(
     read: () => T,
     equal: (a: T, b: T) => boolean,
 ): () => T {

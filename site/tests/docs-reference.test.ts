@@ -61,6 +61,7 @@ const ENTRIES: Record<string, Set<string>> = {
     "@fragiola/charts-react/canvas": entryNames("canvas.ts", "canvas.ts"),
     "@fragiola/charts-react/webgl": entryNames("webgl.ts", "webgl.ts"),
     "@fragiola/charts-react/worker": entryNames("worker.ts", "worker.ts"),
+    "@fragiola/charts-react/format": entryNames("format.ts", "format.ts"),
 };
 const REACT = new Set(
     Object.entries(ENTRIES)
@@ -202,7 +203,7 @@ describe("the examples", () => {
     const sources = [...pages.values()];
 
     it("links or embeds every example from a docs page", () => {
-        expect(ids.length).toBe(4);
+        expect(ids.length).toBe(14);
         for (const id of ids) {
             expect(
                 sources.some(

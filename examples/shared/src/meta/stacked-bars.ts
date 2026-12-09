@@ -1,18 +1,10 @@
 import type { ExampleMeta } from "../meta-types";
 
 export default {
-    title: "Stacked and grouped bars",
+    title: "Stacked bars",
     description:
-        "Three series on a band axis, stacked or side by side, with hover and selection styled from the bars' own state attributes.",
+        "The same three series piled in one stack per category: one field on each series, and the value axis reaches the totals.",
     category: "basics",
-    order: 2,
-    features: [
-        "Chart.Bars",
-        "Chart.Bar",
-        "band scale",
-        "barMode",
-        "data-hovered",
-        "data-selected",
-        "Chart.Legend",
-    ],
+    order: 4,
+    features: ["rows", "bar", "stack", "Chart.Legend"],
 } satisfies ExampleMeta;

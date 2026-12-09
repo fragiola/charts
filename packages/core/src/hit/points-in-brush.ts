@@ -20,7 +20,8 @@ export interface PointsInBrushOptions {
  * index order. A series counts when the brush has a range on one of its axes, and a point when
  * its value is inside every such range; a missing value is never inside. Values are the
  * series' own (a stacked series by its value, not by where its layer ends), and a point's
- * place on a band axis is its band's middle (`index + 0.5`).
+ * place on a band axis is its band's middle (a bar's: `index + 0.5`; a line's, an area's or a
+ * scatter's: its category's, `value + 0.5`).
  */
 export function pointsInBrush<T extends ChartTypes = ChartTypes>(
     state: ChartState<T>,
@@ -48,9 +49,15 @@ export function pointsInBrush<T extends ChartTypes = ChartTypes>(
         const from = narrow
             ? lowerBound(stored.x, xRange[0], stored.length)
             : 0;
+        // on a band axis a bar is in the band of its index, any other point in its value's
+        const byIndex = series.kind === "bar";
         for (let index = from; index < stored.length; index++) {
-            const x = xBand ? index + 0.5 : (stored.x[index] as number);
-            const y = yBand ? index + 0.5 : (stored.y[index] as number);
+            const x = !xBand
+                ? (stored.x[index] as number)
+                : (byIndex ? index : (stored.x[index] as number)) + 0.5;
+            const y = !yBand
+                ? (stored.y[index] as number)
+                : (byIndex ? index : (stored.y[index] as number)) + 0.5;
             if (xRange && !(x >= xRange[0] && x <= xRange[1])) {
                 if (narrow && x > xRange[1]) break;
                 continue;

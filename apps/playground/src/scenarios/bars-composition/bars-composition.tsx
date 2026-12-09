@@ -133,11 +133,17 @@ function BarChart(props: { mode: "grouped" | "stacked" }) {
                     </Chart.Series>
                     <Chart.Axis axisId="month">
                         <Chart.AxisLine className="stroke-muted" />
+                        <Chart.AxisTicks>{monthTick}</Chart.AxisTicks>
                     </Chart.Axis>
-                    <Chart.Axis axisId="month">{monthTick}</Chart.Axis>
-                    <Chart.Axis axisId="amount">{amountTick}</Chart.Axis>
+                    <Chart.Axis axisId="amount">
+                        <Chart.AxisTicks>{amountTick}</Chart.AxisTicks>
+                    </Chart.Axis>
                 </Chart.Plot>
-                <Chart.Tooltip className="flex translate-x-3 -translate-y-full flex-col rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md">
+                <Chart.Tooltip
+                    align="end"
+                    offset={12}
+                    className="flex flex-col rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md"
+                >
                     {tooltipContent}
                 </Chart.Tooltip>
                 <Chart.Legend className="absolute start-11 top-2 flex gap-1">

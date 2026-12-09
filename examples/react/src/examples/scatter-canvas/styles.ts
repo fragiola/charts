@@ -3,7 +3,6 @@
 // classes like any part's style. The theme already sets the chart-wide ones the painter reads
 // (`--charts-point-size`, `--charts-point-shape`, `--charts-unselected-opacity`); `canvas` below
 // gives each series its colour. Everything over the canvas is SVG and HTML, styled as usual.
-import type { ChartTooltipState } from "@fragiola/charts-react";
 
 const SERIES_COLOR: Record<string, string> = {
     north: "[color:var(--charts-series-1-color)]",
@@ -32,12 +31,8 @@ export const styles = {
         "fill-none stroke-palette-contrast [stroke-width:var(--charts-focus-width)]",
     focusIndicator:
         "fill-none stroke-palette-ring [stroke-width:var(--charts-focus-width)]",
-    tooltip: (state: ChartTooltipState) =>
-        `palette-raised flex -translate-y-1/2 flex-col gap-0.5 whitespace-nowrap border border-palette-line bg-palette-base text-xs text-palette-contrast [border-radius:var(--charts-tooltip-radius)] [box-shadow:var(--charts-tooltip-shadow)] [padding:var(--charts-tooltip-py)_var(--charts-tooltip-px)] ${
-            state.side === "left"
-                ? "-translate-x-[calc(100%+12px)]"
-                : "translate-x-3"
-        }`,
+    tooltip:
+        "palette-raised flex flex-col gap-0.5 whitespace-nowrap border border-palette-line bg-palette-base text-xs text-palette-contrast [border-radius:var(--charts-tooltip-radius)] [box-shadow:var(--charts-tooltip-shadow)] [padding:var(--charts-tooltip-py)_var(--charts-tooltip-px)]",
     tooltipSeries: (seriesId: string) => `font-medium ${colorOf(seriesId)}`,
     tooltipValue: "tabular-nums",
     legend: "absolute end-3 top-2 flex gap-1",

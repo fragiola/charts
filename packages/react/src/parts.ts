@@ -3,15 +3,20 @@ export { ChartArea as Area } from "./components/chart-area.tsx";
 export { ChartAxis as Axis } from "./components/chart-axis.tsx";
 export { ChartAxisLine as AxisLine } from "./components/chart-axis-line.tsx";
 export { ChartAxisTick as AxisTick } from "./components/chart-axis-tick.tsx";
+export { ChartAxisTickLabel as AxisTickLabel } from "./components/chart-axis-tick-label.tsx";
+export { ChartAxisTickMark as AxisTickMark } from "./components/chart-axis-tick-mark.tsx";
+export { ChartAxisTicks as AxisTicks } from "./components/chart-axis-ticks.tsx";
 export { ChartBar as Bar } from "./components/chart-bar.tsx";
 export { ChartBars as Bars } from "./components/chart-bars.tsx";
 export { ChartBrush as Brush } from "./components/chart-brush.tsx";
+export { ChartBrushHandle as BrushHandle } from "./components/chart-brush-handle.tsx";
 export {
     ChartCrosshair as Crosshair,
     ChartCrosshairLine as CrosshairLine,
     ChartCrosshairMarker as CrosshairMarker,
 } from "./components/chart-crosshair.tsx";
 export { ChartDataTable as DataTable } from "./components/chart-data-table.tsx";
+export { ChartEmpty as Empty } from "./components/chart-empty.tsx";
 export { ChartFocusIndicator as FocusIndicator } from "./components/chart-focus-indicator.tsx";
 export { ChartGridlines as Gridlines } from "./components/chart-gridlines.tsx";
 export { ChartGuide as Guide } from "./components/chart-guide.tsx";

@@ -70,7 +70,7 @@ const draw = (series: SeriesView) =>
     ) : series.kind === "scatter" ? (
         <Chart.Points>{drawPoint}</Chart.Points>
     ) : (
-        <Chart.Line className="fill-none stroke-current stroke-[1.5]" />
+        <Chart.Line className="stroke-current stroke-[1.5]" />
     );
 
 const legendItem = (series: SeriesDescriptor) => (
@@ -136,7 +136,7 @@ function Labels(props: { axisId: string }) {
     }, [model, props.axisId]);
     return (
         <Chart.Axis axisId={props.axisId} data-testid={`axis-${props.axisId}`}>
-            {tick}
+            <Chart.AxisTicks>{tick}</Chart.AxisTicks>
         </Chart.Axis>
     );
 }

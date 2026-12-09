@@ -1,52 +1,54 @@
-// How the basic line chart looks. Colours are Fragiola palette roles; the chart's own shapes
-// (stroke widths, dashes, radii, the label font) are the theme's `--charts-*` tokens, so the same
-// markup takes five different looks. Swap these for your own classes or CSS.
-import type {
-    ChartCrosshairState,
-    ChartSeriesState,
-    ChartTooltipState,
-} from "@fragiola/charts-react";
-
-/** A series' colour, by its place in the document: the marks draw in `currentColor`. */
-const SERIES_COLOR: Record<string, string> = {
-    solar: "[color:var(--charts-series-2-color)]",
-    wind: "[color:var(--charts-series-1-color)]",
-};
-const colorOf = (seriesId: string | undefined) =>
-    (seriesId && SERIES_COLOR[seriesId]) || "";
-
+// How the chart looks. The parts with no children render bare elements, so each part's class
+// styles what it holds by its `data-charts-part`; a series' colour is the theme's, by the
+// series' place (`data-series-index`). Colours are Fragiola palette roles and the theme's
+// `--charts-*` tokens, so the same markup takes five looks. Swap these for your own CSS.
 export const styles = {
     figure: "m-0 flex flex-col gap-3 p-4 [font-family:var(--charts-font)]",
     caption: "text-sm font-medium text-palette-contrast",
-    root: "palette-raised h-80 w-full select-none border border-palette-line bg-palette-base text-palette-contrast [border-radius:var(--charts-radius)]",
-    plot: "cursor-crosshair outline-none [border-radius:var(--charts-radius)] data-focus-visible:outline-solid data-focus-visible:outline-palette-ring data-focus-visible:[outline-width:var(--charts-focus-width)] data-focus-visible:-outline-offset-2 data-panning:cursor-grabbing",
+    root: [
+        "palette-raised relative w-full select-none border border-palette-line bg-palette-base text-palette-contrast [border-radius:var(--charts-radius)]",
+        "[&_[data-series-index='1']]:[--series:var(--charts-series-1-color)]",
+    ].join(" "),
+    plot: "outline-none [border-radius:var(--charts-radius)] data-focus-visible:outline-solid data-focus-visible:outline-palette-ring data-focus-visible:[outline-width:var(--charts-focus-width)] data-focus-visible:-outline-offset-2 cursor-crosshair",
     gridline:
         "[stroke-dasharray:var(--charts-grid-dash)] [stroke-width:var(--charts-grid-width)] [stroke:var(--charts-grid)]",
-    series: (state: ChartSeriesState) => colorOf(state.seriesId),
-    line: "fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:var(--charts-line-width)]",
-    axisLine:
-        "[stroke-width:var(--charts-axis-width)] [stroke:var(--charts-axis)]",
-    tickMark:
-        "[stroke-width:var(--charts-axis-width)] [stroke:var(--charts-axis)]",
-    tickLabel: "[fill:var(--charts-label)] [font-size:var(--charts-size)]",
-    crosshairLine:
-        "[stroke-dasharray:var(--charts-crosshair-dash)] [stroke-width:var(--charts-crosshair-width)] [stroke:var(--charts-crosshair)]",
-    crosshairMarker: (state: ChartCrosshairState) =>
-        `fill-palette-base stroke-current [r:var(--charts-point-radius)] [stroke-width:var(--charts-line-width)] ${colorOf(state.hover.target?.seriesId)}`,
+    series: [
+        "[&_[data-charts-part=line]]:[stroke:var(--series)]",
+        "[&_[data-charts-part=line]]:[stroke-width:var(--charts-line-width)]",
+        "[&_[data-charts-part=line]]:[stroke-linecap:round]",
+        "[&_[data-charts-part=line]]:[stroke-linejoin:round]",
+    ].join(" "),
+    axis: [
+        "[&_[data-charts-part=axis-line]]:[stroke:var(--charts-axis)]",
+        "[&_[data-charts-part=axis-line]]:[stroke-width:var(--charts-axis-width)]",
+        "[&_[data-charts-part=axis-tick-mark]]:[stroke:var(--charts-axis)]",
+        "[&_[data-charts-part=axis-tick-mark]]:[stroke-width:var(--charts-axis-width)]",
+        "[&_[data-charts-part=axis-tick-label]]:[fill:var(--charts-label)]",
+        "[&_[data-charts-part=axis-tick-label]]:[font-size:var(--charts-size)]",
+    ].join(" "),
+    crosshair: [
+        "[&_[data-charts-part=crosshair-line]]:[stroke:var(--charts-crosshair)]",
+        "[&_[data-charts-part=crosshair-line]]:[stroke-width:var(--charts-crosshair-width)]",
+        "[&_[data-charts-part=crosshair-line]]:[stroke-dasharray:var(--charts-crosshair-dash)]",
+        "[&_[data-charts-part=crosshair-marker]]:fill-palette-base",
+        "[&_[data-charts-part=crosshair-marker]]:[stroke:var(--series)]",
+        "[&_[data-charts-part=crosshair-marker]]:[stroke-width:var(--charts-line-width)]",
+        "[&_[data-charts-part=crosshair-marker]]:[r:var(--charts-point-radius)]",
+    ].join(" "),
     focusIndicator:
         "fill-none stroke-palette-ring [stroke-width:var(--charts-focus-width)]",
-    tooltip: (state: ChartTooltipState) =>
-        `palette-raised flex -translate-y-1/2 flex-col gap-0.5 whitespace-nowrap border border-palette-line bg-palette-base text-xs text-palette-contrast [border-radius:var(--charts-tooltip-radius)] [box-shadow:var(--charts-tooltip-shadow)] [padding:var(--charts-tooltip-py)_var(--charts-tooltip-px)] ${
-            state.side === "left"
-                ? "-translate-x-[calc(100%+12px)]"
-                : "translate-x-3"
-        }`,
-    tooltipSeries: (seriesId: string) => `font-medium ${colorOf(seriesId)}`,
-    tooltipDay: "text-palette-accent/85",
-    tooltipValue: "tabular-nums",
-    legend: "absolute end-3 top-2 flex gap-1",
-    legendItem:
-        "flex cursor-pointer items-center gap-1.5 px-2 py-0.5 text-xs text-palette-contrast transition-colors hover:bg-palette-soft focus-visible:outline-2 focus-visible:outline-palette-ring data-hidden:text-palette-accent/85 data-hidden:line-through [border-radius:var(--charts-legend-radius)] [transition-duration:var(--charts-motion)]",
-    swatch: (seriesId: string) =>
-        `size-2.5 bg-current [border-radius:var(--charts-swatch-radius)] ${colorOf(seriesId)}`,
+    tooltip: [
+        "palette-raised flex min-w-28 flex-col gap-0.5 whitespace-nowrap border border-palette-line bg-palette-base text-xs text-palette-contrast [border-radius:var(--charts-tooltip-radius)] [box-shadow:var(--charts-tooltip-shadow)] [padding:var(--charts-tooltip-py)_var(--charts-tooltip-px)]",
+        "[&_[data-charts-part=tooltip-title]]:text-palette-accent/85",
+        "[&_[data-charts-part=tooltip-item]]:flex",
+        "[&_[data-charts-part=tooltip-item]]:items-center",
+        "[&_[data-charts-part=tooltip-item]]:gap-1.5",
+        "[&_[data-charts-part=tooltip-marker]]:size-2",
+        "[&_[data-charts-part=tooltip-marker]]:[background:var(--series)]",
+        "[&_[data-charts-part=tooltip-marker]]:[border-radius:var(--charts-swatch-radius)]",
+        "[&_[data-charts-part=tooltip-value]]:ms-auto",
+        "[&_[data-charts-part=tooltip-value]]:ps-3",
+        "[&_[data-charts-part=tooltip-value]]:font-medium",
+        "[&_[data-charts-part=tooltip-value]]:tabular-nums",
+    ].join(" "),
 };

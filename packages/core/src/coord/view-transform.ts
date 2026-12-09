@@ -140,6 +140,33 @@ export function scaleTransform(
     });
 }
 
+/**
+ * A scale's map as the transform dimension of points (a line's, an area's, a scatter's): the
+ * scale's own, and on a band axis the middle of each band (`pointScale`), where a bar's
+ * dimension starts at the band's edge.
+ */
+export function pointAxisTransform(
+    scale: LinearScale | TimeScale | LogScale | BandScale,
+): AxisTransform {
+    if (scale.kind !== "band") return scaleAxisTransform(scale);
+    return straightAxis(
+        scale.position(1) - scale.position(0),
+        0,
+        scale.position(0) + scale.bandwidth / 2,
+    );
+}
+
+/** The transform of a point series' two scales. */
+export function pointTransform(
+    x: LinearScale | TimeScale | LogScale | BandScale,
+    y: LinearScale | TimeScale | LogScale | BandScale,
+): ViewTransform {
+    return Object.freeze({
+        x: pointAxisTransform(x),
+        y: pointAxisTransform(y),
+    });
+}
+
 /** Whether both dimensions are straight (a painter can fold the transform into one matrix). */
 export function isStraight(transform: ViewTransform): boolean {
     return transform.x.straight && transform.y.straight;

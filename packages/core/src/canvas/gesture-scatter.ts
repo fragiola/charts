@@ -32,6 +32,7 @@ import {
     type ScatterIndex,
     sampleLevelOf,
 } from "../hit/create-scatter-index.ts";
+import { pointScale } from "../scale/point-scale.ts";
 import {
     type BlendLook,
     blendCounts,
@@ -264,7 +265,7 @@ function addGroups(
  * The step of a view: its points in the plan's region, all of them within `budget` points, or the
  * sample of the least level that is. `previous` (the last step's level) is kept while its sample
  * is still more than a quarter of the budget, so a pan does not flicker between two levels.
- * Undefined when a series' axis is a band or an index is not ready.
+ * Undefined when a series' axis is not in the view or an index is not ready.
  */
 export function scatterStep(
     view: ChartView,
@@ -282,9 +283,8 @@ export function scatterStep(
     for (const series of view.series) {
         const x = view.axisBy[series.xAxisId]?.scale;
         const y = view.axisBy[series.yAxisId]?.scale;
-        if (!x || !y || x.kind === "band" || y.kind === "band")
-            return undefined;
-        axes.push({ x, y });
+        if (!x || !y) return undefined;
+        axes.push({ x: pointScale(x), y: pointScale(y) });
     }
     if (axes.length !== plan.series.length) return undefined;
     // the region in CSS pixels, with a point's side of margin (a square overhanging the edge)

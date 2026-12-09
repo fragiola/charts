@@ -33,7 +33,7 @@ async function shapes(page: Page) {
 }
 
 async function look(page: Page, theme: ThemeName) {
-    await openExample(page, "basic-line", { theme });
+    await openExample(page, "composed-line", { theme });
     return shapes(page);
 }
 
@@ -41,7 +41,7 @@ for (const theme of THEMES) {
     test(`${theme.name} loads, and its scheme reaches the page`, async ({
         page,
     }) => {
-        await openExample(page, "basic-line", { theme: theme.name });
+        await openExample(page, "composed-line", { theme: theme.name });
         await expect(page.locator("html")).toHaveAttribute(
             "data-theme",
             theme.scheme,
@@ -56,7 +56,7 @@ test("light and dark paint different charts with the same shapes", async ({
     page,
 }) => {
     const paint = async (theme: "light" | "dark") => {
-        await openExample(page, "basic-line", { theme });
+        await openExample(page, "composed-line", { theme });
         return {
             frame: await styleOf(part(page, "root").first(), "backgroundColor"),
             series: await styleOf(part(page, "line").first(), "stroke"),

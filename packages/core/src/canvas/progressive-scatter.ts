@@ -29,6 +29,7 @@ import {
 } from "../density/density-pyramid.ts";
 import type { ChartView } from "../engine/engine-types.ts";
 import { type IdleHost, runWhenIdle } from "../engine/run-when-idle.ts";
+import { pointScale } from "../scale/point-scale.ts";
 import { axisLine } from "./axis-line.ts";
 import {
     circleMask,
@@ -205,21 +206,13 @@ export function startProgressiveFrame(
     reusePixels?: Uint8ClampedArray,
 ): ProgressiveFrame | undefined {
     // the series' axes (the plan holds the view's series, in order)
-    const axes = view.series.map((series) => ({
-        x: view.axisBy[series.xAxisId]?.scale,
-        y: view.axisBy[series.yAxisId]?.scale,
-    }));
-    if (
-        axes.some(
-            (axis) =>
-                !axis.x ||
-                !axis.y ||
-                axis.x.kind === "band" ||
-                axis.y.kind === "band",
-        )
-    ) {
-        return undefined;
-    }
+    // (a point on a band axis is in the middle of its band)
+    const axes = view.series.map((series) => {
+        const x = view.axisBy[series.xAxisId]?.scale;
+        const y = view.axisBy[series.yAxisId]?.scale;
+        return x && y ? { x: pointScale(x), y: pointScale(y) } : undefined;
+    });
+    if (axes.includes(undefined)) return undefined;
     const { blend } = plan;
     const targetOf = (index: number, grid?: DensityGrid) =>
         createDensityAccumulator(

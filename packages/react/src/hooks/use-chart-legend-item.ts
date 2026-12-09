@@ -1,12 +1,23 @@
-import type { ChartTypes } from "@fragiola/charts";
+import {
+    type ChartTypes,
+    type SeriesKind,
+    stackNameOf,
+} from "@fragiola/charts";
 import { dataAttributes } from "../utils/use-render.ts";
 import { useChartContext, useModelValue } from "./internal.ts";
 
-/** A legend item's state: the series and whether it is hidden. */
+/** A legend item's state: the series, what it draws and whether it is hidden. */
 export interface ChartLegendItemState<T extends ChartTypes = ChartTypes> {
     readonly seriesId: T["seriesId"];
     /** its place among the document's series, from 1 (`data-series-index`); 0: no such series */
     readonly seriesIndex: number;
+    /** what the series draws (`data-kind`): the app picks its swatch from it */
+    readonly kind: SeriesKind | undefined;
+    /**
+     * the stack the series piles in (`data-stack`): its own `stack`, or a band axis'
+     * `barMode: "stacked"` pile; undefined when it is not stacked
+     */
+    readonly stack: string | undefined;
     readonly hidden: boolean;
 }
 
@@ -29,13 +40,22 @@ export function useChartLegendItem<T extends ChartTypes = ChartTypes>(
     const seriesIndex = useModelValue(
         (state) => state.series.findIndex((entry) => entry.id === seriesId) + 1,
     );
+    const kind = useModelValue(
+        (state) => state.series.find((entry) => entry.id === seriesId)?.kind,
+    );
+    const stack = useModelValue((state) => {
+        const series = state.series.find((entry) => entry.id === seriesId);
+        return series ? stackNameOf(series, state.axes) : undefined;
+    });
     return {
-        state: { seriesId, seriesIndex, hidden },
+        state: { seriesId, seriesIndex, kind, stack, hidden },
         props: {
             ...dataAttributes({
                 "charts-part": "legend-item",
                 "series-id": seriesId,
                 "series-index": seriesIndex,
+                kind,
+                stack,
                 hidden,
             }),
             "aria-pressed": !hidden,

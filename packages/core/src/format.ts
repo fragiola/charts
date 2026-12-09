@@ -8,6 +8,10 @@ export {
     type AxisTickOptions,
     formatAxisTicks,
 } from "./format/format-axis-ticks.ts";
+export {
+    type AxisValueOptions,
+    formatAxisValue,
+} from "./format/format-axis-value.ts";
 export { type DateFormatOptions, formatDate } from "./format/format-date.ts";
 export {
     formatNumber,

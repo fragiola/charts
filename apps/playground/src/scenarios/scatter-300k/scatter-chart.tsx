@@ -250,8 +250,12 @@ export function ScatterChart(props: {
                     className="cursor-crosshair outline-none data-focus-visible:outline-2 data-focus-visible:outline-ring data-panning:cursor-grabbing"
                 >
                     <Chart.Brush className="fill-accent/10 stroke-accent" />
-                    <Chart.Axis axisId="x">{xTick}</Chart.Axis>
-                    <Chart.Axis axisId="y">{yTick}</Chart.Axis>
+                    <Chart.Axis axisId="x">
+                        <Chart.AxisTicks>{xTick}</Chart.AxisTicks>
+                    </Chart.Axis>
+                    <Chart.Axis axisId="y">
+                        <Chart.AxisTicks>{yTick}</Chart.AxisTicks>
+                    </Chart.Axis>
                     <Chart.SelectedPoints>{selectedPoint}</Chart.SelectedPoints>
                     {paintedCrosshair ? null : (
                         <Chart.Crosshair>
@@ -274,13 +278,8 @@ export function ScatterChart(props: {
                 ) : null}
                 <Chart.Tooltip
                     data-testid="tooltip"
-                    className={(state) =>
-                        `flex min-w-28 flex-col gap-0.5 rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md ${
-                            state.side === "left"
-                                ? "-translate-x-[calc(100%+12px)]"
-                                : "translate-x-3"
-                        } -translate-y-1/2`
-                    }
+                    offset={12}
+                    className="flex min-w-28 flex-col gap-0.5 rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md"
                 >
                     {tooltipContent}
                 </Chart.Tooltip>

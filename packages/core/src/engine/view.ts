@@ -5,6 +5,7 @@
 // only the series drawn on it.
 import {
     identityTransform,
+    pointTransform,
     sameTransform,
     scaleTransform,
     type ViewTransform,
@@ -438,15 +439,9 @@ function buildSeries(
         });
         return Object.freeze(view) as SeriesView;
     };
-    if (
-        !stored ||
-        descriptor.kind === "bar" ||
-        xAxis.scale.kind === "band" ||
-        yAxis.scale.kind === "band"
-    ) {
+    if (!stored || descriptor.kind === "bar") {
         return flat();
     }
-    const xScale = xAxis.scale;
     const yScale = yAxis.scale;
     const stacked =
         stack && descriptor.kind !== "scatter"
@@ -461,7 +456,8 @@ function buildSeries(
             ...(lower ? { base: lower.y } : {}),
         }),
     );
-    const transform: ViewTransform = scaleTransform(xScale, yScale);
+    // a point on a band axis is in the middle of its band (its value is the category's index)
+    const transform: ViewTransform = pointTransform(xAxis.scale, yScale);
     if (descriptor.kind === "scatter") {
         // projected on first read: a renderer that previews a zoom by transforming its last frame,
         // and the hover (which queries the data through the scales), never pay for it
@@ -513,8 +509,10 @@ function buildSeries(
         | undefined;
     const build = () => {
         const [from, to] = xAxis.domain;
+        // a band axis' domain is in band places: the point of value `i` is inside place `i`
+        const lead = xAxis.scale.kind === "band" ? 1 : 0;
         const sampling = {
-            from: Math.min(from, to),
+            from: Math.min(from, to) - lead,
             to: Math.max(from, to),
             buckets: Math.max(1, Math.round(plot.width)),
             // the segment entering the plot from a point outside it: one point past each edge,
@@ -568,9 +566,15 @@ function buildSeries(
                 areaBase = { points: edge, length: edgeLength };
             } else {
                 const [d0, d1] = yAxis.domain;
-                areaBase = yScale.map(
-                    Math.min(Math.max(0, Math.min(d0, d1)), Math.max(d0, d1)),
-                );
+                areaBase =
+                    yScale.kind === "band"
+                        ? plot.y + plot.height
+                        : yScale.map(
+                              Math.min(
+                                  Math.max(0, Math.min(d0, d1)),
+                                  Math.max(d0, d1),
+                              ),
+                          );
             }
             path = areaPath(points, sampled.length, areaBase, trace);
         }

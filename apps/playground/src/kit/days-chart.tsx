@@ -26,9 +26,7 @@ const COLORS: Record<string, string> = {
 const INSETS = { top: 36, bottom: 28, start: 48, end: 16 };
 
 const seriesColor = (state: { seriesId: string }) => COLORS[state.seriesId];
-const drawLine = () => (
-    <Chart.Line className="fill-none stroke-current stroke-[1.5]" />
-);
+const drawLine = () => <Chart.Line className="stroke-current stroke-[1.5]" />;
 const timeTick = (tick: Tick, axis: ChartAxisState) => (
     <Chart.AxisTick tick={tick}>
         <line y2={5} className="stroke-line" />
@@ -104,8 +102,12 @@ export function DaysChart(props: {
                     {drawLine}
                 </Chart.Series>
                 <Chart.Brush className="fill-accent/10 stroke-accent" />
-                <Chart.Axis axisId="time">{timeTick}</Chart.Axis>
-                <Chart.Axis axisId="value">{valueTick}</Chart.Axis>
+                <Chart.Axis axisId="time">
+                    <Chart.AxisTicks>{timeTick}</Chart.AxisTicks>
+                </Chart.Axis>
+                <Chart.Axis axisId="value">
+                    <Chart.AxisTicks>{valueTick}</Chart.AxisTicks>
+                </Chart.Axis>
                 <Chart.SelectedPoints>{selectedPoint}</Chart.SelectedPoints>
                 <Chart.Crosshair>
                     <Chart.CrosshairLine className="stroke-muted [stroke-dasharray:3_3]" />
@@ -118,13 +120,8 @@ export function DaysChart(props: {
             </Chart.Plot>
             <Chart.Tooltip
                 data-testid="tooltip"
-                className={(state) =>
-                    `flex min-w-28 flex-col gap-0.5 rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md ${
-                        state.side === "left"
-                            ? "-translate-x-[calc(100%+12px)]"
-                            : "translate-x-3"
-                    } -translate-y-1/2`
-                }
+                offset={12}
+                className="flex min-w-28 flex-col gap-0.5 rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md"
             >
                 {tooltipContent}
             </Chart.Tooltip>

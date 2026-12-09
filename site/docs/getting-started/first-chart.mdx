@@ -7,7 +7,7 @@ A chart is a **document** that says which axes and series there are, a **data st
 their values, and the **parts** you compose inside `Chart.Root`. The package draws nothing you did
 not write: each part is an unstyled element, and every label is yours.
 
-<Example id="basic-line" />
+<Example id="composed-line" />
 
 ## The document
 
@@ -101,9 +101,9 @@ export function OutputChart() {
 }
 ```
 
-`document` and `data` are read when the root mounts. Keep them outside the component, or in state,
-so that a render does not create new ones; to show another document, remount the root with a
-`key`.
+Keep `document` and `data` outside the component, or in state, so that a render does not create
+new ones. The root follows both: another data store, or a document with other content, starts a
+new chart (its viewport and selection reset). A new object with the same content changes nothing.
 
 The plot is the chart's one tab stop, with `role="group"`. Its accessible name is yours: give it
 an `aria-label`, and an `aria-roledescription` in your language.
@@ -111,7 +111,13 @@ an `aria-label`, and an `aria-roledescription` in your language.
 ## A line per series
 
 `Chart.Series` calls its child once per visible series, inside a `g` that carries
-`data-series-id`. `Chart.Line` renders that series' `path`, with no fill and no stroke of its own.
+`data-series-id` and `data-series-index` (the series' place in the document: style by either).
+`Chart.Line` renders that series' `path`. It is never filled (`fill="none"`, an attribute your
+CSS can override) and has no stroke of its own.
+
+Every part that repeats takes a function as its child. **Define those functions outside the
+component**, as `drawLine` is below: a stable function lets a part skip the series and the ticks
+that did not change.
 
 ```tsx title="output-chart.tsx"
 const drawLine = () => <Chart.Line className="line" />;
@@ -123,7 +129,6 @@ const drawLine = () => <Chart.Line className="line" />;
 
 ```css title="chart.css"
 .line {
-    fill: none;
     stroke: currentColor;
     stroke-width: 1.5;
 }
@@ -135,16 +140,14 @@ const drawLine = () => <Chart.Line className="line" />;
 }
 ```
 
-Define the functions you pass as children outside the component, as `drawLine` is: a stable
-function lets a part skip the series and ticks that did not change.
-
 With this much, the chart already zooms on the wheel, pans on a drag and resets on a double click.
 
 ## Axes and gridlines
 
-`Chart.Axis` calls its child once per tick; `Chart.AxisTick` moves a `g` to the tick, on the
-axis' edge of the plot, and you draw the mark and the text from `0, 0`. The tick gives a number:
-the label is yours, formatted with `Intl`.
+`Chart.Axis` is one axis: its line (`Chart.AxisLine`) and its ticks (`Chart.AxisTicks`) go inside
+it. `Chart.AxisTicks` calls its child once per tick; `Chart.AxisTick` moves a `g` to the tick, on
+the axis' edge of the plot, `Chart.AxisTickMark` draws its mark and `Chart.AxisTickLabel` places
+its text beside the edge. The tick gives a number: the label is yours, formatted with `Intl`.
 
 ```tsx title="output-chart.tsx"
 import { Chart, type ChartAxisState, type Tick } from "@fragiola/charts-react";
@@ -160,25 +163,42 @@ const number = new Intl.NumberFormat("en");
 // a time axis says which interval its ticks are on: pick the format from it
 const dayTick = (tick: Tick, axis: ChartAxisState) => (
     <Chart.AxisTick tick={tick}>
-        <text y={20} textAnchor="middle" className="tick">
+        <Chart.AxisTickMark className="tick-mark" />
+        <Chart.AxisTickLabel className="tick">
             {(axis.interval?.unit === "month" ? month : dayOfMonth).format(
                 tick.value,
             )}
-        </text>
+        </Chart.AxisTickLabel>
     </Chart.AxisTick>
 );
 
 const outputTick = (tick: Tick) => (
     <Chart.AxisTick tick={tick}>
-        <text x={-8} dy="0.32em" textAnchor="end" className="tick">
+        <Chart.AxisTickLabel className="tick">
             {number.format(tick.value)}
-        </text>
+        </Chart.AxisTickLabel>
     </Chart.AxisTick>
 );
 
 <Chart.Gridlines axisId="output" lineClassName="gridline" />
-<Chart.Axis axisId="day">{dayTick}</Chart.Axis>
-<Chart.Axis axisId="output">{outputTick}</Chart.Axis>
+<Chart.Axis axisId="day">
+    <Chart.AxisLine className="axis-line" />
+    <Chart.AxisTicks>{dayTick}</Chart.AxisTicks>
+</Chart.Axis>
+<Chart.Axis axisId="output">
+    <Chart.AxisTicks>{outputTick}</Chart.AxisTicks>
+</Chart.Axis>
+```
+
+When the default labels are enough, `ChartAxisTickLabels` of the `/format` entry is
+`Chart.AxisTicks` with every value already formatted by `Intl`, in the locale you give:
+
+```tsx title="output-chart.tsx"
+import { ChartAxisTickLabels } from "@fragiola/charts-react/format";
+
+<Chart.Axis axisId="output">
+    <ChartAxisTickLabels locale="en" />
+</Chart.Axis>
 ```
 
 An x axis is drawn on the bottom edge and a y axis on the start edge, unless you give `edge`. The
@@ -211,11 +231,16 @@ const tooltipContent = (target: HoverTarget) => (
 </Chart.Crosshair>
 
 // inside Chart.Root, after Chart.Plot
-<Chart.Tooltip className="tooltip">{tooltipContent}</Chart.Tooltip>
+<Chart.Tooltip offset={12} className="tooltip">
+    {tooltipContent}
+</Chart.Tooltip>
 ```
 
-The tooltip's top-left corner sits on the point; offset it with your own CSS (`translate`), and use
-its `data-side` attribute (`left` or `right`) to keep it inside the plot.
+The tooltip is placed beside the point and kept inside the plot: `side` (`"right"` by default),
+`align` and `offset` (pixels between the point and the tooltip) say where, and it flips to the
+other side when it does not fit. Its `data-side` attribute says the side it ended on. No CSS
+`translate` is needed. With `scope="axis"` on both parts, the crosshair marks and the tooltip
+lists every series' point at the pointer's x, not only the nearest one.
 
 ## A legend
 
@@ -268,22 +293,75 @@ The parts above, in the order they stack:
         <Chart.Series itemClassName={(state) => `series-${state.seriesId}`}>
             {drawLine}
         </Chart.Series>
-        <Chart.Axis axisId="day">{dayTick}</Chart.Axis>
-        <Chart.Axis axisId="output">{outputTick}</Chart.Axis>
+        <Chart.Axis axisId="day">
+            <Chart.AxisLine className="axis-line" />
+            <Chart.AxisTicks>{dayTick}</Chart.AxisTicks>
+        </Chart.Axis>
+        <Chart.Axis axisId="output">
+            <Chart.AxisTicks>{outputTick}</Chart.AxisTicks>
+        </Chart.Axis>
         <Chart.Crosshair>
             <Chart.CrosshairLine className="crosshair" />
             <Chart.CrosshairMarker className="marker" />
         </Chart.Crosshair>
         <Chart.FocusIndicator r={6} className="focus" />
     </Chart.Plot>
-    <Chart.Tooltip className="tooltip">{tooltipContent}</Chart.Tooltip>
+    <Chart.Tooltip offset={12} className="tooltip">
+        {tooltipContent}
+    </Chart.Tooltip>
     <Chart.Legend role="group" aria-label="Series" className="legend">
         {legendItem}
     </Chart.Legend>
 </Chart.Root>
 ```
 
+## The same chart in a few lines
+
+When the data is an array of objects, the root builds the document for you. Give it `rows` and one
+entry per series: the scales, the axes (`"x"` and `"y"`), the domains and the ticks are inferred,
+and each part with no children draws its default structure. The words stay yours: `format` is an
+`Intl` formatter from `@fragiola/charts-react/format`, and the look is your CSS.
+
+<Example id="basic-line" />
+
+```tsx title="chart.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+const format = chartFormat({ locale: "en" });
+
+<Chart.Root rows={sales} series={series} format={format} aspect={2}>
+    <Chart.Plot aria-label="Revenue per month in 2025" aria-roledescription="line chart">
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Crosshair />
+        <Chart.FocusIndicator r={6} />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+Both paths are the same parts and end in the same document: give a part children when you want to
+replace what it draws.
+
 <Cards>
-<Card title="Stacked and grouped bars" href="/examples/stacked-bars" description="Three series on a band axis, with hover and selection styled from the bars' state." />
+<Card title="Lines over time" href="/examples/time-lines" description="Two series from rows with a Date field, a legend and a tooltip for every series at the pointer's day." />
+<Card title="Grouped bars" href="/examples/grouped-bars" description="Three bar series side by side in each category." />
+<Card title="Stacked bars" href="/examples/stacked-bars" description="The same series piled in one stack per category." />
+<Card title="Horizontal bars" href="/examples/horizontal-bars" description="The category field on y, the bars along x." />
+<Card title="Area" href="/examples/area" description="An area filled down to zero, smoothed with a monotone curve." />
+<Card title="Stacked area" href="/examples/stacked-area" description="Three areas piled over a time axis." />
+<Card title="Scatter" href="/examples/scatter" description="A point per row from two number fields." />
+<Card title="Bars and a line on two axes" href="/examples/mixed-axes" description="Two series sharing the categories, each on its own value axis." />
+<Card title="Empty state" href="/examples/empty-state" description="Rows that come and go under one root, with the app's message when there are none." />
+</Cards>
+
+## More examples
+
+<Cards>
+<Card title="Bars with a mode switch and selection" href="/examples/selectable-bars" description="Three series on a band axis, with hover and selection styled from the bars' state." />
 <Card title="Scatter on a canvas" href="/examples/scatter-canvas" description="Twenty thousand points painted on a canvas, under an SVG layer for the axes and the keyboard." />
 </Cards>

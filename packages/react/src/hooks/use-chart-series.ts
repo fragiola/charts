@@ -1,4 +1,10 @@
-import type { ChartTypes, SeriesView } from "@fragiola/charts";
+import type {
+    BarOrientation,
+    ChartTypes,
+    Curve,
+    SeriesView,
+} from "@fragiola/charts";
+import * as React from "react";
 import { dataAttributes } from "../utils/use-render.ts";
 import { useModelValue, useSeriesView } from "./internal.ts";
 
@@ -9,6 +15,12 @@ export interface ChartSeriesState<T extends ChartTypes = ChartTypes> {
     /** its place among the document's series, from 1 (`data-series-index`) */
     readonly seriesIndex: number;
     readonly kind: SeriesView["kind"];
+    /** how its line joins its points (`data-curve`) */
+    readonly curve: Curve;
+    /** it piles in a stack (`data-stacked`) */
+    readonly stacked: boolean;
+    /** which way its bars grow (`data-orientation` on a bar series) */
+    readonly orientation: BarOrientation;
     /** a point of this series is selected */
     readonly selected: boolean;
 }
@@ -20,23 +32,35 @@ export function useChartSeries<T extends ChartTypes = ChartTypes>(
     state: ChartSeriesState<T>;
     props: Record<string, string>;
 } {
-    const view = useSeriesView(series) as SeriesView<T>;
+    const view = useSeriesView(
+        series as SeriesView | undefined,
+    ) as SeriesView<T>;
     const selected = useModelValue((state) =>
         state.selection.some((point) => point.seriesId === view.seriesId),
     );
-    return {
-        state: {
-            series: view,
-            seriesId: view.seriesId,
-            seriesIndex: view.index,
-            kind: view.kind,
-            selected,
-        },
-        props: dataAttributes({
-            "series-id": view.seriesId,
-            "series-index": view.index,
-            kind: view.kind,
-            selected,
-        }),
-    };
+    return React.useMemo(() => {
+        const stacked = view.stack !== undefined;
+        const bar = view.kind === "bar";
+        return {
+            state: {
+                series: view,
+                seriesId: view.seriesId,
+                seriesIndex: view.index,
+                kind: view.kind,
+                curve: view.curve,
+                stacked,
+                orientation: view.orientation,
+                selected,
+            },
+            props: dataAttributes({
+                "series-id": view.seriesId,
+                "series-index": view.index,
+                kind: view.kind,
+                curve: bar || view.kind === "scatter" ? undefined : view.curve,
+                orientation: bar ? view.orientation : undefined,
+                stacked,
+                selected,
+            }),
+        };
+    }, [view, selected]);
 }

@@ -65,8 +65,10 @@ function CrosshairChart(props: {
     painterRef?: React.Ref<CrosshairPainter | null>;
     paint?: React.ComponentProps<typeof ChartCrosshairCanvas>["paint"];
 }) {
+    // one data store for the chart's life: another one would be another chart
+    const [data] = React.useState(createData);
     return (
-        <Chart.Root document={LINES} data={createData()} host={fakeHost()}>
+        <Chart.Root document={LINES} data={data} host={fakeHost()}>
             <Chart.Plot />
             <Counted
                 host={canvasHost({ "--charts-crosshair-color": "red" })}

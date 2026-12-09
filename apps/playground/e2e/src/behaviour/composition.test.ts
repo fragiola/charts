@@ -83,4 +83,48 @@ test.describe("custom-render", () => {
             [],
         );
     });
+    test("the tooltip sits beside the point and flips to stay in the plot, with no CSS translate", async ({
+        page,
+    }) => {
+        await page.goto(`${PLAYGROUND}/custom-render`);
+        const root = page.getByTestId("chart");
+        const box = await root
+            .locator('[data-charts-part="plot"]')
+            .boundingBox();
+        if (!box) throw new Error("no plot box");
+        const tooltip = root.locator('[data-charts-part="tooltip"]');
+        const marker = root.locator('[data-charts-part="crosshair-marker"]');
+        const centre = async (locator: typeof marker) => {
+            const rect = await locator.boundingBox();
+            if (!rect) throw new Error("no box");
+            return {
+                ...rect,
+                cx: rect.x + rect.width / 2,
+                cy: rect.y + rect.height / 2,
+            };
+        };
+
+        // in the middle there is room on the right: 16 pixels from the point, centred on it
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(tooltip).toHaveAttribute("data-side", "right");
+        const point = await centre(marker);
+        const placed = await centre(tooltip);
+        expect(Math.abs(placed.x - point.cx - 16)).toBeLessThanOrEqual(1);
+        expect(Math.abs(placed.cy - point.cy)).toBeLessThanOrEqual(1);
+        expect(
+            await tooltip.evaluate((node) => getComputedStyle(node).translate),
+        ).toBe("none");
+
+        // at the right edge it flips, and stays inside the plot
+        await page.mouse.move(box.x + box.width - 24, box.y + box.height / 2);
+        await expect(tooltip).toHaveAttribute("data-side", "left");
+        const edge = await centre(marker);
+        const flipped = await centre(tooltip);
+        expect(
+            Math.abs(edge.cx - (flipped.x + flipped.width) - 16),
+        ).toBeLessThanOrEqual(1);
+        expect(flipped.x + flipped.width).toBeLessThanOrEqual(
+            box.x + box.width,
+        );
+    });
 });

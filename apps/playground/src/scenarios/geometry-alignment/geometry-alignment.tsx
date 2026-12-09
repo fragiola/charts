@@ -2,7 +2,7 @@
 // over it (blues), so the e2e alignment test can show either layer alone and compare where their
 // ink falls, pixel by pixel, at rest and zoomed. One case per page (`?case=`), every v1 mark:
 // straight lines (with a gap), every curve and `connectGaps`, a time axis zoomed to seconds, a
-// log axis, stacked areas (with a gap), 100 %
+// log axis, lines, an area and points over categories (a band axis), stacked areas (with a gap), 100 %
 // areas on a monotone curve, bars grouped, stacked with negatives, 100 %, and horizontal grouped
 // and stacked, and scatter points square and round. In the stacked cases the middle series is
 // drawn nearly white in both layers, so both of its edges count in the comparison.
@@ -315,7 +315,55 @@ function logLines(): Case {
     };
 }
 
+/**
+ * Lines, an area or scatter points over categories: each point is in the middle of its
+ * category's band, with a gap in the second series; `withBars` puts a bar series under them on
+ * the same band axis.
+ */
+function bandPoints(
+    title: string,
+    kinds: readonly ("line" | "area" | "scatter" | "bar")[],
+): Case {
+    const categories = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"];
+    const data = createChartData();
+    const places = indices(categories.length);
+    kinds.forEach((_, index) => {
+        const y = wave(categories.length, index * 1.9 + 0.3, 5, 40);
+        if (index === 1) y[4] = Number.NaN;
+        data.set(IDS[index] as string, { x: places, y });
+    });
+    return {
+        title,
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "band", dimension: "x", scale: "band", categories },
+                { id: "value", dimension: "y", scale: "linear" },
+            ],
+            series: kinds.map((kind, index) => ({
+                id: IDS[index] as string,
+                kind,
+                xAxisId: "band",
+                yAxisId: "value",
+            })),
+        },
+    };
+}
+
 const CASES: Record<string, (only: string | null) => Case> = {
+    "band-line": () => bandPoints("A line over categories", ["line"]),
+    "band-lines": () =>
+        bandPoints("Lines over categories, with a gap", ["line", "line"]),
+    "band-area": () => bandPoints("An area over categories", ["area"]),
+    "band-scatter": () =>
+        bandPoints("Scatter points over categories", [
+            "scatter",
+            "scatter",
+            "scatter",
+        ]),
+    "band-mixed": () =>
+        bandPoints("Bars and a line on one band axis", ["bar", "line"]),
     "stacked-areas": () => areas("Stacked areas, with a gap", {}, {}),
     "expand-areas": () =>
         areas(

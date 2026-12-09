@@ -1,37 +1,67 @@
-// How the bar chart looks. Colours are Fragiola palette roles; the bars' corners and opacity, the
-// gridlines and the label font are the theme's `--charts-*` tokens. Swap these for your own.
-import type { ChartSeriesState } from "@fragiola/charts-react";
-
-const SERIES_COLOR: Record<string, string> = {
-    core: "[color:var(--charts-series-1-color)]",
-    cloud: "[color:var(--charts-series-2-color)]",
-    support: "[color:var(--charts-series-3-color)]",
-};
-const colorOf = (seriesId: string) => SERIES_COLOR[seriesId] ?? "";
-
+// How the chart looks. The parts with no children render bare elements, so each part's class
+// styles what it holds by its `data-charts-part`; a series' colour is the theme's, by the
+// series' place (`data-series-index`). Colours are Fragiola palette roles and the theme's
+// `--charts-*` tokens, so the same markup takes five looks. Swap these for your own CSS.
 export const styles = {
     figure: "m-0 flex flex-col gap-3 p-4 [font-family:var(--charts-font)]",
-    header: "flex flex-wrap items-center justify-between gap-3",
     caption: "text-sm font-medium text-palette-contrast",
-    root: "palette-raised h-80 w-full select-none border border-palette-line bg-palette-base text-palette-contrast [border-radius:var(--charts-radius)]",
-    plot: "outline-none [border-radius:var(--charts-radius)] data-focus-visible:outline-solid data-focus-visible:outline-palette-ring data-focus-visible:[outline-width:var(--charts-focus-width)] data-focus-visible:-outline-offset-2 data-hovering:cursor-pointer",
+    root: [
+        "palette-raised relative w-full select-none border border-palette-line bg-palette-base text-palette-contrast [border-radius:var(--charts-radius)] h-80",
+        "[&_[data-series-index='1']]:[--series:var(--charts-series-1-color)]",
+        "[&_[data-series-index='2']]:[--series:var(--charts-series-2-color)]",
+        "[&_[data-series-index='3']]:[--series:var(--charts-series-3-color)]",
+    ].join(" "),
+    plot: "outline-none [border-radius:var(--charts-radius)] data-focus-visible:outline-solid data-focus-visible:outline-palette-ring data-focus-visible:[outline-width:var(--charts-focus-width)] data-focus-visible:-outline-offset-2",
     gridline:
         "[stroke-dasharray:var(--charts-grid-dash)] [stroke-width:var(--charts-grid-width)] [stroke:var(--charts-grid)]",
-    series: (state: ChartSeriesState) => colorOf(state.seriesId),
-    // hover and selection are the part's `data-*` state: no handler here
-    bar: "fill-current stroke-palette-contrast stroke-0 [fill-opacity:var(--charts-bar-opacity)] [rx:var(--charts-bar-radius)] data-hovered:[fill-opacity:1] data-selected:[stroke-width:var(--charts-focus-width)]",
-    axisLine:
-        "[stroke-width:var(--charts-axis-width)] [stroke:var(--charts-axis)]",
-    tickLabel: "[fill:var(--charts-label)] [font-size:var(--charts-size)]",
+    series: [
+        "[&_[data-charts-part=bar]]:[fill:var(--series)]",
+        "[&_[data-charts-part=bar]]:[fill-opacity:var(--charts-bar-opacity)]",
+        "[&_[data-charts-part=bar]]:[rx:var(--charts-bar-radius)]",
+        "[&_[data-charts-part=bar][data-hovered]]:[fill-opacity:1]",
+    ].join(" "),
+    axis: [
+        "[&_[data-charts-part=axis-line]]:[stroke:var(--charts-axis)]",
+        "[&_[data-charts-part=axis-line]]:[stroke-width:var(--charts-axis-width)]",
+        "[&_[data-charts-part=axis-tick-mark]]:[stroke:var(--charts-axis)]",
+        "[&_[data-charts-part=axis-tick-mark]]:[stroke-width:var(--charts-axis-width)]",
+        "[&_[data-charts-part=axis-tick-label]]:[fill:var(--charts-label)]",
+        "[&_[data-charts-part=axis-tick-label]]:[font-size:var(--charts-size)]",
+    ].join(" "),
     focusIndicator:
         "fill-none stroke-palette-ring [stroke-width:var(--charts-focus-width)]",
-    tooltip:
-        "palette-raised flex translate-x-3 -translate-y-full flex-col gap-0.5 whitespace-nowrap border border-palette-line bg-palette-base text-xs text-palette-contrast [border-radius:var(--charts-tooltip-radius)] [box-shadow:var(--charts-tooltip-shadow)] [padding:var(--charts-tooltip-py)_var(--charts-tooltip-px)]",
-    tooltipSeries: (seriesId: string) => `font-medium ${colorOf(seriesId)}`,
-    tooltipValue: "tabular-nums",
-    legend: "absolute start-12 top-2 flex gap-1",
-    legendItem:
-        "flex cursor-pointer items-center gap-1.5 px-2 py-0.5 text-xs text-palette-contrast transition-colors hover:bg-palette-soft focus-visible:outline-2 focus-visible:outline-palette-ring data-hidden:text-palette-accent/85 data-hidden:line-through [border-radius:var(--charts-legend-radius)] [transition-duration:var(--charts-motion)]",
-    swatch: (seriesId: string) =>
-        `size-2.5 bg-current [border-radius:var(--charts-swatch-radius)] ${colorOf(seriesId)}`,
+    tooltip: [
+        "palette-raised flex min-w-28 flex-col gap-0.5 whitespace-nowrap border border-palette-line bg-palette-base text-xs text-palette-contrast [border-radius:var(--charts-tooltip-radius)] [box-shadow:var(--charts-tooltip-shadow)] [padding:var(--charts-tooltip-py)_var(--charts-tooltip-px)]",
+        "[&_[data-charts-part=tooltip-title]]:text-palette-accent/85",
+        "[&_[data-charts-part=tooltip-item]]:flex",
+        "[&_[data-charts-part=tooltip-item]]:items-center",
+        "[&_[data-charts-part=tooltip-item]]:gap-1.5",
+        "[&_[data-charts-part=tooltip-marker]]:size-2",
+        "[&_[data-charts-part=tooltip-marker]]:[background:var(--series)]",
+        "[&_[data-charts-part=tooltip-marker]]:[border-radius:var(--charts-swatch-radius)]",
+        "[&_[data-charts-part=tooltip-value]]:ms-auto",
+        "[&_[data-charts-part=tooltip-value]]:ps-3",
+        "[&_[data-charts-part=tooltip-value]]:font-medium",
+        "[&_[data-charts-part=tooltip-value]]:tabular-nums",
+    ].join(" "),
+    legend: [
+        "absolute end-3 top-2 flex gap-1",
+        "[&_[data-charts-part=legend-item]]:flex",
+        "[&_[data-charts-part=legend-item]]:cursor-pointer",
+        "[&_[data-charts-part=legend-item]]:items-center",
+        "[&_[data-charts-part=legend-item]]:gap-1.5",
+        "[&_[data-charts-part=legend-item]]:px-2",
+        "[&_[data-charts-part=legend-item]]:py-0.5",
+        "[&_[data-charts-part=legend-item]]:text-xs",
+        "[&_[data-charts-part=legend-item]]:text-palette-contrast",
+        "[&_[data-charts-part=legend-item]]:[border-radius:var(--charts-legend-radius)]",
+        "[&_[data-charts-part=legend-item]:hover]:bg-palette-soft",
+        "[&_[data-charts-part=legend-item]:focus-visible]:outline-2",
+        "[&_[data-charts-part=legend-item]:focus-visible]:outline-palette-ring",
+        "[&_[data-charts-part=legend-item][data-hidden]]:text-palette-accent/85",
+        "[&_[data-charts-part=legend-item][data-hidden]]:line-through",
+        "[&_[data-charts-part=legend-marker]]:size-2.5",
+        "[&_[data-charts-part=legend-marker]]:[background:var(--series)]",
+        "[&_[data-charts-part=legend-marker]]:[border-radius:var(--charts-swatch-radius)]",
+    ].join(" "),
 };

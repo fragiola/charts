@@ -71,9 +71,7 @@ const valueTick = (tick: Tick) => (
         </text>
     </Chart.AxisTick>
 );
-const drawLine = () => (
-    <Chart.Line className="fill-none stroke-current stroke-[1.25]" />
-);
+const drawLine = () => <Chart.Line className="stroke-current stroke-[1.25]" />;
 
 /** Copies one model's viewport commits to the others; returns the cleanup. */
 function syncViewports(models: readonly ChartModel[]): () => void {
@@ -266,8 +264,12 @@ export default function SyncedCharts() {
                         <Chart.Series itemClassName={COLORS[id]}>
                             {drawLine}
                         </Chart.Series>
-                        <Chart.Axis axisId="time">{timeTick}</Chart.Axis>
-                        <Chart.Axis axisId="value">{valueTick}</Chart.Axis>
+                        <Chart.Axis axisId="time">
+                            <Chart.AxisTicks>{timeTick}</Chart.AxisTicks>
+                        </Chart.Axis>
+                        <Chart.Axis axisId="value">
+                            <Chart.AxisTicks>{valueTick}</Chart.AxisTicks>
+                        </Chart.Axis>
                         <Chart.Crosshair>
                             <Chart.CrosshairLine className="stroke-muted [stroke-dasharray:3_3]" />
                             <Chart.CrosshairMarker className="fill-base stroke-contrast stroke-2" />
