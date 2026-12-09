@@ -49,13 +49,16 @@ export function hoverPoints(
               : hover.x;
         let index: number;
         if (along.scale.kind === "band" && series.kind !== "bar") {
-            // a line's or an area's point is where its value is: the nearest one to the place
-            index = nearestByX(
-                stored.x,
-                pointScale(along.scale).invert(pixel),
-                stored.y,
-            );
-            if (index < 0) continue;
+            // a line's or an area's point of the category there: one with no value at that
+            // category has no point at the place (never a neighbouring category's)
+            const place = Math.round(pointScale(along.scale).invert(pixel));
+            index = nearestByX(stored.x, place);
+            if (
+                index < 0 ||
+                stored.x[index] !== place ||
+                Number.isNaN(stored.y[index] as number)
+            )
+                continue;
         } else if (along.scale.kind === "band") {
             index = Math.floor(along.scale.invert(pixel));
             // a band's own pixel can sit on its far edge: the hovered point names its band

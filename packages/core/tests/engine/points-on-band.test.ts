@@ -243,4 +243,39 @@ describe("a line, an area and a scatter on a band axis", () => {
             ["s1", 3],
         ]);
     });
+    it("the points at a place leave out a line with no value at that category", () => {
+        const { engine, data, view } = chart(["bar", "line"]);
+        // the bars have a value in March, the line has none there
+        data.set("s0", {
+            x: new Float64Array([0, 1, 2, 3]),
+            y: new Float64Array([2, 6, 5, 4]),
+        });
+        const bar = view().series[0]?.bars.find((entry) => entry.index === 2);
+        if (!bar) throw new Error("a bar");
+        engine.run("hover-at", {
+            x: bar.x + bar.width / 2,
+            y: bar.y + bar.height / 2,
+        });
+        expect(engine.get("hover")?.target).toMatchObject({
+            seriesId: "s0",
+            index: 2,
+        });
+        // never February's or April's value under March
+        expect(
+            engine
+                .get("hover-points")
+                .map((point) => [point.seriesId, point.index]),
+        ).toEqual([["s0", 2]]);
+        // a line that ends before the category has no point there either
+        data.set("s1", {
+            x: new Float64Array([0, 1]),
+            y: new Float64Array([3, 6]),
+        });
+        engine.run("hover-at", { x: bar.x + bar.width / 2 + 1, y: bar.y + 1 });
+        expect(
+            engine
+                .get("hover-points")
+                .map((point) => [point.seriesId, point.index]),
+        ).toEqual([["s0", 2]]);
+    });
 });
