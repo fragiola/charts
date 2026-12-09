@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createChartData } from "../../src/data/create-chart-data.ts";
 import { dataExtentOf } from "../../src/data/data-extent-of.ts";
 import { createChartEngine } from "../../src/engine/chart-engine.ts";
+import type { AxisView } from "../../src/engine/engine-types.ts";
 import { scatterIndexOf } from "../../src/engine/hover-at.ts";
 import type { ChartDocument } from "../../src/model/chart-types.ts";
 import { createChartModel } from "../../src/model/create-chart-model.ts";
@@ -31,10 +32,10 @@ function setup(maxLength?: number) {
     const engine = createChartEngine({ model, data, host: fake.host });
     engine.adapter.attach(fakeElement());
     const target = (x: number, y: number) => {
-        const view = engine.get("view");
+        const [xAxis, yAxis] = engine.get("view").axes as [AxisView, AxisView];
         engine.run("hover-at", {
-            x: (view.axisBy.x?.scale as LinearScale).map(x),
-            y: (view.axisBy.y?.scale as LinearScale).map(y),
+            x: (xAxis.scale as LinearScale).map(x),
+            y: (yAxis.scale as LinearScale).map(y),
         });
         return engine.get("hover")?.target?.index;
     };
