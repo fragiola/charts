@@ -527,8 +527,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             !geometry.direct ||
             geometry.base ||
             geometry.x !== stored.x ||
-            geometry.y !== stored.y ||
-            known.uploaded < end(known)
+            geometry.y !== stored.y
         ) {
             return false;
         }
@@ -536,12 +535,22 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         if (first < 0 || first + geometry.length > known.capacity) return false;
         if (first + geometry.length < known.uploaded) return false;
         const started = host.now();
+        // a big series still arriving: its chunks go on, up to the new end (uploaded again
+        // from its start at every append, a feed's series would never be whole)
+        const arrivingStill = known.uploaded < end(known);
         // from the last point it has: an update rewrites that one in place
-        const from = Math.max(first, known.uploaded - 1);
+        const from = Math.max(
+            first,
+            arrivingStill ? known.uploaded : known.uploaded - 1,
+        );
         known.source = series.buffers;
         known.geometry = geometry;
         known.first = first;
         known.uploaded = from;
+        if (arrivingStill) {
+            scheduleUploads();
+            return true;
+        }
         while (known.uploaded < end(known)) uploadChunk(context, known);
         stats = {
             ...stats,

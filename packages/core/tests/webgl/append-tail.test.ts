@@ -201,4 +201,66 @@ describe("the WebGL painter and appended data", () => {
         expect(writes(kind.gl)[0]).toEqual([0, 102]);
         expect(kind.painter.get("paint-stats").tailUploads).toBe(1);
     });
+
+    it("goes on uploading a big series that grows meanwhile: an append does not start it over", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "linear" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [{ id: "s", kind: "line", xAxisId: "x", yAxisId: "y" }],
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        // five chunks of values
+        const points = 5 * (1 << 18);
+        data.set("s", {
+            x: Float64Array.from({ length: points }, (_, i) => i),
+            y: Float64Array.from({ length: points }, (_, i) => i % 7),
+        });
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.attach(fakeElement());
+        const gl = fakeGl();
+        const host = fakeWebglHost({ "--charts-color": "red" }, gl.gl);
+        // a clock that moves: a frame's budget holds one chunk
+        let time = 0;
+        const painter = createWebglPainter({
+            engine,
+            model,
+            data,
+            canvas: fakeWebglCanvas(),
+            host: { ...host.host, now: () => (time += 5) },
+        });
+        expect(painter.get("paint-stats").pending).toBe(true);
+        // a point a frame, as a feed appends them
+        let next = points;
+        for (let frame = 0; frame < 12; frame++) {
+            data.append("s", {
+                x: Float64Array.of(next),
+                y: Float64Array.of(next % 5),
+            });
+            next++;
+            fake.frame();
+            host.frame();
+        }
+        const stats = painter.get("paint-stats");
+        expect(stats.pending).toBe(false);
+        expect(stats.points).toBe(next);
+        // every slot was written, the last ones as tails
+        const end = Math.max(
+            ...gl
+                .named("bufferSubData")
+                .filter((call) => call.args[3] === 0)
+                .map(
+                    (call) =>
+                        (call.args[1] as number) / 16 +
+                        (call.args[4] as number) / 4,
+                ),
+        );
+        expect(end).toBe(next);
+    });
 });
