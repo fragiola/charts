@@ -122,10 +122,10 @@ const degrees = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maxim
 // one row: its header, then each city's value on that day
 const cells = (row: ChartDataTableRow) => (
     <>
-        <th scope="row">{day.format(row.x)}</th>
+        <th scope="row">{day.format(row.key)}</th>
         {row.cells.map((cell) => (
             <td key={cell.seriesId} className="number">
-                {cell.index === undefined || Number.isNaN(cell.y) ? "" : `${degrees.format(cell.y)} °C`}
+                {cell.index === undefined || Number.isNaN(cell.value) ? "" : `${degrees.format(cell.value)} °C`}
             </td>
         ))}
     </>
@@ -211,9 +211,9 @@ export const table = (
 }
 ```
 
-A row is given as `{ row, x, cells }`: its place in the table as it is sorted (from 0), the value
+A row is given as `{ row, key, cells }`: its place in the table as it is sorted (from 0), the value
 the series are joined on, and one cell per column with `seriesId`, `index` (the point's index in
-its series, the one `point.focus` and `selection.set` take) and `y`.
+its series, the one `point.focus` and `selection.set` take) and `value`.
 
 - Write a `th` with `scope="row"` for the x value, so a screen reader reads it with every cell
   of the row.
@@ -338,9 +338,9 @@ const number = new Intl.NumberFormat("en");
 
 const cells = (row: ChartDataTableRow) => (
     <>
-        <th scope="row">{number.format(row.x)}</th>
+        <th scope="row">{number.format(row.key)}</th>
         {row.cells.map((cell) => (
-            <td key={cell.seriesId}>{cell.index === undefined ? "" : number.format(cell.y)}</td>
+            <td key={cell.seriesId}>{cell.index === undefined ? "" : number.format(cell.value)}</td>
         ))}
     </>
 );

@@ -24,6 +24,17 @@ export interface ChartLegendItemState<T extends ChartTypes = ChartTypes> {
 }
 
 /**
+ * The props of a legend item's control: its state as `data-*` attributes (`data-charts-part`,
+ * `data-series-id`, `data-series-index`, `data-kind`, `data-stack`, `data-hidden`,
+ * `data-focused`), `aria-pressed` while the series is shown, and the click that toggles it.
+ */
+export interface ChartLegendToggleProps {
+    readonly [attribute: `data-${string}`]: string;
+    readonly "aria-pressed": boolean;
+    readonly onClick: () => void;
+}
+
+/**
  * A legend item as a part hook: the state, and the props for the app's own control (a toggle:
  * `series.toggle` on click, `aria-pressed` while shown). No text and no name: the app's.
  */
@@ -31,7 +42,7 @@ export function useChartLegendItem<T extends ChartTypes = ChartTypes>(
     seriesId: T["seriesId"],
 ): {
     state: ChartLegendItemState<T>;
-    props: Record<string, unknown>;
+    props: ChartLegendToggleProps;
 } {
     const { model } = useChartContext<T>();
     const hidden = useModelValue(

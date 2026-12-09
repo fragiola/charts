@@ -28,10 +28,10 @@ describe("placeTooltip", () => {
         ).toEqual({ x: 150, y: 52, side: "top", align: "center" });
     });
 
-    it("defaults to the right side, centred, with no gap", () => {
+    it("defaults to the right side, centred, 8 pixels from the anchor (the parts' default too)", () => {
         expect(
             placeTooltip({ anchor: { x: 100, y: 100 }, size, bounds }),
-        ).toEqual({ x: 100, y: 80, side: "right", align: "center" });
+        ).toEqual({ x: 108, y: 80, side: "right", align: "center" });
     });
 
     it("aligns its start or its end on the anchor", () => {

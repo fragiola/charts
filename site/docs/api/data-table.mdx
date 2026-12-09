@@ -23,10 +23,10 @@ const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 // a row's cells: called for the rows in view only; stable, at module level
 const cells = (row: ChartDataTableRow) => (
     <>
-        <th scope="row">{day.format(row.x)}</th>
+        <th scope="row">{day.format(row.key)}</th>
         {row.cells.map((cell) => (
             <td key={cell.seriesId}>
-                {cell.index === undefined ? "" : `${number.format(cell.y)} °C`}
+                {cell.index === undefined ? "" : `${number.format(cell.value)} °C`}
             </td>
         ))}
     </>
@@ -140,7 +140,7 @@ The children function gets a `ChartDataTableRow<T>`:
 | field | type | description |
 | --- | --- | --- |
 | `row` | `number` | the row's place in the table as it is sorted, from 0 |
-| `x` | `number` | the value the series are joined on: their x (bars: their category's index) |
+| `key` | `number` | the value the series are joined on: their `x`, or their `y` for horizontal bars (bars: their category's index) |
 | `cells` | `readonly ChartDataTableCell<T>[]` | a cell per series, in the table's column order |
 
 and each of its cells is a `ChartDataTableCell<T>`:
@@ -149,7 +149,7 @@ and each of its cells is a `ChartDataTableCell<T>`:
 | --- | --- | --- |
 | `seriesId` | `T["seriesId"]` | the cell's series |
 | `index` | `number \| undefined` | the index of the series' point on this row; undefined: it has none at this x |
-| `y` | `number` | the point's value (a horizontal bar's: its `x`); `NaN` when there is no point, and for a gap in the data |
+| `value` | `number` | the point's value: its `y`, or its `x` for a horizontal bar; `NaN` when there is no point, and for a gap in the data |
 
 ### Default structure
 

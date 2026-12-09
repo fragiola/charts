@@ -328,6 +328,12 @@ export function Hooks(): null {
     // @ts-expect-error: a typo in an axis id
     useChartAxis<Types>("tmie");
     use(useChartLegendItem<Types>("revenue").state.seriesId);
+    // the toggle's props are typed: a boolean and a handler, not `unknown`
+    const toggle = useChartLegendItem<Types>("revenue").props;
+    const pressed: boolean = toggle["aria-pressed"];
+    const click: () => void = toggle.onClick;
+    const partName: string | undefined = toggle["data-charts-part"];
+    use(pressed, click, partName);
     // @ts-expect-error: a typo in a series id
     useChartLegendItem<Types>("revenues");
     const id: "revenue" | "cost" = useChartSeries<Types>().state.seriesId;

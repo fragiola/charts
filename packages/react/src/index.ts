@@ -143,6 +143,7 @@ export { useChartHoverPoints } from "./hooks/use-chart-hover-points.ts";
 export { useChartLayout } from "./hooks/use-chart-layout.ts";
 export {
     type ChartLegendItemState,
+    type ChartLegendToggleProps,
     useChartLegendItem,
 } from "./hooks/use-chart-legend-item.ts";
 export { type ChartRef, useChartRef } from "./hooks/use-chart-ref.ts";

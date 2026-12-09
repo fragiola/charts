@@ -218,7 +218,7 @@ if (placed.side !== "left" || placed.x !== 252) throw new Error("it opens on the
 | `bounds` | `TooltipBounds` | required | where it must stay: the plot, as `{ x, y, width, height }` |
 | `side` | `TooltipSide` | `"right"` | the side asked for: `"top"`, `"right"`, `"bottom"` or `"left"` |
 | `align` | `TooltipAlign` | `"center"` | where it sits along its side: its `"start"`, `"center"` or `"end"` on the anchor |
-| `offset` | `number` | `0` | the gap between the anchor and the tooltip, in pixels |
+| `offset` | `number` | `8` | the gap between the anchor and the tooltip, in pixels: the default of `Chart.Tooltip` too |
 
 `TooltipPlacement`:
 

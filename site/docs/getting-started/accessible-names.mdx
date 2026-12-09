@@ -256,10 +256,10 @@ const cities = ["lisbon", "porto"] as const;
 
 const cells = (row: ChartDataTableRow) => (
     <>
-        <th scope="row">{day.format(row.x)}</th>
+        <th scope="row">{day.format(row.key)}</th>
         {row.cells.map((cell) => (
             <td key={cell.seriesId}>
-                {cell.index === undefined ? "" : degrees.format(cell.y)}
+                {cell.index === undefined ? "" : degrees.format(cell.value)}
             </td>
         ))}
     </>

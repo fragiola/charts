@@ -419,7 +419,7 @@ export function SeriesChip(props: { seriesId: string }) {
 ```ts
 function useChartLegendItem<T extends ChartTypes = ChartTypes>(
     seriesId: T["seriesId"],
-): { state: ChartLegendItemState<T>; props: Record<string, unknown> }
+): { state: ChartLegendItemState<T>; props: ChartLegendToggleProps }
 ```
 
 `state` is a `ChartLegendItemState<T>`:
@@ -433,9 +433,9 @@ function useChartLegendItem<T extends ChartTypes = ChartTypes>(
 | `hidden` | `boolean` | the series is hidden |
 | `focused` | `boolean` | the keyboard's focus in the plot is on this series itself, at the series level |
 
-`props` holds `data-charts-part="legend-item"`, `data-series-id`, `data-series-index`,
-`data-kind`, `data-stack`, `data-hidden`, `data-focused`, `aria-pressed` (true while the series is
-shown) and an `onClick` that runs `series.toggle`. Spread it before your own attributes. For a
+`props` is a `ChartLegendToggleProps`: `data-charts-part="legend-item"`, `data-series-id`, `data-series-index`,
+`data-kind`, `data-stack`, `data-hidden`, `data-focused` (each a string), `aria-pressed` (a
+boolean, true while the series is shown) and an `onClick` that runs `series.toggle`. Spread it before your own attributes. For a
 control that is not pressed or released (a checkbox, a menu item), read `state.hidden` and run the
 command yourself with `useChart().model`.
 
@@ -698,11 +698,12 @@ export function DonutTotal(props: { children: ReactNode }) {
 ```
 
 ```ts
-function useChartLayout(): LayoutView | undefined
+function useChartLayout(): BufferView | undefined
 ```
 
-`LayoutView` (with `Mark`, `Guide` and `LayoutFrame`, on
-[Layouts and marks](/docs/api/layouts-and-marks)):
+It is the engine's `view.layout`: a `BufferView`, which is a `LayoutView` with the mark buffers
+behind it (both on [Layouts and marks](/docs/api/layouts-and-marks), with `Mark`, `Guide` and
+`LayoutFrame`). The fields of the `LayoutView`:
 
 | field | type | description |
 | --- | --- | --- |

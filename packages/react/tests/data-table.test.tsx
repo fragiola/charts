@@ -34,10 +34,10 @@ const grid = (container: Element) =>
 
 const cells = (row: ChartDataTableRow) => (
     <>
-        <th scope="row">{row.x}</th>
+        <th scope="row">{row.key}</th>
         {row.cells.map((cell) => (
             <td key={cell.seriesId}>
-                {cell.index === undefined ? "none" : cell.y}
+                {cell.index === undefined ? "none" : cell.value}
             </td>
         ))}
     </>

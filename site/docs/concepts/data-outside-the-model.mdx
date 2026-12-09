@@ -216,7 +216,10 @@ That holds while indexes hold, so two changes need care:
 - **A head drop** (`maxLength`). The engine handles it: when a stream drops points, it runs
   `points.shift` on the model with `by: -dropped`, once, so the focused and selected points keep
   their points. A reference to a point that was dropped is let go. The commit carries
-  `meta: { source: "data" }`, for an undo stack or a URL writer to skip.
+  `meta: { source: "data" }`, for an undo stack or a URL writer to skip. The engine does it while
+  it listens to the store: while a chart is mounted on it, or something has subscribed to it
+  ([Engine: life cycle](/docs/api/engine#life-cycle)). A model with no engine runs the command
+  itself.
 - **A `set` that replaces the values.** The store cannot know how the new points relate to the old
   ones, so this one is yours: clear the selection, or run `points.shift` yourself when you know
   the offset (you prepended history, say).

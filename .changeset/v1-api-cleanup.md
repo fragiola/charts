@@ -32,6 +32,11 @@ The API cleanup before v1: what writing the documentation showed. Nothing was pu
 
 - `Chart.FocusIndicator` no longer writes `data-focused` (it was always there while the indicator is rendered), and `Chart.Gridlines` no longer writes `data-edge` (gridlines are on no edge).
 
+- `ChartDataTableRow.x` is `key` and `ChartDataTableCell.y` is `value`: they are named for what they hold (a horizontal bar's row is keyed by its `y` and its cell holds its `x`).
+- `placeTooltip`'s `offset` defaults to 8 (it was 0): the default of `Chart.Tooltip`, which now has none of its own.
+- `Chart.Points` takes `max` (default 5000, the limit it had): the most points drawn as elements.
+- `useChartLegendItem` returns typed `props` (`ChartLegendToggleProps`, was `Record<string, unknown>`), and `useChartLayout` returns the `BufferView` the engine's `view.layout` is (it was typed as its base, `LayoutView`).
+
 **Types and messages**
 
 - `CoordinateSystem.kind` is `"cartesian"` (it admitted `"polar"`, which nothing produces).

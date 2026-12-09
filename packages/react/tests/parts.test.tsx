@@ -936,6 +936,35 @@ describe("a point's shape: the cue beside colour", () => {
         return data;
     };
 
+    it("draws no element past `max` points, and the app sets where that is", () => {
+        const draw = (max?: number) =>
+            part(
+                render(
+                    <Chart.Root
+                        document={SCATTER}
+                        data={scatter()}
+                        host={fakeHost()}
+                    >
+                        <Chart.Plot>
+                            <Chart.Series>
+                                {() =>
+                                    max === undefined ? (
+                                        <Chart.Points />
+                                    ) : (
+                                        <Chart.Points max={max} />
+                                    )
+                                }
+                            </Chart.Series>
+                        </Chart.Plot>
+                    </Chart.Root>,
+                ).container,
+                "point",
+            );
+        expect(draw()).toHaveLength(2);
+        expect(draw(2)).toHaveLength(2);
+        expect(draw(1)).toHaveLength(0);
+    });
+
     it("is a circle by default; another shape is a path of the same place and size, with data-shape", () => {
         const { container } = render(
             <Chart.Root document={SCATTER} data={scatter()} host={fakeHost()}>

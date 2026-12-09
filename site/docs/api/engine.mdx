@@ -393,7 +393,8 @@ gathered per frame of the host; a drag runs transient steps while it moves, then
 A press that moves less than 3 px is a click. Every pointer the chart follows is captured, so a
 drag that leaves the plot still ends on it. When the data changes the engine keeps the viewport
 and the point references right by commands of its own, `viewport.follow` and `points.shift`,
-whose commits carry the meta `DATA_META`.
+whose commits carry the meta `DATA_META`. It does so only while it listens: see
+[Life cycle](#life-cycle).
 
 ## The host
 
@@ -451,6 +452,17 @@ The adapter's side of a render:
 An engine holds listeners on the model and the data only while something uses it: a subscriber or
 an attached element. When the last one goes it lets them go, so an engine nobody reads costs
 nothing and needs no cleanup.
+
+What the engine does because the model or the data changed therefore runs only while it listens:
+
+- **follow**: a zoomed axis in `follow` is moved to its data's end (`viewport.follow`);
+- **the point references**: `points.shift`, when a series drops points from its start;
+- **the announcements**: a record per model commit, and the data announcements of `announceData`;
+- **the hover**: found again when the data under a resting pointer changes.
+
+An engine with no subscriber and no attached element still answers `get("view")` from the model
+and the data as they are, but runs none of these. A headless script that appends data and reads
+the viewport or the announcement subscribes first, as the module above does.
 
 `engine.adapter.destroy()` ends it at once: it stops listening to the model and the data, drops
 every subscriber, and detaches the elements still attached, with their listeners, their size

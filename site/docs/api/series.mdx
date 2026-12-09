@@ -310,7 +310,7 @@ export const drawPoints = () => <Chart.Points>{drawPoint}</Chart.Points>;
 ```
 
 **For small sets.** `Chart.Points` renders none while its series is downsampled (more points in
-view than the plot has pixels for), and none when the series draws more than 5000 points: an
+view than the plot has pixels for), and none when the series draws more than `max` points (5000 by default): an
 element per point would be the DOM that downsampling avoids. A large scatter is a canvas' job:
 see [`ChartCanvas`](/docs/api/painter-components#chartcanvas) and
 [Large data](/docs/guides/large-data). The selection and the focus stay in SVG over a canvas, with
@@ -326,6 +326,7 @@ common props.
 | `series` | `SeriesView<T>` | the enclosing `Chart.Series` call's | the series to draw |
 | `children` | `(point: ChartPointDatum<T>) => ReactNode` | a bare `Chart.Point` | called per drawn point. Pass a stable function |
 | `shape` | `"square" \| "circle" \| "diamond" \| "triangle" \| "cross"` | `"circle"` | the default points' shape: the `shape` of each `Chart.Point`. Not used with `children` |
+| `max` | `number` | `5000` | the most points drawn as elements: a series drawing more renders none |
 
 ## Chart.Point
 

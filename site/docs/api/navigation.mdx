@@ -192,7 +192,9 @@ viewport change and a cleared brush only when the keyboard did (the commit's met
 
 A `"data"` announcement comes at most once per interval, the engine's `announceData` option
 (5000 ms by default; `false`: never): the first change at once, then the newest state when the
-interval ends, so a fast stream does not flood a screen reader.
+interval ends, so a fast stream does not flood a screen reader. Announcements are made while the
+engine listens: while a chart is mounted on it, or something has subscribed to it
+([Engine: life cycle](/docs/api/engine#life-cycle)).
 
 Two frozen constants name the meta the engine's own commits carry:
 
