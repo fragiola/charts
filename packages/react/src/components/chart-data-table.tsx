@@ -1,15 +1,11 @@
 import {
-    appendJoin,
-    barOrientation,
     type ChartData,
+    type ChartDataTableRow,
     type ChartState,
+    type ChartTableColumn,
+    type ChartTableSort,
     type ChartTypes,
-    joinSeries,
-    orderRows,
-    type SeriesJoin,
-    type SortDirection,
-    storedColumn,
-    type TableColumn,
+    chartDataTable,
     windowRows,
 } from "@fragiola/charts";
 import * as React from "react";
@@ -17,7 +13,6 @@ import {
     ChartContext,
     type ChartContextValue,
     ColumnNamesContext,
-    type DataTableColumn,
     DataTableContext,
     type DataTableContextValue,
 } from "../hooks/internal.ts";
@@ -30,38 +25,6 @@ import {
 import { ChartDataTableHeader } from "./chart-data-table-header.tsx";
 import { ChartDataTableSort } from "./chart-data-table-sort.tsx";
 import { ChartDataTableValues } from "./chart-data-table-values.tsx";
-
-/** How a data table is sorted: by its x column, or by one series' values. */
-export interface ChartTableSort<T extends ChartTypes = ChartTypes> {
-    /** the series whose values order the rows; absent: the x column */
-    readonly seriesId?: T["seriesId"];
-    readonly direction: SortDirection;
-}
-
-/** One series' cell on a row of the data table. */
-export interface ChartDataTableCell<T extends ChartTypes = ChartTypes> {
-    readonly seriesId: T["seriesId"];
-    /** the index of the series' point on this row; undefined: it has none at this x */
-    readonly index: number | undefined;
-    /**
-     * the point's value: its `y`, or its `x` for a horizontal bar (whose categories are on y);
-     * `NaN` when there is no point
-     */
-    readonly value: number;
-}
-
-/** A row of the data table: one key, and each series' point there. */
-export interface ChartDataTableRow<T extends ChartTypes = ChartTypes> {
-    /** the row's place in the table as it is sorted, from 0 */
-    readonly row: number;
-    /**
-     * the value the series are joined on: their `x`, or their `y` for horizontal bars (bars: their
-     * category's index)
-     */
-    readonly key: number;
-    /** a cell per series, in the table's column order */
-    readonly cells: readonly ChartDataTableCell<T>[];
-}
 
 /** The data table's state: its columns, the rows there are and the ones rendered now. */
 export interface ChartDataTableState<T extends ChartTypes = ChartTypes> {
@@ -124,10 +87,6 @@ export type ChartDataTableProps<T extends ChartTypes = ChartTypes> =
     };
 
 const DEFAULT_OVERSCAN = 8;
-const BY_X: ChartTableSort = Object.freeze({ direction: "ascending" });
-const BY_X_DESCENDING: ChartTableSort = Object.freeze({
-    direction: "descending",
-});
 const NO_SERIES: readonly string[] = Object.freeze([]);
 const NO_SCROLL: ScrollPlace = Object.freeze({ top: 0, height: 0, offset: 0 });
 
@@ -136,19 +95,6 @@ interface ScrollPlace {
     readonly top: number;
     readonly height: number;
     readonly offset: number;
-}
-
-/** The last join a table made, and what it was made of: what an append extends. */
-interface LastJoin {
-    readonly data: ChartData;
-    readonly sources: readonly DataTableColumn[];
-    /** each column's series as it was joined: a store's series is a new object at each change */
-    readonly lineages: readonly (object | undefined)[];
-    readonly lengths: readonly number[];
-    /** the store's revision, and the changes the table had heard of, when it joined */
-    readonly revision: number;
-    readonly heard: number;
-    readonly join: SeriesJoin;
 }
 
 const selectSeries = (state: ChartState) => state.series;
@@ -198,48 +144,22 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
     const idsKey = (givenIds ?? NO_SERIES).join("\u0000");
     const fromDocument = givenIds === undefined;
     // biome-ignore lint/correctness/useExhaustiveDependencies: the ids are compared by content
-    const sources = React.useMemo((): readonly DataTableColumn[] => {
-        const ids = givenIds ?? series?.map((entry) => entry.id) ?? NO_SERIES;
-        return ids.map((seriesId) => {
-            const place = series?.findIndex((entry) => entry.id === seriesId);
-            const descriptor =
-                place === undefined || place < 0 ? undefined : series?.[place];
-            const bar = descriptor?.kind === "bar";
-            const horizontal =
-                bar &&
-                descriptor !== undefined &&
-                barOrientation(descriptor, axes ?? []) === "horizontal";
-            return {
-                seriesId,
-                seriesIndex: descriptor ? (place as number) + 1 : undefined,
-                byIndex: bar,
-                values: horizontal ? "x" : "y",
-                alongAxisId: horizontal
-                    ? descriptor?.yAxisId
-                    : descriptor?.xAxisId,
-                valueAxisId: horizontal
-                    ? descriptor?.xAxisId
-                    : descriptor?.yAxisId,
-            };
-        });
-    }, [idsKey, fromDocument, series, axes]);
+    const sources = React.useMemo(
+        (): readonly ChartTableColumn[] =>
+            chartDataTable.columns(givenIds, series, axes),
+        [idsKey, fromDocument, series, axes],
+    );
 
-    // whether the data changed since the last join by more than appends at the end: a set, an
-    // update, a deletion or a dropped head joins again; appends only extend the join
-    const rejoin = React.useRef(true);
-    // the changes heard: one made before the table listened (between its first render and its
-    // subscription) is unknown, and joins again
-    const heard = React.useRef(0);
+    // the join, kept across appends (a stream extends it by what it appended); any other
+    // change, or one made before the table listened, joins again
+    const [joiner] = React.useState(chartDataTable.joiner);
     const subscribe = React.useCallback(
         (notify: () => void) =>
             data.subscribe((_, change) => {
-                heard.current += 1;
-                if (change.kind !== "append" || change.dropped > 0) {
-                    rejoin.current = true;
-                }
+                joiner.heard(change);
                 notify();
             }),
-        [data],
+        [data, joiner],
     );
     const readRevision = () => data.revision();
     const revision = React.useSyncExternalStore(
@@ -247,75 +167,27 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
         readRevision,
         readRevision,
     );
-
-    // the join: over the store's own columns, made again only when the data changed by more
-    // than appends (a stream extends it by what it appended)
-    const last = React.useRef<LastJoin | null>(null);
     // biome-ignore lint/correctness/useExhaustiveDependencies: the revision is the data's change
-    const joined = React.useMemo(() => {
-        const values: (Float64Array | undefined)[] = [];
-        const lineages: (object | undefined)[] = [];
-        const columns: TableColumn[] = sources.map((source) => {
-            const own = data.get(source.seriesId);
-            lineages.push(own?.lineage);
-            values.push(own?.[source.values]);
-            return own ? storedColumn(own, source.byIndex) : { length: 0 };
-        });
-        const before = last.current;
-        const extended =
-            !rejoin.current &&
-            before !== null &&
-            before.data === data &&
-            before.sources === sources &&
-            lineages.every((own, column) => own === before.lineages[column]) &&
-            data.revision() - before.revision === heard.current - before.heard
-                ? appendJoin(before.join, columns, before.lengths)
-                : undefined;
-        const join = extended ?? joinSeries(columns);
-        rejoin.current = false;
-        last.current = {
-            data,
-            sources,
-            lineages,
-            lengths: columns.map((column) => column.length),
-            revision: data.revision(),
-            heard: heard.current,
-            join,
-        };
-        return { join, values };
-    }, [data, sources, revision]);
+    const joined = React.useMemo(
+        () => joiner.join(data, sources),
+        [joiner, data, sources, revision],
+    );
 
     const [ownSort, setOwnSort] = React.useState<ChartTableSort | undefined>(
         defaultSort,
     );
-    // until a sort is chosen, the rows follow the axis the first series is laid along: a
-    // reversed axis reads from its larger values, and so does the table
-    const alongAxisId = sources[0]?.alongAxisId;
-    const alongReversed =
-        axes?.find((axis) => axis.id === alongAxisId)?.reversed === true;
-    const asked =
-        controlledSort ?? ownSort ?? (alongReversed ? BY_X_DESCENDING : BY_X);
-    const sortColumn =
-        asked.seriesId === undefined
-            ? -1
-            : sources.findIndex((source) => source.seriesId === asked.seriesId);
-    // a sort by a series that is not a column is ignored: the rows are sorted by x, in its
-    // direction, and the x header says so (the state's `sort` is the one followed)
-    const sort = React.useMemo(
-        (): ChartTableSort =>
-            asked.seriesId !== undefined && sortColumn < 0
-                ? { direction: asked.direction }
-                : asked,
-        [asked, sortColumn],
+    // until a sort is chosen, the rows follow the axis the first series is laid along; a sort
+    // by a series that is not a column is by x, in its direction (the state's `sort` is the one
+    // followed)
+    const asked = controlledSort ?? ownSort;
+    const { sort, column: sortColumn } = React.useMemo(
+        () => chartDataTable.sort(asked, sources, axes),
+        [asked, sources, axes],
     );
-    const order = React.useMemo(() => {
-        const values = joined.values[sortColumn];
-        return orderRows(
-            joined.join,
-            sort.direction,
-            values ? { column: sortColumn, values } : undefined,
-        );
-    }, [joined, sortColumn, sort.direction]);
+    const order = React.useMemo(
+        () => chartDataTable.order(joined, sort, sortColumn),
+        [joined, sort, sortColumn],
+    );
 
     const changeRef = React.useRef(onSortChange);
     changeRef.current = onSortChange;
@@ -392,15 +264,8 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
         overscan,
     });
     // a default header needs the chart's names for its columns: beside a chart there is none
-    // the x column's name: the rows' field, or the axis id the app gave; none for an axis the
-    // model named (its header is then a nameless cell, with no sort button)
     const first = sources[0];
-    const xName =
-        first &&
-        (names?.fields?.get(first.seriesId) ??
-            (first.alongAxisId && (!names || names.axes.has(first.alongAxisId))
-                ? first.alongAxisId
-                : undefined));
+    const xName = chartDataTable.xName(sources, names);
     const headerCells =
         header !== undefined ? (
             header
@@ -439,30 +304,10 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
 
     const rows: React.ReactNode[] = [];
     for (let position = start; position < end; position++) {
-        const at = order.rowAt(position);
-        const cells = sources.map((source, column): ChartDataTableCell => {
-            const index = join.indexes[
-                at * join.columnCount + column
-            ] as number;
-            return {
-                seriesId: source.seriesId,
-                index: index < 0 ? undefined : index,
-                value:
-                    index < 0
-                        ? Number.NaN
-                        : ((joined.values[column]?.[index] as
-                              | number
-                              | undefined) ?? Number.NaN),
-            };
-        });
-        const row: ChartDataTableRow = {
-            row: position,
-            key: join.keys[at] as number,
-            cells,
-        };
+        const row = chartDataTable.row(joined, order, position, sources);
         rows.push(
             <tr
-                key={at}
+                key={order.rowAt(position)}
                 data-charts-part="data-table-row"
                 data-row={position}
                 aria-rowindex={position + 1 + headerRows}

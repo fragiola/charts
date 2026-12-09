@@ -509,6 +509,22 @@ changed is set by a command, so the zoom, the hidden series and the selection st
 | `pointValues(point, series)` | a point's `PointValues` (`alongAxisId`, `along`, `valueAxisId`, `value`): its place along its series' axis and its measured value |
 | `layoutStep(atRest, current, moving, pixelRuns)` | the one transform a marks or guides layer follows during a gesture, or undefined when it is drawn again |
 
+**The data table.** `chartDataTable` is what [`Chart.DataTable`](/docs/api/data-table) does in every
+adapter; its row, cell and sort types (`ChartDataTableRow`, `ChartDataTableCell`,
+`ChartTableSort`) are the core's:
+
+| member | description |
+| --- | --- |
+| `chartDataTable.columns(seriesIds, series, axes)` | the table's `ChartTableColumn` list (`seriesId`, `seriesIndex`, `byIndex`, `values`, `alongAxisId`, `valueAxisId`): the series given, or the document's; a bar joined on its categories, a horizontal bar's values its `x` |
+| `chartDataTable.names(chart, source?)` | the app's own names (`ChartTableNames`: `fields`, `axes`): the axis ids the document gave and, for a chart made from rows, each series' field; null for a chart from a model |
+| `chartDataTable.xName(columns, names)` | the x column's default name: the rows' field, else an axis id the app gave; undefined for an axis the model named |
+| `chartDataTable.sort(asked, columns, axes)` | the sort the rows follow and the column it reads (-1: x): by x until one is asked for (descending on a reversed axis); a sort by a series that is no column is by x |
+| `chartDataTable.nextSort(sort, seriesId)` | what a sort button asks for: its column ascending, descending when it is already |
+| `chartDataTable.header(columns, sort, seriesId)` | what a header shows (`ChartTableHeader`: `seriesIndex`, `axisId`, `sorted`) |
+| `chartDataTable.joiner()` | a `ChartTableJoiner`: `heard(change)` from the store's subscription, `join(data, columns)` the `ChartTableJoin` (`join`, `values`), extended by appends and made again on any other change |
+| `chartDataTable.order(joined, sort, column)` | the rows' `RowOrder` |
+| `chartDataTable.row(joined, order, position, columns)` | the `ChartDataTableRow` at a place of the sorted table |
+
 ## Life cycle
 
 An engine holds listeners on the model and the data only while something uses it: a subscriber or

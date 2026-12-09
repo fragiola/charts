@@ -7,6 +7,9 @@ import type {
     ChartEngine,
     ChartModel,
     ChartState,
+    ChartTableColumn,
+    ChartTableNames,
+    ChartTableSort,
     ChartTypes,
     EngineChange,
     SeriesView,
@@ -25,42 +28,20 @@ export const ChartContext = React.createContext<ChartContextValue | null>(null);
 /** The series a part inside `Chart.Series` draws. */
 export const SeriesContext = React.createContext<SeriesView | null>(null);
 
-/** @internal A column of a data table: what the table needs of its series' descriptor. */
-export interface DataTableColumn {
-    readonly seriesId: string;
-    /** the series' place among the chart's series, from 1; undefined beside a chart */
-    readonly seriesIndex: number | undefined;
-    /** a bar: joined on its points' indexes (its categories) */
-    readonly byIndex: boolean;
-    /** a horizontal bar's values are its `x` */
-    readonly values: "x" | "y";
-    /** the axes its join values and its values are on, when the chart is known */
-    readonly alongAxisId: string | undefined;
-    readonly valueAxisId: string | undefined;
-}
-
 /** @internal What the parts of a data table read. */
 export interface DataTableContextValue {
-    readonly sort: {
-        readonly seriesId?: string;
-        readonly direction: "ascending" | "descending";
-    };
-    readonly setSort: (sort: DataTableContextValue["sort"]) => void;
-    readonly columns: readonly DataTableColumn[];
+    readonly sort: ChartTableSort;
+    readonly setSort: (sort: ChartTableSort) => void;
+    readonly columns: readonly ChartTableColumn[];
 }
 
 /**
- * @internal The app's own names for a data table's x column: the field each series of a chart
- * made from rows is placed along (its `x`; a horizontal bar's `y`), by series id; and the axis
- * ids the chart's document named (an axis it gave no `id` has one the model made up, which is
- * no name of the app's). Null for a chart from a model: its ids are taken as the app's.
+ * @internal The app's own names for a data table's x column (`chartDataTable.names`); null for a
+ * chart from a model: its ids are taken as the app's.
  */
-export interface ColumnNames {
-    readonly fields: ReadonlyMap<string, string> | null;
-    readonly axes: ReadonlySet<string>;
-}
-
-export const ColumnNamesContext = React.createContext<ColumnNames | null>(null);
+export const ColumnNamesContext = React.createContext<ChartTableNames | null>(
+    null,
+);
 
 /** The data table a header or a sort button is in. */
 export const DataTableContext =

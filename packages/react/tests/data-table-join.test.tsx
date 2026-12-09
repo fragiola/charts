@@ -10,8 +10,10 @@ import {
 import { fakeHost, LINES } from "./fixtures/chart.tsx";
 
 const joins = vi.hoisted(() => ({ count: 0 }));
-vi.mock("@fragiola/charts", async (original) => {
-    const actual = await original<typeof import("@fragiola/charts")>();
+// the core's own module: the data table's rules (`chartDataTable`) call it there
+vi.mock("../../core/src/table/join-series.ts", async (original) => {
+    const actual =
+        await original<typeof import("../../core/src/table/join-series.ts")>();
     return {
         ...actual,
         joinSeries: (...args: Parameters<typeof actual.joinSeries>) => {

@@ -14,6 +14,7 @@ import {
     type ChartSource,
     type ChartTypes,
     type CommandEvent,
+    chartDataTable,
     chartRoot,
     chartSource,
     createChartData,
@@ -33,7 +34,6 @@ import * as React from "react";
 import {
     ChartContext,
     type ChartContextValue,
-    type ColumnNames,
     ColumnNamesContext,
     useModelValue,
 } from "../hooks/internal.ts";
@@ -515,24 +515,10 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     // the app's own names, for the parts that label a column with them (the data table): the
     // rows' fields, and the axis ids the document gave (not the ones the model made up)
     const givenDocument = givenModel ? undefined : (source?.document ?? input);
-    const names = React.useMemo((): ColumnNames | null => {
-        if (!givenDocument) return null;
-        const axes = new Set<string>();
-        for (const axis of givenDocument.axes ?? []) {
-            if (axis.id !== undefined) axes.add(axis.id);
-        }
-        if (!source) return { fields: null, axes };
-        const along = new Map<string, string>();
-        source.document.series.forEach((entry, index) => {
-            const spec = source.spec.series[index];
-            if (entry.id === undefined || !spec) return;
-            along.set(
-                entry.id,
-                entry.orientation === "horizontal" ? spec.y : spec.x,
-            );
-        });
-        return { fields: along, axes };
-    }, [source, givenDocument]);
+    const names = React.useMemo(
+        () => chartDataTable.names(givenDocument, source),
+        [source, givenDocument],
+    );
     const issues = source?.issues ?? NO_ISSUES;
     const reported = React.useRef(NO_ISSUES);
     const onIssuesRef = React.useRef(onIssues);

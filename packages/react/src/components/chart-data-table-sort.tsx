@@ -1,4 +1,8 @@
-import type { ChartTypes, SortDirection } from "@fragiola/charts";
+import {
+    type ChartTypes,
+    chartDataTable,
+    type SortDirection,
+} from "@fragiola/charts";
 import * as React from "react";
 import { DataTableContext, DataTableHeaderContext } from "../hooks/internal.ts";
 import {
@@ -42,11 +46,8 @@ export function ChartDataTableSort<T extends ChartTypes = ChartTypes>(
         table.sort.seriesId === seriesId ? table.sort.direction : undefined;
     const { setSort } = table;
     const onClick = React.useCallback(() => {
-        setSort({
-            ...(seriesId !== undefined ? { seriesId } : {}),
-            direction: sorted === "ascending" ? "descending" : "ascending",
-        });
-    }, [setSort, seriesId, sorted]);
+        setSort(chartDataTable.nextSort(table.sort, seriesId));
+    }, [setSort, seriesId, table.sort]);
     return useRenderElement("button", rest, {
         state: { seriesId, sorted },
         props: {

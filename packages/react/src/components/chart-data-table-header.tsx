@@ -1,4 +1,8 @@
-import type { ChartTypes, SortDirection } from "@fragiola/charts";
+import {
+    type ChartTypes,
+    chartDataTable,
+    type SortDirection,
+} from "@fragiola/charts";
 import * as React from "react";
 import { DataTableContext, DataTableHeaderContext } from "../hooks/internal.ts";
 import {
@@ -46,14 +50,11 @@ export function ChartDataTableHeader<T extends ChartTypes = ChartTypes>(
             "Chart.DataTableHeader must be inside the `header` of <Chart.DataTable>",
         );
     }
-    const sorted =
-        table.sort.seriesId === seriesId ? table.sort.direction : undefined;
-    const column = table.columns.find((entry) => entry.seriesId === seriesId);
-    const seriesIndex = column?.seriesIndex;
-    const axisId =
-        seriesId === undefined
-            ? table.columns[0]?.alongAxisId
-            : column?.valueAxisId;
+    const { seriesIndex, axisId, sorted } = chartDataTable.header(
+        table.columns,
+        table.sort,
+        seriesId,
+    );
     const header = React.useMemo(() => ({ seriesId }), [seriesId]);
     return useRenderElement("th", rest, {
         state: { seriesId, seriesIndex, axisId, sorted },

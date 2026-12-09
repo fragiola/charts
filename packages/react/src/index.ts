@@ -35,11 +35,8 @@ export type {
     ChartCrosshairState,
 } from "./components/chart-crosshair.tsx";
 export type {
-    ChartDataTableCell,
     ChartDataTableProps,
-    ChartDataTableRow,
     ChartDataTableState,
-    ChartTableSort,
 } from "./components/chart-data-table.tsx";
 export type {
     ChartDataTableHeaderProps,

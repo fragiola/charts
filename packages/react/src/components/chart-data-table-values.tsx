@@ -1,9 +1,12 @@
-import type { AxisView } from "@fragiola/charts";
+import type {
+    AxisView,
+    ChartDataTableRow,
+    ChartTableColumn,
+} from "@fragiola/charts";
 import * as React from "react";
-import type { ChartContextValue, DataTableColumn } from "../hooks/internal.ts";
+import type { ChartContextValue } from "../hooks/internal.ts";
 import { type ChartFormat, useChartFormat } from "../hooks/use-chart-format.ts";
 import { dataAttributes } from "../utils/use-render.ts";
-import type { ChartDataTableRow } from "./chart-data-table.tsx";
 
 const noSubscription = () => () => {};
 
@@ -14,7 +17,7 @@ const noSubscription = () => () => {};
  */
 export function ChartDataTableValues(props: {
     row: ChartDataTableRow;
-    columns: readonly DataTableColumn[];
+    columns: readonly ChartTableColumn[];
     chart: ChartContextValue | null;
 }): React.ReactElement {
     const { row, columns, chart } = props;

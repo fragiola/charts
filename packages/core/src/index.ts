@@ -407,6 +407,17 @@ export {
     stackSeries,
 } from "./stack/stack-series.ts";
 export {
+    type ChartDataTableCell,
+    type ChartDataTableRow,
+    type ChartTableColumn,
+    type ChartTableHeader,
+    type ChartTableJoin,
+    type ChartTableJoiner,
+    type ChartTableNames,
+    type ChartTableSort,
+    chartDataTable,
+} from "./table/chart-data-table.ts";
+export {
     appendJoin,
     joinSeries,
     type SeriesJoin,
