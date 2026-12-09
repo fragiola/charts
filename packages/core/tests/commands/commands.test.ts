@@ -543,3 +543,26 @@ describe("the bus", () => {
         expect(events).toHaveLength(1);
     });
 });
+
+describe("point.focus", () => {
+    it("refuses an index outside the series' data, when the model has a data store", () => {
+        const { model, data } = createFixture(10);
+        expect(model.run("point.focus", { seriesId: "a", index: 9 }).ok).toBe(
+            true,
+        );
+        expect(model.run("point.focus", { seriesId: "a", index: 10 })).toEqual({
+            ok: false,
+            error: {
+                code: "refused",
+                message: 'Series "a" has no point 10',
+                path: "/index",
+            },
+        });
+        expect(model.get("focused-point")).toEqual({ seriesId: "a", index: 9 });
+        // a series with no values has no point
+        data.delete("b");
+        expect(model.can("point.focus", { seriesId: "b", index: 0 })).toBe(
+            false,
+        );
+    });
+});

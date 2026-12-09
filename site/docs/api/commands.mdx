@@ -649,7 +649,7 @@ model.dispatch({"command":"selection.clear","payload":{}});
 
 ### `point.focus`
 
-Focus a point (series id and index): the keyboard's focus goes to the point level, on that point. A point of a hidden series cannot be focused. To move from the focused point, use the focus.* commands.
+Focus a point (series id and index): the keyboard's focus goes to the point level, on that point. A point of a hidden series, or an index past the series' data, cannot be focused. To move from the focused point, use the focus.* commands.
 
 **Payload**
 
