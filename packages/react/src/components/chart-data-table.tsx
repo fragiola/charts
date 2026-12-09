@@ -8,7 +8,6 @@ import {
     orderRows,
     type SeriesJoin,
     type SortDirection,
-    type StoredSeries,
     storedColumn,
     type TableColumn,
     windowRows,
@@ -143,8 +142,12 @@ interface ScrollPlace {
 interface LastJoin {
     readonly data: ChartData;
     readonly sources: readonly DataTableColumn[];
-    readonly stored: readonly (StoredSeries | undefined)[];
+    /** each column's series as it was joined: a store's series is a new object at each change */
+    readonly lineages: readonly (object | undefined)[];
     readonly lengths: readonly number[];
+    /** the store's revision, and the changes the table had heard of, when it joined */
+    readonly revision: number;
+    readonly heard: number;
     readonly join: SeriesJoin;
 }
 
@@ -224,9 +227,13 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
     // whether the data changed since the last join by more than appends at the end: a set, an
     // update, a deletion or a dropped head joins again; appends only extend the join
     const rejoin = React.useRef(true);
+    // the changes heard: one made before the table listened (between its first render and its
+    // subscription) is unknown, and joins again
+    const heard = React.useRef(0);
     const subscribe = React.useCallback(
         (notify: () => void) =>
             data.subscribe((_, change) => {
+                heard.current += 1;
                 if (change.kind !== "append" || change.dropped > 0) {
                     rejoin.current = true;
                 }
@@ -247,10 +254,10 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
     // biome-ignore lint/correctness/useExhaustiveDependencies: the revision is the data's change
     const joined = React.useMemo(() => {
         const values: (Float64Array | undefined)[] = [];
-        const stored: (StoredSeries | undefined)[] = [];
+        const lineages: (object | undefined)[] = [];
         const columns: TableColumn[] = sources.map((source) => {
             const own = data.get(source.seriesId);
-            stored.push(own);
+            lineages.push(own?.lineage);
             values.push(own?.[source.values]);
             return own ? storedColumn(own, source.byIndex) : { length: 0 };
         });
@@ -260,7 +267,8 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
             before !== null &&
             before.data === data &&
             before.sources === sources &&
-            stored.every((own, column) => own === before.stored[column])
+            lineages.every((own, column) => own === before.lineages[column]) &&
+            data.revision() - before.revision === heard.current - before.heard
                 ? appendJoin(before.join, columns, before.lengths)
                 : undefined;
         const join = extended ?? joinSeries(columns);
@@ -268,8 +276,10 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
         last.current = {
             data,
             sources,
-            stored,
+            lineages,
             lengths: columns.map((column) => column.length),
+            revision: data.revision(),
+            heard: heard.current,
             join,
         };
         return { join, values };
