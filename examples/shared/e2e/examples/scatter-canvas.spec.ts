@@ -76,7 +76,9 @@ test("the keyboard walks the painted points: a focus indicator and a sentence", 
 }) => {
     const stage = await openExample(page, "scatter-canvas");
     await stage.locator(PLOT).focus();
+    // the series, then its first point
     await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
     await expect(part(stage, "focus-indicator")).toBeVisible();
     await expect(part(stage, "live-region")).toHaveText(
         /^(North|East|South|West), -?[\d.]+: -?[\d.]+\. Point [\d,]+ of 5,000\.$/,

@@ -7,13 +7,13 @@
 // same pixels.
 import { type DensityGrid, densityGrid } from "../density/density-grid.ts";
 import {
-    circleMask,
     type RasterRegion,
     type Rgba,
     rasterCounts,
     rasterDensity,
     rasterMask,
     rasterSquares,
+    shapeMask,
 } from "./raster-points.ts";
 import type { PointShape } from "./read-chart-tokens.ts";
 
@@ -81,9 +81,7 @@ export function rasterScatterLayers(
             rasterCounts(
                 region,
                 grid,
-                layer.shape === "circle"
-                    ? circleMask(layer.size * scaleX)
-                    : undefined,
+                shapeMask(layer.shape, layer.size * scaleX),
                 layer.color,
                 layer.opacity,
             );
@@ -91,14 +89,15 @@ export function rasterScatterLayers(
         return { grid, densityCells };
     }
     for (const layer of layers) {
-        if (layer.shape === "circle") {
+        const mask = shapeMask(layer.shape, layer.size * scaleX);
+        if (mask) {
             rasterMask(
                 region,
                 layer.points,
                 layer.length,
                 scaleX,
                 scaleY,
-                circleMask(layer.size * scaleX),
+                mask,
                 layer.color,
                 layer.opacity,
             );

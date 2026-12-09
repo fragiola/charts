@@ -16,22 +16,31 @@ export interface AnnounceVoice {
 
 const COUNT = new Intl.NumberFormat("en");
 
+/**
+ * The words for the keys. The focus has three levels (the chart, a series, a point), and a key
+ * does the same thing at each: the sentences say both.
+ */
 const ACTIONS: Record<KeyAction, string> = {
-    "next-point": "Next point",
-    "previous-point": "Previous point",
-    "next-series": "Next series",
-    "previous-series": "Previous series",
-    "first-point": "First point",
-    "last-point": "Last point",
+    next: "Next series, or next point",
+    previous: "Previous series, or previous point",
+    "across-next": "Next series, at the same place",
+    "across-previous": "Previous series, at the same place",
+    first: "First series, or first point in view",
+    last: "Last series, or last point in view",
+    start: "First point of the series",
+    end: "Last point of the series",
     "page-forward": "Jump forward a tenth of the view",
     "page-back": "Jump back a tenth of the view",
+    select: "Open the series; on a point, select it",
+    "add-to-selection": "Open the series; on a point, add it to the selection",
+    out: "Clear the brush, then go back up a level",
     "zoom-in": "Zoom in around the focused point",
     "zoom-out": "Zoom out",
     "pan-forward": "Pan forward",
     "pan-back": "Pan back",
-    select: "Select the focused point",
-    "add-to-selection": "Add the focused point to the selection",
-    clear: "Clear the brush, then the focus",
+    help: "Say these keys",
+    // a key an app binds to a command of its own gets the app's words where it is bound
+    command: "",
 };
 
 const KEYS: Record<string, string> = {
@@ -50,6 +59,18 @@ function sentence(
     announcement: ChartAnnouncement,
 ): string {
     switch (announcement.kind) {
+        case "series": {
+            // the series' summary: where it is among the series, how much it holds, its ends
+            const place = `${voice.seriesName(announcement.seriesId)}, series ${COUNT.format(announcement.position)} of ${COUNT.format(announcement.count)}`;
+            const points = `${COUNT.format(announcement.points)} points`;
+            return announcement.x && announcement.y
+                ? `${place}: ${points}, ${voice.x(announcement.x[0])} to ${voice.x(announcement.x[1])}, values ${voice.y(announcement.y[0])} to ${voice.y(announcement.y[1])}.`
+                : `${place}: ${points}.`;
+        }
+        case "keymap":
+            return keyHelp(announcement.keymap)
+                .map((row) => `${row.keys}: ${row.action}.`)
+                .join(" ");
         case "focus":
             return `${voice.seriesName(announcement.seriesId)}, ${voice.x(announcement.x)}: ${voice.y(announcement.y)}. Point ${COUNT.format(announcement.position)} of ${COUNT.format(announcement.count)}${announcement.selected ? ", selected" : ""}.`;
         case "selection":
@@ -64,7 +85,7 @@ function sentence(
         case "clear":
             return announcement.what === "brush"
                 ? "Brush cleared."
-                : "Left the points.";
+                : "Back on the chart.";
         case "data":
             // the newest state of a stream, said at most once per the engine's interval
             return announcement.series
@@ -86,15 +107,16 @@ export interface KeyHelp {
 function keyHelp(keymap: readonly KeymapEntry[]): KeyHelp[] {
     const byAction = new Map<KeyAction, string[]>();
     for (const entry of keymap) {
-        const key = `${entry.shift ? "Shift+" : ""}${KEYS[entry.key] ?? entry.key}`;
+        const key = `${entry.ctrl ? "Ctrl+" : ""}${entry.shift ? "Shift+" : ""}${KEYS[entry.key] ?? entry.key}`;
         const keys = byAction.get(entry.action) ?? [];
         keys.push(key);
         byAction.set(entry.action, keys);
     }
-    return [...byAction].map(([action, keys]) => ({
-        keys: keys.join(" / "),
-        action: ACTIONS[action],
-    }));
+    return [...byAction].flatMap(([action, keys]) =>
+        ACTIONS[action]
+            ? [{ keys: keys.join(" / "), action: ACTIONS[action] }]
+            : [],
+    );
 }
 
 export const announce = {

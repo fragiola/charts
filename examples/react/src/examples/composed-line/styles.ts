@@ -6,10 +6,13 @@ import type {
     ChartSeriesState,
 } from "@fragiola/charts-react";
 
-/** A series' colour, by its place in the document: the marks draw in `currentColor`. */
+/**
+ * A series' colour, by its place in the document: the marks draw in `currentColor`. Beside it,
+ * the theme's dash for that place: `none`, until forced colours leave too few colours.
+ */
 const SERIES_COLOR: Record<string, string> = {
-    solar: "[color:var(--charts-series-2-color)]",
-    wind: "[color:var(--charts-series-1-color)]",
+    solar: "[color:var(--charts-series-2-color)] [--series-dash:var(--charts-series-2-dash)]",
+    wind: "[color:var(--charts-series-1-color)] [--series-dash:var(--charts-series-1-dash)]",
 };
 const colorOf = (seriesId: string | undefined) =>
     (seriesId && SERIES_COLOR[seriesId]) || "";
@@ -22,7 +25,7 @@ export const styles = {
     gridline:
         "[stroke-dasharray:var(--charts-grid-dash)] [stroke-width:var(--charts-grid-width)] [stroke:var(--charts-grid)]",
     series: (state: ChartSeriesState) => colorOf(state.seriesId),
-    line: "stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:var(--charts-line-width)]",
+    line: "stroke-current [stroke-dasharray:var(--series-dash)] [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:var(--charts-line-width)]",
     axisLine:
         "[stroke-width:var(--charts-axis-width)] [stroke:var(--charts-axis)]",
     tickMark:

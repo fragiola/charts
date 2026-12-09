@@ -12,7 +12,6 @@ import {
     type ChartPointDatum,
     createChartData,
     createChartModel,
-    dataExtentOf,
     type HoverTarget,
     type Tick,
     useChart,
@@ -178,9 +177,7 @@ export default function LiveFeed() {
         store.set("feed", feed.start);
         return store;
     });
-    const [model] = useState(() =>
-        createChartModel(DOCUMENT, { extentOf: dataExtentOf(data) }),
-    );
+    const [model] = useState(() => createChartModel(DOCUMENT, { data }));
     const [running, setRunning] = useState(true);
     const status = useRef<HTMLSpanElement>(null);
     const [stats] = useState<FeedStats>(() => ({

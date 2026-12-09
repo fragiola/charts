@@ -93,7 +93,20 @@ function permutationOf(stored: StoredSeries): Permutation {
     }
     const byX = new Uint32Array(length);
     for (let i = 0; i < length; i++) byX[i] = i;
-    byX.sort((a, b) => (x[a] as number) - (x[b] as number) || a - b);
+    // a point with no x has no place: after every point that has one, in index order
+    byX.sort((a, b) => {
+        const left = x[a] as number;
+        const right = x[b] as number;
+        if (left === right) return a - b;
+        if (Number.isNaN(left) || Number.isNaN(right)) {
+            return Number.isNaN(left) === Number.isNaN(right)
+                ? a - b
+                : Number.isNaN(left)
+                  ? 1
+                  : -1;
+        }
+        return left - right;
+    });
     const ranks = new Uint32Array(length);
     for (let rank = 0; rank < length; rank++) {
         ranks[byX[rank] as number] = rank;

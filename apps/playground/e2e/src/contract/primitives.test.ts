@@ -36,6 +36,8 @@ const ATTRIBUTES = [
     "type",
     "dir",
     "hidden",
+    // a table header's scope: semantics
+    "scope",
     // geometry
     "d",
     "x",
@@ -112,20 +114,30 @@ function inlineStyles(root: Locator) {
 }
 
 /** The parts that hold a series' id, and the parts that hold a value (decision 177). */
-const ID_PARTS = ["legend-label", "tooltip-label"];
-const VALUE_PARTS = ["axis-tick-label", "tooltip-title", "tooltip-value"];
+const ID_PARTS = ["data-table-sort", "legend-label", "tooltip-label"];
+const VALUE_PARTS = [
+    "axis-tick-label",
+    "data-table-cell",
+    "data-table-row-header",
+    "tooltip-title",
+    "tooltip-value",
+];
 /** The categories of the contract page's rows: the app's own strings. */
 const CATEGORIES = ["Jan", "Feb", "Mar", "Apr"];
+/** The field the contract page's rows chart gives its series as `x`: the app's own string. */
+const X_FIELD = "month";
 
 /**
  * Every text under `root` the default structure may not write, as `part: text`. Allowed, and
  * nothing else: in an id part, the id of the series the element belongs to (`data-series-id`
- * on it or around it); in a value part, a category of the rows or a number exactly as `Intl`
- * writes it in the format's locale (en-US).
+ * on it or around it); in the sort button of a table's x column (the one header with no
+ * series), exactly `xField`, the x field the app's series name (a chart from rows); in a value
+ * part, a category of the rows or a number exactly as `Intl` writes it in the format's locale
+ * (en-US). The generated axis id (`"x"`) is the library's string: it is not allowed there.
  */
-function foreignTexts(root: Locator) {
+function foreignTexts(root: Locator, xField: string) {
     return root.evaluate(
-        (element, [idParts, valueParts, categories]) => {
+        (element, [idParts, valueParts, categories, field]) => {
             const number = new Intl.NumberFormat("en-US", {
                 maximumFractionDigits: 20,
             });
@@ -135,11 +147,17 @@ function foreignTexts(root: Locator) {
                 for (const child of node.childNodes) {
                     const text = child.textContent ?? "";
                     if (child.nodeType !== 3 || text === "") continue;
-                    const seriesId = node
-                        .closest("[data-series-id]")
-                        ?.getAttribute("data-series-id");
+                    // an id part belongs to a series; a table's x column to no series
+                    const id =
+                        node
+                            .closest("[data-series-id]")
+                            ?.getAttribute("data-series-id") ??
+                        (part === "data-table-sort" &&
+                        node.closest('[data-charts-part="data-table-header"]')
+                            ? field
+                            : undefined);
                     const allowed = idParts.includes(part)
-                        ? text === seriesId
+                        ? text === id
                         : valueParts.includes(part) &&
                           (categories.includes(text) ||
                               number.format(
@@ -150,7 +168,7 @@ function foreignTexts(root: Locator) {
             }
             return found;
         },
-        [ID_PARTS, VALUE_PARTS, CATEGORIES] as const,
+        [ID_PARTS, VALUE_PARTS, CATEGORIES, xField] as const,
     );
 }
 
@@ -294,13 +312,22 @@ test.describe("the primitive contract", () => {
             .locator('[data-charts-part="root"]');
         const plot = root.locator('[data-charts-part="plot"]');
         await plot.focus();
+        // onto a series: the indicator is its box
+        await page.keyboard.press("ArrowRight");
+        await expect(
+            root.locator('[data-charts-part="focus-indicator"]'),
+        ).toHaveAttribute("data-level", "series");
+        await expect(plot).toHaveAttribute("data-focus-level", "series");
+        // into its points, across to the other series, select, zoom, ask for the keys
+        await page.keyboard.press("Enter");
         await page.keyboard.press("ArrowRight");
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("Enter");
         await page.keyboard.press("+");
+        await page.keyboard.press("?");
         await expect(
             root.locator('[data-charts-part="focus-indicator"]'),
-        ).toBeAttached();
+        ).toHaveAttribute("data-level", "point");
         const region = root.locator('[data-charts-part="live-region"]');
         await expect(region).toHaveAttribute("aria-live", "polite");
         // every announcement went through the app's formatter, which says nothing here
@@ -473,6 +500,10 @@ test.describe("the primitive contract", () => {
                 "legend-item",
                 "legend-marker",
                 "tooltip-marker",
+                "data-table-header",
+                "data-table-sort",
+                "data-table-row-header",
+                "data-table-cell",
             ]) {
                 await expect(
                     root.locator(`[data-charts-part="${part}"]`),
@@ -487,7 +518,7 @@ test.describe("the primitive contract", () => {
             );
             expect(unmarked).toEqual([]);
             // the only text: the series' ids, and with a format the categories and values
-            expect(await foreignTexts(root)).toEqual([]);
+            expect(await foreignTexts(root, X_FIELD)).toEqual([]);
             expect(await writingParts(root)).toEqual([...parts].sort());
             await expect(
                 root.locator(

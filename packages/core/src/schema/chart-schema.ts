@@ -245,6 +245,50 @@ export const timeZoneSchema = {
         'an IANA time zone name, "UTC" or "local"; absent: the host\'s zone',
 } as const;
 
+/** Where `focus.in` returns to, for a model that remembers. */
+export const focusReturnSchema = {
+    type: "object",
+    properties: {
+        seriesId: { type: "string", minLength: 1 },
+        index: { type: "integer", minimum: 0 },
+    },
+    required: ["seriesId"],
+    additionalProperties: false,
+    description:
+        "where focus.in goes back to: the series the focus left, and the point it left in it",
+} as const;
+
+/** Where the keyboard's focus is: the chart, a series, or a point of a series. */
+export const chartFocusSchema = {
+    oneOf: [
+        {
+            type: "object",
+            properties: { level: { const: "chart" } },
+            required: ["level"],
+            additionalProperties: false,
+        },
+        {
+            type: "object",
+            properties: {
+                level: { const: "series" },
+                seriesId: { type: "string", minLength: 1 },
+            },
+            required: ["level", "seriesId"],
+            additionalProperties: false,
+        },
+        {
+            type: "object",
+            properties: {
+                level: { const: "point" },
+                seriesId: { type: "string", minLength: 1 },
+                index: { type: "integer", minimum: 0 },
+            },
+            required: ["level", "seriesId", "index"],
+            additionalProperties: false,
+        },
+    ],
+} as const;
+
 /** The chart document, version 1. */
 export const chartSchema = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -262,6 +306,13 @@ export const chartSchema = {
         brush: { oneOf: [brushSchema, { type: "null" }] },
         selection: { type: "array", items: pointRefSchema },
         focusedPoint: { oneOf: [pointRefSchema, { type: "null" }] },
+        focusedSeriesId: {
+            type: "string",
+            minLength: 1,
+            description:
+                "the focused series: the keyboard's focus at the series level (a focused point wins over it)",
+        },
+        focusReturn: focusReturnSchema,
     },
     required: ["version", "axes", "series"],
     additionalProperties: false,

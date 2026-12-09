@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    parseDash,
     readChartTokens,
     TOKEN_NAMES,
 } from "../../src/canvas/read-chart-tokens.ts";
@@ -23,6 +24,7 @@ describe("readChartTokens", () => {
             lineWidth: 2,
             pointSize: 4,
             pointShape: "square",
+            dash: [],
             areaOpacity: 0.15,
             barOpacity: 1,
             barRadius: 0,
@@ -32,12 +34,41 @@ describe("readChartTokens", () => {
             lineWidth: 2,
             pointSize: 2,
             pointShape: "circle",
+            dash: [],
             areaOpacity: 0.15,
             barOpacity: 1,
             barRadius: 0,
         });
         expect(tokens.unselectedOpacity).toBe(0.3);
         expect(Object.isFrozen(tokens.series)).toBe(true);
+    });
+
+    it("reads the cues beside colour: a dash and a point shape per series, by id, by index or for the chart", () => {
+        const tokens = readChartTokens(
+            fakeStyle({
+                "--charts-dash": "2 2",
+                "--charts-point-shape": "diamond",
+                "--charts-series-1-dash": "none",
+                "--charts-series-2-dash": "6, 3",
+                "--charts-series-2-point-shape": "triangle",
+                "--charts-series-c-dash": "8 2 1 2",
+                "--charts-series-c-point-shape": "cross",
+                "--charts-series-4-point-shape": "star",
+            }),
+            ["a", "b", "c", "d"],
+        );
+        // `none` is a solid line, whatever the chart's dash
+        expect(tokens.series.a?.dash).toEqual([]);
+        expect(tokens.series.a?.pointShape).toBe("diamond");
+        expect(tokens.series.b?.dash).toEqual([6, 3]);
+        expect(tokens.series.b?.pointShape).toBe("triangle");
+        expect(tokens.series.c?.dash).toEqual([8, 2, 1, 2]);
+        expect(tokens.series.c?.pointShape).toBe("cross");
+        expect(tokens.series.d?.dash).toEqual([2, 2]);
+        // a shape the painters do not know is the default
+        expect(tokens.series.d?.pointShape).toBe("square");
+        expect(parseDash("0 0")).toEqual([]);
+        expect(parseDash("dotted")).toEqual([]);
     });
 
     it("reads a bar's opacity and corner radius, per series or for the chart", () => {

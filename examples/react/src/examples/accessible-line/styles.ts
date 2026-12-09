@@ -3,9 +3,11 @@
 // of the keyboard focus: give them a contrast of their own.
 import type { ChartSeriesState } from "@fragiola/charts-react";
 
+// a series' colour and its cue beside colour: the theme's dash for its place, which is `none`
+// until a contrast theme (forced colours) leaves too few colours to tell the lines apart
 const SERIES_COLOR: Record<string, string> = {
-    lisbon: "[color:var(--charts-series-1-color)]",
-    porto: "[color:var(--charts-series-2-color)]",
+    lisbon: "[color:var(--charts-series-1-color)] [--series-dash:var(--charts-series-1-dash)]",
+    porto: "[color:var(--charts-series-2-color)] [--series-dash:var(--charts-series-2-dash)]",
 };
 const colorOf = (seriesId: string) => SERIES_COLOR[seriesId] ?? "";
 
@@ -18,7 +20,7 @@ export const styles = {
     gridline:
         "[stroke-dasharray:var(--charts-grid-dash)] [stroke-width:var(--charts-grid-width)] [stroke:var(--charts-grid)]",
     series: (state: ChartSeriesState) => colorOf(state.seriesId),
-    line: "stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:var(--charts-line-width)]",
+    line: "stroke-current [stroke-dasharray:var(--series-dash)] [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:var(--charts-line-width)]",
     brush: "fill-palette-accent/10 stroke-palette-accent",
     tickMark:
         "[stroke-width:var(--charts-axis-width)] [stroke:var(--charts-axis)]",
@@ -32,8 +34,11 @@ export const styles = {
     legend: "absolute end-3 top-2 flex gap-1",
     legendItem:
         "flex cursor-pointer items-center gap-1.5 px-2 py-0.5 text-xs text-palette-contrast transition-colors hover:bg-palette-soft focus-visible:outline-2 focus-visible:outline-palette-ring data-hidden:text-palette-accent/85 data-hidden:line-through [border-radius:var(--charts-legend-radius)] [transition-duration:var(--charts-motion)]",
-    swatch: (seriesId: string) =>
-        `size-2.5 bg-current [border-radius:var(--charts-swatch-radius)] ${colorOf(seriesId)}`,
+    // the legend's sample of a series: a short line in its colour and its dash, so the legend
+    // still says which line is which where a contrast theme leaves few colours
+    swatch: (seriesId: string) => `h-2 w-5 shrink-0 ${colorOf(seriesId)}`,
+    swatchLine:
+        "stroke-current [stroke-dasharray:var(--series-dash)] [stroke-linecap:round] [stroke-width:var(--charts-line-width)]",
     keys: "text-sm text-palette-contrast",
     keysSummary: "cursor-pointer text-palette-accent/85",
     keysList:
@@ -42,9 +47,12 @@ export const styles = {
     keysTerm: "flex items-center gap-1",
     keysAction: "m-0 text-palette-accent/85",
     tableBar: "flex flex-wrap items-center gap-3",
-    caption: "sr-only",
-    table: "palette-raised h-60 border border-palette-line bg-palette-base text-sm text-palette-contrast focus-visible:outline-2 focus-visible:outline-palette-ring [border-radius:var(--charts-radius)] [&_table]:w-full [&_th]:sticky [&_th]:top-0 [&_th]:bg-palette-soft [&_th]:px-3 [&_th]:py-1 [&_th]:text-start [&_th]:font-medium",
+    table: "palette-raised h-60 border border-palette-line bg-palette-base text-sm text-palette-contrast focus-visible:outline-2 focus-visible:outline-palette-ring [border-radius:var(--charts-radius)] [&_caption]:px-3 [&_caption]:py-1.5 [&_caption]:text-start [&_caption]:text-palette-accent/85 [&_table]:w-full [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:bg-palette-soft [&_thead_th]:px-2 [&_thead_th]:py-1 [&_thead_th]:text-start [&_thead_th]:font-medium",
     numericHeader: "text-end!",
-    cell: "px-3 tabular-nums",
+    // the header's button: the column's name, and the arrow of the order it is sorted in
+    sort: "group inline-flex cursor-pointer items-center gap-1 px-1 font-medium hover:bg-palette-line/60 focus-visible:outline-2 focus-visible:outline-palette-ring [border-radius:var(--charts-legend-radius)]",
+    sortAscending: "hidden group-data-[sorted=ascending]:inline",
+    sortDescending: "hidden group-data-[sorted=descending]:inline",
+    rowHeader: "px-3 text-start font-normal tabular-nums",
     numericCell: "px-3 text-end tabular-nums",
 };

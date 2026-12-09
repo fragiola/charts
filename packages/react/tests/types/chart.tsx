@@ -83,9 +83,19 @@ export function Typed(): React.ReactElement {
                 <Chart.Marks<Types> seriesId="cost" />
             </Chart.Layer>
             <Chart.LegendItem<Types> seriesId="revenue" />
-            <Chart.DataTable<Types> seriesId="cost" rowHeight={20}>
+            <Chart.DataTable<Types>
+                seriesIds={["cost"]}
+                rowHeight={20}
+                defaultSort={{ seriesId: "cost", direction: "descending" }}
+                onSortChange={(sort) => {
+                    const id: "revenue" | "cost" | undefined = sort.seriesId;
+                    use(id);
+                }}
+                header={<Chart.DataTableHeader<Types> seriesId="revenue" />}
+            >
                 {(row) => {
-                    const id: "revenue" | "cost" = row.seriesId;
+                    const id: "revenue" | "cost" | undefined =
+                        row.cells[0]?.seriesId;
                     use(id);
                     return null;
                 }}
@@ -115,9 +125,14 @@ export function Typos(): React.ReactElement {
             {/* @ts-expect-error: a typo in a series id */}
             <Chart.Marks<Types> seriesId="costs" />
             {/* @ts-expect-error: a typo in a series id */}
-            <Chart.DataTable<Types> seriesId="costs" rowHeight={20}>
+            <Chart.DataTable<Types> seriesIds={["costs"]} rowHeight={20}>
                 {() => null}
             </Chart.DataTable>
+            <Chart.DataTable<Types>
+                rowHeight={20}
+                // @ts-expect-error: a typo in a series id
+                sort={{ seriesId: "revenu", direction: "ascending" }}
+            />
         </Chart.Root>
     );
 }

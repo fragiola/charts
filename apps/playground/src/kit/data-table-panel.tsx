@@ -1,11 +1,36 @@
-// The data table alternative: a toggle, a series picker, and `Chart.DataTable` with the app's
-// column names and formatted values. Only the rows in view are rendered, whatever the size.
+// The data table alternative: a toggle and `Chart.DataTable` with the app's caption, column
+// names and formatted values. Every series is a column of one table, joined on x, and every
+// column sorts; a chart whose series share no x (clusters of a scatter) shows one series at a
+// time instead (`perSeries`). Only the rows in view are rendered, whatever the size.
 import {
     Chart,
     type ChartData,
-    type ChartDataRow,
+    type ChartDataTableRow,
 } from "@fragiola/charts-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
+
+const SORT =
+    "group inline-flex items-center gap-1 rounded px-1 hover:bg-soft focus-visible:outline-2 focus-visible:outline-ring";
+
+/** The app's arrow for the sorted column; the order itself is the header's `aria-sort`. */
+function SortArrow() {
+    return (
+        <>
+            <span
+                aria-hidden
+                className="hidden group-data-[sorted=ascending]:inline"
+            >
+                ↑
+            </span>
+            <span
+                aria-hidden
+                className="hidden group-data-[sorted=descending]:inline"
+            >
+                ↓
+            </span>
+        </>
+    );
+}
 
 export function DataTablePanel(props: {
     /** the store, when the panel sits beside the chart rather than inside its root */
@@ -16,15 +41,30 @@ export function DataTablePanel(props: {
     yLabel: string;
     x: (value: number) => string;
     y: (value: number) => string;
+    /** one series at a time, chosen in a picker: for series that share no x */
+    perSeries?: boolean;
 }) {
+    const { seriesIds, seriesName, perSeries = false } = props;
     const [open, setOpen] = useState(false);
-    const [seriesId, setSeriesId] = useState(props.seriesIds[0] ?? "");
+    const [picked, setPicked] = useState(seriesIds[0] ?? "");
     const pickerId = useId();
-    const captionId = useId();
-    const cells = (row: ChartDataRow) => (
+    const shown = useMemo(
+        () => (perSeries ? [picked] : seriesIds),
+        [perSeries, picked, seriesIds],
+    );
+    const cells = (row: ChartDataTableRow) => (
         <>
-            <td className="px-2 tabular-nums">{props.x(row.x)}</td>
-            <td className="px-2 text-end tabular-nums">{props.y(row.y)}</td>
+            <th
+                scope="row"
+                className="px-2 text-start font-normal tabular-nums"
+            >
+                {props.x(row.x)}
+            </th>
+            {row.cells.map((cell) => (
+                <td key={cell.seriesId} className="px-2 text-end tabular-nums">
+                    {cell.index === undefined ? "" : props.y(cell.y)}
+                </td>
+            ))}
         </>
     );
     return (
@@ -39,20 +79,18 @@ export function DataTablePanel(props: {
                 >
                     {open ? "Hide data table" : "Show data table"}
                 </button>
-                {open ? (
+                {open && perSeries ? (
                     <label htmlFor={pickerId} className="flex gap-2">
                         Series
                         <select
                             id={pickerId}
-                            value={seriesId}
-                            onChange={(event) =>
-                                setSeriesId(event.target.value)
-                            }
+                            value={picked}
+                            onChange={(event) => setPicked(event.target.value)}
                             className="rounded border border-line bg-base"
                         >
-                            {props.seriesIds.map((id) => (
+                            {seriesIds.map((id) => (
                                 <option key={id} value={id}>
-                                    {props.seriesName(id)}
+                                    {seriesName(id)}
                                 </option>
                             ))}
                         </select>
@@ -60,32 +98,41 @@ export function DataTablePanel(props: {
                 ) : null}
             </div>
             {open ? (
-                <>
-                    <p id={captionId} className="sr-only">
-                        {props.seriesName(seriesId)}, every point
-                    </p>
-                    <Chart.DataTable
-                        key={seriesId}
-                        seriesId={seriesId}
-                        data={props.data}
-                        rowHeight={24}
-                        data-testid="data-table"
-                        aria-labelledby={captionId}
-                        role="region"
-                        tabIndex={0}
-                        className="h-60 rounded-lg border border-line text-sm [&_table]:w-full [&_th]:sticky [&_th]:top-0 [&_th]:bg-base [&_th]:px-2 [&_th]:text-start"
-                        header={
-                            <>
-                                <th scope="col">{props.xLabel}</th>
-                                <th scope="col" className="text-end">
-                                    {props.yLabel}
-                                </th>
-                            </>
-                        }
-                    >
-                        {cells}
-                    </Chart.DataTable>
-                </>
+                <Chart.DataTable
+                    key={shown.join()}
+                    seriesIds={shown}
+                    data={props.data}
+                    rowHeight={24}
+                    data-testid="data-table"
+                    caption={`${shown.map(seriesName).join(", ")}: ${props.yLabel.toLowerCase()} by ${props.xLabel.toLowerCase()}, every point`}
+                    className="h-60 rounded-lg border border-line text-sm focus-visible:outline-2 focus-visible:outline-ring [&_caption]:px-2 [&_caption]:py-1 [&_caption]:text-start [&_caption]:text-muted [&_table]:w-full [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:bg-base [&_thead_th]:px-1"
+                    header={
+                        <>
+                            <Chart.DataTableHeader className="text-start">
+                                <Chart.DataTableSort className={SORT}>
+                                    {props.xLabel}
+                                    <SortArrow />
+                                </Chart.DataTableSort>
+                            </Chart.DataTableHeader>
+                            {shown.map((id) => (
+                                <Chart.DataTableHeader
+                                    key={id}
+                                    seriesId={id}
+                                    className="text-end"
+                                >
+                                    <Chart.DataTableSort className={SORT}>
+                                        {perSeries
+                                            ? props.yLabel
+                                            : seriesName(id)}
+                                        <SortArrow />
+                                    </Chart.DataTableSort>
+                                </Chart.DataTableHeader>
+                            ))}
+                        </>
+                    }
+                >
+                    {cells}
+                </Chart.DataTable>
             ) : null}
         </div>
     );

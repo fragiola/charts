@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import type { OffPageCanvas } from "../../src/canvas/canvas-host.ts";
 import { createCanvasPainter } from "../../src/canvas/create-canvas-painter.ts";
 import { createChartData } from "../../src/data/create-chart-data.ts";
-import { dataExtentOf } from "../../src/data/data-extent-of.ts";
 import { createChartEngine } from "../../src/engine/chart-engine.ts";
 import { createChartModel } from "../../src/model/create-chart-model.ts";
 import { createFixture } from "../fixtures/chart.ts";
@@ -306,7 +305,7 @@ function dense(points: number, options: { levelOfDetail?: boolean } = {}) {
                 { id: "b", kind: "scatter", xAxisId: "x", yAxisId: "y" },
             ],
         },
-        { extentOf: dataExtentOf(data) },
+        { data },
     );
     let seed = 3;
     const next = () => {
@@ -403,6 +402,7 @@ describe("level of detail", () => {
         ]);
         // the keyboard walks real points too
         engine.run("key", { key: "ArrowRight" });
+        engine.run("key", { key: "Enter" });
         const focused = engine.get("focused-point");
         expect(focused).not.toBeNull();
         if (focused) {

@@ -24,6 +24,16 @@ export type {
     ViewportZoomPayload,
 } from "./commands/command-types.ts";
 export type { CommandDefinition } from "./commands/define-command.ts";
+export {
+    focusAcross,
+    focusFirst,
+    focusIn,
+    focusLast,
+    focusNext,
+    focusOut,
+    focusPage,
+    focusPrevious,
+} from "./commands/focus.ts";
 export { pointBlur, pointFocus } from "./commands/point.ts";
 export { pointsShift } from "./commands/points.ts";
 export {
@@ -37,6 +47,7 @@ export {
 } from "./commands/selection.ts";
 export {
     seriesAdd,
+    seriesFocus,
     seriesHide,
     seriesMove,
     seriesRemove,
@@ -144,6 +155,7 @@ export type {
     HoverTarget,
     Insets,
     PlotRect,
+    SeriesFocusTarget,
     SeriesView,
     Tick,
     ViewStats,
@@ -169,6 +181,14 @@ export {
     type TooltipPlacementOptions,
     type TooltipSide,
 } from "./geometry/place-tooltip.ts";
+export {
+    POINT_SHAPES,
+    type PointShape,
+    pointShapeCovers,
+    pointShapeOf,
+    pointShapePath,
+    tracePointShape,
+} from "./geometry/point-shape.ts";
 export { type PixelMap, projectPoints } from "./geometry/project-points.ts";
 export {
     type BufferIndex,
@@ -202,9 +222,16 @@ export {
     KEYBOARD_META,
 } from "./keyboard/announcement.ts";
 export {
-    actionFor,
+    type AxisSummary,
+    type ChartSummary,
+    chartSummary,
+    type SeriesSummary,
+} from "./keyboard/chart-summary.ts";
+export {
     type KeyAction,
     type KeymapEntry,
+    type KeyPress,
+    keyBinding,
     keymapFor,
     keymapOf,
 } from "./keyboard/keymap.ts";
@@ -288,8 +315,11 @@ export type {
     Brush,
     CartesianSeriesKind,
     ChartDocument,
+    ChartFocus,
     ChartState,
     ChartTypes,
+    FocusLevel,
+    FocusReturn,
     PointRef,
     ScaleKind,
     SeriesDescriptor,
@@ -315,6 +345,7 @@ export {
     isCartesianKind,
 } from "./model/series-kinds.ts";
 export { ChartValidationError, validateChart } from "./model/validate-chart.ts";
+export type { NavigationOptions } from "./navigation/navigate.ts";
 export {
     type BandScale,
     type BandScaleOptions,
@@ -349,7 +380,9 @@ export {
     axisRangeSchema,
     axisSchema,
     brushSchema,
+    chartFocusSchema,
     chartSchema,
+    focusReturnSchema,
     followSchema,
     pointRefSchema,
     rangeSchema,
@@ -373,6 +406,23 @@ export {
     type StackOrder,
     stackSeries,
 } from "./stack/stack-series.ts";
+export {
+    joinSeries,
+    type SeriesJoin,
+    type TableColumn,
+} from "./table/join-series.ts";
+export {
+    orderRows,
+    type RowOrder,
+    type RowOrderBy,
+    type SortDirection,
+} from "./table/order-rows.ts";
+export { storedColumn } from "./table/stored-column.ts";
+export {
+    type RowWindow,
+    type RowWindowOptions,
+    windowRows,
+} from "./table/window-rows.ts";
 export { linearTickStep, linearTicks } from "./tick/linear-ticks.ts";
 export {
     type TimeInterval,

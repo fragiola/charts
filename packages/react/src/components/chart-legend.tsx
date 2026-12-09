@@ -39,9 +39,11 @@ const defaultItem = (series: SeriesDescriptor): React.ReactNode => (
 );
 
 /**
- * `Chart.Legend`: a `div` with an entry per series of the document, in the document's order
- * (`reversed`: the other way). A stack's series are entries like any other: each item says its
- * stack (`data-stack`) and its kind (`data-kind`).
+ * `Chart.Legend`: a `div` (`role="group"`, named by the app's `aria-label`; pass another `role`
+ * to change it) with an entry per series of the document, in the document's order (`reversed`:
+ * the other way). A stack's series are entries like any other: each item says its stack
+ * (`data-stack`) and its kind (`data-kind`). Its items are tab stops in the order it lists
+ * them, after the plot's when the app renders it after the plot.
  */
 export function ChartLegend<T extends ChartTypes = ChartTypes>(
     props: ChartLegendProps<T>,
@@ -58,6 +60,7 @@ export function ChartLegend<T extends ChartTypes = ChartTypes>(
         props: {
             ...(reversed ? { "data-reversed": "" } : {}),
             "data-charts-part": "legend",
+            role: "group",
             children: series.map((descriptor) => (
                 <MemoCall
                     key={descriptor.id}

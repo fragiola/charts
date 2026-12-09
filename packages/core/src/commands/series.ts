@@ -1,5 +1,6 @@
 import type { ChartState, SeriesDescriptor } from "../model/chart-types.ts";
 import { deepFreeze, seriesOf } from "../model/load-document.ts";
+import { withFocus, withoutFocusOn } from "../navigation/chart-focus.ts";
 import {
     seriesDescriptorSchema,
     seriesKindSchema,
@@ -53,11 +54,8 @@ function setHidden(
     );
     return applied(
         { seriesId, hidden: next },
-        nextState(state, {
+        nextState(next ? withoutFocusOn(state, seriesId) : state, {
             series: Object.freeze(series),
-            ...(next && state.focusedPoint?.seriesId === seriesId
-                ? { focusedPoint: null }
-                : {}),
         }),
     );
 }
@@ -65,7 +63,7 @@ function setHidden(
 export const seriesHide = defineCommand({
     name: "series.hide",
     description:
-        "Hide a series: it is no longer drawn, hit-tested or focusable (its data and its selection are kept). Blurs its focused point.",
+        "Hide a series: it is no longer drawn, hit-tested or focusable (its data and its selection are kept). A focus on it or on one of its points goes back to the chart.",
     payloadSchema,
     resultSchema,
     reduce: (state, payload) => setHidden(state, payload.seriesId, true),
@@ -86,6 +84,37 @@ export const seriesToggle = defineCommand({
     payloadSchema,
     resultSchema,
     reduce: (state, payload) => setHidden(state, payload.seriesId, "toggle"),
+});
+
+export const seriesFocus = defineCommand({
+    name: "series.focus",
+    description:
+        "Focus a series: the keyboard's focus goes to the series level, on that series (its summary is announced). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).",
+    payloadSchema,
+    resultSchema: {
+        type: "object",
+        properties: { seriesId: { type: "string" } },
+        required: ["seriesId"],
+        additionalProperties: false,
+    },
+    reduce: (state, payload) => {
+        const { seriesId } = payload;
+        const series = state.series.find((entry) => entry.id === seriesId);
+        if (!series) {
+            return fail("not_found", `No series "${seriesId}"`, "/seriesId");
+        }
+        if (series.hidden) {
+            return fail(
+                "refused",
+                `Series "${seriesId}" is hidden`,
+                "/seriesId",
+            );
+        }
+        return applied(
+            { seriesId },
+            withFocus(state, { level: "series", seriesId }),
+        );
+    },
 });
 
 /** The first axis a series names that the chart does not have. */
@@ -238,7 +267,7 @@ export const seriesMove = defineCommand({
 export const seriesRemove = defineCommand({
     name: "series.remove",
     description:
-        "Remove a series from the chart, with its selected points and its focused point. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.",
+        "Remove a series from the chart, with its selected points and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.",
     payloadSchema,
     resultSchema: {
         type: "object",
@@ -256,15 +285,12 @@ export const seriesRemove = defineCommand({
         );
         return applied(
             { seriesId },
-            nextState(state, {
+            nextState(withoutFocusOn(state, seriesId), {
                 series: Object.freeze(
                     state.series.filter((entry) => entry.id !== seriesId),
                 ),
                 ...(selection.length !== state.selection.length
                     ? { selection: Object.freeze(selection) }
-                    : {}),
-                ...(state.focusedPoint?.seriesId === seriesId
-                    ? { focusedPoint: null }
                     : {}),
             }),
         );

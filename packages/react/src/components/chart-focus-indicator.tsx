@@ -1,4 +1,9 @@
-import type { ChartTypes, FocusTarget, PlotRect } from "@fragiola/charts";
+import type {
+    ChartTypes,
+    FocusTarget,
+    PlotRect,
+    SeriesFocusTarget,
+} from "@fragiola/charts";
 import type * as React from "react";
 import { useEngineValue, useSeriesOf } from "../hooks/internal.ts";
 import {
@@ -7,22 +12,35 @@ import {
     useRenderElement,
 } from "../utils/use-render.ts";
 
-/** The focus indicator's state: the focused point and the plot. */
-export interface ChartFocusIndicatorState<T extends ChartTypes = ChartTypes> {
-    readonly target: FocusTarget<T>;
-    /** its series' place among the document's series, from 1 (`data-series-index`) */
+/**
+ * The focus indicator's state: what is focused (a point, or a series: `level`) and the plot.
+ * On a point `target` is the point and its pixels; on a series it is the series and the box its
+ * data takes in the plot.
+ */
+export type ChartFocusIndicatorState<T extends ChartTypes = ChartTypes> = {
+    /** the focused series' place among the document's series, from 1 (`data-series-index`) */
     readonly seriesIndex: number;
     readonly plot: PlotRect;
-}
+} & (
+    | { readonly level: "point"; readonly target: FocusTarget<T> }
+    | { readonly level: "series"; readonly target: SeriesFocusTarget<T> }
+);
 
 export type ChartFocusIndicatorProps<T extends ChartTypes = ChartTypes> =
-    SvgPartProps<ChartFocusIndicatorState<T>, SVGCircleElement, "cx" | "cy">;
+    SvgPartProps<
+        ChartFocusIndicatorState<T>,
+        SVGCircleElement | SVGRectElement,
+        "cx" | "cy" | "x" | "y" | "width" | "height"
+    >;
 
 /**
- * `Chart.FocusIndicator`: a `circle` on the keyboard's focused point, rendered while the plot has
- * the keyboard focus (`:focus-visible`) and the point is in view. Inside `Chart.Plot`, over the
- * marks (SVG or canvas); its look is the app's
- * (`className`; its radius is the `r` attribute, 5 until the app's prop or CSS `r`).
+ * `Chart.FocusIndicator`: the keyboard's focus inside the plot, rendered while the plot has the
+ * keyboard focus (`:focus-visible`). On a point it is a `circle` on the point, while the point
+ * is in view; on a series it is a `rect` around the box the series' data takes in the plot.
+ * `data-level` says which (`point`, `series`), with `data-series-id`, `data-series-index` and,
+ * for a point, `data-index`. Inside `Chart.Plot`, over the marks (SVG, canvas or WebGL alike);
+ * its look is the app's (`className`; a circle's radius is the `r` attribute, 5 until the app's
+ * prop or CSS `r`).
  */
 export function ChartFocusIndicator<T extends ChartTypes = ChartTypes>(
     props: ChartFocusIndicatorProps<T>,
@@ -30,36 +48,58 @@ export function ChartFocusIndicator<T extends ChartTypes = ChartTypes>(
     const visible = useEngineValue(["focus"], (engine) =>
         engine.is("focus-visible"),
     );
-    const target = useEngineValue(["view", "focus"], (engine) =>
+    const point = useEngineValue(["view", "focus"], (engine) =>
         engine.get("focused-point"),
     );
-    if (!visible || !target?.inPlot) return null;
-    return (
-        <FocusCircle
-            {...(props as unknown as ChartFocusIndicatorProps)}
-            focus={target}
-        />
+    const series = useEngineValue(["view", "focus"], (engine) =>
+        engine.get("focused-series"),
     );
+    if (!visible) return null;
+    const rest = props as unknown as ChartFocusIndicatorProps;
+    if (point?.inPlot) return <FocusMark {...rest} point={point} />;
+    if (series) return <FocusMark {...rest} series={series} />;
+    return null;
 }
 
-function FocusCircle(props: ChartFocusIndicatorProps & { focus: FocusTarget }) {
-    const { focus: target, ...rest } = props;
+function FocusMark(
+    props: ChartFocusIndicatorProps & {
+        point?: FocusTarget;
+        series?: SeriesFocusTarget;
+    },
+) {
+    const { point, series, ...rest } = props;
     const plot = useEngineValue(["view"], (engine) => engine.get("view").plot);
-    const series = useSeriesOf(target.seriesId);
-    return useRenderElement("circle", rest, {
-        state: { target, seriesIndex: series?.index ?? 0, plot },
-        props: {
-            ...dataAttributes({
-                "charts-part": "focus-indicator",
-                focused: true,
-                "series-id": target.seriesId,
-                "series-index": series?.index,
-                index: target.index,
-            }),
-            cx: target.px,
-            cy: target.py,
-            r: 5,
-            pointerEvents: "none",
-        },
+    const target = (point ?? series) as FocusTarget | SeriesFocusTarget;
+    const seriesIndex = useSeriesOf(target.seriesId)?.index ?? 0;
+    const shared = {
+        "charts-part": "focus-indicator",
+        focused: true,
+        level: point ? "point" : "series",
+        "series-id": target.seriesId,
+        "series-index": seriesIndex || undefined,
+    };
+    const state = (
+        point
+            ? { level: "point", target: point, seriesIndex, plot }
+            : { level: "series", target: series, seriesIndex, plot }
+    ) as ChartFocusIndicatorState;
+    return useRenderElement(point ? "circle" : "rect", rest, {
+        state,
+        props: point
+            ? {
+                  ...dataAttributes({ ...shared, index: point.index }),
+                  cx: point.px,
+                  cy: point.py,
+                  r: 5,
+                  pointerEvents: "none",
+              }
+            : {
+                  ...dataAttributes(shared),
+                  x: series?.x,
+                  y: series?.y,
+                  width: series?.width,
+                  height: series?.height,
+                  pointerEvents: "none",
+              },
     });
 }

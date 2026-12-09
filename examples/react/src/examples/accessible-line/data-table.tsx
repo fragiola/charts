@@ -1,29 +1,48 @@
-import { Chart, type ChartDataRow } from "@fragiola/charts-react";
-import { useId, useState } from "react";
+import { Chart, type ChartDataTableRow } from "@fragiola/charts-react";
+import { useState } from "react";
 import { Clickable } from "#/components/atoms/clickable";
-import { SegmentedControl } from "#/components/ui/segmented-control";
 import { format } from "../_kit/format";
 import { styles } from "./styles";
 
-const cells = (row: ChartDataRow) => (
+/** A row is one day: its header, then each city's value on that day. */
+const cells = (row: ChartDataTableRow) => (
     <>
-        <td className={styles.cell}>{format.day(row.x)}</td>
-        <td className={styles.numericCell}>{format.number(row.y)} °C</td>
+        <th scope="row" className={styles.rowHeader}>
+            {format.day(row.x)}
+        </th>
+        {row.cells.map((cell) => (
+            <td key={cell.seriesId} className={styles.numericCell}>
+                {cell.index === undefined ? "" : `${format.number(cell.y)} °C`}
+            </td>
+        ))}
     </>
 );
 
+/** The app's arrow on the sorted column; the order itself is the header's `aria-sort`. */
+function SortArrow() {
+    return (
+        <>
+            <span aria-hidden="true" className={styles.sortAscending}>
+                ↑
+            </span>
+            <span aria-hidden="true" className={styles.sortDescending}>
+                ↓
+            </span>
+        </>
+    );
+}
+
 /**
  * The same data as a table, for whoever reads a table better than a line. `Chart.DataTable`
- * renders only the rows in view and says the real size with `aria-rowcount`; the toggle, the
- * series picker, the caption, the column names and every cell's text are the app's.
+ * joins the series on their day (a row per day, a column per city), sorts by any column,
+ * renders only the rows in view and says the real size with `aria-rowcount`. The toggle, the
+ * caption, the column names and every cell's text are the app's.
  */
 export function DataTable(props: {
     seriesIds: readonly string[];
     seriesName: (seriesId: string) => string;
 }) {
     const [open, setOpen] = useState(false);
-    const [seriesId, setSeriesId] = useState(props.seriesIds[0] ?? "");
-    const captionId = useId();
     return (
         <>
             <div className={styles.tableBar}>
@@ -35,52 +54,41 @@ export function DataTable(props: {
                 >
                     {open ? "Hide data table" : "Show data table"}
                 </Clickable.Button>
-                {open ? (
-                    <SegmentedControl.Root
-                        aria-label="Series in the table"
-                        value={seriesId}
-                        onValueChange={(value) => {
-                            if (value) setSeriesId(String(value));
-                        }}
-                    >
-                        {props.seriesIds.map((id) => (
-                            <SegmentedControl.Item key={id} value={id}>
-                                {props.seriesName(id)}
-                            </SegmentedControl.Item>
-                        ))}
-                    </SegmentedControl.Root>
-                ) : null}
             </div>
             {open ? (
-                <>
-                    <p id={captionId} className={styles.caption}>
-                        {props.seriesName(seriesId)}, daily mean temperature,
-                        every day of 2025
-                    </p>
-                    <Chart.DataTable
-                        key={seriesId}
-                        seriesId={seriesId}
-                        rowHeight={28}
-                        role="region"
-                        tabIndex={0}
-                        aria-labelledby={captionId}
-                        data-testid="data-table"
-                        className={styles.table}
-                        header={
-                            <>
-                                <th scope="col">Day</th>
-                                <th
-                                    scope="col"
+                <Chart.DataTable
+                    seriesIds={props.seriesIds}
+                    rowHeight={28}
+                    caption="Daily mean temperature in Lisbon and Porto, every day of 2025"
+                    data-testid="data-table"
+                    className={styles.table}
+                    header={
+                        <>
+                            <Chart.DataTableHeader>
+                                <Chart.DataTableSort className={styles.sort}>
+                                    Day
+                                    <SortArrow />
+                                </Chart.DataTableSort>
+                            </Chart.DataTableHeader>
+                            {props.seriesIds.map((id) => (
+                                <Chart.DataTableHeader
+                                    key={id}
+                                    seriesId={id}
                                     className={styles.numericHeader}
                                 >
-                                    Mean temperature
-                                </th>
-                            </>
-                        }
-                    >
-                        {cells}
-                    </Chart.DataTable>
-                </>
+                                    <Chart.DataTableSort
+                                        className={styles.sort}
+                                    >
+                                        {props.seriesName(id)}
+                                        <SortArrow />
+                                    </Chart.DataTableSort>
+                                </Chart.DataTableHeader>
+                            ))}
+                        </>
+                    }
+                >
+                    {cells}
+                </Chart.DataTable>
             ) : null}
         </>
     );

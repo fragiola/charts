@@ -150,6 +150,8 @@ describe("a container with no size", () => {
             expect(engine.get("hover")).toBeNull();
             // the keyboard still moves the focus: the model does not depend on pixels
             expect(engine.run("key", { key: "ArrowRight" }).ok).toBe(true);
+            expect(engine.get("focused-series")).not.toBeNull();
+            engine.run("key", { key: "Enter" });
             expect(engine.get("focused-point")).not.toBeNull();
         },
     );

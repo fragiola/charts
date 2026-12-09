@@ -19,7 +19,8 @@ export type ChartLegendItemProps<T extends ChartTypes = ChartTypes> =
 
 /**
  * `Chart.LegendItem`: a toggle `button` for a series (`aria-pressed` while shown, `data-hidden`
- * while hidden): a click runs `series.toggle`.
+ * while hidden, `data-focused` while the keyboard's focus in the plot is on its series): a click
+ * runs `series.toggle`.
  */
 export function ChartLegendItem<T extends ChartTypes = ChartTypes>(
     props: ChartLegendItemProps<T>,

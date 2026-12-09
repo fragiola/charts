@@ -1,10 +1,13 @@
 import {
+    type AnnounceFormatter,
     type AxisSpec,
     type Brush,
     type Cell,
     type ChartData,
     type ChartDocument,
     type ChartEngine,
+    type ChartEngineOptions,
+    type ChartFocus,
     type ChartHost,
     type ChartLayout,
     type ChartModel,
@@ -19,6 +22,7 @@ import {
     type Direction,
     dataExtentOf,
     type Insets,
+    type NavigationOptions,
     type PointRef,
     type SeriesSpec,
     type Size,
@@ -30,6 +34,7 @@ import * as React from "react";
 import {
     ChartContext,
     type ChartContextValue,
+    SourceFieldsContext,
     useModelValue,
 } from "../hooks/internal.ts";
 import { type ChartFormat, FormatContext } from "../hooks/use-chart-format.ts";
@@ -41,6 +46,20 @@ import {
     type HtmlPartProps,
     useRenderElement,
 } from "../utils/use-render.ts";
+import { ChartLiveRegion } from "./chart-live-region.tsx";
+
+/**
+ * The root's own live region (`announce`) is in the page for assistive technology only: a
+ * one-pixel box that clips its text, with the structural properties every part may write and
+ * no other. An app that wants to show the sentences, or to hide them its own way, renders its
+ * own `Chart.LiveRegion`.
+ */
+const HIDDEN_REGION: React.CSSProperties = {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    overflow: "hidden",
+};
 
 /** The root's state. */
 export interface ChartRootState {
@@ -171,6 +190,25 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      */
     announceData?: number | false;
     /**
+     * how the keyboard's focus moves in a model the root creates: `wrap` (a move past an end
+     * goes around; default: it stops) and `remember` (drilling in goes back to the series and
+     * the point that were left; default: the first ones). Followed by value. A `model` of the
+     * app's has its own (`createChartModel({ navigation })`)
+     */
+    navigation?: NavigationOptions;
+    /**
+     * the plot's keys, remapped: called with the default keymap of the reading direction, it
+     * returns the keymap the plot follows (`engine.get("keymap")`). Pass a stable function: a
+     * new one makes a new engine
+     */
+    keymap?: ChartEngineOptions<T>["keymap"];
+    /**
+     * the app's sentence for each announcement record (`ChartAnnouncement`): with it the root
+     * renders a `Chart.LiveRegion` of its own, visually hidden, after its children, so a chart
+     * that has keys also speaks. Leave it out when the chart has its own `Chart.LiveRegion`
+     */
+    announce?: AnnounceFormatter<T>;
+    /**
      * The family's layout (`createPolarLayout()`, `createTreemapLayout()`, ...): it places the
      * marks (`Chart.Marks`). One layout per chart: a layout keeps its chart's keyboard and hit
      * state, so two roots never share one. Another layout is followed.
@@ -230,6 +268,8 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
         point: PointRef<T> | null,
         event: CommandEvent<T>,
     ) => void;
+    /** every commit that moves the keyboard's focus, at any level (chart, series, point) */
+    onFocusChange?: (focus: ChartFocus<T>, event: CommandEvent<T>) => void;
     /** every commit (`CommandEvent`) */
     onCommit?: (event: CommandEvent<T>) => void;
     children?: React.ReactNode;
@@ -402,6 +442,9 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         touchAction,
         initialSize,
         announceData,
+        navigation,
+        keymap,
+        announce,
         layout,
         insets,
         dir,
@@ -420,6 +463,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         onBrushChange,
         focusedPoint,
         onFocusedPointChange,
+        onFocusChange,
         onCommit,
         children,
         ...rest
@@ -490,12 +534,15 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         givenModel ? undefined : documentJson,
         data,
         layout,
+        givenModel ? undefined : (navigation?.wrap ?? false),
+        givenModel ? undefined : (navigation?.remember ?? false),
     ];
     const engineKey = [
         zoomAxisId,
         brushAxisIds?.join("\u0000"),
         dragAction,
         touchAction,
+        keymap,
     ];
     if (
         !previous ||
@@ -512,6 +559,8 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
                 const created = createChartModel(
                     source?.document ?? input ?? EMPTY_DOCUMENT,
                     {
+                        data,
+                        ...(navigation ? { navigation } : {}),
                         extentOf: (axisId, state) =>
                             layout?.extent?.(axisId, state, data) ??
                             ofData(axisId, state),
@@ -536,6 +585,9 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
             ...(touchAction ? { touchAction } : {}),
             ...(layout ? { layout } : {}),
             ...(announceData !== undefined ? { announceData } : {}),
+            ...(keymap
+                ? { keymap: keymap as ChartEngineOptions["keymap"] }
+                : {}),
         });
         // no effect runs on a server: the first view has its insets, and a size when one is
         // given, from here. An engine that replaces one starts at the size the last one had
@@ -580,6 +632,20 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     React.useLayoutEffect(() => {
         if (source) chartSource.commit(source, model);
     }, [source, model]);
+    // the rows' own field names, for the parts that label a column with them (the data table)
+    const fields = React.useMemo(() => {
+        if (!source) return null;
+        const along = new Map<string, string>();
+        source.document.series.forEach((entry, index) => {
+            const spec = source.spec.series[index];
+            if (entry.id === undefined || !spec) return;
+            along.set(
+                entry.id,
+                entry.orientation === "horizontal" ? spec.y : spec.x,
+            );
+        });
+        return along;
+    }, [source]);
     const issues = source?.issues ?? NO_ISSUES;
     const reported = React.useRef(NO_ISSUES);
     const onIssuesRef = React.useRef(onIssues);
@@ -619,6 +685,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         onSelectionChange,
         onBrushChange,
         onFocusedPointChange,
+        onFocusChange,
         onCommit,
     });
     callbacks.current = {
@@ -627,6 +694,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         onSelectionChange,
         onBrushChange,
         onFocusedPointChange,
+        onFocusChange,
         onCommit,
     };
     React.useEffect(
@@ -638,6 +706,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
                     onSelectionChange,
                     onBrushChange,
                     onFocusedPointChange,
+                    onFocusChange,
                     onCommit,
                 } = callbacks.current;
                 onCommit?.(event);
@@ -659,6 +728,14 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
                 if (event.before.focusedPoint !== event.after.focusedPoint) {
                     onFocusedPointChange?.(event.after.focusedPoint, event);
                 }
+                if (
+                    onFocusChange &&
+                    (event.before.focusedPoint !== event.after.focusedPoint ||
+                        event.before.focusedSeriesId !==
+                            event.after.focusedSeriesId)
+                ) {
+                    onFocusChange(model.get("focus"), event);
+                }
             }),
         [model],
     );
@@ -666,16 +743,24 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     return (
         <ChartContext.Provider value={context}>
             <FormatContext.Provider value={format}>
-                <RootElement
-                    {...rest}
-                    dir={dir}
-                    invalid={issues.length > 0}
-                    aspect={aspect}
-                    width={width}
-                    height={height}
-                >
-                    {children}
-                </RootElement>
+                <SourceFieldsContext.Provider value={fields}>
+                    <RootElement
+                        {...rest}
+                        dir={dir}
+                        invalid={issues.length > 0}
+                        aspect={aspect}
+                        width={width}
+                        height={height}
+                    >
+                        {children}
+                        {announce ? (
+                            <ChartLiveRegion
+                                format={announce as AnnounceFormatter}
+                                style={HIDDEN_REGION}
+                            />
+                        ) : null}
+                    </RootElement>
+                </SourceFieldsContext.Provider>
             </FormatContext.Provider>
         </ChartContext.Provider>
     );

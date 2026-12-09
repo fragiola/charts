@@ -18,6 +18,10 @@ import {
     fail,
     type ReduceContext,
 } from "../commands/define-command.ts";
+import type { ChartData } from "../data/create-chart-data.ts";
+import { dataExtentOf } from "../data/data-extent-of.ts";
+import { focusOf } from "../navigation/chart-focus.ts";
+import type { NavigationOptions } from "../navigation/navigate.ts";
 import type { Range } from "../scale/range.ts";
 import { validateSchema } from "../schema/validate-schema.ts";
 import {
@@ -33,6 +37,7 @@ import type {
 } from "./chart-queries.ts";
 import type {
     ChartDocument,
+    ChartFocus,
     ChartState,
     ChartTypes,
     SeriesDescriptor,
@@ -113,8 +118,18 @@ export interface ChartModelOptions {
      */
     readonly now?: () => number;
     /**
-     * An axis' full domain when its descriptor has no `extent`: the data's extent
-     * (`dataExtentOf(data)`). Without it, such an axis has no bounds.
+     * The chart's data store. The model keeps no values (they are not model state): it reads
+     * the store when a navigation command (`focus.next`, `focus.in`, ...) walks a series'
+     * points, and for the axes' extents unless `extentOf` says otherwise. Without it the
+     * `focus.*` commands are refused.
+     */
+    readonly data?: ChartData;
+    /** how the `focus.*` commands move: whether they wrap, whether `focus.in` remembers */
+    readonly navigation?: NavigationOptions;
+    /**
+     * An axis' full domain when its descriptor has no `extent`; default: the data's extent
+     * (`dataExtentOf(data)`) when the model has `data`. Without either, such an axis has no
+     * bounds.
      */
     readonly extentOf?: (
         axisId: string,
@@ -194,9 +209,16 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
     const commands: ReadonlyMap<string, CommandDefinition> = COMMANDS;
     const middlewares: Middleware[] = [];
     const listeners = new Set<(event: CommandEvent) => void>();
+    const data = options.data as ChartData | undefined;
+    const dataExtent =
+        options.extentOf ?? (data ? dataExtentOf(data) : undefined);
     const extentOf = (axisId: string, current: ChartState): Range | undefined =>
         current.axes.find((axis) => axis.id === axisId)?.extent ??
-        options.extentOf?.(axisId, current);
+        dataExtent?.(axisId, current);
+    const navigation: NavigationOptions = Object.freeze({
+        ...options.navigation,
+    });
+    const focusCache = new WeakMap<ChartState, ChartFocus>();
 
     let commandList: readonly CommandInfo[] | undefined;
     const visibleCache = new WeakMap<
@@ -227,6 +249,15 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                 return current.series.find((entry) => entry.id === input.id);
             case "axis-by":
                 return current.axes.find((entry) => entry.id === input.id);
+            case "axis-extent-by": {
+                const axis = current.axes.find(
+                    (entry) => entry.id === input.axisId,
+                );
+                if (!axis) return undefined;
+                return axis.scale === "band"
+                    ? [0, Math.max(1, axis.categories?.length ?? 0)]
+                    : extentOf(axis.id, current);
+            }
             case "visible-series": {
                 let visible = visibleCache.get(current.series);
                 if (!visible) {
@@ -249,6 +280,15 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                 return current.selection;
             case "focused-point":
                 return current.focusedPoint;
+            case "focus": {
+                // the same object while the state is the same: a selector can compare it
+                let focus = focusCache.get(current);
+                if (!focus) {
+                    focus = Object.freeze(focusOf(current));
+                    focusCache.set(current, focus);
+                }
+                return focus;
+            }
             default:
                 return undefined;
         }
@@ -271,6 +311,11 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                 return (
                     current.focusedPoint?.seriesId === input.seriesId &&
                     current.focusedPoint?.index === input.index
+                );
+            case "series-focused":
+                return (
+                    current.focusedSeriesId !== undefined &&
+                    current.focusedSeriesId === input.seriesId
                 );
             case "viewport-zoomed":
                 return Object.keys(current.viewport).length > 0;
@@ -318,6 +363,8 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         } as CommandContext;
         const reduceContext: ReduceContext = {
             extentOf,
+            data,
+            navigation,
             createId: (kind, current) =>
                 freeId(
                     kind,

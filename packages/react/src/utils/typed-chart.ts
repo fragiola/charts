@@ -20,6 +20,8 @@ import type {
     ChartCrosshairProps,
 } from "../components/chart-crosshair.tsx";
 import type { ChartDataTableProps } from "../components/chart-data-table.tsx";
+import type { ChartDataTableHeaderProps } from "../components/chart-data-table-header.tsx";
+import type { ChartDataTableSortProps } from "../components/chart-data-table-sort.tsx";
 import type { ChartEmptyProps } from "../components/chart-empty.tsx";
 import type { ChartFocusIndicatorProps } from "../components/chart-focus-indicator.tsx";
 import type { ChartGridlinesProps } from "../components/chart-gridlines.tsx";
@@ -60,6 +62,8 @@ export interface TypedChart<T extends ChartTypes> {
     CrosshairLine: Part<ChartCrosshairLineProps<T>>;
     CrosshairMarker: Part<ChartCrosshairMarkerProps<T>>;
     DataTable: Part<ChartDataTableProps<T>>;
+    DataTableHeader: Part<ChartDataTableHeaderProps<T>>;
+    DataTableSort: Part<ChartDataTableSortProps<T>>;
     Empty: Part<ChartEmptyProps>;
     FocusIndicator: Part<ChartFocusIndicatorProps<T>>;
     Gridlines: Part<ChartGridlinesProps<T>>;

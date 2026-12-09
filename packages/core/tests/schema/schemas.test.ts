@@ -14,6 +14,16 @@ import type {
     PayloadOf,
     ResultOf,
 } from "../../src/commands/command-types.ts";
+import {
+    focusAcross,
+    focusFirst,
+    focusIn,
+    focusLast,
+    focusNext,
+    focusOut,
+    focusPage,
+    focusPrevious,
+} from "../../src/commands/focus.ts";
 import { pointBlur, pointFocus } from "../../src/commands/point.ts";
 import { pointsShift } from "../../src/commands/points.ts";
 import {
@@ -23,6 +33,7 @@ import {
 } from "../../src/commands/selection.ts";
 import {
     seriesAdd,
+    seriesFocus,
     seriesHide,
     seriesMove,
     seriesRemove,
@@ -43,6 +54,8 @@ import type {
     AxisRange,
     Brush,
     ChartDocument,
+    ChartFocus,
+    FocusReturn,
     PointRef,
     SeriesDescriptor,
     SeriesJson,
@@ -53,7 +66,9 @@ import type {
     axisRangeSchema,
     axisSchema,
     brushSchema,
+    chartFocusSchema,
     chartSchema,
+    focusReturnSchema,
     pointRefSchema,
     seriesDescriptorSchema,
     seriesSchema,
@@ -84,8 +99,17 @@ const DEFINITIONS = {
     "selection.set": selectionSet,
     "selection.add": selectionAdd,
     "selection.clear": selectionClear,
+    "series.focus": seriesFocus,
     "point.focus": pointFocus,
     "point.blur": pointBlur,
+    "focus.next": focusNext,
+    "focus.previous": focusPrevious,
+    "focus.first": focusFirst,
+    "focus.last": focusLast,
+    "focus.page": focusPage,
+    "focus.across": focusAcross,
+    "focus.in": focusIn,
+    "focus.out": focusOut,
     "points.shift": pointsShift,
     batch,
 } satisfies { readonly [C in CommandName]: { readonly name: C } };
@@ -156,6 +180,12 @@ describe("the schemas equal their TypeScript types", () => {
         expectTypeOf<
             FromSchema<typeof pointRefSchema>
         >().toEqualTypeOf<PointRef>();
+        expectTypeOf<
+            FromSchema<typeof chartFocusSchema>
+        >().toEqualTypeOf<ChartFocus>();
+        expectTypeOf<
+            Flat<FromSchema<typeof focusReturnSchema>>
+        >().toEqualTypeOf<Flat<FocusReturn>>();
         expectTypeOf<
             FromSchema<typeof axisRangeSchema>
         >().toEqualTypeOf<AxisRange>();

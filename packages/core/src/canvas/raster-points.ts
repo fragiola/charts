@@ -1,4 +1,5 @@
 import type { DensityGrid } from "../density/density-grid.ts";
+import { type PointShape, pointShapeCovers } from "../geometry/point-shape.ts";
 
 // Token mode's fast path for scatter points: square points written straight into a pixel buffer
 // of the plot (one `putImageData` per paint), instead of one path rectangle per point. 300 k
@@ -123,21 +124,27 @@ export function rasterSquares(
     }
 }
 
-/** A round point's coverage: `side` × `side` device pixels, each 0–1 (the share of it inside). */
+/** A shaped point's coverage: `side` × `side` device pixels, each 0–1 (the share of it inside). */
 export interface PointMask {
     readonly side: number;
     readonly coverage: Float32Array;
 }
 
-const masks = new Map<number, PointMask>();
+const masks = new Map<string, PointMask>();
 
 /**
- * The coverage mask of a circle `diameter` device pixels wide (at least one), sampled 4 × 4 per
- * pixel: the stamp round points are written with instead of one `arc` path each. Kept per size.
+ * The coverage mask of a shape `diameter` device pixels wide (at least one), sampled 4 × 4 per
+ * pixel: the stamp points that are not squares are written with, instead of one path each. Kept
+ * per shape and size; undefined for a square, which is written as whole pixels.
  */
-export function circleMask(diameter: number): PointMask {
+export function shapeMask(
+    shape: PointShape,
+    diameter: number,
+): PointMask | undefined {
+    if (shape === "square") return undefined;
     const side = Math.max(1, Math.round(diameter));
-    let mask = masks.get(side);
+    const key = `${shape}:${side}`;
+    let mask = masks.get(key);
     if (mask) return mask;
     const coverage = new Float32Array(side * side);
     const radius = side / 2;
@@ -149,15 +156,20 @@ export function circleMask(diameter: number): PointMask {
                 for (let sx = 0; sx < samples; sx++) {
                     const dx = x + (sx + 0.5) / samples - radius;
                     const dy = y + (sy + 0.5) / samples - radius;
-                    if (dx * dx + dy * dy <= radius * radius) inside++;
+                    if (pointShapeCovers(shape, dx, dy, radius)) inside++;
                 }
             }
             coverage[y * side + x] = inside / (samples * samples);
         }
     }
     mask = { side, coverage };
-    masks.set(side, mask);
+    masks.set(key, mask);
     return mask;
+}
+
+/** The coverage mask of a circle `diameter` device pixels wide (`shapeMask`). */
+export function circleMask(diameter: number): PointMask {
+    return shapeMask("circle", diameter) as PointMask;
 }
 
 /**

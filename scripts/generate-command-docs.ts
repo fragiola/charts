@@ -5,12 +5,13 @@
 // packages/core/scripts/generate-command-docs.ts), same author and licence.
 //
 // It reads the sources (Node runs them as they are). Every example is dispatched on a sample
-// chart: one the model refuses fails the script, so the page never shows a payload that does not
-// work.
+// chart with its data (an hour's reading per point): one the model refuses fails the script, so
+// the page never shows a payload that does not work.
 //
 //   node scripts/generate-command-docs.ts [--check]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { createChartData } from "../packages/core/src/data/create-chart-data.ts";
 import { createChartModel } from "../packages/core/src/model/create-chart-model.ts";
 
 interface Schema {
@@ -42,6 +43,7 @@ const GROUPS: readonly [title: string, prefixes: readonly string[]][] = [
     ["Viewport", ["viewport."]],
     ["Brush", ["brush."]],
     ["Selection and focus", ["selection.", "point.", "points."]],
+    ["Navigation", ["focus."]],
     ["Batches", ["batch"]],
 ];
 
@@ -118,6 +120,15 @@ export const EXAMPLES: { readonly [command: string]: unknown } = {
     "selection.clear": {},
     "point.focus": { seriesId: "temperature", index: 12 },
     "point.blur": {},
+    "series.focus": { seriesId: "rain" },
+    "focus.next": {},
+    "focus.previous": {},
+    "focus.first": {},
+    "focus.last": { scope: "all" },
+    "focus.page": { to: "next" },
+    "focus.across": { to: "next" },
+    "focus.in": {},
+    "focus.out": {},
     "points.shift": { seriesId: "temperature", by: -24 },
     batch: {
         commands: [
@@ -126,6 +137,30 @@ export const EXAMPLES: { readonly [command: string]: unknown } = {
         ],
     },
 };
+
+/** What an example needs done first: a move of the focus starts from a focused point. */
+export const BEFORE: { readonly [command: string]: object } = {
+    "focus.out": {
+        command: "point.focus",
+        payload: { seriesId: "temperature", index: 12 },
+    },
+};
+
+/** The sample chart's model, over its data: a reading an hour for the two days. */
+export function sampleModel() {
+    const data = createChartData();
+    const [start, end] = SAMPLE.axes[0].extent;
+    const x = Array.from(
+        { length: (end - start) / 3_600_000 + 1 },
+        (_, hour) => start + hour * 3_600_000,
+    );
+    data.set("temperature", {
+        x,
+        y: x.map((_, hour) => 10 + 8 * Math.sin(hour / 4)),
+    });
+    data.set("rain", { x, y: x.map((_, hour) => (hour % 7 === 0 ? 3 : 0)) });
+    return createChartModel(SAMPLE, { data });
+}
 
 /** A short type for a schema: `string`, `integer`, `"x" | "y"`, `[number, number]`, `object[]`, … */
 function typeOf(schema: Schema): string {
@@ -290,13 +325,17 @@ export function renderPage(commands: readonly CommandInfo[]): string {
         "(`createChartData`), under the series' id. In the examples below a time is in epoch",
         "milliseconds.",
         "",
+        "The commands that move the keyboard's focus (`focus.next`, `focus.in`, ...) walk the",
+        "series' points, so the model reads the store: give it to the model",
+        "(`createChartModel(document, { data })`; `Chart.Root` does). Without it they are refused.",
+        "",
         ...body,
     ].join("\n");
 }
 
 /** The page the catalogue gives now; throws when a command has no example or its example fails. */
 export function expectedPage(): string {
-    const make = () => createChartModel(SAMPLE);
+    const make = sampleModel;
     const commands = make().get("commands") as readonly CommandInfo[];
     for (const command of commands) {
         if (!(command.name in EXAMPLES)) {
@@ -305,7 +344,12 @@ export function expectedPage(): string {
         if (!command.description) {
             throw new Error(`no description for "${command.name}"`);
         }
-        const result = make().dispatch({
+        const model = make();
+        const before = BEFORE[command.name];
+        if (before && !model.dispatch(before).ok) {
+            throw new Error(`what "${command.name}" needs first fails`);
+        }
+        const result = model.dispatch({
             command: command.name,
             payload: EXAMPLES[command.name],
         });

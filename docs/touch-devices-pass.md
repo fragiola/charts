@@ -1,10 +1,10 @@
 # Touch devices pass
 
-> **Status: pending, needs a person.** Pinch zoom, touch pan, tap and the touch brush are
-> implemented and unit-tested with synthetic pointer events
-> (`packages/core/tests/engine/gestures.test.ts`); they have never run on a real phone or tablet.
-> Nothing in the library waits for this pass; its findings go to
-> `~/organizations/fragiola/todo/charts.md`.
+> **Status: the checklist is final; running it needs a person with the devices.** Pinch zoom,
+> touch pan, tap, the touch brush and the brush's handles are implemented and tested with
+> synthetic pointer events (`packages/core/tests/engine/gestures.test.ts`) and in a desktop
+> browser (`apps/playground/e2e`); they have never run on a real phone or tablet. Nothing in the
+> library waits for this pass; its findings go to `~/organizations/fragiola/todo/charts.md`.
 
 ## What the unit tests already cover, and what only a device shows
 
@@ -20,7 +20,9 @@ Covered by tests, with synthetic pointer events:
   panned;
 - the plot's `touch-action` is `none` by default, and `pan-y` or `pan-x` when the app asks
   (`touchAction` on `Chart.Root` and on the engine);
-- a brush drag (two axes with `brushAxisIds`, a plain drag with `dragAction: "brush"`).
+- a brush drag (two axes with `brushAxisIds`, a plain drag with `dragAction: "brush"`);
+- the brush's handles as sliders (their values, their ends, the arrows), and the data table's
+  windowing, row numbers and sorting, by keyboard and mouse.
 
 Only a device shows (the steps below): whether the browser really leaves the gestures to the
 chart with each `touch-action`, when it fires `pointercancel`, palm and edge-swipe rejection, how
@@ -86,36 +88,73 @@ Needs a page where the root has `touchAction="pan-y"` and the page is taller tha
 15. A pinch on the plot. Expected: the chart zooms, the page does not. Note any browser where the
     page zooms or scrolls instead.
 
-### Brush (`/scatter-300k` with a keyboard's Shift, or a page with `dragAction="brush"`)
+### Brush and its handles
 
-16. Drag across the plot with `dragAction="brush"`. Expected: the brush follows the finger, on
-    both axes when the root has `brushAxisIds` for an x and a y axis, and stays inside the plot
-    when the finger leaves it.
+Needs a page with `dragAction="brush"` on the root (edit a playground scenario locally: `/a11y-line`
+composes the two handles), since a touch screen has no Shift.
+
+16. Drag across the plot. Expected: the brush follows the finger, on both axes when the root has
+    `brushAxisIds` for an x and a y axis, and stays inside the plot when the finger leaves it.
+17. Drag the brush's start handle, then its end handle. Expected: the edge follows the finger and
+    the other edge stays; the page does not scroll; the handle cannot cross the other one or
+    leave the plot. Note whether the handle is wide enough to catch with a finger: its size is
+    the app's (a 24 px target is the floor to aim for), so a miss is a styling note, not a bug.
+18. Drag a handle and slide the finger off the chart. Expected: the edge keeps following, and
+    stops where the finger lifts.
+19. Tap outside the brush. Expected: what the app decided (the playground keeps the brush; a
+    tap selects the point under it).
+20. Pinch while a range is brushed. Expected: the chart zooms and the brush stays on the same
+    values (it is in data units, not pixels).
+
+### Tap and hover
+
+21. Tap a point, lift. Expected: the crosshair, the tooltip and the hover state stay on it (there
+    is no pointer left to leave the chart).
+22. Tap a second point. Expected: the hover moves there at once, with no stale tooltip.
+23. Tap a legend button. Expected: the series hides; the hover on a point of that series goes.
+24. Tap the chart, then scroll the page away and back. Expected: the tooltip is where the app
+    placed it or gone, never detached from the chart.
+
+### The data table on touch (`/a11y-line`, "Show data table")
+
+25. Swipe the table up and down with one finger. Expected: it scrolls with the browser's own
+    momentum, the header stays in place, and rows appear without a blank band at a fast fling
+    (note how fast a fling shows one).
+26. Fling to the end. Expected: the last row is Dec 31, 2025; scrolling back reaches Jan 1.
+27. On `/line-1m`'s table: drag the scrollbar (Android) or fling several times. Expected: the
+    last row is reachable and is row 1,000,000 (the table's height is capped and the scroll is
+    mapped onto it; note any jump).
+28. Tap a column header's button twice. Expected: sorted ascending, then descending; the rows
+    in view change to the new order where the table is scrolled, and the arrow follows.
+29. Scroll the table to its end and keep swiping. Expected: the page scrolls on (the table does
+    not trap the scroll).
+30. Rotate the device with the table open. Expected: it keeps its place and fills its new width.
 
 ### Volume (low-end phone first)
 
-17. `/line-1m`: pan and pinch for ten seconds. Expected: the chart follows the fingers; note any
+31. `/line-1m`: pan and pinch for ten seconds. Expected: the chart follows the fingers; note any
     stall.
-18. `/scatter-300k` (canvas): the same. Note whether steps show a sampled picture that sharpens
+32. `/scatter-300k` (canvas): the same. Note whether steps show a sampled picture that sharpens
     at rest, and how long the exact frame takes.
-19. `/scatter-1m-worker`: the same, and note whether the page stays responsive.
-20. `/live-feed`: leave it running for a minute, then pan back while it appends. Expected: the
+33. `/scatter-1m-worker`: the same, and note whether the page stays responsive.
+34. `/live-feed`: leave it running for a minute, then pan back while it appends. Expected: the
     view does not jump. Then drag it forward to the newest data and lift: it follows the feed
     again.
-21. `/scatter-300k?crosshair=canvas`: tap several points. Expected: the ring is on the tapped
+35. `/scatter-300k?crosshair=canvas`: tap several points. Expected: the ring is on the tapped
     point at once, with the tooltip.
 
 ### Sizing
 
-22. Zoom the browser page (pinch outside the chart, or the browser's zoom setting) and move the
+36. Zoom the browser page (pinch outside the chart, or the browser's zoom setting) and move the
     window between screens of different densities on a tablet with an external display.
     Expected: the canvas charts stay sharp (they repaint for the new device pixel ratio).
-23. Put the chart in a hidden tab or a collapsed panel and show it again. Expected: it draws at
+37. Put the chart in a hidden tab or a collapsed panel and show it again. Expected: it draws at
     once at its size, with its zoom.
 
 ### Accessibility on touch
 
-24. The steps "Touch screen readers" of [screen-reader-pass.md](screen-reader-pass.md).
+38. Section H ("Touch screen readers") of [screen-reader-pass.md](screen-reader-pass.md), and
+    its section F (forced colours, reduced motion) on the device.
 
 ## Results
 

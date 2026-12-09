@@ -14,7 +14,6 @@ import {
     type ChartEngine,
     type ChartModel,
     createChartModel,
-    dataExtentOf,
     type Tick,
     useChart,
     type Viewport,
@@ -191,9 +190,7 @@ export const DOCUMENTS: readonly ChartDocument[] = IDS.map(documentOf);
 export default function SyncedCharts() {
     const data = dataset.walks();
     const [models] = useState(() =>
-        IDS.map((id) =>
-            createChartModel(documentOf(id), { extentOf: dataExtentOf(data) }),
-        ),
+        IDS.map((id) => createChartModel(documentOf(id), { data })),
     );
     const [mode, setMode] = useState<"subscribe" | "controlled">("subscribe");
     const [viewport, setViewport] = useState<Viewport>({});

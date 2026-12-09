@@ -40,6 +40,7 @@ import {
     type DeviceSize,
 } from "../geometry/backing-store.ts";
 import type { BarRect } from "../geometry/bar-rects.ts";
+import { tracePointShape } from "../geometry/point-shape.ts";
 import type { SeriesKind } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
 import { type AxisLine, axisLine } from "./axis-line.ts";
@@ -401,14 +402,26 @@ interface LineInk {
  */
 let recording: LineInk[] | null | undefined;
 
-/** Strokes a line, or fills its envelope when it is downsampled (`traceEnvelope`). */
+/**
+ * Strokes a line, or fills its envelope when it is downsampled (`traceEnvelope`). A dashed line
+ * (the `dash` token) is always stroked: an envelope has no length to dash along.
+ */
 function drawLine(
     context: CanvasRenderingContext2D,
     mark: PaintMark,
     lineWidth: number,
     scaleX: number,
+    dash: readonly number[],
 ): void {
     context.beginPath();
+    if (dash.length > 0) {
+        if (recording) recording = null;
+        traceLine(context, mark.points, mark.length, traceOf(mark));
+        context.setLineDash(dash as number[]);
+        context.stroke();
+        context.setLineDash([]);
+        return;
+    }
     // (a line that runs over its gaps is stroked: the envelope breaks at them)
     if (mark.series.downsampled && !mark.series.connectGaps) {
         const spans: number[] | undefined = recording ? [] : undefined;
@@ -523,7 +536,13 @@ export function paintMark(
     context.lineCap = "round";
     switch (mark.kind) {
         case "line":
-            drawLine(context, mark, tokens.lineWidth, state.scaleX);
+            drawLine(
+                context,
+                mark,
+                tokens.lineWidth,
+                state.scaleX,
+                tokens.dash,
+            );
             return;
         case "area": {
             const alpha = context.globalAlpha;
@@ -538,7 +557,13 @@ export function paintMark(
             );
             context.fill();
             context.globalAlpha = alpha;
-            drawLine(context, mark, tokens.lineWidth, state.scaleX);
+            drawLine(
+                context,
+                mark,
+                tokens.lineWidth,
+                state.scaleX,
+                tokens.dash,
+            );
             return;
         }
         case "scatter": {
@@ -552,6 +577,19 @@ export function paintMark(
                     const y = points[i * 2 + 1] as number;
                     context.moveTo(x + half, y);
                     context.arc(x, y, half, 0, Math.PI * 2);
+                }
+                context.fill();
+                return;
+            }
+            if (tokens.pointShape !== "square") {
+                for (let i = 0; i < length; i++) {
+                    tracePointShape(
+                        context,
+                        tokens.pointShape,
+                        points[i * 2] as number,
+                        points[i * 2 + 1] as number,
+                        size,
+                    );
                 }
                 context.fill();
                 return;

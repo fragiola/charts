@@ -33,6 +33,7 @@ import {
     backingStore,
     type DeviceSize,
 } from "../geometry/backing-store.ts";
+import { POINT_SHAPES } from "../geometry/point-shape.ts";
 import type { MarkBuffers } from "../marks/mark-buffers.ts";
 import type { SeriesKind } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
@@ -82,10 +83,12 @@ export interface WebglPainterOptions {
  *
  * - `"point-size"`: a scatter whose points are larger, in device pixels, than the largest point
  *   the driver draws (`ALIASED_POINT_SIZE_RANGE`).
+ * - `"dash"`: a line or an area whose `dash` token asks for a dashed stroke. This painter's
+ *   lines are solid: the series is drawn (`drawn` true), without its dash.
  */
 export interface WebglUnsupported {
     readonly seriesId: string;
-    readonly reason: "point-size";
+    readonly reason: "point-size" | "dash";
     /** whether the series is drawn all the same, without the part named */
     readonly drawn: boolean;
 }
@@ -981,8 +984,8 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 );
                 context.uniform1f(program.uniform("u_size"), size);
                 context.uniform1f(
-                    program.uniform("u_round"),
-                    own.pointShape === "circle" ? 1 : 0,
+                    program.uniform("u_shape"),
+                    POINT_SHAPES.indexOf(own.pointShape),
                 );
                 setColor(context, program, color, alpha);
                 bind(context, program, upload.buffer, ["a_hi", "a_lo"], 0, 0);
@@ -1053,7 +1056,19 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         const current = currentTokens();
         const ratio = host.pixelRatio();
         for (const entry of engine.get("view").series) {
-            if (entry.kind !== "scatter" || !ofKinds(entry.kind)) continue;
+            if (!ofKinds(entry.kind)) continue;
+            if (entry.kind === "line" || entry.kind === "area") {
+                // a dashed line is drawn solid: said, never silent
+                if ((current.series[entry.seriesId]?.dash.length ?? 0) > 0) {
+                    next.push({
+                        seriesId: entry.seriesId,
+                        reason: "dash",
+                        drawn: true,
+                    });
+                }
+                continue;
+            }
+            if (entry.kind !== "scatter") continue;
             const size = current.series[entry.seriesId]?.pointSize ?? 0;
             if (Math.round(size * ratio) > maxPointSize) {
                 next.push({
@@ -1069,7 +1084,8 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 const known = unsupported[i];
                 return (
                     known?.seriesId === entry.seriesId &&
-                    known.reason === entry.reason
+                    known.reason === entry.reason &&
+                    known.drawn === entry.drawn
                 );
             });
         if (!same) {

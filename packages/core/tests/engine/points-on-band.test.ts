@@ -8,7 +8,6 @@ import {
     scaleAxisTransform,
 } from "../../src/coord/view-transform.ts";
 import { createChartData } from "../../src/data/create-chart-data.ts";
-import { dataExtentOf } from "../../src/data/data-extent-of.ts";
 import { createChartEngine } from "../../src/engine/chart-engine.ts";
 import { pointPixels } from "../../src/engine/point-pixels.ts";
 import type { ChartDocument } from "../../src/model/chart-types.ts";
@@ -38,7 +37,7 @@ function chart(
         })),
     };
     const data = createChartData();
-    const model = createChartModel(document, { extentOf: dataExtentOf(data) });
+    const model = createChartModel(document, { data });
     kinds.forEach((_, index) => {
         data.set(`s${index}`, {
             x: new Float64Array([0, 1, 2, 3]),

@@ -3,6 +3,7 @@ import type {
     AxisJson,
     AxisRange,
     Brush,
+    ChartFocus,
     ChartTypes,
     PointRef,
     SeriesDescriptor,
@@ -154,8 +155,32 @@ export interface CommandMap<T extends ChartTypes = ChartTypes> {
         result: SelectionResult<T>;
     };
     "selection.clear": { payload: Empty; result: SelectionResult<T> };
+    "series.focus": {
+        payload: { readonly seriesId: T["seriesId"] };
+        result: { readonly seriesId: T["seriesId"] };
+    };
     "point.focus": { payload: PointRef<T>; result: PointRef<T> };
     "point.blur": { payload: Empty; result: null };
+    "focus.next": { payload: Empty; result: ChartFocus<T> };
+    "focus.previous": { payload: Empty; result: ChartFocus<T> };
+    "focus.first": {
+        payload: { readonly scope?: "view" | "all" };
+        result: ChartFocus<T>;
+    };
+    "focus.last": {
+        payload: { readonly scope?: "view" | "all" };
+        result: ChartFocus<T>;
+    };
+    "focus.page": {
+        payload: { readonly to: "next" | "previous" };
+        result: ChartFocus<T>;
+    };
+    "focus.across": {
+        payload: { readonly to: "next" | "previous" };
+        result: ChartFocus<T>;
+    };
+    "focus.in": { payload: Empty; result: ChartFocus<T> };
+    "focus.out": { payload: Empty; result: ChartFocus<T> };
     "points.shift": {
         payload: { readonly seriesId: T["seriesId"]; readonly by: number };
         result: {

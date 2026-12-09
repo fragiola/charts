@@ -7,6 +7,7 @@ import {
     type ChartPointDatum,
     type SeriesDescriptor,
     type Tick,
+    useChartSummary,
 } from "@fragiola/charts-react";
 import { useId, useState } from "react";
 import { announce } from "../_kit/announce";
@@ -16,10 +17,13 @@ import { DataTable } from "./data-table";
 import { KeysHelp } from "./keys-help";
 import { styles } from "./styles";
 
-// A chart for the keyboard and for a screen reader. The plot is one tab stop: the arrows walk the
-// points, Up and Down change series, + and - zoom, Enter selects. The library gives the behaviour
-// and typed records of what happened; the name, the summary, every announced sentence, the keys'
-// help and the table's words are this file's (and `_kit/announce.ts`'s).
+// A chart for the keyboard and for a screen reader. The plot is one tab stop, and the focus has
+// three levels: the chart, a series, a point. An arrow enters the series and walks them, Enter
+// opens one and walks its points, Up and Down change series at the same place, Escape goes back
+// up, + and - zoom, Enter on a point selects it, ? says the keys. The library gives the behaviour
+// and data: typed records of what happened, and the chart's summary as counts and extents. The
+// name, the summary's sentences, every announced sentence, the keys' help and the table's words
+// are this file's (and `_kit/announce.ts`'s).
 
 const NAMES: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
 const nameOf = (seriesId: string) => NAMES[seriesId] ?? seriesId;
@@ -75,14 +79,47 @@ const selectedPoint = (point: ChartPointDatum) => (
 
 const legendItem = (series: SeriesDescriptor) => (
     <Chart.LegendItem seriesId={series.id} className={styles.legendItem}>
-        <span aria-hidden="true" className={styles.swatch(series.id)} />
+        <svg
+            aria-hidden="true"
+            viewBox="0 0 20 8"
+            className={styles.swatch(series.id)}
+        >
+            <line x1={1} x2={19} y1={4} y2={4} className={styles.swatchLine} />
+        </svg>
         {nameOf(series.id)}
     </Chart.LegendItem>
 );
 
+/**
+ * The summary's facts, written from the chart's own data: `useChartSummary()` gives counts,
+ * kinds and extents, never a sentence. It follows the chart (hide a city in the legend and it
+ * says one line), and the plot's `aria-describedby` points at it beside the paragraph above.
+ */
+function DataSummary(props: { id: string }) {
+    const summary = useChartSummary();
+    const extentOf = (axisId: string) =>
+        summary.axes.find((axis) => axis.axisId === axisId)?.extent;
+    const days = extentOf("day");
+    const degrees = extentOf("temperature");
+    return (
+        <p id={props.id} className={styles.summary}>
+            {summary.shown} {summary.shown === 1 ? "line" : "lines"},{" "}
+            {format.number(summary.points)} points
+            {days
+                ? `, from ${format.day(days[0])} to ${format.day(days[1])}`
+                : ""}
+            {degrees
+                ? `, between ${format.number(degrees[0])} and ${format.number(degrees[1])} degrees`
+                : ""}
+            .
+        </p>
+    );
+}
+
 export default function AccessibleLine() {
     const [data] = useState(demo.temperatures);
     const summaryId = useId();
+    const factsId = useId();
     return (
         <div className={styles.layout}>
             <p id={summaryId} className={styles.summary}>
@@ -96,11 +133,12 @@ export default function AccessibleLine() {
                 insets={INSETS}
                 className={styles.chart}
             >
+                <DataSummary id={factsId} />
                 <div data-testid="chart" className={styles.frame}>
                     <Chart.Plot
                         aria-label="Daily mean temperature, Lisbon and Porto, 2025"
                         aria-roledescription="line chart"
-                        aria-describedby={summaryId}
+                        aria-describedby={`${summaryId} ${factsId}`}
                         className={styles.plot}
                     >
                         <Chart.Gridlines
@@ -131,11 +169,7 @@ export default function AccessibleLine() {
                         className={styles.live}
                         format={formatAnnouncement}
                     />
-                    <Chart.Legend
-                        role="group"
-                        aria-label="Cities"
-                        className={styles.legend}
-                    >
+                    <Chart.Legend aria-label="Cities" className={styles.legend}>
                         {legendItem}
                     </Chart.Legend>
                 </div>

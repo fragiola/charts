@@ -160,7 +160,7 @@ the root of a package's `src/`.
 
   | workspace | folders |
   | --- | --- |
-  | `core` | one per domain: `scale/`, `tick/`, `time-zone/`, `downsample/`, `transform/`, `geometry/`, `hit/`, `data/`, `defaults/`, `format/`, `model/`, `commands/`, `schema/`, `engine/`, `keyboard/`, `density/`, `coord/`, `marks/`, `canvas/`, `webgl/`, `worker/` |
+  | `core` | one per domain: `scale/`, `tick/`, `time-zone/`, `downsample/`, `transform/`, `geometry/`, `hit/`, `data/`, `defaults/`, `format/`, `model/`, `commands/`, `schema/`, `engine/`, `keyboard/`, `navigation/`, `density/`, `coord/`, `marks/`, `canvas/`, `webgl/`, `worker/` |
   | `react` | `components/`, `hooks/`, `utils/`, `canvas/`, `webgl/`, `worker/`; the namespace in `parts.ts` |
 
 - **One public function, component or hook per file**, with its types beside it. Functions used

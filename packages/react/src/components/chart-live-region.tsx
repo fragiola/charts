@@ -27,8 +27,9 @@ const DEFAULT_THROTTLE = 300;
 
 /**
  * `Chart.LiveRegion`: a polite, atomic `div` (`role="status"`) holding the app's text for the
- * last announcement (a keyboard focus, a selection, a keyboard zoom or pan). The library writes
- * none of the text: `format` turns each record into the app's sentence. Bursts (a key held down)
+ * last announcement: the focus on a series (its summary), on a point, back on the chart; a
+ * selection; a keyboard zoom or pan; the keymap when its key asks for it; a stream's new data.
+ * The library writes none of the text: `format` turns each record into the app's sentence. Bursts (a key held down)
  * are throttled: the first is said at once, the last when the burst settles. Hiding it visually
  * (`sr-only`) is the app's class; it is always rendered, so screen readers know it before it
  * speaks.

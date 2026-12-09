@@ -1,10 +1,11 @@
+import { withFocus } from "../navigation/chart-focus.ts";
 import { pointRefSchema } from "../schema/chart-schema.ts";
-import { applied, defineCommand, fail, nextState } from "./define-command.ts";
+import { applied, defineCommand, fail } from "./define-command.ts";
 
 export const pointFocus = defineCommand({
     name: "point.focus",
     description:
-        "Focus a point (series id and index): the keyboard's current point. A point of a hidden series cannot be focused.",
+        "Focus a point (series id and index): the keyboard's focus goes to the point level, on that point. A point of a hidden series cannot be focused. To move from the focused point, use the focus.* commands.",
     payloadSchema: pointRefSchema,
     resultSchema: pointRefSchema,
     reduce: (state, payload) => {
@@ -25,24 +26,16 @@ export const pointFocus = defineCommand({
                 "/seriesId",
             );
         }
-        const focusedPoint = Object.freeze({
-            seriesId: payload.seriesId,
-            index: payload.index,
-        });
-        return applied(focusedPoint, nextState(state, { focusedPoint }));
+        const next = withFocus(state, { level: "point", ...payload });
+        return applied(next.focusedPoint as typeof payload, next);
     },
 });
 
 export const pointBlur = defineCommand({
     name: "point.blur",
-    description: "Focus no point.",
+    description:
+        "Focus nothing inside the chart: the keyboard's focus goes back to the chart level, from a point or from a series.",
     payloadSchema: { type: "object", additionalProperties: false },
     resultSchema: { type: "null" },
-    reduce: (state) =>
-        applied(
-            null,
-            state.focusedPoint
-                ? nextState(state, { focusedPoint: null })
-                : state,
-        ),
+    reduce: (state) => applied(null, withFocus(state, { level: "chart" })),
 });

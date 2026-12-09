@@ -317,6 +317,29 @@
                     "type": "null"
                 }
             ]
+        },
+        "focusedSeriesId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "the focused series: the keyboard's focus at the series level (a focused point wins over it)"
+        },
+        "focusReturn": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "index": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "seriesId"
+            ],
+            "additionalProperties": false,
+            "description": "where focus.in goes back to: the series the focus left, and the point it left in it"
         }
     },
     "required": [

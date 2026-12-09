@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChartAxisTickLabels, formatAxisTicks } from "../src/format.ts";
 import {
     Chart,
+    type ChartBrushHandleState,
     type ChartContextValue,
     type ChartCrosshairLineState,
     type ChartDocument,
@@ -914,6 +915,71 @@ describe("bars: grouped, stacked, horizontal", () => {
     });
 });
 
+describe("a point's shape: the cue beside colour", () => {
+    const SCATTER: ChartDocument = {
+        ...LINES,
+        series: [{ id: "s", kind: "scatter", xAxisId: "x", yAxisId: "y" }],
+    };
+    const scatter = () => {
+        const data = createChartData();
+        data.set("s", {
+            x: new Float64Array([0, 1000]),
+            y: new Float64Array([1, 2]),
+        });
+        return data;
+    };
+
+    it("is a circle by default; another shape is a path of the same place and size, with data-shape", () => {
+        const { container } = render(
+            <Chart.Root document={SCATTER} data={scatter()} host={fakeHost()}>
+                <Chart.Plot>
+                    <Chart.Series>{() => <Chart.Points />}</Chart.Series>
+                    <Chart.Series>
+                        {() => <Chart.Points shape="diamond" />}
+                    </Chart.Series>
+                    <Chart.Series>
+                        {() => (
+                            <Chart.Points>
+                                {(point) => (
+                                    <Chart.Point
+                                        point={point}
+                                        shape="triangle"
+                                        r={5}
+                                    />
+                                )}
+                            </Chart.Points>
+                        )}
+                    </Chart.Series>
+                </Chart.Plot>
+            </Chart.Root>,
+        );
+        const points = part(container, "point");
+        expect(points.map((point) => point.tagName)).toEqual([
+            "circle",
+            "circle",
+            "path",
+            "path",
+            "path",
+            "path",
+        ]);
+        expect(points.map((point) => point.getAttribute("data-shape"))).toEqual(
+            [null, null, "diamond", "diamond", "triangle", "triangle"],
+        );
+        const cx = Number(points[0]?.getAttribute("cx"));
+        const cy = Number(points[0]?.getAttribute("cy"));
+        // a diamond of radius 3 around the same pixel
+        expect(points[2]?.getAttribute("d")).toBe(
+            `M${cx},${cy - 3}L${cx + 3},${cy}L${cx},${cy + 3}L${cx - 3},${cy}Z`,
+        );
+        // the radius is the `r` prop: a path takes no `r` attribute
+        expect(points[4]?.getAttribute("d")).toBe(
+            `M${cx},${cy - 5}L${cx + 5},${cy + 5}L${cx - 5},${cy + 5}Z`,
+        );
+        expect(points[4]?.hasAttribute("r")).toBe(false);
+        expect(points[2]?.getAttribute("data-series-index")).toBe("1");
+    });
+});
+
 describe("the legend", () => {
     const item = (series: { id: string }) => (
         <Chart.LegendItem seriesId={series.id} />
@@ -1074,6 +1140,9 @@ describe("Chart.Empty", () => {
     });
 });
 
+const valueText = (state: ChartBrushHandleState) =>
+    `${state.edge} at ${state.value / 1000} s`;
+
 describe("the brush and its handles", () => {
     const handles = (
         <>
@@ -1119,6 +1188,48 @@ describe("the brush and its handles", () => {
         expect(brush?.getAttribute("pointer-events")).toBe("none");
         expect(start?.getAttribute("pointer-events")).toBe("all");
         expect(start?.hasAttribute("aria-label")).toBe(false);
+    });
+
+    it("a handle's slider ends are the axis' whole extent on a zoomed chart, its value text the app's", () => {
+        const into: Into = { current: null };
+        const { container } = render(
+            <Lines
+                into={into}
+                plot={
+                    <>
+                        <Chart.Brush />
+                        <Chart.BrushHandle
+                            edge="start"
+                            aria-label="From"
+                            valueText={valueText}
+                        />
+                        <Chart.BrushHandle edge="end" aria-label="To" />
+                    </>
+                }
+            />,
+        );
+        act(() => {
+            into.current?.model.run("brush.set", {
+                ranges: [{ axisId: "x", range: [200_000, 400_000] }],
+            });
+            // the brush is left outside the zoomed view
+            into.current?.model.run("viewport.zoom", {
+                axisId: "x",
+                domain: [500_000, 600_000],
+            });
+        });
+        const [start, end] = part(container, "brush-handle");
+        for (const handle of [start, end]) {
+            const now = Number(handle?.getAttribute("aria-valuenow"));
+            expect(handle?.getAttribute("aria-valuemin")).toBe("0");
+            expect(handle?.getAttribute("aria-valuemax")).toBe("999000");
+            expect(now).toBeGreaterThanOrEqual(0);
+            expect(now).toBeLessThanOrEqual(999_000);
+        }
+        // the words are the app's, from the handle's state; without them there are none
+        expect(start?.getAttribute("aria-valuetext")).toBe("start at 200 s");
+        expect(end?.hasAttribute("aria-valuetext")).toBe(false);
+        expect(start?.getAttribute("aria-label")).toBe("From");
     });
 
     it("a handle's keys move its end and never reach the plot", () => {

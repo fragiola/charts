@@ -4,11 +4,22 @@ import { brushClear, brushSet } from "./brush.ts";
 import { chartSet } from "./chart.ts";
 import type { CommandName } from "./command-types.ts";
 import type { CommandDefinition } from "./define-command.ts";
+import {
+    focusAcross,
+    focusFirst,
+    focusIn,
+    focusLast,
+    focusNext,
+    focusOut,
+    focusPage,
+    focusPrevious,
+} from "./focus.ts";
 import { pointBlur, pointFocus } from "./point.ts";
 import { pointsShift } from "./points.ts";
 import { selectionAdd, selectionClear, selectionSet } from "./selection.ts";
 import {
     seriesAdd,
+    seriesFocus,
     seriesHide,
     seriesMove,
     seriesRemove,
@@ -49,8 +60,17 @@ export const COMMANDS: ReadonlyMap<CommandName, CommandDefinition> = new Map(
             selectionSet,
             selectionAdd,
             selectionClear,
+            seriesFocus,
             pointFocus,
             pointBlur,
+            focusNext,
+            focusPrevious,
+            focusFirst,
+            focusLast,
+            focusPage,
+            focusAcross,
+            focusIn,
+            focusOut,
             pointsShift,
             batch,
         ] as unknown as CommandDefinition[]

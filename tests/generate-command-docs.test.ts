@@ -3,10 +3,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createChartModel } from "../packages/core/src/model/create-chart-model.ts";
 import {
+    BEFORE,
     EXAMPLES,
     expectedPage,
     renderPage,
     SAMPLE,
+    sampleModel,
 } from "../scripts/generate-command-docs.ts";
 
 const page = readFileSync(
@@ -32,8 +34,11 @@ describe("the command reference page", () => {
     });
 
     it("shows only examples the sample chart accepts", () => {
-        const model = createChartModel(SAMPLE);
         for (const [command, payload] of Object.entries(EXAMPLES)) {
+            // the sample with its data; a move of the focus starts from a focused point
+            const model = sampleModel();
+            const before = BEFORE[command];
+            if (before) expect(model.dispatch(before).ok, command).toBe(true);
             const result = model.check(command as never, payload as never);
             expect(result.ok, command).toBe(true);
         }

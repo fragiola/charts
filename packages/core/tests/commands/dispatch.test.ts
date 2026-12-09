@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { COMMANDS } from "../../src/commands/catalogue.ts";
 import type { CommandName } from "../../src/commands/command-types.ts";
 import { createChartData } from "../../src/data/create-chart-data.ts";
-import { dataExtentOf } from "../../src/data/data-extent-of.ts";
 import { createChartModel } from "../../src/model/create-chart-model.ts";
 import { validateSchema } from "../../src/schema/validate-schema.ts";
 
@@ -31,7 +30,7 @@ function makeModel() {
             viewport: { x: [10, 50] },
             brush: { ranges: [{ axisId: "x", range: [20, 30] }] },
         },
-        { extentOf: dataExtentOf(data) },
+        { data },
     );
 }
 
@@ -40,6 +39,8 @@ interface Row {
     readonly valid: unknown;
     /** payloads its schema must refuse */
     readonly invalid: readonly unknown[];
+    /** the command it needs run first (a move of the focus starts somewhere) */
+    readonly after?: { readonly command: string; readonly payload: unknown };
 }
 
 const TABLE: { readonly [C in CommandName]: Row } = {
@@ -215,6 +216,34 @@ const TABLE: { readonly [C in CommandName]: Row } = {
         ],
     },
     "point.blur": { valid: {}, invalid: [{ seriesId: "a" }] },
+    "series.focus": {
+        valid: { seriesId: "a" },
+        invalid: [{}, { seriesId: 3 }, { seriesId: "a", index: 0 }],
+    },
+    "focus.next": { valid: {}, invalid: [{ to: "next" }] },
+    "focus.previous": { valid: {}, invalid: [{ wrap: true }] },
+    "focus.first": {
+        valid: { scope: "all" },
+        invalid: [{ scope: "page" }, { scope: true }, { to: "next" }],
+    },
+    "focus.last": {
+        valid: {},
+        invalid: [{ scope: "everything" }, { level: "point" }],
+    },
+    "focus.page": {
+        valid: { to: "previous" },
+        invalid: [{}, { to: "forward" }, { to: "next", by: 2 }],
+    },
+    "focus.across": {
+        valid: { to: "next" },
+        invalid: [{}, { to: "up" }, { to: 1 }],
+    },
+    "focus.in": { valid: {}, invalid: [{ seriesId: "a" }] },
+    "focus.out": {
+        valid: {},
+        invalid: [{ levels: 2 }],
+        after: { command: "series.focus", payload: { seriesId: "a" } },
+    },
     "points.shift": {
         valid: { seriesId: "a", by: -3 },
         invalid: [
@@ -261,6 +290,7 @@ describe("dispatch: the whole catalogue", () => {
         describe(name, () => {
             it("applies a valid payload, and its result matches its result schema", () => {
                 const model = makeModel();
+                if (row.after) model.dispatch(row.after);
                 const result = model.dispatch({
                     command: name,
                     payload: row.valid,
@@ -320,6 +350,12 @@ describe("dispatch: the whole catalogue", () => {
                 expect(result, name).toMatchObject({
                     ok: false,
                     error: { code: "invalid_payload" },
+                });
+            } else if (name === "focus.out") {
+                // nothing is wrong with the payload: the focus is on the chart already
+                expect(result, name).toMatchObject({
+                    ok: false,
+                    error: { code: "refused" },
                 });
             } else {
                 expect(result, name).toMatchObject({ ok: true });

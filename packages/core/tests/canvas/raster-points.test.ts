@@ -5,6 +5,7 @@ import {
     type RasterRegion,
     rasterMask,
     rasterSquares,
+    shapeMask,
 } from "../../src/canvas/raster-points.ts";
 
 function region(width: number, height: number, x = 0, y = 0): RasterRegion {
@@ -141,6 +142,35 @@ describe("circleMask and rasterMask", () => {
         expect(at(0, 2)).toBeLessThan(1);
         expect(at(5, 3)).toBe(at(0, 2));
         expect(circleMask(6)).toBe(mask);
+    });
+
+    it("masks every shape but the square, each its own coverage, kept per shape and size", () => {
+        expect(shapeMask("square", 6)).toBeUndefined();
+        const cover = (shape: "circle" | "diamond" | "triangle" | "cross") => {
+            const mask = shapeMask(shape, 9);
+            if (!mask) throw new Error(shape);
+            expect(shapeMask(shape, 9)).toBe(mask);
+            return (x: number, y: number) => mask.coverage[y * 9 + x] as number;
+        };
+        // the corner is in none of them; the centre in all
+        for (const shape of [
+            "circle",
+            "diamond",
+            "triangle",
+            "cross",
+        ] as const) {
+            expect(cover(shape)(4, 4), shape).toBe(1);
+            expect(cover(shape)(0, 0), shape).toBe(0);
+        }
+        // a diamond is narrower than a disc off its axes
+        expect(cover("diamond")(2, 2)).toBeLessThan(cover("circle")(2, 2));
+        // a triangle is a point at the top and the whole side at its base
+        expect(cover("triangle")(1, 1)).toBe(0);
+        expect(cover("triangle")(1, 8)).toBeGreaterThan(0.5);
+        // a cross has its arms' ends and no quadrant
+        expect(cover("cross")(4, 0)).toBe(1);
+        expect(cover("cross")(0, 4)).toBe(1);
+        expect(cover("cross")(1, 1)).toBe(0);
     });
 
     it("stamps opaque cover as words and blends the rim", () => {

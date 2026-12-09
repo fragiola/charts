@@ -561,6 +561,7 @@ export function createWorkerPainter(
                     color,
                     opacity,
                     lineWidth: own.lineWidth,
+                    dash: own.dash,
                     areaOpacity: own.areaOpacity,
                 });
                 continue;

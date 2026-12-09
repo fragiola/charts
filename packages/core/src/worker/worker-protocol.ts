@@ -56,6 +56,8 @@ export interface WorkerPath {
     readonly color: Rgba;
     readonly opacity: number;
     readonly lineWidth: number;
+    /** the line's dash, lengths in CSS pixels; empty: solid */
+    readonly dash: readonly number[];
     readonly areaOpacity: number;
 }
 

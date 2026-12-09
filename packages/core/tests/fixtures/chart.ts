@@ -1,5 +1,4 @@
 import { createChartData } from "../../src/data/create-chart-data.ts";
-import { dataExtentOf } from "../../src/data/data-extent-of.ts";
 import type { ChartDocument } from "../../src/model/chart-types.ts";
 import { createChartModel } from "../../src/model/create-chart-model.ts";
 
@@ -21,7 +20,7 @@ export const DOCUMENT: ChartDocument = {
 /** A model and data store over DOCUMENT, with 1 000 points per series (x = 0..999 000 ms). */
 export function createFixture(points = 1000) {
     const data = createChartData();
-    const model = createChartModel(DOCUMENT, { extentOf: dataExtentOf(data) });
+    const model = createChartModel(DOCUMENT, { data });
     const x = new Float64Array(points).map((_, i) => i * 1000);
     data.set("a", {
         x,
