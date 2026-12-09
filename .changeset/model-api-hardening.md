@@ -10,3 +10,4 @@ The model API holds every promise it makes (Issue #33).
 - `can` and `check` never call the app's `createId`: a read has no side effects, and its answer carries the default `axis-<n>` / `series-<n>` id.
 - New commands `selection.remove` (points not selected are left out; an unknown series is `not_found`) and `selection.toggle` (the selected points leave, the others join at the end; hidden series are refused), with their JSON Schemas in `schema/commands.json`, the catalogue and the commands page.
 - `point.focus` refuses an index past the series' data (`refused`, path `/index`) when the model has a data store.
+- `axis.set` with a smaller `extent`, fewer `categories` or a wider `minSpan` holds the axis' zoom to its rules at once: moved inside the extent, widened to the minimum span around its middle, kept at the end while the axis follows, reset when it covers the whole extent.

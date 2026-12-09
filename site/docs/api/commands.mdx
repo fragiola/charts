@@ -111,7 +111,7 @@ model.dispatch({"command":"axis.add","payload":{"id":"wind","dimension":"y","sca
 
 ### `axis.set`
 
-Change an axis: its scale or any of its options (extent, nice, tick count, categories, bar mode, band paddings, stack offset and order, time zone, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units. Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending).
+Change an axis: its scale or any of its options (extent, nice, tick count, categories, bar mode, band paddings, stack offset and order, time zone, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units; a new extent, categories or minimum span keep the zoom inside the axis' rules at once (moved inside the extent, widened to the minimum span, reset when it covers the whole extent). Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending).
 
 **Payload**
 
