@@ -106,7 +106,17 @@ export interface ExposedPainter {
         /** the 3D scene painter's (Q8): WebGL2 present, uploads */
         readonly supported?: boolean;
         readonly uploads?: number;
+        /** the WebGL painter's: appends that uploaded their tail alone, lost contexts */
+        readonly tailUploads?: number;
+        readonly contextLosses?: number;
     };
+    /** the WebGL and worker painters': the series they leave to another renderer */
+    get(
+        key: "unsupported",
+    ):
+        | readonly { readonly seriesId: string; readonly reason: string }[]
+        | undefined;
+    run?(action: "repaint" | "refresh-tokens"): unknown;
 }
 
 declare global {

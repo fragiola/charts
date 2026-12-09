@@ -28,6 +28,10 @@ export const CASES: readonly GeometryCase[] = [
     // three straight lines together, then one alone for its centre
     { id: "lines", part: "line", centres: false },
     { id: "lines", only: "two", part: "line" },
+    // precision: two years of milliseconds, ten seconds of them on screen
+    { id: "time-seconds", part: "area" },
+    // a log axis: an area, steps and a smooth curve, straight in pixels
+    { id: "log-lines", part: "line", centres: false },
     { id: "scatter-squares", part: "plot" },
     { id: "scatter-circles", part: "point" },
     { id: "grouped-bars", part: "bar" },
@@ -40,6 +44,14 @@ export const CASES: readonly GeometryCase[] = [
     { id: "horizontal-bars", part: "bar", across: "rows" },
     { id: "horizontal-stacked-bars", part: "bar", centres: false },
 ];
+
+/** The painter of the red layer: the canvas', WebGL's, or the worker's. */
+export type Renderer = "canvas" | "webgl" | "worker";
+
+/** The cases the worker painter claims: every mark but bars. */
+export const WORKER_CASES: readonly GeometryCase[] = CASES.filter(
+    (entry) => entry.part !== "bar",
+);
 
 export const nameOf = ({ id, only }: GeometryCase) =>
     only ? `${id} (${only})` : id;
@@ -55,25 +67,45 @@ export async function checkGeometry(
     label: string,
     /** device pixels left out at the picture's edges (`compareStrokes`) */
     frame = 0,
+    renderer: Renderer = "canvas",
 ): Promise<void> {
     await page.goto(
-        `${PLAYGROUND}/geometry-alignment?case=${id}${only ? `&only=${only}` : ""}`,
+        `${PLAYGROUND}/geometry-alignment?case=${id}&renderer=${renderer}${
+            only ? `&only=${only}` : ""
+        }`,
     );
     const root = page.getByTestId("chart");
     await expect(root).toHaveAttribute("data-case", id);
+    await expect(root).toHaveAttribute("data-renderer", renderer);
+    /** the painter has drawn the view on screen (the worker answers a frame later) */
+    const painted = () =>
+        expect
+            .poll(() =>
+                page.evaluate(() => {
+                    const stats =
+                        window.__chartsChart?.painter?.get("paint-stats");
+                    return (stats?.paints ?? 0) > 0 && !stats?.pending;
+                }),
+            )
+            .toBe(true);
     await expect(
         root.locator(`[data-charts-part="${part}"]`).first(),
     ).toBeAttached();
-    await expect(root.locator("canvas")).toHaveAttribute("width", /\d+/);
-    await expect
-        .poll(() =>
-            page.evaluate(
+    if (renderer !== "worker") {
+        // (a canvas handed to a worker keeps its attributes: its size is the worker's)
+        await expect(root.locator("canvas")).toHaveAttribute("width", /\d+/);
+    }
+    await painted();
+    if (renderer !== "canvas") {
+        // nothing the painter claims is left out
+        expect(
+            await page.evaluate(
                 () =>
-                    window.__chartsChart?.painter?.get("paint-stats").paints ??
+                    window.__chartsChart?.painter?.get("unsupported")?.length ??
                     0,
             ),
-        )
-        .toBeGreaterThan(0);
+        ).toBe(0);
+    }
 
     const rest = await alignment(page, 0, across, frame);
     console.log(`${label} at rest`, JSON.stringify(rest));
@@ -90,6 +122,7 @@ export async function checkGeometry(
     }
     await expect(root).toHaveAttribute("data-zoomed", "");
     await expect(root).not.toHaveAttribute("data-zooming");
+    await painted();
     const zoomed = await alignment(page, 0, across, frame);
     console.log(`${label} zoomed`, JSON.stringify(zoomed));
     expect(zoomed.columns).toBeGreaterThan(0);

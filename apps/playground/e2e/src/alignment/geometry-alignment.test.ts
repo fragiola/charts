@@ -12,24 +12,51 @@
 // an edge by at most half a device pixel from the SVG's: inside the rule.
 // In the stacked cases the middle series is nearly white in both layers, so the inner edges of
 // the stack count, not only its outline.
+//
+// The WebGL and the worker painters are held to the same rule and the same cases, for every mark
+// they claim (Issue #14): WebGL every case, the worker every case but the bars.
 import { test } from "@playwright/test";
-import { CASES, checkGeometry, nameOf } from "./geometry-cases.ts";
+import {
+    CASES,
+    checkGeometry,
+    nameOf,
+    type Renderer,
+    WORKER_CASES,
+} from "./geometry-cases.ts";
 
-for (const deviceScaleFactor of [1, 2]) {
-    test.describe(`geometry alignment at DPR ${deviceScaleFactor}`, () => {
-        test.use({ deviceScaleFactor, colorScheme: "light" });
+const PAINTERS: readonly {
+    readonly renderer: Renderer;
+    readonly title: string;
+    readonly cases: typeof CASES;
+}[] = [
+    { renderer: "canvas", title: "geometry alignment", cases: CASES },
+    { renderer: "webgl", title: "WebGL geometry alignment", cases: CASES },
+    {
+        renderer: "worker",
+        title: "worker geometry alignment",
+        cases: WORKER_CASES,
+    },
+];
 
-        for (const entry of CASES) {
-            const name = nameOf(entry);
-            test(`${name}: canvas and SVG coincide within 1 device pixel, at rest and zoomed`, async ({
-                page,
-            }) => {
-                await checkGeometry(
+for (const { renderer, title, cases } of PAINTERS) {
+    for (const deviceScaleFactor of [1, 2]) {
+        test.describe(`${title} at DPR ${deviceScaleFactor}`, () => {
+            test.use({ deviceScaleFactor, colorScheme: "light" });
+
+            for (const entry of cases) {
+                const name = nameOf(entry);
+                test(`${name}: ${renderer} and SVG coincide within 1 device pixel, at rest and zoomed`, async ({
                     page,
-                    entry,
-                    `${name} DPR ${deviceScaleFactor}`,
-                );
-            });
-        }
-    });
+                }) => {
+                    await checkGeometry(
+                        page,
+                        entry,
+                        `${name} ${renderer} DPR ${deviceScaleFactor}`,
+                        0,
+                        renderer,
+                    );
+                });
+            }
+        });
+    }
 }

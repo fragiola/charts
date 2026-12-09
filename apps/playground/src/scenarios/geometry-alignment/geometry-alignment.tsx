@@ -1,7 +1,8 @@
 // The core math's geometry drawn twice from one view: on the canvas (reds, token mode) and in SVG
 // over it (blues), so the e2e alignment test can show either layer alone and compare where their
 // ink falls, pixel by pixel, at rest and zoomed. One case per page (`?case=`), every v1 mark:
-// straight lines (with a gap), every curve and `connectGaps`, stacked areas (with a gap), 100 %
+// straight lines (with a gap), every curve and `connectGaps`, a time axis zoomed to seconds, a
+// log axis, stacked areas (with a gap), 100 %
 // areas on a monotone curve, bars grouped, stacked with negatives, 100 %, and horizontal grouped
 // and stacked, and scatter points square and round. In the stacked cases the middle series is
 // drawn nearly white in both layers, so both of its edges count in the comparison.
@@ -16,6 +17,8 @@ import {
     type SeriesView,
 } from "@fragiola/charts-react";
 import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import { ChartWebgl } from "@fragiola/charts-react/webgl";
+import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
 import { useRef, useState } from "react";
 import { FrameProbe } from "../../kit/frame-probe.tsx";
 import type { ProbedPainter } from "../../kit/probe.ts";
@@ -240,6 +243,78 @@ function bars(
     };
 }
 
+/**
+ * A time axis in 2026 zoomed to ten seconds of a series that spans two years: a day apart, then
+ * a quarter of a second apart. One float32 holds a millisecond of two years to about an hour's
+ * worth of pixels here; the painters that keep values on the GPU must split them.
+ */
+function timeSeconds(): Case {
+    const data = createChartData();
+    const dense = Date.UTC(2026, 11, 9, 12);
+    const x = Float64Array.from([
+        ...Array.from(
+            { length: 700 },
+            (_, index) => Date.UTC(2025, 0, 1) + index * 86_400_000,
+        ),
+        ...Array.from({ length: 200 }, (_, index) => dense + index * 250),
+    ]);
+    data.set("one", { x, y: wave(x.length, 0.4, 0, 30) });
+    return {
+        title: "A time axis in 2026, zoomed to seconds",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "time", timeZone: "UTC" },
+                { id: "y", dimension: "y", scale: "linear", extent: [0, 30] },
+            ],
+            series: [{ id: "one", kind: "area", xAxisId: "x", yAxisId: "y" }],
+            viewport: { x: [dense + 10_000, dense + 20_000] },
+        },
+    };
+}
+
+/** Lines and an area on a log axis: straight between their points in pixels, three decades. */
+function logLines(): Case {
+    const data = createChartData();
+    const x = indices(40);
+    IDS.slice(0, 3).forEach((id, index) => {
+        const y = wave(40, index * 1.3, 0, 1).map(
+            (value) => 10 ** (index + value * 1.5),
+        );
+        if (index === 1) y.fill(Number.NaN, 12, 14);
+        data.set(id, { x, y });
+    });
+    return {
+        title: "Lines and an area on a log axis",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                { id: "y", dimension: "y", scale: "log", extent: [1, 5000] },
+            ],
+            series: [
+                { id: "one", kind: "area", xAxisId: "x", yAxisId: "y" },
+                {
+                    id: "two",
+                    kind: "line",
+                    xAxisId: "x",
+                    yAxisId: "y",
+                    curve: "step-middle",
+                },
+                {
+                    id: "three",
+                    kind: "line",
+                    xAxisId: "x",
+                    yAxisId: "y",
+                    curve: "monotone",
+                },
+            ],
+        },
+    };
+}
+
 const CASES: Record<string, (only: string | null) => Case> = {
     "stacked-areas": () => areas("Stacked areas, with a gap", {}, {}),
     "expand-areas": () =>
@@ -250,6 +325,8 @@ const CASES: Record<string, (only: string | null) => Case> = {
         ),
     curves,
     lines,
+    "time-seconds": timeSeconds,
+    "log-lines": logLines,
     "scatter-squares": () => scatter("Scatter, square points"),
     "scatter-circles": () => scatter("Scatter, round points"),
     "grouped-bars": () =>
@@ -282,6 +359,14 @@ const CASES: Record<string, (only: string | null) => Case> = {
 };
 
 type Shown = "both" | "canvas" | "svg";
+type Renderer = "canvas" | "webgl" | "worker";
+const RENDERERS: readonly Renderer[] = ["canvas", "webgl", "worker"];
+
+/** The worker of the worker painter, started by the app (the library never starts one). */
+const startWorker = () =>
+    new Worker(new URL("../../kit/paint-worker.ts", import.meta.url), {
+        type: "module",
+    });
 
 // the canvas' reds and the SVG's blues; in a stack the second series is nearly white in both
 const CANVAS_COLORS =
@@ -350,11 +435,13 @@ export const DOCUMENTS: readonly ChartDocument[] = Object.values(CASES).map(
 
 export default function GeometryAlignment() {
     const [shown, setShown] = useState<Shown>("both");
-    const [{ id, shape }] = useState(() => {
+    const [{ id, shape, renderer }] = useState(() => {
         const query = new URLSearchParams(window.location.search);
         const asked = query.get("case") ?? "";
         const name = asked in CASES ? asked : "stacked-areas";
+        const wanted = query.get("renderer") as Renderer;
         return {
+            renderer: RENDERERS.includes(wanted) ? wanted : "canvas",
             id: name,
             shape: (CASES[name] as (only: string | null) => Case)(
                 query.get("only"),
@@ -371,6 +458,9 @@ export default function GeometryAlignment() {
         state.seriesId === "two"
             ? SVG_SECOND[second]
             : SVG_COLORS[state.seriesId];
+    const layer = `${CANVAS_COLORS} ${CANVAS_SECOND[second]} ${
+        CANVAS_SHAPE[id] ?? ""
+    } ${shown === "svg" ? "invisible" : ""}`;
     return (
         <div className="flex flex-col gap-3">
             <nav className="flex flex-wrap items-center gap-2 text-sm">
@@ -378,7 +468,7 @@ export default function GeometryAlignment() {
                 {Object.keys(CASES).map((name) => (
                     <a
                         key={name}
-                        href={`?case=${name}`}
+                        href={`?case=${name}&renderer=${renderer}`}
                         aria-current={name === id ? "page" : undefined}
                         className="rounded-md border border-line bg-base px-2 py-1 focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-soft"
                     >
@@ -414,14 +504,20 @@ export default function GeometryAlignment() {
                 insets={INSETS}
                 data-testid="chart"
                 data-case={id}
+                data-renderer={renderer}
                 className="h-[360px] w-full select-none rounded-lg border border-line bg-[#ffffff]"
             >
-                <ChartCanvas
-                    painterRef={keep}
-                    className={`${CANVAS_COLORS} ${CANVAS_SECOND[second]} ${
-                        CANVAS_SHAPE[id] ?? ""
-                    } ${shown === "svg" ? "invisible" : ""}`}
-                />
+                {renderer === "webgl" ? (
+                    <ChartWebgl painterRef={keep} className={layer} />
+                ) : renderer === "worker" ? (
+                    <ChartWorkerCanvas
+                        worker={startWorker}
+                        painterRef={keep}
+                        className={layer}
+                    />
+                ) : (
+                    <ChartCanvas painterRef={keep} className={layer} />
+                )}
                 <Chart.Plot className="cursor-crosshair">
                     <Chart.Series
                         className={shown === "canvas" ? "invisible" : ""}
