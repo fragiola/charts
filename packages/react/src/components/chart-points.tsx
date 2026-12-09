@@ -1,14 +1,17 @@
-import type { SeriesView } from "@fragiola/charts";
+import type { ChartTypes, SeriesView } from "@fragiola/charts";
 import * as React from "react";
 import { useChartContext, useSeriesView } from "../hooks/internal.ts";
 import { MemoCall } from "../utils/memo-call.tsx";
 import { ChartPoint, type ChartPointDatum } from "./chart-point.tsx";
 
-export interface ChartPointsProps {
+export interface ChartPointsProps<T extends ChartTypes = ChartTypes> {
     /** the series (default: the enclosing `Chart.Series` call's) */
-    series?: SeriesView;
-    /** called per drawn point (default: a bare `Chart.Point`) */
-    children?: (point: ChartPointDatum) => React.ReactNode;
+    series?: SeriesView<T>;
+    /**
+     * called per drawn point (default: a bare `Chart.Point`). Pass a stable function (declared
+     * at module level, or `useCallback`)
+     */
+    children?: (point: ChartPointDatum<T>) => React.ReactNode;
 }
 
 /** The most points drawn as elements. */
@@ -22,12 +25,14 @@ const defaultPoint = (point: ChartPointDatum) => <ChartPoint point={point} />;
  * `MAX_POINTS` (a large scatter: a canvas' job), it renders none, as a mark per point would be the
  * DOM the downsampling avoids.
  */
-export function ChartPoints(
-    props: ChartPointsProps,
+export function ChartPoints<T extends ChartTypes = ChartTypes>(
+    props: ChartPointsProps<T>,
 ): React.ReactElement | null {
-    const view = useSeriesView(props.series);
+    const view = useSeriesView(props.series as SeriesView | undefined);
     const { data } = useChartContext();
-    const render = props.children ?? defaultPoint;
+    const render = (props.children ?? defaultPoint) as (
+        point: ChartPointDatum,
+    ) => React.ReactNode;
     const points = React.useMemo(() => {
         const stored = data.get(view.seriesId);
         if (!stored || view.downsampled || view.length > MAX_POINTS) return [];

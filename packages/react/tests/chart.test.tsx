@@ -7,6 +7,7 @@ import {
     createChartModel,
     dataExtentOf,
     type SeriesView,
+    type Tick,
 } from "../src/index.ts";
 import {
     BARS,
@@ -46,8 +47,10 @@ function RefPlot(props: {
     refCallback: (element: Element | null) => void;
     into: { current: ChartContextValue | null };
 }) {
+    // one data store for the chart's life: another one would be another chart
+    const [data] = React.useState(createData);
     return (
-        <Chart.Root document={LINES} data={createData()} host={fakeHost()}>
+        <Chart.Root document={LINES} data={data} host={fakeHost()}>
             <Chart.Plot ref={props.refCallback} />
             <Capture into={props.into} />
         </Chart.Root>
@@ -161,7 +164,14 @@ describe("Chart.Root, Chart.Plot, Chart.Series", () => {
     });
 });
 
-function Bare() {
+const bareTick = (tick: Tick) => (
+    <Chart.AxisTick tick={tick}>
+        <Chart.AxisTickMark />
+        <Chart.AxisTickLabel />
+    </Chart.AxisTick>
+);
+
+function Bare(props: { into?: { current: ChartContextValue | null } }) {
     return (
         <Chart.Root
             document={LINES}
@@ -169,6 +179,7 @@ function Bare() {
             host={fakeHost()}
             insets={{ start: 40, bottom: 20 }}
         >
+            {props.into ? <Capture into={props.into} /> : null}
             <Chart.Plot>
                 <Chart.Gridlines axisId="y" />
                 <Chart.Series>{line}</Chart.Series>
@@ -176,12 +187,23 @@ function Bare() {
                     <Chart.AxisLine />
                 </Chart.Axis>
                 <Chart.Axis axisId="y">
-                    {(tick) => <Chart.AxisTick tick={tick} />}
+                    <Chart.AxisLine />
+                    <Chart.AxisTicks>{bareTick}</Chart.AxisTicks>
                 </Chart.Axis>
-                <Chart.Crosshair />
+                <Chart.Axis axisId="x" edge="top">
+                    <Chart.AxisTicks />
+                </Chart.Axis>
+                <Chart.Crosshair scope="axis">
+                    <Chart.CrosshairLine axisId="x" />
+                    <Chart.CrosshairLine axisId="y" />
+                    <Chart.CrosshairMarker />
+                </Chart.Crosshair>
                 <Chart.Brush />
+                <Chart.BrushHandle edge="start" />
+                <Chart.BrushHandle edge="end" />
             </Chart.Plot>
-            <Chart.Tooltip>{() => null}</Chart.Tooltip>
+            <Chart.Tooltip scope="axis">{() => null}</Chart.Tooltip>
+            <Chart.Empty />
             <Chart.Legend>
                 {(series) => <Chart.LegendItem seriesId={series.id} />}
             </Chart.Legend>
@@ -191,9 +213,37 @@ function Bare() {
 
 describe("the primitive contract", () => {
     it("marks every element it renders with data-charts-part, and renders no text or name", () => {
-        const { container } = render(<Bare />);
+        const into = { current: null as ChartContextValue | null };
+        const { container } = render(<Bare into={into} />);
+        // a brush and a hover, so their parts render too
+        act(() => {
+            into.current?.model.run("brush.set", {
+                ranges: [{ axisId: "x", range: [200_000, 400_000] }],
+            });
+            into.current?.engine.run("hover-at", { x: 500, y: 190 });
+        });
+        for (const part of [
+            "axis-line",
+            "axis-tick",
+            "axis-tick-mark",
+            "axis-tick-label",
+            "brush",
+            "brush-handle",
+            "crosshair-line",
+            "crosshair-marker",
+            "tooltip",
+            "legend-item",
+            "gridline",
+            "line",
+        ]) {
+            expect(
+                container.querySelector(`[data-charts-part="${part}"]`),
+                part,
+            ).not.toBeNull();
+        }
         const elements = [...container.querySelectorAll("*")];
         expect(elements.length).toBeGreaterThan(10);
+        expect(container.querySelectorAll("[class]")).toHaveLength(0);
         expect(
             elements.filter(
                 (element) => !element.hasAttribute("data-charts-part"),
@@ -378,7 +428,9 @@ describe("render counts", () => {
             >
                 <Chart.Plot>
                     <Chart.Series>{lineRender}</Chart.Series>
-                    <Chart.Axis axisId="x">{tickRender}</Chart.Axis>
+                    <Chart.Axis axisId="x">
+                        <Chart.AxisTicks>{tickRender}</Chart.AxisTicks>
+                    </Chart.Axis>
                     <Chart.Crosshair>
                         {() => {
                             counts.crosshair++;
@@ -471,7 +523,10 @@ describe("the other parts", () => {
         const { container } = render(
             <Chart.Root document={LINES} data={createData()} host={fakeHost()}>
                 <Chart.Plot />
-                <Chart.Tooltip className={(state) => `side-${state.side}`}>
+                <Chart.Tooltip
+                    offset={0}
+                    className={(state) => `side-${state.side}`}
+                >
                     {(target) => <span>{target.seriesId}</span>}
                 </Chart.Tooltip>
                 <Capture into={into} />
@@ -484,13 +539,13 @@ describe("the other parts", () => {
             '[data-charts-part="tooltip"]',
         );
         const target = into.current?.engine.get("hover")?.target;
-        expect(tooltip?.style.transform).toMatch(
-            new RegExp(
-                `^translate\\(${Math.floor(target?.px ?? 0)}\\.\\d+px, ${Math.floor(target?.py ?? 0)}\\.\\d+px\\)$`,
-            ),
+        // jsdom gives the tooltip no size: its corner is on the point, rounded to a pixel
+        expect(tooltip?.style.transform).toBe(
+            `translate(${Math.round(target?.px ?? 0)}px, ${Math.round(target?.py ?? 0)}px)`,
         );
         expect(tooltip?.style.pointerEvents).toBe("none");
-        expect(tooltip?.className).toBe("side-left");
+        expect(tooltip?.className).toBe("side-right");
+        expect(tooltip?.getAttribute("data-side")).toBe("right");
         expect(tooltip?.textContent).toBe(target?.seriesId);
     });
 
@@ -529,7 +584,7 @@ describe("the other parts", () => {
             >
                 <Chart.Plot>
                     <Chart.Axis axisId="y">
-                        {(tick) => <Chart.AxisTick tick={tick} />}
+                        <Chart.AxisTicks>{bareTick}</Chart.AxisTicks>
                     </Chart.Axis>
                 </Chart.Plot>
             </Chart.Root>,
@@ -549,7 +604,7 @@ describe("the other parts", () => {
             >
                 <Chart.Plot>
                     <Chart.Axis axisId="y">
-                        {(tick) => <Chart.AxisTick tick={tick} />}
+                        <Chart.AxisTicks>{bareTick}</Chart.AxisTicks>
                     </Chart.Axis>
                 </Chart.Plot>
             </Chart.Root>,

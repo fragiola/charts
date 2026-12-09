@@ -9,6 +9,13 @@ export type {
     ChartAxisTickProps,
     ChartAxisTickState,
 } from "./components/chart-axis-tick.tsx";
+export type { ChartAxisTickLabelProps } from "./components/chart-axis-tick-label.tsx";
+export type { ChartAxisTickMarkProps } from "./components/chart-axis-tick-mark.tsx";
+export type {
+    ChartAxisTicksProps,
+    ChartTickFormatOptions,
+    ChartTickFormatter,
+} from "./components/chart-axis-ticks.tsx";
 export type { ChartBarProps, ChartBarState } from "./components/chart-bar.tsx";
 export type { ChartBarsProps } from "./components/chart-bars.tsx";
 export type {
@@ -16,8 +23,14 @@ export type {
     ChartBrushState,
 } from "./components/chart-brush.tsx";
 export type {
+    ChartBrushHandleProps,
+    ChartBrushHandleState,
+} from "./components/chart-brush-handle.tsx";
+export type {
     ChartCrosshairLineProps,
+    ChartCrosshairLineState,
     ChartCrosshairMarkerProps,
+    ChartCrosshairMarkerState,
     ChartCrosshairProps,
     ChartCrosshairState,
 } from "./components/chart-crosshair.tsx";
@@ -26,6 +39,10 @@ export type {
     ChartDataTableProps,
     ChartDataTableState,
 } from "./components/chart-data-table.tsx";
+export type {
+    ChartEmptyProps,
+    ChartEmptyState,
+} from "./components/chart-empty.tsx";
 export type {
     ChartFocusIndicatorProps,
     ChartFocusIndicatorState,
@@ -98,21 +115,34 @@ export {
     useChartAxis,
 } from "./hooks/use-chart-axis.ts";
 export {
+    type ChartBrushRange,
+    type ChartBrushView,
+    useChartBrush,
+} from "./hooks/use-chart-brush.ts";
+export { useChartEmpty } from "./hooks/use-chart-empty.ts";
+export {
     type ChartGesture,
     useChartGesture,
 } from "./hooks/use-chart-gesture.ts";
 export { useChartHover } from "./hooks/use-chart-hover.ts";
+export { useChartHoverPoints } from "./hooks/use-chart-hover-points.ts";
 export { useChartLayout } from "./hooks/use-chart-layout.ts";
 export {
     type ChartLegendItemState,
     useChartLegendItem,
 } from "./hooks/use-chart-legend-item.ts";
+export { type ChartRef, useChartRef } from "./hooks/use-chart-ref.ts";
+export {
+    type ChartSelectorOptions,
+    useChartSelector,
+} from "./hooks/use-chart-selector.ts";
 export {
     type ChartSeriesState,
     useChartSeries,
 } from "./hooks/use-chart-series.ts";
 export { useChartView } from "./hooks/use-chart-view.ts";
 export * as Chart from "./parts.ts";
+export { type TypedChart, typedChart } from "./utils/typed-chart.ts";
 export type {
     PartProps,
     RenderedProps,

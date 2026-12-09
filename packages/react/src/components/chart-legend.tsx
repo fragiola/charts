@@ -1,29 +1,50 @@
-import type { SeriesDescriptor } from "@fragiola/charts";
-import type * as React from "react";
+import type { ChartTypes, SeriesDescriptor } from "@fragiola/charts";
+import * as React from "react";
 import { useModelValue } from "../hooks/internal.ts";
 import { MemoCall } from "../utils/memo-call.tsx";
 import { type HtmlPartProps, useRenderElement } from "../utils/use-render.ts";
 
 /** The legend's state. */
-export interface ChartLegendState {
-    readonly series: readonly SeriesDescriptor[];
+export interface ChartLegendState<T extends ChartTypes = ChartTypes> {
+    /** the series as the legend lists them */
+    readonly series: readonly SeriesDescriptor<T>[];
 }
 
-export type ChartLegendProps = HtmlPartProps<
-    ChartLegendState,
+export type ChartLegendProps<T extends ChartTypes = ChartTypes> = HtmlPartProps<
+    ChartLegendState<T>,
     HTMLDivElement
 > & {
-    /** called per series, shown or hidden (put a `Chart.LegendItem` in it) */
-    children: (series: SeriesDescriptor) => React.ReactNode;
+    /**
+     * the last series first: a column legend then reads like a stack, whose last series
+     * is on top
+     */
+    reversed?: boolean;
+    /**
+     * called per series, shown or hidden (put a `Chart.LegendItem` in it). Pass a stable
+     * function (declared at module level, or `useCallback`)
+     */
+    children: (series: SeriesDescriptor<T>) => React.ReactNode;
 };
 
-/** `Chart.Legend`: a `div` with an entry per series of the document. */
-export function ChartLegend(props: ChartLegendProps): React.ReactElement {
-    const { children, ...rest } = props;
-    const series = useModelValue((state) => state.series);
+/**
+ * `Chart.Legend`: a `div` with an entry per series of the document, in the document's order
+ * (`reversed`: the other way). A stack's series are entries like any other: each item says its
+ * stack (`data-stack`) and its kind (`data-kind`).
+ */
+export function ChartLegend<T extends ChartTypes = ChartTypes>(
+    props: ChartLegendProps<T>,
+): React.ReactElement {
+    const { children, reversed, ...rest } =
+        props as unknown as ChartLegendProps;
+    const all = useModelValue((state) => state.series);
+    const series = React.useMemo(
+        () => (reversed ? [...all].reverse() : all),
+        [all, reversed],
+    );
     return useRenderElement("div", rest, {
         state: { series },
         props: {
+            ...(reversed ? { "data-reversed": "" } : {}),
             "data-charts-part": "legend",
             children: series.map((descriptor) => (
                 <MemoCall

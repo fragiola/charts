@@ -31,8 +31,12 @@ function Lines(props: { size?: typeof SIZE; dir?: "ltr" | "rtl" }) {
             <Chart.Plot aria-label="Two lines">
                 <Chart.Gridlines axisId="y" />
                 <Chart.Series>{line}</Chart.Series>
-                <Chart.Axis axisId="x">{tick}</Chart.Axis>
-                <Chart.Axis axisId="y">{tick}</Chart.Axis>
+                <Chart.Axis axisId="x">
+                    <Chart.AxisTicks>{tick}</Chart.AxisTicks>
+                </Chart.Axis>
+                <Chart.Axis axisId="y">
+                    <Chart.AxisTicks>{tick}</Chart.AxisTicks>
+                </Chart.Axis>
                 <Chart.Crosshair />
                 <Chart.Brush />
                 <Chart.SelectedPoints />

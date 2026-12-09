@@ -1,4 +1,4 @@
-import { type PointRef, pointPixels } from "@fragiola/charts";
+import { type ChartTypes, type PointRef, pointPixels } from "@fragiola/charts";
 import * as React from "react";
 import { useChartContext, useModelValue } from "../hooks/internal.ts";
 import { useChartView } from "../hooks/use-chart-view.ts";
@@ -16,13 +16,14 @@ export interface ChartSelectedPointsState {
     readonly count: number;
 }
 
-export type ChartSelectedPointsProps = SvgPartProps<
-    ChartSelectedPointsState,
-    SVGGElement
-> & {
-    /** called per selected point of a visible series (default: a bare `Chart.Point`) */
-    children?: (point: ChartPointDatum) => React.ReactNode;
-};
+export type ChartSelectedPointsProps<T extends ChartTypes = ChartTypes> =
+    SvgPartProps<ChartSelectedPointsState, SVGGElement> & {
+        /**
+         * called per selected point of a visible series (default: a bare `Chart.Point`). Pass a
+         * stable function (declared at module level, or `useCallback`)
+         */
+        children?: (point: ChartPointDatum<T>) => React.ReactNode;
+    };
 
 const defaultPoint = (point: ChartPointDatum) => <ChartPoint point={point} />;
 
@@ -32,10 +33,10 @@ const defaultPoint = (point: ChartPointDatum) => <ChartPoint point={point} />;
  * `className` and `data-*` like any part. A point of a hidden series, or past its data's end, is
  * left out.
  */
-export function ChartSelectedPoints(
-    props: ChartSelectedPointsProps,
+export function ChartSelectedPoints<T extends ChartTypes = ChartTypes>(
+    props: ChartSelectedPointsProps<T>,
 ): React.ReactElement {
-    const { children, ...rest } = props;
+    const { children, ...rest } = props as unknown as ChartSelectedPointsProps;
     const { data } = useChartContext();
     const clipId = React.useContext(PlotClipContext);
     const selection = useModelValue((state) => state.selection);

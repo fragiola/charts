@@ -5,13 +5,19 @@ import type * as React from "react";
 import {
     Chart,
     type ChartDocument,
+    type ChartState,
     type ChartTypes,
     createChartData,
     createChartModel,
+    typedChart,
     useChart,
     useChartAxis,
+    useChartBrush,
     useChartHover,
+    useChartHoverPoints,
     useChartLegendItem,
+    useChartRef,
+    useChartSelector,
     useChartSeries,
     useChartView,
 } from "../../src/index.ts";
@@ -59,11 +65,13 @@ export function Typed(): React.ReactElement {
             <Chart.Layer>
                 <Chart.Gridlines<Types> axisId="amount" />
                 <Chart.Axis<Types> axisId="time">
-                    {(tick, axis) => {
-                        const id: "time" | "amount" = axis.axisId;
-                        use(tick, id);
-                        return null;
-                    }}
+                    <Chart.AxisTicks<Types>>
+                        {(tick, axis) => {
+                            const id: "time" | "amount" = axis.axisId;
+                            use(tick, id);
+                            return null;
+                        }}
+                    </Chart.AxisTicks>
                 </Chart.Axis>
                 <Chart.Series<Types>>
                     {(series) => {
@@ -114,7 +122,181 @@ export function Typos(): React.ReactElement {
     );
 }
 
+/** The namespace bound to the registry once: every part checks its ids with no type argument. */
+const Parts = typedChart<Types>();
+
+export function Bound(): React.ReactElement {
+    return (
+        <Parts.Root
+            document={DOCUMENT}
+            data={data}
+            zoomAxisId="time"
+            defaultHiddenSeries={["cost"]}
+            brush={{ ranges: [{ axisId: "time", range: [0, 1] }] }}
+            focusedPoint={{ seriesId: "revenue", index: 0 }}
+            onBrushChange={(brush) => {
+                const id: "time" | "amount" | undefined =
+                    brush?.ranges[0]?.axisId;
+                use(id);
+            }}
+        >
+            <Parts.Plot>
+                <Parts.Gridlines axisId="amount" />
+                <Parts.Series>
+                    {(series) => {
+                        const id: "revenue" | "cost" = series.seriesId;
+                        use(id);
+                        return (
+                            <>
+                                <Parts.Area series={series} />
+                                <Parts.Line
+                                    series={series}
+                                    className={(state) => {
+                                        const id: "revenue" | "cost" =
+                                            state.seriesId;
+                                        return id;
+                                    }}
+                                />
+                                <Parts.Bars series={series} />
+                                <Parts.Points series={series}>
+                                    {(point) => {
+                                        const id: "revenue" | "cost" =
+                                            point.seriesId;
+                                        use(id);
+                                        return <Parts.Point point={point} />;
+                                    }}
+                                </Parts.Points>
+                            </>
+                        );
+                    }}
+                </Parts.Series>
+                <Parts.Axis axisId="time">
+                    <Parts.AxisLine />
+                    <Parts.AxisTicks>
+                        {(tick, axis) => {
+                            const id: "time" | "amount" = axis.axisId;
+                            use(id);
+                            return <Parts.AxisTick tick={tick} />;
+                        }}
+                    </Parts.AxisTicks>
+                </Parts.Axis>
+                <Parts.Crosshair scope="axis">
+                    {(state) => {
+                        const id: "revenue" | "cost" | undefined =
+                            state.points[0]?.seriesId;
+                        use(id);
+                        return <Parts.CrosshairLine axisId="amount" />;
+                    }}
+                </Parts.Crosshair>
+                <Parts.Brush />
+                <Parts.BrushHandle edge="start" axisId="time" />
+                <Parts.Marks seriesId="cost" />
+            </Parts.Plot>
+            <Parts.Tooltip>
+                {(target, state) => {
+                    const id: "revenue" | "cost" = target.seriesId;
+                    use(id, state.points);
+                    return null;
+                }}
+            </Parts.Tooltip>
+            <Parts.Legend>
+                {(series) => <Parts.LegendItem seriesId={series.id} />}
+            </Parts.Legend>
+            <Parts.LegendItem seriesId="revenue" />
+        </Parts.Root>
+    );
+}
+
+export function BoundTypos(): React.ReactElement {
+    return (
+        <Parts.Root
+            document={DOCUMENT}
+            data={data}
+            // @ts-expect-error: a typo in an axis id
+            zoomAxisId="tmie"
+            // @ts-expect-error: a typo in a series id
+            defaultHiddenSeries={["costs"]}
+            // @ts-expect-error: a typo in a series id
+            focusedPoint={{ seriesId: "revenu", index: 0 }}
+        >
+            {/* @ts-expect-error: a typo in a series id */}
+            <Parts.LegendItem seriesId="revenu" />
+            {/* @ts-expect-error: a typo in a series id */}
+            <Parts.Marks seriesId="costs" />
+            {/* @ts-expect-error: a typo in a series id */}
+            <Parts.DataTable seriesId="costs" rowHeight={20}>
+                {() => null}
+            </Parts.DataTable>
+            {/* @ts-expect-error: a typo in an axis id */}
+            <Parts.Axis axisId="tiem" />
+            {/* @ts-expect-error: a typo in an axis id */}
+            <Parts.Gridlines axisId="amuont" />
+            <Parts.Crosshair>
+                {/* @ts-expect-error: a typo in an axis id */}
+                <Parts.CrosshairLine axisId="amuont" />
+            </Parts.Crosshair>
+            {/* @ts-expect-error: a typo in an axis id */}
+            <Parts.BrushHandle edge="end" axisId="tmie" />
+            {/* @ts-expect-error: no such edge */}
+            <Parts.BrushHandle edge="left" />
+            <Parts.Legend>
+                {(series) => (
+                    // @ts-expect-error: a series id is not an axis id
+                    <Parts.Axis axisId={series.id} />
+                )}
+            </Parts.Legend>
+        </Parts.Root>
+    );
+}
+
+export function GenericTypos(): React.ReactElement {
+    // the same checks with the type argument on the part
+    return (
+        <Chart.Root<Types> document={DOCUMENT} data={data}>
+            <Chart.Crosshair<Types>>
+                {/* @ts-expect-error: a typo in an axis id */}
+                <Chart.CrosshairLine<Types> axisId="amuont" />
+            </Chart.Crosshair>
+            {/* @ts-expect-error: a typo in an axis id */}
+            <Chart.BrushHandle<Types> edge="end" axisId="tmie" />
+            <Chart.Tooltip<Types>>
+                {(target) => {
+                    // @ts-expect-error: a typo in a series id
+                    const wrong: "revenu" = target.seriesId;
+                    use(wrong);
+                    return null;
+                }}
+            </Chart.Tooltip>
+        </Chart.Root>
+    );
+}
+
+const hiddenIds = (state: ChartState<Types>) =>
+    state.series.filter((series) => series.hidden).map((series) => series.id);
+
+export function Outside(): null {
+    const chart = useChartRef<Types>();
+    chart.current?.model.run("series.hide", { seriesId: "cost" });
+    // @ts-expect-error: a typo in a series id
+    chart.current?.model.run("series.hide", { seriesId: "costs" });
+    const hidden: readonly ("revenue" | "cost")[] | undefined =
+        useChartSelector(hiddenIds, { chart });
+    // @ts-expect-error: outside a root the value is undefined until the chart mounts
+    const always: readonly ("revenue" | "cost")[] = useChartSelector(
+        hiddenIds,
+        { chart },
+    );
+    use(hidden, always);
+    return null;
+}
+
 export function Hooks(): null {
+    const inside: readonly ("revenue" | "cost")[] = useChartSelector(hiddenIds);
+    const points = useChartHoverPoints<Types>();
+    const pointId: "revenue" | "cost" | undefined = points[0]?.seriesId;
+    const brushAxis: "time" | "amount" | undefined =
+        useChartBrush<Types>()?.ranges[0]?.axisId;
+    use(inside, pointId, brushAxis);
     const chart = useChart<Types>();
     chart.model.run("series.toggle", { seriesId: "cost" });
     // @ts-expect-error: a typo in a series id

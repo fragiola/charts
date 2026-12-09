@@ -6,6 +6,7 @@ import type {
     Tick,
     TimeInterval,
 } from "@fragiola/charts";
+import * as React from "react";
 import { dataAttributes } from "../utils/use-render.ts";
 import { useEngineValue } from "./internal.ts";
 
@@ -29,6 +30,8 @@ export interface ChartAxisState<T extends ChartTypes = ChartTypes> {
     /** the axis as the engine drew it */
     readonly axis: AxisView<T> | undefined;
 }
+
+const NO_TICKS: readonly Tick[] = Object.freeze([]);
 
 function edgePositionOf(
     plot: PlotRect,
@@ -69,24 +72,29 @@ export function useChartAxis<T extends ChartTypes = ChartTypes>(
     );
     const dimension = axis?.dimension ?? "x";
     const resolvedEdge = edge ?? (dimension === "x" ? "bottom" : "start");
-    return {
-        state: {
-            axisId,
-            dimension,
-            ticks: axis?.ticks ?? [],
-            zoomed: axis?.zoomed ?? false,
-            plot,
-            edge: resolvedEdge,
-            direction,
-            edgePosition: edgePositionOf(plot, resolvedEdge, direction),
-            interval: axis?.interval,
-            axis,
-        },
-        props: dataAttributes({
-            "axis-id": axisId,
-            dimension,
-            edge: resolvedEdge,
-            zoomed: axis?.zoomed,
+    // the same objects while the axis, the plot and the direction are: a tick's children are
+    // called again only for a change of theirs
+    return React.useMemo(
+        () => ({
+            state: {
+                axisId,
+                dimension,
+                ticks: axis?.ticks ?? NO_TICKS,
+                zoomed: axis?.zoomed ?? false,
+                plot,
+                edge: resolvedEdge,
+                direction,
+                edgePosition: edgePositionOf(plot, resolvedEdge, direction),
+                interval: axis?.interval,
+                axis,
+            },
+            props: dataAttributes({
+                "axis-id": axisId,
+                dimension,
+                edge: resolvedEdge,
+                zoomed: axis?.zoomed,
+            }),
         }),
-    };
+        [axisId, axis, plot, direction, dimension, resolvedEdge],
+    );
 }

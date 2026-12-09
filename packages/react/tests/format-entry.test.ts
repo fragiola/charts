@@ -34,7 +34,11 @@ describe("the adapter's format entry", () => {
         ]) {
             const files = reached(join(src, entry));
             expect(
-                [...files.keys()].filter((file) => file.endsWith("format.ts")),
+                [...files.keys()].filter(
+                    (file) =>
+                        file.endsWith("format.ts") ||
+                        file.includes("/src/format/"),
+                ),
             ).toEqual([]);
             expect(
                 [...files.entries()]
@@ -46,8 +50,10 @@ describe("the adapter's format entry", () => {
         }
     });
 
-    it("is the core's format entry", () => {
-        expect(Object.keys(adapter).sort()).toEqual(Object.keys(core).sort());
+    it("is the core's format entry, and the part that renders it", () => {
+        expect(Object.keys(adapter).sort()).toEqual(
+            [...Object.keys(core), "ChartAxisTickLabels"].sort(),
+        );
         expect(adapter.formatNumberTicks).toBe(core.formatNumberTicks);
         expect(
             adapter.formatNumberTicks([0, 0.5], { locale: "en-US" }),

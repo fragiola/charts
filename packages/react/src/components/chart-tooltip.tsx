@@ -1,6 +1,14 @@
-import type { Hover, HoverTarget, PlotRect } from "@fragiola/charts";
-import type * as React from "react";
-import { useEngineValue } from "../hooks/internal.ts";
+import {
+    type ChartTypes,
+    type Hover,
+    type HoverTarget,
+    type PlotRect,
+    placeTooltip,
+    type TooltipAlign,
+    type TooltipSide,
+} from "@fragiola/charts";
+import * as React from "react";
+import { useEngineValue, useSeriesOf } from "../hooks/internal.ts";
 import { useChartHover } from "../hooks/use-chart-hover.ts";
 import {
     dataAttributes,
@@ -9,52 +17,149 @@ import {
 } from "../utils/use-render.ts";
 
 /** The tooltip's state. */
-export interface ChartTooltipState {
-    readonly target: HoverTarget;
-    readonly hover: Hover;
+export interface ChartTooltipState<T extends ChartTypes = ChartTypes> {
+    /** the point under the pointer (with `scope="axis"` and none: the first of `points`) */
+    readonly target: HoverTarget<T>;
+    /**
+     * the points the tooltip is for: the one under the pointer (`scope="point"`), or every
+     * visible series' point at its place on the category or x axis (`scope="axis"`), in the
+     * series' order
+     */
+    readonly points: readonly HoverTarget<T>[];
+    readonly scope: "point" | "axis";
+    readonly hover: Hover<T>;
     readonly plot: PlotRect;
-    /** the side of the target the tooltip should open on to stay inside the plot (physical) */
-    readonly side: "left" | "right";
+    /** the side of its anchor the tooltip is on: the one asked for, or the opposite after a flip */
+    readonly side: TooltipSide;
+    readonly align: TooltipAlign;
 }
 
-export type ChartTooltipProps = HtmlPartProps<
-    ChartTooltipState,
-    HTMLDivElement
-> & {
-    /** the tooltip's content: the app's text for the point */
-    children: (
-        target: HoverTarget,
-        state: ChartTooltipState,
-    ) => React.ReactNode;
-};
+export type ChartTooltipProps<T extends ChartTypes = ChartTypes> =
+    HtmlPartProps<ChartTooltipState<T>, HTMLDivElement> & {
+        /**
+         * what it shows: `"point"` (default), the point under the pointer; `"axis"`, every
+         * series' point at that place (`state.points`), anchored on the place along the axis
+         * and on the pointer across it
+         */
+        scope?: "point" | "axis";
+        /** the side of the anchor it opens on (default `"right"`); it flips when it does not fit */
+        side?: TooltipSide;
+        /** where it sits along that side: `"start"`, `"center"` (default) or `"end"` */
+        align?: TooltipAlign;
+        /** the gap between the anchor and the tooltip, in pixels (default 8) */
+        offset?: number;
+        /** the tooltip's content: the app's text for the point, or for `state.points` */
+        children: (
+            target: HoverTarget<T>,
+            state: ChartTooltipState<T>,
+        ) => React.ReactNode;
+    };
 
 /**
- * `Chart.Tooltip`: a `div` over the chart, its top-left corner on the point under the pointer
- * (`transform: translate(...)`, structural); rendered only while there is one. The app offsets
- * it (Tailwind's `translate-*` is a separate CSS property) and gives it its content.
+ * `Chart.Tooltip`: a `div` over the chart beside the hovered point, rendered only while there
+ * is one. It is placed by the part: on `side` at `offset` pixels, flipped to the opposite side
+ * when it would leave the plot, and kept inside the plot (`placeTooltip`), with a structural
+ * `transform`: no CSS `translate` of the app's is needed, and none is relied on. `data-side`
+ * and `data-align` say where it ended. Its content, look and words are the app's.
  */
-export function ChartTooltip(
-    props: ChartTooltipProps,
+export function ChartTooltip<T extends ChartTypes = ChartTypes>(
+    props: ChartTooltipProps<T>,
 ): React.ReactElement | null {
+    const { scope = "point" } = props;
     const hover = useChartHover();
-    if (!hover?.target) return null;
-    return <TooltipElement {...props} hover={hover} target={hover.target} />;
+    const points = useEngineValue(["hover", "view"], (engine) =>
+        scope === "axis" ? engine.get("hover-points") : NO_POINTS,
+    );
+    const target = hover?.target ?? points[0];
+    if (!hover || !target) return null;
+    return (
+        <TooltipElement
+            {...(props as unknown as ChartTooltipProps)}
+            hover={hover}
+            target={target}
+            points={scope === "axis" ? points : undefined}
+        />
+    );
 }
 
+const NO_POINTS: readonly HoverTarget[] = Object.freeze([]);
+const NO_SIZE = Object.freeze({ width: 0, height: 0 });
+
 function TooltipElement(
-    props: ChartTooltipProps & { hover: Hover; target: HoverTarget },
+    props: ChartTooltipProps & {
+        hover: Hover;
+        target: HoverTarget;
+        points: readonly HoverTarget[] | undefined;
+    },
 ) {
-    const { hover, target, children, ...rest } = props;
+    const {
+        hover,
+        target,
+        points: shared,
+        scope = "point",
+        side: wanted = "right",
+        align = "center",
+        offset = 8,
+        children,
+        ...rest
+    } = props;
     const plot = useEngineValue(["view"], (engine) => engine.get("view").plot);
-    const side = target.px > plot.x + plot.width / 2 ? "left" : "right";
-    const state: ChartTooltipState = { target, hover, plot, side };
+    const series = useSeriesOf(target.seriesId);
+    // its own size, read after each render: the placement needs it, and a size that changed
+    // renders once more before the browser paints
+    const element = React.useRef<Element | null>(null);
+    const [size, setSize] = React.useState<{ width: number; height: number }>(
+        NO_SIZE,
+    );
+    React.useLayoutEffect(() => {
+        const box = element.current as HTMLElement | null;
+        if (!box) return;
+        const width = box.offsetWidth ?? 0;
+        const height = box.offsetHeight ?? 0;
+        if (width !== size.width || height !== size.height) {
+            setSize({ width, height });
+        }
+    });
+    const points = React.useMemo(() => shared ?? [target], [shared, target]);
+    // one point: on it. Every series at a place: on the place along the axis the series are
+    // laid on, and with the pointer across it
+    const horizontal =
+        series?.kind === "bar" && series.orientation === "horizontal";
+    const anchor =
+        scope === "axis"
+            ? horizontal
+                ? { x: hover.x, y: target.py }
+                : { x: target.px, y: hover.y }
+            : { x: target.px, y: target.py };
+    const placed = placeTooltip({
+        anchor,
+        size,
+        bounds: plot,
+        side: wanted,
+        align,
+        offset,
+    });
+    const state: ChartTooltipState = {
+        target,
+        points,
+        scope,
+        hover,
+        plot,
+        side: placed.side,
+        align: placed.align,
+    };
     return useRenderElement("div", rest, {
         state,
+        ref: element,
         props: {
             ...dataAttributes({
                 "charts-part": "tooltip",
                 "series-id": target.seriesId,
-                side,
+                "series-index": series?.index,
+                index: target.index,
+                scope,
+                side: placed.side,
+                align: placed.align,
             }),
             children: children(target, state),
         },
@@ -62,7 +167,7 @@ function TooltipElement(
             position: "absolute",
             left: 0,
             top: 0,
-            transform: `translate(${target.px}px, ${target.py}px)`,
+            transform: `translate(${Math.round(placed.x)}px, ${Math.round(placed.y)}px)`,
             pointerEvents: "none",
         },
     });
