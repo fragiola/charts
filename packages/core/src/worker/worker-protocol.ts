@@ -1,11 +1,15 @@
 // The messages between the worker painter (on the page) and its worker: the canvas once, each
-// series' values once (and again when the data is replaced), then one small frame message per
-// paint: the axes' lines, the plot, the backing store and each series' look. The worker projects
-// and rasters; the page never sends projected points.
+// scatter series' values once (again when the data is replaced, and only the tail of an append),
+// then one small frame message per paint: the axes' lines, the plot, the backing store and each
+// series' look. The worker projects and rasters the scatter points; the page never sends them
+// projected. A line or an area comes as the view's own points (downsampled to the plot's pixels,
+// a few per pixel column at most), transferred, and the worker strokes and fills them with the
+// canvas painter's own code.
 import type { AxisLine } from "../canvas/axis-line.ts";
 import type { OffPageCanvas } from "../canvas/canvas-host.ts";
 import type { Rgba } from "../canvas/raster-points.ts";
 import type { PointShape } from "../canvas/read-chart-tokens.ts";
+import type { Curve } from "../curve/curve.ts";
 
 /** The end of a message channel: a `Worker` on the page, the worker's own scope inside it. */
 export interface WorkerPort {
@@ -34,6 +38,27 @@ export interface WorkerLayer {
     readonly shape: PointShape;
 }
 
+/** One line or area in a frame: the view's points, in CSS pixels, and its look. */
+export interface WorkerPath {
+    readonly seriesId: string;
+    readonly kind: "line" | "area";
+    /** interleaved `[x0, y0, ...]` (`NaN`: a gap) */
+    readonly points: Float32Array;
+    readonly length: number;
+    /** an area's lower edge: a pixel, or a stacked area's own points */
+    readonly base:
+        | number
+        | { readonly points: Float32Array; readonly length: number };
+    readonly curve: Curve;
+    /** the points are a sample of the data: drawn straight, as their envelope */
+    readonly downsampled: boolean;
+    readonly connectGaps: boolean;
+    readonly color: Rgba;
+    readonly opacity: number;
+    readonly lineWidth: number;
+    readonly areaOpacity: number;
+}
+
 export interface WorkerFrame {
     readonly id: number;
     /** the backing store, device pixels, and its device pixels per CSS pixel */
@@ -49,7 +74,10 @@ export interface WorkerFrame {
         readonly height: number;
     };
     readonly levelOfDetail: boolean;
+    /** the scatter series, under every other mark */
     readonly layers: readonly WorkerLayer[];
+    /** the lines and areas, in drawing order */
+    readonly paths: readonly WorkerPath[];
 }
 
 export type ToWorker =
@@ -60,6 +88,18 @@ export type ToWorker =
           readonly x: Float64Array;
           readonly y: Float64Array;
           readonly length: number;
+      }
+    | {
+          /**
+           * an append: the values from slot `at` on (slot 0 is the first value of the last
+           * "series" message), and the slot the series starts at now (a dropped head)
+           */
+          readonly type: "tail";
+          readonly seriesId: string;
+          readonly at: number;
+          readonly first: number;
+          readonly x: Float64Array;
+          readonly y: Float64Array;
       }
     | { readonly type: "drop"; readonly seriesId: string }
     | { readonly type: "frame"; readonly frame: WorkerFrame };

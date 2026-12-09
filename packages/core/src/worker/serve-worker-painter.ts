@@ -1,21 +1,25 @@
-// The worker side of the worker painter: it keeps each series' values, and for each frame message
-// projects the points through the frame's axis lines, writes them into one pixel buffer of the
-// plot (`rasterScatterLayers`, the canvas painter's own raster) and puts it on its
-// `OffscreenCanvas`. Its scope is injected (the app's worker script passes `self`), never reached
+// The worker side of the worker painter: it keeps each scatter series' values, and for each frame
+// message projects the points through the frame's axis lines, writes them into one pixel buffer of
+// the plot (`rasterScatterLayers`, the canvas painter's own raster) and puts it on its
+// `OffscreenCanvas`; then it draws the frame's lines and areas over them with the canvas
+// painter's own `paintMark`, so both paint the same pixels. Its scope is injected (the app's worker script passes `self`), never reached
 // as a global (AGENTS.md rule 2).
 import type {
     CanvasDrawingContext,
     OffPageCanvas,
 } from "../canvas/canvas-host.ts";
+import { paintMark } from "../canvas/create-canvas-painter.ts";
 import {
     rasterScatterLayers,
     type ScatterLayer,
 } from "../canvas/raster-scatter-layers.ts";
 import type { DensityGrid } from "../density/density-grid.ts";
+import type { SeriesView } from "../engine/engine-types.ts";
 import type {
     ToWorker,
     WorkerFrame,
     WorkerPainted,
+    WorkerPath,
     WorkerPort,
 } from "./worker-protocol.ts";
 
@@ -25,11 +29,65 @@ export interface ServeWorkerPainterOptions {
 }
 
 interface Values {
-    readonly x: Float64Array;
-    readonly y: Float64Array;
-    readonly length: number;
+    /** the values, with room after them for the appends to come (a tail is written in place) */
+    x: Float64Array;
+    y: Float64Array;
+    /** the slots drawn: `first` to `length` */
+    first: number;
+    length: number;
+    /** the page's slot 0 is this many slots before `x[0]` (a head dropped when the room ran out) */
+    origin: number;
     /** the projected points, reused frame after frame */
     points: Float32Array;
+}
+
+/** Draws one line or area as the canvas painter's token mode does. */
+function paintPath(
+    context: CanvasDrawingContext,
+    path: WorkerPath,
+    frame: WorkerFrame,
+): void {
+    const [r, g, b, a] = path.color;
+    const { base } = path;
+    context.save();
+    paintMark(
+        context as CanvasRenderingContext2D,
+        {
+            seriesId: path.seriesId,
+            kind: path.kind,
+            points: path.points,
+            length: path.length,
+            bars: [],
+            baseline: typeof base === "number" ? base : 0,
+            base,
+            // the part of the view a line or an area is traced by
+            series: {
+                downsampled: path.downsampled,
+                curve: path.curve,
+                connectGaps: path.connectGaps,
+            } as SeriesView,
+        },
+        {
+            tokens: {
+                color: `rgba(${r}, ${g}, ${b}, ${a})`,
+                lineWidth: path.lineWidth,
+                areaOpacity: path.areaOpacity,
+                pointSize: 0,
+                pointShape: "square",
+                barOpacity: 1,
+                barRadius: 0,
+            },
+            // the page folds the selection's fade into the opacity
+            chartTokens: { series: {}, unselectedOpacity: path.opacity },
+            selected: false,
+            selecting: path.opacity < 1,
+            plot: frame.plot,
+            pixelRatio: frame.scaleX,
+            scaleX: frame.scaleX,
+            scaleY: frame.scaleY,
+        },
+    );
+    context.restore();
 }
 
 /** Serves one painter's canvas on a worker scope; returns the cleanup. */
@@ -58,7 +116,7 @@ export function serveWorkerPainter(
             const y = Math.round(plot.y * scaleY);
             const width = Math.round((plot.x + plot.width) * scaleX) - x;
             const height = Math.round((plot.y + plot.height) * scaleY) - y;
-            if (width > 0 && height > 0) {
+            if (width > 0 && height > 0 && frame.layers.length > 0) {
                 if (image?.width === width && image.height === height) {
                     image.data.fill(0);
                 } else {
@@ -69,19 +127,24 @@ export function serveWorkerPainter(
                     const own = values.get(layer.seriesId);
                     if (!own) continue;
                     const { x: lineX, y: lineY } = layer;
+                    const count = own.length - own.first;
+                    if (own.points.length < 2 * count) {
+                        own.points = new Float32Array(2 * count);
+                    }
                     const projected = own.points;
-                    for (let i = 0; i < own.length; i++) {
+                    for (let i = 0; i < count; i++) {
+                        const at = own.first + i;
                         projected[2 * i] =
                             lineX.p0 +
-                            lineX.a * ((own.x[i] as number) - lineX.d0);
+                            lineX.a * ((own.x[at] as number) - lineX.d0);
                         projected[2 * i + 1] =
                             lineY.p0 +
-                            lineY.a * ((own.y[i] as number) - lineY.d0);
+                            lineY.a * ((own.y[at] as number) - lineY.d0);
                     }
-                    points += own.length;
+                    points += count;
                     layers.push({
                         points: projected,
-                        length: own.length,
+                        length: count,
                         color: layer.color,
                         opacity: layer.opacity,
                         size: layer.size,
@@ -99,6 +162,19 @@ export function serveWorkerPainter(
                 grid = drawn.grid;
                 densityCells = drawn.densityCells;
                 context.putImageData(image, x, y);
+            }
+            if (width > 0 && height > 0 && frame.paths.length > 0) {
+                // CSS pixels, clipped to the plot: the canvas painter's own frame
+                context.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+                context.save();
+                context.beginPath();
+                context.rect(plot.x, plot.y, plot.width, plot.height);
+                context.clip();
+                for (const path of frame.paths) {
+                    paintPath(context, path, frame);
+                    points += path.length;
+                }
+                context.restore();
             }
         }
         return {
@@ -122,10 +198,39 @@ export function serveWorkerPainter(
                 values.set(message.seriesId, {
                     x: message.x,
                     y: message.y,
+                    first: 0,
                     length: message.length,
+                    origin: 0,
                     points: new Float32Array(2 * message.length),
                 });
                 return;
+            case "tail": {
+                const own = values.get(message.seriesId);
+                if (!own) return;
+                const count = message.x.length;
+                let at = message.at - own.origin;
+                let first = Math.max(0, message.first - own.origin);
+                if (at + count > own.x.length) {
+                    // out of room: the values still shown move to the start of arrays with
+                    // room for as many again
+                    const kept = Math.max(0, at - first);
+                    const size = Math.max(16, 2 * (kept + count));
+                    const x = new Float64Array(size);
+                    const y = new Float64Array(size);
+                    x.set(own.x.subarray(first, first + kept));
+                    y.set(own.y.subarray(first, first + kept));
+                    own.x = x;
+                    own.y = y;
+                    own.origin += first;
+                    at = kept;
+                    first = 0;
+                }
+                own.x.set(message.x, at);
+                own.y.set(message.y, at);
+                own.first = first;
+                own.length = at + count;
+                return;
+            }
             case "drop":
                 values.delete(message.seriesId);
                 return;
