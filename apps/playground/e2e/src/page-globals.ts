@@ -109,7 +109,12 @@ declare global {
         __chartsFirstRender?: number;
         __chartsFrames?: FrameSample[];
         /** live-feed: each tick's `data.append` and each view it invalidated, ms */
-        __chartsFeed?: { appendMs: number[]; viewMs: number[]; ticks: number };
+        __chartsFeed?: {
+            appendMs: number[];
+            /** the playground only: the baselines draw in their own frames */
+            viewMs?: number[];
+            ticks: number;
+        };
         __chartsChart?: {
             readonly engine: ExposedEngine;
             readonly model?: ExposedModel;

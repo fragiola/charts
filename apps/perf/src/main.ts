@@ -1,5 +1,6 @@
-// The baseline app (private): the Q1, Q2, Q7 and Q8 scenarios in ECharts, ECharts GL and uPlot, for
-// comparison only (AGENTS.md rule 11), at `/<library>/<scenario>`. uPlot has no 5 M and 10 M pages:
+// The baseline app (private): the Q1, Q2, Q7 and Q8 scenarios in ECharts, ECharts GL and uPlot, and
+// the streaming one in uPlot and lightweight-charts, for comparison only (AGENTS.md rule 11), at
+// `/<library>/<scenario>`. uPlot has no 5 M and 10 M pages:
 // it drew 1 M points at under one frame a second (docs/reports/performance.md).
 
 import { barsEcharts } from "./echarts/bars.ts";
@@ -12,8 +13,10 @@ import {
     syncedEcharts,
     walk5kEcharts,
 } from "./echarts/walks-extra.ts";
+import { streamingLightweight } from "./lightweight-charts/streaming.ts";
 import { lineUplot } from "./uplot/line-1m.ts";
 import { scatterUplot } from "./uplot/scatter-300k.ts";
+import { streamingUplot } from "./uplot/streaming.ts";
 
 const PAGES: Record<string, (root: HTMLElement) => void | Promise<void>> = {
     "/echarts/line-1m": lineEcharts,
@@ -37,6 +40,9 @@ const PAGES: Record<string, (root: HTMLElement) => void | Promise<void>> = {
     "/echarts/synced": syncedEcharts,
     "/echarts/live-feed": liveFeedEcharts,
     "/echarts/walk-5k": walk5kEcharts,
+    // streaming: 100 points more every 100 ms on 1 M (`?view=tail`: the last 2 000 in view)
+    "/uplot/streaming": streamingUplot,
+    "/lightweight-charts/streaming": streamingLightweight,
 };
 
 const root = document.getElementById("root");

@@ -124,7 +124,7 @@ test("perf: the model API per gesture step, and the live feed's data path", asyn
                     const stats = window.__chartsFeed;
                     if (stats) {
                         stats.appendMs.length = 0;
-                        stats.viewMs.length = 0;
+                        stats.viewMs?.splice(0);
                     }
                 });
                 await p.waitForTimeout(5000);
@@ -133,7 +133,7 @@ test("perf: the model API per gesture step, and the live feed's data path", asyn
                 return {
                     ticks: stats.appendMs.length,
                     appendMs: distribution(stats.appendMs),
-                    viewMs: distribution(stats.viewMs),
+                    viewMs: distribution(stats.viewMs ?? []),
                 };
             },
         );

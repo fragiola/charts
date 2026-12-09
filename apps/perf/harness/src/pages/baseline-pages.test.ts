@@ -27,6 +27,11 @@ for (const path of [
     "/echarts/synced",
     "/echarts/live-feed",
     "/echarts/walk-5k",
+    "/echarts/live-feed?view=tail",
+    "/uplot/streaming",
+    "/uplot/streaming?view=tail",
+    "/lightweight-charts/streaming",
+    "/lightweight-charts/streaming?view=tail",
 ]) {
     test(`the baseline renders ${path}`, async ({ page }) => {
         await page.goto(`${BASELINE}${path}`);
@@ -34,5 +39,22 @@ for (const path of [
             () => window.__chartsFirstRender !== undefined,
         );
         await expect(page.locator("canvas").first()).toBeVisible();
+    });
+}
+
+// the streaming pages keep taking points: each records the ticks it handed to its library
+for (const path of [
+    "/echarts/live-feed",
+    "/uplot/streaming",
+    "/lightweight-charts/streaming",
+]) {
+    test(`the baseline keeps streaming at ${path}`, async ({ page }) => {
+        const errors: string[] = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.goto(`${BASELINE}${path}`);
+        await page.waitForFunction(
+            () => (window.__chartsFeed?.ticks ?? 0) >= 3,
+        );
+        expect(errors).toEqual([]);
     });
 }
