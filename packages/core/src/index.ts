@@ -127,6 +127,7 @@ export {
     type EngineAdapter,
     type EngineGetMap,
     type EngineIsKey,
+    type HoverValues,
 } from "./engine/chart-engine.ts";
 export { type ChartHost, hostOf, type Size } from "./engine/chart-host.ts";
 export type {
@@ -144,6 +145,7 @@ export type {
     ViewStats,
 } from "./engine/engine-types.ts";
 export { pointPixels } from "./engine/point-pixels.ts";
+export type { TouchAction } from "./engine/structural-style.ts";
 export { areaPath } from "./geometry/area-path.ts";
 export {
     type BandLayout,
@@ -174,6 +176,10 @@ export {
 } from "./hit/create-spatial-index.ts";
 export type { Hit } from "./hit/hit.ts";
 export { nearestByX } from "./hit/nearest-by-x.ts";
+export {
+    type PointsInBrushOptions,
+    pointsInBrush,
+} from "./hit/points-in-brush.ts";
 export {
     type AnnouncedChange,
     type AnnouncedSeriesData,
