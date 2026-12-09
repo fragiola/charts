@@ -152,6 +152,9 @@ function minMaxIndexOf(source: SeriesData): MinMaxIndex | undefined {
     return index ?? undefined;
 }
 
+/** The points a line needs past each edge of the plot to draw the segment that enters it. */
+const edgeMargin = (curve: Curve) => (curve === "monotone" ? 2 : 1);
+
 /**
  * Whether a line's or an area's picture is the same after its series grew: the points appended
  * (and a last point that `update` may have changed) are past the shown x range, which already
@@ -186,8 +189,21 @@ function untouched(
     // every part of the key but the revision is the same
     if (!key.every((value, i) => i === 2 || Object.is(value, previous.key[i])))
         return false;
+    // the points the picture is drawn from past the range's end (`visibleRange`) were all there
+    // before, and none is the last one, which `update` may have changed
     const [from, to] = xAxis.domain;
-    return (before.x[before.length - 2] as number) > Math.max(from, to);
+    const limit = Math.max(from, to);
+    let needed = edgeMargin(descriptor.curve ?? "linear");
+    for (
+        let i = before.length - 2;
+        i >= 0 && (before.x[i] as number) > limit;
+        i--
+    ) {
+        if (descriptor.connectGaps && Number.isNaN(before.y[i])) continue;
+        needed -= 1;
+        if (needed === 0) return true;
+    }
+    return false;
 }
 
 function buildAxis(
@@ -495,6 +511,10 @@ function buildSeries(
             from: Math.min(from, to),
             to: Math.max(from, to),
             buckets: Math.max(1, Math.round(plot.width)),
+            // the segment entering the plot from a point outside it: one point past each edge,
+            // two for a smooth curve, and never a gap the line runs over
+            margin: edgeMargin(curve),
+            connectGaps,
         };
         const sampled = downsampleMinMax(
             source,

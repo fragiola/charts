@@ -30,6 +30,69 @@ describe("visibleRange", () => {
         expect(visibleRange(x, 60, 70)).toEqual([5, 6]);
         expect(visibleRange(new Float64Array(), 0, 1)).toEqual([0, 0]);
     });
+
+    it("takes a wider margin when asked (a smooth curve's entering segment)", () => {
+        const x = new Float64Array([0, 10, 20, 30, 40, 50, 60]);
+        expect(visibleRange(x, 25, 35, 2)).toEqual([1, 6]);
+        expect(visibleRange(x, 25, 35, 0)).toEqual([3, 4]);
+        // never past the series' ends
+        expect(visibleRange(x, 5, 55, 2)).toEqual([0, 7]);
+    });
+
+    it("skips the gaps a line runs over to reach the point it comes from", () => {
+        const x = new Float64Array([0, 10, 20, 30, 40, 50, 60, 70]);
+        const y = new Float64Array([
+            1,
+            2,
+            Number.NaN,
+            4,
+            5,
+            Number.NaN,
+            NaN,
+            8,
+        ]);
+        // 20 and 50, 60 are gaps: the line enters from 10 and leaves to 70
+        expect(visibleRange(x, 25, 45, 1, y)).toEqual([1, 8]);
+        // without the gaps' column, the neighbours as they are
+        expect(visibleRange(x, 25, 45)).toEqual([2, 6]);
+        // a range between two real points, with only gaps inside
+        expect(visibleRange(x, 52, 58, 1, y)).toEqual([4, 8]);
+        // nothing but gaps on a side: the range reaches the series' end and stops
+        const tail = new Float64Array([1, 2, 3, 4, 5, NaN, NaN, NaN]);
+        expect(visibleRange(x, 42, 48, 1, tail)).toEqual([4, 8]);
+    });
+});
+
+describe("downsampleMinMax at the range's edges", () => {
+    it("keeps the margin and skips the gaps it is told a line runs over", () => {
+        const x = new Float64Array([0, 10, 20, 30, 40, 50, 60, 70]);
+        const y = new Float64Array([
+            1,
+            2,
+            Number.NaN,
+            4,
+            5,
+            Number.NaN,
+            NaN,
+            8,
+        ]);
+        const plain = downsampleMinMax(
+            { x, y },
+            { from: 25, to: 45, buckets: 100 },
+        );
+        expect([plain.start, plain.end]).toEqual([2, 6]);
+        const connected = downsampleMinMax(
+            { x, y },
+            { from: 25, to: 45, buckets: 100, connectGaps: true },
+        );
+        expect([connected.start, connected.end]).toEqual([1, 8]);
+        expect(Array.from(connected.x)).toEqual([10, 20, 30, 40, 50, 60, 70]);
+        const smooth = downsampleMinMax(
+            { x, y },
+            { from: 32, to: 38, buckets: 100, margin: 2 },
+        );
+        expect([smooth.start, smooth.end]).toEqual([2, 6]);
+    });
 });
 
 describe("downsampleMinMax", () => {
