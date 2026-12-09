@@ -468,6 +468,10 @@ const LOOKS: Record<string, string> = {
     theme: "[--charts-series-one-color:var(--palette-series-1)] [--charts-series-two-color:var(--palette-series-2)] [--charts-series-three-color:var(--palette-series-3)] [--charts-line-width:2] [--charts-area-opacity:1] [--charts-point-size:6]",
     translucent:
         "[--charts-color:rgb(255_0_0/0.5)] [--charts-line-width:8] [--charts-area-opacity:1] [--charts-bar-opacity:1] [--charts-point-size:6]",
+    solid: "[--charts-color:#ff0000] [--charts-line-width:2]",
+    dashed: "[--charts-color:#ff0000] [--charts-line-width:2] [--charts-dash:6_4]",
+    "light-dark":
+        "[--charts-color:light-dark(#ff0000,#0000ff)] [color-scheme:light_dark] [--charts-line-width:2] [--charts-area-opacity:1] [--charts-point-size:6]",
 };
 /** a scatter case's point shape on the canvas (the SVG draws the same shape, below) */
 const CANVAS_SHAPE: Record<string, string> = {
