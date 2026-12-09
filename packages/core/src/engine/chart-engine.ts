@@ -524,15 +524,34 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         if (!hover) return NO_POINTS;
         const current = view();
         if (pointsCache?.hover !== hover || pointsCache.view !== current) {
-            const points = current.layout
+            const found = current.layout
                 ? hover.target
                     ? [hover.target]
                     : []
                 : hoverPoints(current, data, hover);
+            // a commit that moved no point (a selection, a brush) keeps the same array
+            const last = pointsCache?.points;
+            const same =
+                last !== undefined &&
+                last.length === found.length &&
+                found.every((point, index) => {
+                    const before = last[index];
+                    return (
+                        before !== undefined &&
+                        before.seriesId === point.seriesId &&
+                        before.index === point.index &&
+                        before.px === point.px &&
+                        before.py === point.py
+                    );
+                });
             pointsCache = {
                 hover,
                 view: current,
-                points: points.length > 0 ? Object.freeze(points) : NO_POINTS,
+                points: same
+                    ? last
+                    : found.length > 0
+                      ? Object.freeze(found)
+                      : NO_POINTS,
             };
         }
         return pointsCache.points;

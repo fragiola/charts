@@ -361,6 +361,7 @@ export {
     type SeriesStack,
     type SeriesStacks,
     seriesStacks,
+    stackNameOf,
 } from "./stack/series-stacks.ts";
 export {
     type StackedColumn,

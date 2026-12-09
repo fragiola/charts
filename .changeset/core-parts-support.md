@@ -14,3 +14,5 @@ What the React parts of v1 need from the core:
   its presses and keys do not reach the plot. A handle's drag counts as `engine.is("brushing")`.
 - `axisPixel(axis, value)`: the pixel of a value on any axis, a band axis' band place included
   (what a brush range or a crosshair on a band axis is drawn at).
+- `stackNameOf(series, axes)` is exported: the stack a series piles in (its own `stack`, or the
+  unnamed pile of a `barMode: "stacked"` band axis), which a legend item reads.

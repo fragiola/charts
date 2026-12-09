@@ -66,10 +66,13 @@ function bars(orientation?: "horizontal") {
 
 describe("hover-points", () => {
     it("is empty with no hover, and the same array while nothing changes", () => {
-        const { engine } = lines();
+        const { model, engine } = lines();
         expect(engine.get("hover-points")).toEqual([]);
         engine.run("hover-at", { x: 520, y: 190 });
         const points = engine.get("hover-points");
+        expect(engine.get("hover-points")).toBe(points);
+        // a commit that moves no point keeps it
+        model.run("selection.set", { points: [{ seriesId: "a", index: 1 }] });
         expect(engine.get("hover-points")).toBe(points);
         engine.run("hover-at", { x: 620, y: 190 });
         expect(engine.get("hover-points")).not.toBe(points);
