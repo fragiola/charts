@@ -6,6 +6,11 @@ what the two packages deliver, names the test files behind every guarantee of th
 the final check with its two searches (nothing from a reference, no budget anywhere), and lists
 what stays open and what waits for a person.
 
+**Updated after Epic #38** (v1 hardening, Issues #33 to #37): the defects the v1 Epics and their
+reviews left were fixed with tests (decisions 191 to 194), every docs page was read against the
+code, two examples were added, and a push to `main` now refreshes fragiola.com. What changed is in
+[The hardening](#the-hardening-epic-38); the lists below are current with it.
+
 [`final.md`](final.md) is the proof of concept's report (the questions Q1 to Q8). This page is
 about the library built from it. Every number here is a report from one machine (Intel
 i7-10700F, headless Chromium on a software GPU): it compares only with the numbers beside it, and
@@ -31,20 +36,20 @@ nothing in the repository asserts a time or a size.
   part hooks, `typedChart`, the few-lines path (`rows` and `series` on the root) and the painter
   components at `/canvas`, `/webgl` and `/worker`. It re-exports the core.
 - **The documentation** exported for fragiola.com (`pnpm site:export`): 62 pages (getting
-  started, concepts, guides, the API reference), whose code blocks are compiled and run by
-  `site/tests/snippets.test.ts`, and whose reference tables are checked against the source by
+  started, concepts, guides, the API reference), whose code blocks are compiled and run, and
+  whose React modules are rendered once on the server, by `site/tests/snippets.test.ts`, and whose reference tables are checked against the source by
   `site/tests/docs-reference.test.ts`.
-- **The examples gallery**: 31 examples in six levels, each in five themes, with no colour from
+- **The examples gallery**: 33 examples in six levels, each in five themes, with no colour from
   the library.
 
   | level | examples |
   | --- | --- |
   | Basics | `basic-line`, `time-lines`, `grouped-bars`, `stacked-bars`, `horizontal-bars`, `area`, `stacked-area`, `scatter`, `mixed-axes`, `empty-state` |
   | Styling recipes | `composed-line`, `custom-render`, `custom-tooltip`, `custom-legend` |
-  | Interaction | `selectable-bars`, `zoom-pan-brush`, `synced-charts` |
+  | Interaction | `selectable-bars`, `zoom-pan-brush`, `synced-charts`, `brush-select` |
   | Data and renderers | `scatter-canvas`, `streaming`, `line-1m`, `scatter-300k`, `scatter-1m`, `scatter-worker`, `scatter-webgl` |
   | Accessibility | `accessible-line`, `keyboard-navigation`, `data-table` |
-  | Model API | `undo-redo`, `url-state`, `assistant`, `typed-ids` |
+  | Model API | `undo-redo`, `url-state`, `assistant`, `typed-ids`, `typed-rows` |
 
   App policy stays app code: the undo history and the URL state are `_kit` files a reader copies
   (`examples/react/src/examples/_kit/undo.ts`, `url-state.ts`), and the assistant is a script in
@@ -144,18 +149,18 @@ All on the software GPU, on 9 December 2026.
 
 ## The final check
 
-Run locally on 9 December 2026, on this branch:
+Run locally on 9 December 2026, on the Epic #38 branch, after its last Issue:
 
 | command | result |
 | --- | --- |
 | `pnpm check` | green (Biome, `check:layout`, `check:schemas`, `check:commands`) |
 | `pnpm typecheck` | green, every workspace |
-| `pnpm test` | 1 836 tests in 157 files, all passing |
+| `pnpm test` | 2 024 tests in 164 files, all passing |
 | `pnpm build` | green, with the declarations check |
 | `pnpm check:package` | green: both tarballs pass `publint`, `attw` and the smoke app |
-| `pnpm e2e` | the playground: 320 passing; the examples: 332 passing, with the 72 visual tests skipped outside the image. See the note below |
-| `pnpm site:export --base /charts --out <dir>` | green: 62 pages, the embed with 31 examples |
-| the visual layer, in `mcr.microsoft.com/playwright:v1.65.1-noble` with `VISUAL=1` | 72 passing against the committed screenshots, three runs |
+| `pnpm e2e` | the playground: 381 passing; the examples: 352 passing, with the 72 visual tests skipped outside the image. See the note below |
+| `pnpm site:export --base /charts --out <dir>` | green: 62 pages, the embed with 33 examples |
+| the visual layer, in `mcr.microsoft.com/playwright:v1.65.1-noble` (`pnpm --filter examples-react visual`) | 72 passing against the committed screenshots |
 
 One note on `pnpm e2e` on this machine: with the playground's four local workers, one case of
 `apps/playground/e2e/src/alignment/webgl-alignment.test.ts` (a dense WebGL line zoomed in forty
@@ -230,7 +235,7 @@ no time and no size.
 ### Changesets
 
 The packages are one `fixed` group (`"fixed": [["@fragiola/*"]]` in `.changeset/config.json`), so
-they version together. `pnpm changeset status` reads the 26 changesets as one minor
+they version together. `pnpm changeset status` reads the 31 changesets as one minor
 bump of both, from `0.0.0` to `0.1.0`:
 
 | area | changesets |
@@ -243,12 +248,32 @@ bump of both, from `0.0.0` to `0.1.0`:
 | React | `core-parts-support`, `react-parts-v1`, `rows-and-default-parts`, `points-skip-missing-values` |
 | Accessibility | `structured-navigation`, `data-table-cues-summary` |
 | The API cleanup | `v1-api-cleanup` |
+| The hardening (Epic #38) | `model-api-hardening`, `scales-axes-geometry-hardening`, `interaction-edges-hardening`, `painters-hardening`, `command-descriptions` |
 
-Twenty-one are `minor` and five `patch`; five name one package only (`core-parts-support`,
+Twenty-five are `minor` and six `patch`; five name one package only (`core-parts-support`,
 `core-math-webgl-unsupported` and `model-engine-review-fixes` the core, `react-parts-v1` and
-`points-skip-missing-values` the adapter), which the fixed group bumps with the other. The last
-one is this Issue's: the data table example drew a station's lost reading, and `Chart.Points`
-gave it an element with a `NaN` coordinate.
+`points-skip-missing-values` the adapter), which the fixed group bumps with the other. `points-skip-missing-values` is Epic #25's last: the
+data table example drew a station's lost reading, and `Chart.Points` gave it an element with a
+`NaN` coordinate. `command-descriptions` is Epic #38's last: the command and schema descriptions
+the docs read found stale.
+
+## The hardening (Epic #38)
+
+The follow-up lists of the v1 Epics were triaged: a correctness or accessibility defect, an API
+shape that would break after a release, or a docs fault entered; new features and perf
+investigations stayed in the maintainer's list.
+
+| Issue | what changed (decision) | tests |
+| --- | --- | --- |
+| #33 Model API | the payload validated again whenever a middleware ran; `middleware_error` in a batch carries its step; `can` / `check` never call `createId`; `selection.remove`, `selection.toggle`; `point.focus` bounded by the data; `axis.set` refits the zoom; `ChartInteraction.follow`; `hover-at-value` keeps its values; stacked bars on a log axis refused at the document; `data.revision(id)` per series; `windowRows` ends at the last row in view (191) | `core/commands/*`, `core/model/*`, `core/data/create-chart-data.test.ts`, `core/table/window-rows.test.ts` |
+| #34 Scales, axes, geometry | an axis `reversed` field, band y axes top-down by default; log axes pan by ratio; a band's middle is where it is drawn; `createCartesian` takes a `LogScale`; `scope="axis"` leaves out series that miss the place; `inPlot` on a zero-area plot; `pointsInBrush` on stacks; `downsampleLttb` honours `margin` and `connectGaps` (192) | `core/scale/*`, `core/engine/*`, `core/hit/*`, `core/downsample/*`; the alignment cases in `playground/alignment` on every painter |
+| #35 Interaction edges | brush handle keys over the whole extent, one step apart, `data-outside`, band snapping; the brush body drags and can be a slider (`focusable`); the tooltip re-measures itself; a remap's unrunnable entries dropped; horizontal bars walked in screen order; the data table's row, sort and header edges; `appendJoin` (193) | `react/brush.test.tsx`, `react/data-table.test.tsx`, `core/keyboard/*`, `core/table/*`; `examples/examples/zoom-pan-brush.spec.ts`, `horizontal-bars.spec.ts`, `data-table.spec.ts` |
+| #36 Painters | `light-dark()` by the canvas' `color-scheme`; no colour skipped silently; WebGL draws dashes; `MarkStyle.dash`; streaming WebGL uploads write only the tail; the worker and canvas leaks closed (194) | `core/canvas/*`, `core/webgl/*`, `core/worker/*`; `playground/alignment` (dashes and `light-dark()` across painters) |
+| #37 Docs, examples, tooling | every page of `site/docs` read against the code and corrected (the announcement kinds on one page, `layouts-and-marks` and `marks` cut to v1's scope); every React module of the pages rendered once; `fieldsOf` reads unions and nested utility types; examples `brush-select` and `typed-rows`; a Playwright run reuses a server on its port only when asked (`E2E_REUSE_SERVER=1`); `pnpm --filter examples-react visual` runs the visual layer in CI's image; `/format` in `pnpm size`; CI's `Trigger www build` | `site/tests/snippets.test.ts`, `site/tests/docs-reference.test.ts`, `site/tests/ci-workflow.test.ts`, `tests/ports.test.ts`, `examples/shared/tests/visual.test.ts`; `examples/examples/brush-select.spec.ts`, `typed-rows.spec.ts` |
+
+CI runs on pull requests and manual runs as before; a push to `main` runs only `Trigger www build`,
+a `repository_dispatch` `project-updated` (slug `charts`) to fragiola/www with the
+`WWW_DISPATCH_TOKEN` secret, skipped without it (`site/tests/ci-workflow.test.ts` holds both).
 
 ## What stays open
 
@@ -259,29 +284,29 @@ Summarised from the maintainer's local list by theme. None of it is promised her
   come as opt-in subpaths, each with its own Epic. Cartesian types beyond the four marks (range
   marks, waterfall, bubble, error bars and others), annotations and reference lines, export, and
   the three needs the catalogue left open (animation, text measurement, raster images).
-- **Scales and axes.** An axis `reversed` field (a band y axis runs bottom-up today), bars on a
-  time axis by interval, tick alignment of a second value axis, a `weekStart` option, more time
-  intervals, pan on a log axis by ratio.
+- **Scales and axes.** Bars on a time axis by interval, tick alignment of a second value axis, a
+  `weekStart` option, more time intervals, horizontal areas, long-format rows for bars.
 - **Streaming.** Some paths still cost the whole series per append: the WebGL and worker uploads
   of derived series, the big-scatter grid, stacked series, unsorted x. The table's join is rebuilt
   on every data change.
-- **Painters.** WebGL lines have no dash and fall back from their level of detail for a whole
-  view; worker lines are posted every frame and worker bars are not drawn; canvas bars at volume
-  have no merge of sub-pixel bars; `light-dark()` is not followed by a canvas context; an
-  unparsable colour skips a series without a reason.
-- **Interaction.** The brush has no body drag and its handles do not snap to bands; kinetic pan;
-  `selection.remove` and `selection.toggle` commands; a `chart.load` command; `restoreCommands`
-  does not carry `follow`.
+- **Painters.** WebGL lines fall back from their level of detail for a whole view; worker lines
+  are posted every frame and worker bars are not drawn; canvas bars at volume have no merge of
+  sub-pixel bars; a `<meta name="color-scheme">` does not reach a canvas' `light-dark()` (the app
+  sets `color-scheme` in CSS).
+- **Interaction.** Kinetic pan; a `chart.load` command; typed row fields.
+- **Model API.** `CommandEvent.payload` and a batch step's payload are the caller's, not the one a
+  middleware replaced (documented as it is).
 - **Accessibility.** What the screen reader pass decides (below); the series-level focus
-  indicator is the series' extent, not its outline; brush handle keys against the whole extent;
-  bars have no cue beside colour (a line and an area's edge have a dash, points a shape).
+  indicator is the series' extent, not its outline; bars have no cue beside colour (a line and an
+  area's edge have a dash, points a shape).
 - **Performance, as open causes.** Hover over a canvas drops frames in a two-mode pattern with no
   known cause; the React first render is slower than uPlot's; every WebGL number is from a
   software GPU.
 - **Adapters and reach.** A second adapter (Vue or Svelte), sonification, Fragiola UI registry
   blocks for charts.
-- **Docs.** The pages were verified by tests (compiled, run, checked against the source), not yet
-  read end to end by a person.
+- **Docs.** Every page was read line by line against the code by agents in Epic #38 and is
+  verified by tests (compiled, run, React modules rendered, reference tables checked against the
+  source); the human read is left for the maintainer.
 
 ## Waiting for a person
 
@@ -312,11 +337,11 @@ Three things no agent can do.
 ## After the maintainer validates
 
 In this order, as in every Fragiola library ([`docs/releasing.md`](../releasing.md)); none of it
-is done, and none of it is an agent's to start:
+is done, and none of it is an agent's to start. fragiola.com already lists Charts (fragiola/www#142)
+and CI's `Trigger www build` job refreshes it on every push to `main`, so the site shows `main` for
+the validation itself.
 
 1. the manual `0.0.0` stubs of both packages on npm, and `npm trust` for the release workflow;
 2. `.github/workflows/release.yml`: the Version Packages pull request from the changesets, then
    publishing through npm trusted publishing, always with pnpm (it applies the dist-only
-   `publishConfig.exports`);
-3. the registration in `../www/projects.json` (dev port 5201) and CI's `Trigger www build` job
-   with the `WWW_DISPATCH_TOKEN` secret.
+   `publishConfig.exports`).
