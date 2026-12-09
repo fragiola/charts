@@ -59,6 +59,8 @@ export {
     affineTransform,
     identityTransform,
     isStraight,
+    pointAxisTransform,
+    pointTransform,
     relativeTransform,
     sameTransform,
     scaleAxisTransform,
@@ -339,6 +341,7 @@ export {
     type TimeScale,
     type TimeScaleOptions,
 } from "./scale/create-time-scale.ts";
+export { type PointScale, pointScale } from "./scale/point-scale.ts";
 export type { Range } from "./scale/range.ts";
 export { widenDomain } from "./scale/widen-domain.ts";
 export {

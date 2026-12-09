@@ -9,7 +9,7 @@
 // queueing them. Hover, selection and focus stay DOM marks over it (decision 19). Where the page has
 // no `OffscreenCanvas` or the app gives no worker, it falls back to the canvas painter on the main
 // thread, with the same look.
-import { type AxisLine, axisLine } from "../canvas/axis-line.ts";
+import { type AxisLine, pointAxisLine } from "../canvas/axis-line.ts";
 import type { CanvasHost, OffPageCanvas } from "../canvas/canvas-host.ts";
 import {
     createCanvasPainter,
@@ -567,8 +567,8 @@ export function createWorkerPainter(
             }
             const x = view.axisBy[entry.xAxisId];
             const y = view.axisBy[entry.yAxisId];
-            const xLine: AxisLine | undefined = x && axisLine(x);
-            const yLine: AxisLine | undefined = y && axisLine(y);
+            const xLine: AxisLine | undefined = x && pointAxisLine(x);
+            const yLine: AxisLine | undefined = y && pointAxisLine(y);
             if (!xLine || !yLine) continue;
             if (!sendValues(entry.seriesId)) continue;
             layers.push({

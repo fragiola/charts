@@ -25,7 +25,8 @@ type DocumentSeries = Mutable<ChartDocument["series"][number]>;
  *
  * - **scales** from each field's type: dates on a time axis, strings on a band axis (with its
  *   categories), numbers on a linear one; series share an axis per dimension and scale (`"x"`,
- *   `"y"`, then `"x-2"`, ...), and a band axis belongs to one category field;
+ *   `"y"`, then `"x-2"`, ...), a band axis belongs to one category field, and a series that
+ *   names an axis (`yAxisId`) gets that one: a second value axis;
  * - **domains** from the values (`extent`; left to the data store with `extents: "data"`): bars,
  *   areas and stacks reach zero, lines and scatters keep the data's own ends, a single value or
  *   no value gets a domain around it;
@@ -55,6 +56,7 @@ export function inferChart(spec: ChartSpec, table: DataTable): ChartDocument {
                 ? { stackOffset: "diverging", stackOrder: "series" }
                 : {}),
             ...(axis.id === "x" ? spec.x : axis.id === "y" ? spec.y : {}),
+            ...spec.axes?.[axis.id],
         };
     });
     const series = plan.series.map(

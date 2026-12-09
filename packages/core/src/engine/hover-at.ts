@@ -9,6 +9,7 @@ import {
     type ScatterIndex,
 } from "../hit/create-scatter-index.ts";
 import { nearestByX } from "../hit/nearest-by-x.ts";
+import { pointScale } from "../scale/point-scale.ts";
 import type { ChartView, Hover, HoverTarget } from "./engine-types.ts";
 
 /** How near a scatter point must be, in pixels. */
@@ -178,10 +179,11 @@ export function hoverAt(
             }
             continue;
         }
-        if (xAxis.scale.kind === "band" || yAxis.scale.kind === "band")
-            continue;
+        // a point's place on each axis (the middle of its band on a band axis)
+        const xScale = pointScale(xAxis.scale);
+        const yScale = pointScale(yAxis.scale);
         if (series.kind === "scatter") {
-            const hit = nearestScatter(stored, xAxis.scale, yAxis.scale, x, y);
+            const hit = nearestScatter(stored, xScale, yScale, x, y);
             if (hit && hit.distance < bestDistance) {
                 const valueX = stored.x[hit.index] as number;
                 const valueY = stored.y[hit.index] as number;
@@ -191,19 +193,19 @@ export function hoverAt(
                     index: hit.index,
                     x: valueX,
                     y: valueY,
-                    px: xAxis.scale.map(valueX),
-                    py: yAxis.scale.map(valueY),
+                    px: xScale.map(valueX),
+                    py: yScale.map(valueY),
                 };
             }
             continue;
         }
-        const index = nearestByX(stored.x, xAxis.scale.invert(x), stored.y);
+        const index = nearestByX(stored.x, xScale.invert(x), stored.y);
         if (index < 0) continue;
         const valueX = stored.x[index] as number;
         const valueY = stored.y[index] as number;
-        const px = xAxis.scale.map(valueX);
+        const px = xScale.map(valueX);
         // a stacked series is where its layer ends, not where its own value would be
-        const py = yAxis.scale.map(series.stack?.y1[index] ?? valueY);
+        const py = yScale.map(series.stack?.y1[index] ?? valueY);
         const distance = Math.abs(py - y);
         if (distance < bestDistance) {
             bestDistance = distance;

@@ -1,4 +1,5 @@
 import type { SeriesData } from "../data/series-data.ts";
+import { pointScale } from "../scale/point-scale.ts";
 import type { ChartView } from "./engine-types.ts";
 
 /**
@@ -25,14 +26,16 @@ export function pointPixels(
         if (bar) return { px: bar.anchorX, py: bar.anchorY };
     }
     const y = drawn?.stack?.y1[index] ?? (stored.y[index] as number);
+    // a bar is its category's: the band of its index. Any other point is at its values
+    const point = drawn !== undefined && drawn.kind !== "bar";
     return {
         px:
-            xScale.kind === "band"
+            xScale.kind === "band" && !point
                 ? xScale.position(index) + xScale.bandwidth / 2
-                : xScale.map(stored.x[index] as number),
+                : pointScale(xScale).map(stored.x[index] as number),
         py:
-            yScale.kind === "band"
+            yScale.kind === "band" && !point
                 ? yScale.position(index) + yScale.bandwidth / 2
-                : yScale.map(y),
+                : pointScale(yScale).map(y),
     };
 }

@@ -1,5 +1,6 @@
 import type { ChartData } from "../data/create-chart-data.ts";
 import { nearestByX } from "../hit/nearest-by-x.ts";
+import { pointScale } from "../scale/point-scale.ts";
 import type { ChartView, Hover, HoverTarget } from "./engine-types.ts";
 import { pointPixels } from "./point-pixels.ts";
 
@@ -47,19 +48,23 @@ export function hoverPoints(
               ? target.px
               : hover.x;
         let index: number;
-        if (along.scale.kind === "band") {
+        if (along.scale.kind === "band" && series.kind !== "bar") {
+            // a line's or an area's point is where its value is: the nearest one to the place
+            index = nearestByX(
+                stored.x,
+                pointScale(along.scale).invert(pixel),
+                stored.y,
+            );
+            if (index < 0) continue;
+        } else if (along.scale.kind === "band") {
             index = Math.floor(along.scale.invert(pixel));
             // a band's own pixel can sit on its far edge: the hovered point names its band
             if (target && sameWay && targetSeries?.kind === "bar") {
                 index = target.index;
             }
             if (index < 0 || index >= stored.length) continue;
-            if (series.kind === "bar") {
-                // a category with no value draws no bar
-                if (!series.bars.some((bar) => bar.index === index)) continue;
-            } else if (Number.isNaN(stored.y[index] as number)) {
-                continue;
-            }
+            // a category with no value draws no bar
+            if (!series.bars.some((bar) => bar.index === index)) continue;
         } else {
             index = nearestByX(stored.x, along.scale.invert(pixel), stored.y);
             if (index < 0) continue;
