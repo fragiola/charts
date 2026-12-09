@@ -195,8 +195,10 @@ caches go under `~/.cache`. The machine is shared: stop only your own processes,
 | `pnpm dev` | the playground |
 | `pnpm site:export` / `site:dev` | the pages and embeds for fragiola.com (dev port 5201) |
 | `pnpm changeset` / `release:version` | Changesets; the packages are one `fixed` group |
-| `pnpm size`, `pnpm bench` | reports, never gates |
-| `pnpm perf`, `pnpm perf:profile` | the performance harness and V8 profiles → `docs/reports/data/`; local only, reports |
+| `pnpm size`, `pnpm bench` | reports, never gates (they rewrite JSON under `docs/reports/data`: commit it only with a report) |
+| `pnpm perf`, `pnpm perf:profile` | the performance harness and V8 profiles → `docs/reports/data/`; local only, reports. `pnpm perf <scenario>` narrows a run (no `--`: it would run everything); a narrowed run writes `<scenario>.partial.json`, untracked |
+| `pnpm perf:matrix` | the comparison table from the reports' JSON |
+| `pnpm --filter perf pages` | the comparison pages render (local only) |
 | `pnpm perf:gpu` | the harness in headed Chrome on the machine's GPU, for hours. **An agent never runs it**: the maintainer starts it ([`docs/perf-gpu.md`](docs/perf-gpu.md)) |
 
 ## CI
