@@ -478,6 +478,8 @@ export function createWorkerPainter(
 
     /** Builds and posts a frame when anything drawn changed since the last one. */
     const paintIfChanged = () => {
+        // a worker that cannot paint is sent nothing more: no frame, no values, no drop
+        if (broken) return;
         const view = engine.get("view");
         const series = view.series.filter(
             (entry) => kinds.includes(entry.kind) && DRAWN.includes(entry.kind),

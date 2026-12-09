@@ -312,6 +312,14 @@ describe("the worker painter", () => {
         );
         chart.fake.frame();
         expect(frames()).toBe(1);
+        // nor values: an append, a new series and a series that leaves post nothing more
+        const posted = sent.length;
+        chart.data.append("a", { x: [50], y: [50] });
+        chart.data.set("b", { x: [1, 2], y: [3, 4] }, { sorted: false });
+        chart.model.run("series.remove", { seriesId: "b" });
+        painter.run("repaint");
+        chart.fake.frame();
+        expect(sent.length).toBe(posted);
         painter.destroy();
         expect(terminated).toBe(1);
         expect(listeners.get("error")?.size).toBe(0);
