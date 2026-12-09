@@ -115,7 +115,15 @@ describe("chartDataTable.names and xName", () => {
         expect(names).toEqual({ fields: null, axes: new Set(["y"]) });
         const made = chartDataTable.columns(
             undefined,
-            [{ id: "a", kind: "line", xAxisId: "x0", yAxisId: "y", hidden: false }],
+            [
+                {
+                    id: "a",
+                    kind: "line",
+                    xAxisId: "x0",
+                    yAxisId: "y",
+                    hidden: false,
+                },
+            ],
             [],
         );
         // the model named the axis: no name of the app's
