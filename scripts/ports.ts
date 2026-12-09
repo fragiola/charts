@@ -1,13 +1,23 @@
 // The ports of this repository's apps, the one source: the Vite configs (dev and preview) and the
 // Playwright configs read them. None is another Fragiola project's (taken: 5174, 5180–5185,
-// 5190–5192, 5197–5200, the primitives fixtures' 5320, 5330 and 5340); 5201 is this library's
-// site dev (`pnpm site:dev`).
+// 5190–5192, 5197–5200, the primitives fixtures' 5320, 5330 and 5340). 5201 is this library's own
+// place among them: its site dev (`pnpm site:dev`), which fragiola.com's dev server proxies.
 export const PORTS = {
     /** apps/playground: `pnpm dev`, and the production preview `pnpm e2e` and `pnpm perf` open */
     playground: 5310,
     /** apps/perf: the comparison pages (ECharts, ECharts GL, uPlot) */
     perf: 5311,
+    /** examples/react: the production build `pnpm e2e` serves (examples/shared/e2e/config.ts) */
+    examples: 5312,
+    /** examples/react: `pnpm --filter examples-react dev` on its own (site:dev gives it a free port) */
+    examplesDev: 5313,
 } as const;
+
+/**
+ * `pnpm site:dev`: every framework's embed behind one port, the `devUrl` this project registers in
+ * fragiola.com's `projects.json` (guidelines docs/site.md).
+ */
+export const SITE_DEV_PORT = 5201;
 
 export const PLAYGROUND = `http://localhost:${PORTS.playground}`;
 export const BASELINE = `http://localhost:${PORTS.perf}`;
