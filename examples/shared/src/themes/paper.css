@@ -1,0 +1,144 @@
+/* Theme "paper" — Warm and spacious: a serif face, thick strokes, dotted gridlines, round bars.
+   Its palette values are Query Builder's (fragiola/query-builder, examples/shared/src/themes), same
+   author and licence; its tokens are the charts'.
+
+   One file per theme, selected by data-example-theme="paper" on any element (the embed puts it on
+   <body>, as an app would). A theme only sets values; it styles no markup. It declares:
+     1. shape tokens (--charts-*) that the examples' class names read, and the canvas painter reads
+        from its element (token mode): the font and size of the labels (--charts-font,
+        --charts-size), the frame's radius (--charts-radius), a line's width
+        (--charts-line-width, unitless: the painter and `stroke-width` both take it), a canvas
+        point's size and shape (--charts-point-size, --charts-point-shape), an SVG point's radius
+        (--charts-point-radius), the gridlines (--charts-grid-width, --charts-grid-dash), the
+        axis line (--charts-axis-width), the crosshair (--charts-crosshair-width,
+        --charts-crosshair-dash), a bar's corners and opacity (--charts-bar-radius,
+        --charts-bar-opacity), the opacity of a series with no selected point
+        (--charts-unselected-opacity), the tooltip's shape and density (--charts-tooltip-radius,
+        --charts-tooltip-px, --charts-tooltip-py, --charts-tooltip-shadow), a legend item and its
+        swatch (--charts-legend-radius, --charts-swatch-radius), the focus ring's width
+        (--charts-focus-width) and motion (--charts-motion);
+     2. the series colours by index (--charts-series-1-color … --charts-series-6-color), the
+        same on every palette: an example gives one to each of its series;
+     3. the Fragiola palettes the examples use, each with all SIX roles (base, soft, line,
+        contrast, accent, ring). A palette that omitted one would inherit it from the page and
+        leak across the theme boundary;
+     4. on every palette, the colours that depend on it: the gridlines (--charts-grid), the axis
+        line and tick marks (--charts-axis), the tick labels (--charts-label) and the crosshair
+        (--charts-crosshair). They are declared per palette so that var(--palette-…) resolves
+        against the palette the element sits in.
+
+   Specificity: the palette rules are ":root [data-example-theme="paper"] .palette-x", which ties with
+   Fragiola's own ":root[data-theme] .palette-x" and wins by coming later in the cascade, so a theme
+   overrides the page's light/dark. */
+
+[data-example-theme="paper"] {
+    color-scheme: light;
+    --palette-state-shift: -0.1;
+    --charts-font: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    --charts-size: 0.8125rem;
+    --charts-radius: 16px;
+    --charts-line-width: 2.5;
+    --charts-point-size: 4;
+    --charts-point-shape: circle;
+    --charts-point-radius: 5px;
+    --charts-grid-width: 1.5px;
+    --charts-grid-dash: 1 5;
+    --charts-axis-width: 1.5px;
+    --charts-crosshair-width: 1.5px;
+    --charts-crosshair-dash: 1 4;
+    --charts-bar-radius: 6px;
+    --charts-bar-opacity: 0.9;
+    --charts-unselected-opacity: 0.3;
+    --charts-tooltip-radius: 12px;
+    --charts-tooltip-px: 0.875rem;
+    --charts-tooltip-py: 0.5rem;
+    --charts-tooltip-shadow: 0 6px 18px oklch(0.4 0.05 70 / 0.18);
+    --charts-legend-radius: 12px;
+    --charts-swatch-radius: 999px;
+    --charts-focus-width: 3px;
+    --charts-motion: 200ms;
+    --charts-series-1-color: oklch(0.46 0.09 220);
+    --charts-series-2-color: oklch(0.55 0.14 45);
+    --charts-series-3-color: oklch(0.48 0.1 140);
+    --charts-series-4-color: oklch(0.45 0.1 320);
+    --charts-series-5-color: oklch(0.5 0.15 25);
+    --charts-series-6-color: oklch(0.5 0.08 190);
+}
+
+:root [data-example-theme="paper"] .palette-surface,
+:root [data-example-theme="paper"].palette-surface {
+    --palette-base: oklch(0.955 0.014 85);
+    --palette-soft: oklch(0.92 0.02 85);
+    --palette-line: oklch(0.84 0.028 80);
+    --palette-contrast: oklch(0.25 0.03 60);
+    --palette-accent: oklch(0.33 0.035 60);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="paper"] .palette-raised,
+:root [data-example-theme="paper"].palette-raised {
+    --palette-base: oklch(0.99 0.006 85);
+    --palette-soft: oklch(0.945 0.016 85);
+    --palette-line: oklch(0.87 0.022 80);
+    --palette-contrast: oklch(0.25 0.03 60);
+    --palette-accent: oklch(0.33 0.035 60);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="paper"] .palette-blue,
+:root [data-example-theme="paper"].palette-blue {
+    --palette-base: oklch(0.46 0.09 220);
+    --palette-soft: oklch(0.93 0.03 220);
+    --palette-line: oklch(0.82 0.05 220);
+    --palette-contrast: oklch(0.99 0.005 85);
+    --palette-accent: oklch(0.4 0.08 220);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="paper"] .palette-orange,
+:root [data-example-theme="paper"].palette-orange {
+    --palette-base: oklch(0.62 0.14 45);
+    --palette-soft: oklch(0.93 0.04 55);
+    --palette-line: oklch(0.83 0.07 55);
+    --palette-contrast: oklch(0.17 0.04 45);
+    --palette-accent: oklch(0.45 0.12 45);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="paper"] .palette-green,
+:root [data-example-theme="paper"].palette-green {
+    --palette-base: oklch(0.5 0.09 150);
+    --palette-soft: oklch(0.93 0.035 150);
+    --palette-line: oklch(0.83 0.05 150);
+    --palette-contrast: oklch(0.99 0.005 85);
+    --palette-accent: oklch(0.42 0.08 150);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="paper"] .palette-danger,
+:root [data-example-theme="paper"].palette-danger {
+    --palette-base: oklch(0.52 0.17 25);
+    --palette-soft: oklch(0.93 0.04 25);
+    --palette-line: oklch(0.83 0.07 25);
+    --palette-contrast: oklch(0.99 0.005 85);
+    --palette-accent: oklch(0.45 0.15 25);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="paper"] .palette-purple,
+:root [data-example-theme="paper"].palette-purple {
+    --palette-base: oklch(0.5 0.12 330);
+    --palette-soft: oklch(0.93 0.035 330);
+    --palette-line: oklch(0.83 0.06 330);
+    --palette-contrast: oklch(0.99 0.005 85);
+    --palette-accent: oklch(0.43 0.11 330);
+    --palette-ring: var(--palette-accent);
+}
+
+:root [data-example-theme="paper"] [class*="palette-"],
+:root [data-example-theme="paper"][class*="palette-"] {
+    --charts-grid: var(--palette-line);
+    --charts-axis: var(--palette-line);
+    --charts-label: oklch(from var(--palette-accent) l c h / 0.85);
+    --charts-crosshair: oklch(from var(--palette-contrast) l c h / 0.6);
+}

@@ -1,0 +1,61 @@
+---
+title: Introduction
+description: What the headless charts package gives you (scales, geometry, zoom, hit-testing, the keyboard, three renderers) and what stays yours.
+---
+
+Fragiola Charts is a **headless**, accessible charts library for React 19
+(`@fragiola/charts-react`): the time series of a dashboard, the bars of a report, the scatter plot
+of an analysis tool. It draws line, area, bar and scatter series on time, linear, log and band
+scales. It ships that behaviour as composable `Chart.*` parts and part hooks over a framework-free
+core (`@fragiola/charts`), which the React package re-exports, so an app installs one package.
+
+## What it gives you
+
+- **A chart as data.** A versioned JSON document (`version: 1`) says which axes and series there
+  are. The values live beside it, in a data store of typed arrays keyed by series id.
+- **A model.** Zoom and pan, the brush, the selection, the focused point and the hidden series are
+  state, and every change is a command (`viewport.zoom`, `series.toggle`, `selection.set`, …):
+  run it from a click, a key, a server or an assistant, or ask first whether it would succeed.
+- **An engine that computes everything but pixels.** Scales and ticks, series downsampled to the
+  pixels there are, bar and stack geometry, the point under the pointer, the gestures (wheel zoom,
+  drag pan, Shift+drag brush, click to select) and the keys.
+- **Parts for SVG.** `Chart.Root`, `Chart.Plot`, `Chart.Series`, `Chart.Line`, `Chart.Area`,
+  `Chart.Bars`, `Chart.Points`, `Chart.Axis`, `Chart.Gridlines`, `Chart.Crosshair`,
+  `Chart.Tooltip`, `Chart.Legend` and the rest render plain, unstyled elements that carry
+  `data-charts-part` and their state as `data-*` attributes.
+- **Painters you opt into.** `ChartCanvas`, `ChartWebgl` and `ChartWorkerCanvas` draw the same
+  view on a canvas, each from its own entry (`@fragiola/charts-react/canvas`, `/webgl`,
+  `/worker`). You choose one per chart: the library never switches renderer by itself.
+- **Keyboard and accessibility.** The plot is one tab stop; arrow keys walk the points and the
+  series. `Chart.FocusIndicator`, `Chart.LiveRegion` and `Chart.DataTable` are part of the main
+  entry, and work the same over SVG and over a canvas.
+
+## What stays yours
+
+- **The look.** No CSS, no colour and no icon ship with the package. You style each part with a
+  `className` or a `style` (a value, or a function of the part's state) and its `data-*`
+  attributes. A canvas reads CSS custom properties from its own element
+  (`--charts-series-<id>-color`, `--charts-line-width`, `--charts-point-size`, …), or calls your
+  paint function.
+- **The words.** The package renders no text and gives no accessible name. Tick labels, tooltip
+  content, legend names, the plot's `aria-label` and every announced sentence are yours, formatted
+  with `Intl` in your locale. An announcement reaches you as a typed record, and your formatter
+  returns the sentence.
+- **The layout around the plot.** The root is a `div` you size; `insets` says how much room your
+  axis labels take. The layers stack in document order: what you write later draws on top.
+- **App policy.** Undo, persistence, URL state and translations are app code over the model's
+  commands and its JSON document.
+
+## A first look
+
+<Example id="basic-line" />
+
+Wheel to zoom, drag to pan, double click to reset, and click a legend entry to hide a series. Tab
+to the chart and use the arrow keys.
+
+## Where to go next
+
+<Cards>
+<Card title="Installation" href="/docs/getting-started/installation" description="One package for React 19, and an entry for each opt-in painter." />
+<Card title="Your first chart" href="/docs/getting-started/first-chart" description="A document, a data store, and the parts of a line chart with your labels." />
+</Cards>

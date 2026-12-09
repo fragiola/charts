@@ -1,0 +1,21 @@
+packages:
+  # the private dev apps: the playground (pnpm dev) and the perf app (the same scenarios in
+  # ECharts and uPlot, for comparison only, and the trace harness)
+  - "apps/*"
+  # the core (@fragiola/charts) and one adapter per framework (@fragiola/charts-react)
+  - "packages/*"
+  # the site export (fragiola.com): one embed app per framework, and what they share
+  - "examples/*"
+  - "site"
+  # private data the tests, the benches and the apps share (the seeded datasets); never published
+  - "fixtures/*"
+
+# Dependencies allowed to run install scripts (pnpm refuses an ignored build script in CI).
+allowBuilds:
+  esbuild: true
+
+# Recharts (a size subject of the perf app) resolves these to versions published less than 7 days
+# before it was installed; the last ones published at least 7 days before are pinned instead.
+overrides:
+  immer: 11.2.13
+  "@reduxjs/toolkit": 2.15.0

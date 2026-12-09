@@ -1,0 +1,8 @@
+{
+    "levels": [
+        { "id": "basics", "title": "Basics" },
+        { "id": "renderers", "title": "Renderers" },
+        { "id": "accessibility", "title": "Accessibility" }
+    ],
+    "themes": ["light", "dark", "ide", "paper", "terminal"]
+}

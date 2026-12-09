@@ -1,0 +1,32 @@
+{
+    "name": "playground",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview",
+        "typecheck": "tsc -p tsconfig.json && tsc -p e2e/tsconfig.json",
+        "e2e": "playwright test -c e2e/playwright.config.ts"
+    },
+    "dependencies": {
+        "@fragiola/charts": "workspace:*",
+        "@fragiola/charts-react": "workspace:*",
+        "charts-datasets": "workspace:*",
+        "react": "19.3.1",
+        "react-dom": "19.3.1"
+    },
+    "devDependencies": {
+        "@axe-core/playwright": "4.14.1",
+        "@playwright/test": "1.65.1",
+        "@tailwindcss/vite": "4.3.5",
+        "@types/node": "26.6.11",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.3.0",
+        "tailwindcss": "4.3.5",
+        "typescript": "7.0.2",
+        "vite": "8.3.8"
+    }
+}
