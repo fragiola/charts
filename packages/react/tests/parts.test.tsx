@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChartAxisTickLabels, formatAxisTicks } from "../src/format.ts";
 import {
     Chart,
+    type ChartBrushHandleState,
     type ChartContextValue,
     type ChartCrosshairLineState,
     type ChartDocument,
@@ -1074,6 +1075,9 @@ describe("Chart.Empty", () => {
     });
 });
 
+const valueText = (state: ChartBrushHandleState) =>
+    `${state.edge} at ${state.value / 1000} s`;
+
 describe("the brush and its handles", () => {
     const handles = (
         <>
@@ -1119,6 +1123,48 @@ describe("the brush and its handles", () => {
         expect(brush?.getAttribute("pointer-events")).toBe("none");
         expect(start?.getAttribute("pointer-events")).toBe("all");
         expect(start?.hasAttribute("aria-label")).toBe(false);
+    });
+
+    it("a handle's slider ends are the axis' whole extent on a zoomed chart, its value text the app's", () => {
+        const into: Into = { current: null };
+        const { container } = render(
+            <Lines
+                into={into}
+                plot={
+                    <>
+                        <Chart.Brush />
+                        <Chart.BrushHandle
+                            edge="start"
+                            aria-label="From"
+                            valueText={valueText}
+                        />
+                        <Chart.BrushHandle edge="end" aria-label="To" />
+                    </>
+                }
+            />,
+        );
+        act(() => {
+            into.current?.model.run("brush.set", {
+                ranges: [{ axisId: "x", range: [200_000, 400_000] }],
+            });
+            // the brush is left outside the zoomed view
+            into.current?.model.run("viewport.zoom", {
+                axisId: "x",
+                domain: [500_000, 600_000],
+            });
+        });
+        const [start, end] = part(container, "brush-handle");
+        for (const handle of [start, end]) {
+            const now = Number(handle?.getAttribute("aria-valuenow"));
+            expect(handle?.getAttribute("aria-valuemin")).toBe("0");
+            expect(handle?.getAttribute("aria-valuemax")).toBe("999000");
+            expect(now).toBeGreaterThanOrEqual(0);
+            expect(now).toBeLessThanOrEqual(999_000);
+        }
+        // the words are the app's, from the handle's state; without them there are none
+        expect(start?.getAttribute("aria-valuetext")).toBe("start at 200 s");
+        expect(end?.hasAttribute("aria-valuetext")).toBe(false);
+        expect(start?.getAttribute("aria-label")).toBe("From");
     });
 
     it("a handle's keys move its end and never reach the plot", () => {

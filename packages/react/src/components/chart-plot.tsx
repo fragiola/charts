@@ -1,4 +1,4 @@
-import type { PlotRect } from "@fragiola/charts";
+import type { FocusLevel, PlotRect } from "@fragiola/charts";
 import * as React from "react";
 import {
     useChartContext,
@@ -23,6 +23,11 @@ export interface ChartPlotState {
     readonly focused: boolean;
     /** it has it from the keyboard (`:focus-visible`, or a key pressed after a click) */
     readonly focusVisible: boolean;
+    /**
+     * how deep the keyboard's focus is inside the plot: on the chart itself, on a series, or on
+     * a point (`data-focus-level`)
+     */
+    readonly focusLevel: FocusLevel;
 }
 
 export type ChartPlotProps = SvgPartProps<ChartPlotState, SVGSVGElement> & {
@@ -58,9 +63,18 @@ export function PlotClip(props: { id: string }) {
 /**
  * `Chart.Plot`: the `svg` the chart draws in, over the whole root. The engine measures it and
  * listens to its gestures (wheel zoom, drag pan, shift-drag brush, hover, click to select,
- * double click to reset) and keys (arrows, Home/End, PageUp/PageDown, +/-, Enter, Escape).
- * It is the chart's one tab stop: `tabIndex={0}` and `role="group"` by default; its accessible
- * name (`aria-label`) and `aria-roledescription` are the app's text.
+ * double click to reset) and keys (`engine.get("keymap")`: the arrows, Home/End, PageUp/PageDown,
+ * Enter, Space, Escape, +/-).
+ *
+ * It is the chart's one tab stop: `tabIndex={0}` and `role="group"` by default (pass another
+ * `role` when the app's screen reader pass asks for one); its accessible name (`aria-label`) and
+ * `aria-roledescription` are the app's text. The series and points have no element: the
+ * keyboard's focus among them is model state (`data-focus-level`: `chart`, `series`, `point`),
+ * shown by `Chart.FocusIndicator` and said by `Chart.LiveRegion`.
+ *
+ * Tab order is document order: the plot first, then the tab stops inside it (the brush handles,
+ * `start` before `end` as the app renders them), then what the app puts after it (the legend's
+ * items, the data table). Tab and Shift+Tab are never the chart's: they always leave it.
  */
 export function ChartPlot(props: ChartPlotProps): React.ReactElement {
     const { children, ...rest } = props;
@@ -81,12 +95,21 @@ export function ChartPlot(props: ChartPlotProps): React.ReactElement {
     const focusVisible = useEngineValue(["focus"], (engine) =>
         engine.is("focus-visible"),
     );
+    const focusLevel = useModelValue(
+        (state): FocusLevel =>
+            state.focusedPoint
+                ? "point"
+                : state.focusedSeriesId !== undefined
+                  ? "series"
+                  : "chart",
+    );
     const gesture = useChartGesture();
     const state: ChartPlotState = {
         zoomed,
         hovering,
         focused,
         focusVisible,
+        focusLevel,
         ...gesture,
     };
     return useRenderElement("svg", rest, {
@@ -99,6 +122,7 @@ export function ChartPlot(props: ChartPlotProps): React.ReactElement {
                 hovering,
                 focused,
                 "focus-visible": focusVisible,
+                "focus-level": focusLevel,
                 panning: gesture.panning,
                 brushing: gesture.brushing,
                 zooming: gesture.zooming,

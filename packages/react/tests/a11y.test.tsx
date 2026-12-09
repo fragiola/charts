@@ -2,6 +2,7 @@
 // keyboard, the live region holds only the app's text (throttled), and the data table renders
 // only the rows in view.
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import type * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     type AnnounceFormatter,
@@ -18,7 +19,9 @@ afterEach(() => {
 const format: AnnounceFormatter = (announcement) =>
     announcement.kind === "focus"
         ? `point ${announcement.position} of ${announcement.count}`
-        : `[${announcement.kind}]`;
+        : announcement.kind === "series"
+          ? `series ${announcement.seriesId}, ${announcement.position} of ${announcement.count}, ${announcement.points} points`
+          : `[${announcement.kind}]`;
 
 function A11yChart(props: {
     into?: { current: ChartContextValue | null };
@@ -26,6 +29,9 @@ function A11yChart(props: {
     throttleMs?: number;
     data?: ReturnType<typeof createData>;
     announceData?: number | false;
+    role?: string;
+    children?: React.ReactNode;
+    root?: Partial<React.ComponentProps<typeof Chart.Root>>;
 }) {
     return (
         <Chart.Root
@@ -34,10 +40,12 @@ function A11yChart(props: {
             announceData={props.announceData}
             host={fakeHost()}
             insets={{ start: 40, bottom: 20 }}
+            {...props.root}
         >
-            <Chart.Plot aria-label="Temperature">
+            <Chart.Plot aria-label="Temperature" role={props.role}>
                 <Chart.FocusIndicator className="ring" />
             </Chart.Plot>
+            {props.children}
             <Chart.LiveRegion
                 className="sr-only"
                 format={props.format ?? format}
@@ -62,19 +70,48 @@ describe("Chart.Plot with the keyboard", () => {
         expect(plot.getAttribute("aria-label")).toBe("Temperature");
     });
 
-    it("moves the focus with the arrows and shows the focus indicator", () => {
+    it("takes the app's role instead of its own", () => {
+        const { container } = render(<A11yChart role="application" />);
+        expect(plotOf(container).getAttribute("role")).toBe("application");
+    });
+
+    it("shows the focus indicator on the series, then on the point, as the keys drill in", () => {
         const { container } = render(<A11yChart />);
         const plot = plotOf(container);
         act(() => plot.focus());
         expect(plot.hasAttribute("data-focused")).toBe(true);
+        expect(plot.getAttribute("data-focus-level")).toBe("chart");
+        expect(
+            container.querySelector('[data-charts-part="focus-indicator"]'),
+        ).toBeNull();
         act(() => {
             fireEvent.keyDown(plot, { key: "ArrowRight" });
         });
         expect(plot.hasAttribute("data-focus-visible")).toBe(true);
+        expect(plot.getAttribute("data-focus-level")).toBe("series");
+        // on a series: a rect around the box its data takes in the plot
+        const box = container.querySelector(
+            '[data-charts-part="focus-indicator"]',
+        );
+        expect(box?.tagName).toBe("rect");
+        expect(box?.getAttribute("data-level")).toBe("series");
+        expect(box?.getAttribute("data-series-id")).toBe("a");
+        expect(box?.getAttribute("data-series-index")).toBe("1");
+        expect(box?.hasAttribute("data-index")).toBe(false);
+        expect(Number(box?.getAttribute("width"))).toBeGreaterThan(0);
+        expect(Number(box?.getAttribute("height"))).toBeGreaterThan(0);
+        expect(box?.getAttribute("class")).toBe("ring");
+        act(() => {
+            fireEvent.keyDown(plot, { key: "Enter" });
+        });
+        expect(plot.getAttribute("data-focus-level")).toBe("point");
         const indicator = container.querySelector(
             '[data-charts-part="focus-indicator"]',
         );
+        expect(indicator?.tagName).toBe("circle");
+        expect(indicator?.getAttribute("data-level")).toBe("point");
         expect(indicator?.getAttribute("data-series-id")).toBe("a");
+        expect(indicator?.getAttribute("data-index")).toBe("0");
         expect(indicator?.getAttribute("class")).toBe("ring");
         act(() => {
             fireEvent.keyDown(plot, { key: "ArrowRight" });
@@ -88,8 +125,92 @@ describe("Chart.Plot with the keyboard", () => {
         expect(
             container.querySelector('[data-charts-part="focus-indicator"]'),
         ).toBeNull();
+        // the focus is the model's: it is still there when the plot gets the keyboard back
+        expect(plot.getAttribute("data-focus-level")).toBe("point");
+    });
+
+    it("marks the legend item of the focused series, and the legend is a group", () => {
+        const { container } = render(
+            <A11yChart>
+                <Chart.Legend aria-label="Series" />
+            </A11yChart>,
+        );
+        const legend = container.querySelector('[data-charts-part="legend"]');
+        expect(legend?.getAttribute("role")).toBe("group");
+        const item = (id: string) =>
+            container.querySelector(
+                `[data-charts-part="legend-item"][data-series-id="${id}"]`,
+            );
+        const plot = plotOf(container);
+        act(() => {
+            plot.focus();
+            fireEvent.keyDown(plot, { key: "ArrowDown" });
+            fireEvent.keyDown(plot, { key: "ArrowDown" });
+        });
+        expect(item("b")?.hasAttribute("data-focused")).toBe(true);
+        expect(item("a")?.hasAttribute("data-focused")).toBe(false);
+        act(() => {
+            fireEvent.keyDown(plot, { key: "Enter" });
+        });
+        expect(item("b")?.hasAttribute("data-focused")).toBe(false);
+    });
+
+    it("navigates as the root is told: wrapping, remembering, with the app's keys", () => {
+        const into = { current: null as ChartContextValue | null };
+        const moves: string[] = [];
+        const { container } = render(
+            <A11yChart
+                into={into}
+                root={{
+                    navigation: { wrap: true, remember: true },
+                    keymap: remap,
+                    onFocusChange: (focus) => moves.push(focus.level),
+                }}
+            />,
+        );
+        const plot = plotOf(container);
+        const model = into.current?.model;
+        act(() => {
+            plot.focus();
+            fireEvent.keyDown(plot, { key: "ArrowLeft" });
+        });
+        // wrapped to the last series
+        expect(model?.get("focus")).toMatchObject({ level: "series" });
+        expect(model?.get("focus")).not.toMatchObject({ seriesId: "a" });
+        act(() => {
+            fireEvent.keyDown(plot, { key: "Home" });
+            fireEvent.keyDown(plot, { key: "j" });
+            fireEvent.keyDown(plot, { key: "ArrowRight" });
+            fireEvent.keyDown(plot, { key: "Escape" });
+            fireEvent.keyDown(plot, { key: "Enter" });
+        });
+        expect(model?.get("focus")).toEqual({
+            level: "point",
+            seriesId: "a",
+            index: 1,
+        });
+        expect(moves).toEqual([
+            "series",
+            "series",
+            "point",
+            "point",
+            "series",
+            "point",
+        ]);
+        expect(
+            into.current?.engine
+                .get("keymap")
+                .some((entry) => entry.key === "j"),
+        ).toBe(true);
     });
 });
+
+const remap: NonNullable<React.ComponentProps<typeof Chart.Root>["keymap"]> = (
+    defaults,
+) => [
+    { key: "j", action: "command", command: { command: "focus.in" } },
+    ...defaults,
+];
 
 describe("Chart.LiveRegion", () => {
     it("is a polite, atomic status holding only the app's text", () => {
@@ -104,11 +225,75 @@ describe("Chart.LiveRegion", () => {
             plot.focus();
             fireEvent.keyDown(plot, { key: "ArrowRight" });
         });
+        expect(region.textContent).toBe("series a, 1 of 2, 1000 points");
+        act(() => {
+            fireEvent.keyDown(plot, { key: "Enter" });
+        });
         expect(region.textContent).toBe("point 1 of 1000");
         act(() => {
             fireEvent.keyDown(plot, { key: "Enter" });
         });
         expect(region.textContent).toBe("[selection]");
+        act(() => {
+            fireEvent.keyDown(plot, { key: "?" });
+        });
+        expect(region.textContent).toBe("[keymap]");
+        act(() => {
+            fireEvent.keyDown(plot, { key: "Escape" });
+            fireEvent.keyDown(plot, { key: "Escape" });
+        });
+        expect(region.textContent).toBe("[clear]");
+    });
+
+    it("says a repeated sentence again", () => {
+        const { container } = render(
+            <A11yChart throttleMs={0} format={() => "same"} />,
+        );
+        const region = regionOf(container);
+        const plot = plotOf(container);
+        act(() => {
+            plot.focus();
+            fireEvent.keyDown(plot, { key: "ArrowRight" });
+        });
+        expect(region.textContent).toBe("same");
+        act(() => {
+            fireEvent.keyDown(plot, { key: "ArrowRight" });
+        });
+        // not the same string: an assistive technology would skip an unchanged region
+        expect(region.textContent).not.toBe("same");
+        expect(region.textContent?.trim()).toBe("same");
+    });
+
+    it("the root renders one of its own for `announce`, hidden from sight only", () => {
+        const { container } = render(
+            <Chart.Root
+                document={LINES}
+                data={createData()}
+                host={fakeHost()}
+                announce={format}
+            >
+                <Chart.Plot aria-label="Temperature" />
+            </Chart.Root>,
+        );
+        const region = regionOf(container);
+        expect(region.getAttribute("role")).toBe("status");
+        expect(region.style.position).toBe("absolute");
+        expect(region.style.overflow).toBe("hidden");
+        expect(region.textContent).toBe("");
+        const plot = plotOf(container);
+        act(() => {
+            plot.focus();
+            fireEvent.keyDown(plot, { key: "ArrowRight" });
+        });
+        expect(region.textContent).toBe("series a, 1 of 2, 1000 points");
+        // without `announce` the root renders none
+        cleanup();
+        const bare = render(
+            <Chart.Root document={LINES} data={createData()} host={fakeHost()}>
+                <Chart.Plot aria-label="Temperature" />
+            </Chart.Root>,
+        );
+        expect(regionOf(bare.container)).toBeNull();
     });
 
     it("says nothing when the formatter returns an empty string", () => {
@@ -125,24 +310,37 @@ describe("Chart.LiveRegion", () => {
 
     it("throttles a burst: the first at once, the last when it settles", () => {
         vi.useFakeTimers();
-        const { container } = render(<A11yChart throttleMs={300} />);
+        const into = { current: null as ChartContextValue | null };
+        const { container } = render(
+            <A11yChart throttleMs={300} into={into} />,
+        );
         const plot = plotOf(container);
         const region = regionOf(container);
         act(() => {
             plot.focus();
-            fireEvent.keyDown(plot, { key: "ArrowRight" });
+            into.current?.model.run("series.focus", { seriesId: "a" });
+            vi.advanceTimersByTime(300);
+            fireEvent.keyDown(plot, { key: "Enter" });
+        });
+        act(() => {
+            vi.advanceTimersByTime(300);
         });
         expect(region.textContent).toBe("point 1 of 1000");
+        act(() => {
+            vi.advanceTimersByTime(300);
+            fireEvent.keyDown(plot, { key: "ArrowRight" });
+        });
+        expect(region.textContent).toBe("point 2 of 1000");
         act(() => {
             for (let i = 0; i < 5; i++) {
                 fireEvent.keyDown(plot, { key: "ArrowRight" });
             }
         });
-        expect(region.textContent).toBe("point 1 of 1000");
+        expect(region.textContent).toBe("point 2 of 1000");
         act(() => {
             vi.advanceTimersByTime(300);
         });
-        expect(region.textContent).toBe("point 6 of 1000");
+        expect(region.textContent).toBe("point 7 of 1000");
     });
 
     it("hands appended data to the formatter as a record, and not at all when turned off", () => {

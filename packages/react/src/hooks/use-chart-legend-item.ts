@@ -19,6 +19,8 @@ export interface ChartLegendItemState<T extends ChartTypes = ChartTypes> {
      */
     readonly stack: string | undefined;
     readonly hidden: boolean;
+    /** the keyboard's focus is on this series itself: the series level (`data-focused`) */
+    readonly focused: boolean;
 }
 
 /**
@@ -47,8 +49,11 @@ export function useChartLegendItem<T extends ChartTypes = ChartTypes>(
         const series = state.series.find((entry) => entry.id === seriesId);
         return series ? stackNameOf(series, state.axes) : undefined;
     });
+    const focused = useModelValue(
+        (state) => state.focusedSeriesId === seriesId,
+    );
     return {
-        state: { seriesId, seriesIndex, kind, stack, hidden },
+        state: { seriesId, seriesIndex, kind, stack, hidden, focused },
         props: {
             ...dataAttributes({
                 "charts-part": "legend-item",
@@ -57,6 +62,7 @@ export function useChartLegendItem<T extends ChartTypes = ChartTypes>(
                 kind,
                 stack,
                 hidden,
+                focused,
             }),
             "aria-pressed": !hidden,
             onClick: () => {

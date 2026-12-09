@@ -12,6 +12,11 @@ import {
     useRenderElement,
 } from "../utils/use-render.ts";
 
+const sameRange = (
+    a: readonly [number, number] | undefined,
+    b: readonly [number, number] | undefined,
+) => a === b || (a !== undefined && a[0] === b?.[0] && a[1] === b?.[1]);
+
 /** A brush handle's state. */
 export interface ChartBrushHandleState<T extends ChartTypes = ChartTypes> {
     readonly axisId: T["axisId"];
@@ -40,6 +45,12 @@ export type ChartBrushHandleProps<T extends ChartTypes = ChartTypes> =
         axisId?: T["axisId"];
         /** its thickness along the axis, in pixels, centred on the range's end (default 8) */
         size?: number;
+        /**
+         * the app's words for the handle's value (`aria-valuetext`: a formatted date, a
+         * category's name), from its state. Pass a stable function. Without it a screen reader
+         * reads `aria-valuenow`, the raw number
+         */
+        valueText?: (state: ChartBrushHandleState<T>) => string;
     };
 
 /**
@@ -53,10 +64,12 @@ export type ChartBrushHandleProps<T extends ChartTypes = ChartTypes> =
  * <Chart.BrushHandle edge="end" aria-label="Range end" />
  * ```
  *
- * It is a slider (`role="slider"`, `aria-orientation`, `aria-valuemin`, `aria-valuemax`,
- * `aria-valuenow` in the axis' units) and a tab stop; its name (`aria-label`) and its
- * `aria-valuetext` (a formatted date) are the app's. Its cursor and look are the app's too
- * (`data-dimension`, `data-edge`).
+ * The two are a multi-thumb slider as the APG describes it: each is a `role="slider"` tab stop
+ * (`start` before `end`, in the order the app renders them) with `aria-orientation` and
+ * `aria-valuenow` in the axis' units, and `aria-valuemin` / `aria-valuemax` from the axis' whole
+ * extent, so the value is inside them on a zoomed axis too. A handle never crosses the other
+ * one. Its name (`aria-label`) and its `aria-valuetext` (`valueText`: a formatted date) are the
+ * app's. Its cursor and look are the app's too (`data-dimension`, `data-edge`).
  */
 export function ChartBrushHandle<T extends ChartTypes = ChartTypes>(
     props: ChartBrushHandleProps<T>,
@@ -76,14 +89,19 @@ function HandleElement(
         range: ChartBrushRange;
     },
 ) {
-    const { edge, size = 8, view, range, ...rest } = props;
-    const { engine } = useChartContext();
+    const { edge, size = 8, view, range, valueText, ...rest } = props;
+    const { engine, model } = useChartContext();
     const brushing = useEngineValue(["gesture", "view"], (engine) =>
         engine.is("brushing"),
     );
-    const domain = useEngineValue(
+    // the axis' whole extent, not the zoomed domain: a handle left outside a zoomed view still
+    // has its value between the slider's ends (the data's extent moves with the data: "view")
+    const extent = useEngineValue(
         ["view"],
-        (engine) => engine.get("view").axisBy[range.axisId]?.domain,
+        (engine) =>
+            model.get("axis-extent-by", { axisId: range.axisId }) ??
+            engine.get("view").axisBy[range.axisId]?.domain,
+        sameRange,
     );
     const { axisId, dimension } = range;
     const attach = React.useCallback(
@@ -109,8 +127,17 @@ function HandleElement(
                   width: view.width,
                   height: size,
               };
+    const state: ChartBrushHandleState = {
+        axisId,
+        dimension,
+        edge,
+        value,
+        position,
+        range,
+        brushing,
+    };
     return useRenderElement("rect", rest, {
-        state: { axisId, dimension, edge, value, position, range, brushing },
+        state,
         ref: attach,
         props: {
             ...dataAttributes({
@@ -123,9 +150,10 @@ function HandleElement(
             role: "slider",
             tabIndex: 0,
             "aria-orientation": dimension === "x" ? "horizontal" : "vertical",
-            "aria-valuemin": domain?.[0],
-            "aria-valuemax": domain?.[1],
+            "aria-valuemin": extent && Math.min(extent[0], value),
+            "aria-valuemax": extent && Math.max(extent[1], value),
             "aria-valuenow": value,
+            ...(valueText ? { "aria-valuetext": valueText(state) } : {}),
             ...rect,
             // a transparent handle still takes the pointer
             pointerEvents: "all",
