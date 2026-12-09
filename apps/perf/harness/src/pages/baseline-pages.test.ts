@@ -21,6 +21,8 @@ for (const library of ["echarts", "uplot"]) {
 // Epic H: the pages added so every playground scenario has an ECharts counterpart
 for (const path of [
     "/echarts/bars",
+    "/echarts/bars-volume",
+    "/echarts/bars-volume?bars=20000",
     "/echarts/days",
     "/echarts/line-1m-area",
     "/echarts/line-2m",
