@@ -17,7 +17,7 @@ As soon as there is a `Chart.Plot`, with no option:
 | Gesture | What it does | Command |
 | --- | --- | --- |
 | Wheel | Zooms the zoom axis around the pointer | `viewport.zoom` |
-| Drag | Pans the zoom axis | `viewport.pan` |
+| Drag | Pans the zoom axis (a log axis by ratios: `viewport.zoom` to the moved domain) | `viewport.pan` |
 | Double click | Shows every axis' whole extent again | `viewport.reset` |
 | Shift + drag | Brushes a region | `brush.set` |
 | Pinch (two fingers) | Zooms around the middle of the two touches | `viewport.zoom` |
@@ -385,8 +385,9 @@ if (first.length > 1000) throw new Error("too many");
 model.run("brush.clear", {});
 ```
 
-A point counts when its value is inside every range the brush has on its series' axes. A missing
-value is never inside, and hidden series are left out.
+A point counts when its place (where it is drawn: a stacked series where its layer ends) is
+inside every range the brush has on its series' axes. A missing value is never inside, and hidden
+series are left out.
 
 ## Selection
 

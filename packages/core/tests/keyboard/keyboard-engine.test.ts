@@ -261,6 +261,18 @@ describe("the engine's keyboard", () => {
         expect(engine.get("focused-point")?.inPlot).toBe(true);
     });
 
+    it("never counts a focused point in a plot with no area", () => {
+        const { model, engine } = setup();
+        model.run("point.focus", { seriesId: "a", index: 0 });
+        expect(engine.get("focused-point")?.inPlot).toBe(true);
+        // the insets take the whole width: every value of x is the plot's one edge
+        engine.adapter.setLayout({
+            insets: { top: 10, bottom: 30, start: 430, end: 430 },
+        });
+        expect(engine.get("view").plot.width).toBe(0);
+        expect(engine.get("focused-point")?.inPlot).toBe(false);
+    });
+
     it("gives the focused series' box in the plot's pixels", () => {
         const { model, engine } = setup();
         expect(engine.get("focused-series")).toBeNull();

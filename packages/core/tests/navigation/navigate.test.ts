@@ -615,6 +615,23 @@ describe("where a series' points are, not how they are stored", () => {
         expect(model.get("viewport").amount).toBeUndefined();
     });
 
+    it("brings a band in view whole, to the edge it came in from", () => {
+        const { model } = horizontal();
+        // band 3 (apr) is drawn from 3 to 3.8: its middle shows, its end does not
+        model.run("viewport.zoom", { axisId: "month", domain: [1, 3.5] });
+        model.run("point.focus", { seriesId: "north", index: 2 });
+        model.run("focus.next", {});
+        expect(model.get("focus")).toMatchObject({ index: 3 });
+        const [from, until] = model.get("viewport").month ?? [0, 0];
+        expect(until).toBeCloseTo(3.8, 9);
+        expect(until - from).toBeCloseTo(2.5, 9);
+        // and back, to band 1's start
+        model.run("focus.previous", {});
+        model.run("focus.previous", {});
+        expect(model.get("focus")).toMatchObject({ index: 1 });
+        expect(model.get("viewport").month?.[0]).toBeCloseTo(1, 9);
+    });
+
     it("walks vertical bars by index: their x is not their place", () => {
         const data = createChartData();
         data.set(

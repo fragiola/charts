@@ -43,7 +43,8 @@ Inside the plot the focus is on one of three levels:
    in x order. Escape goes back up, one level at a time.
 
 Hidden series, series with no data and points with no value are skipped. A point outside a
-zoomed view is panned into view by the same step that focuses it.
+zoomed view is panned into view by the same step that focuses it (a band whole, to the edge it
+came in from).
 
 ## The keys
 
@@ -62,7 +63,7 @@ The same key does the same kind of move at every level:
 | Escape | `out` | Clears the brush when there is one; else from a series back to the chart | Clears the brush when there is one; else back to the series |
 | `+` or `=` | `zoom-in` | Zooms the zoom axis in around the middle | Zooms in around the focused point |
 | `-` or `_` | `zoom-out` | Zooms out | Zooms out |
-| Shift+Right, Shift+Left | `pan-forward`, `pan-back` | Pans a tenth of the span shown | The same |
+| Shift+Right, Shift+Left | `pan-forward`, `pan-back` | Pans a tenth of the span shown (on a log axis, of its ratio) | The same |
 | `?` | `help` | Emits the keymap as a record, for you to say or show | The same |
 
 - **Right-to-left**: with `dir="rtl"` on the root the x axes are mirrored, and so are the keys.

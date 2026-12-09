@@ -217,6 +217,26 @@ export function refitAxis(
     return withViewport(state, Object.freeze(rest), axisId, false);
 }
 
+/**
+ * A log axis' domain panned by a ratio: both ends multiplied by `e^by`, stopped at the extent's
+ * ends (when the extent is positive), so the axis stays as far zoomed as it was. What a pan of
+ * a log axis asks `viewport.zoom` for (a `viewport.pan` moves both ends by the same distance).
+ */
+export function logPanned(
+    domain: Range,
+    by: number,
+    extent: Range | undefined,
+): Range {
+    const from = Math.log(domain[0]);
+    const until = Math.log(domain[1]);
+    let step = by;
+    if (extent && extent[0] > 0 && extent[1] > 0) {
+        step = Math.min(step, Math.max(0, Math.log(extent[1]) - until));
+        step = Math.max(step, Math.min(0, Math.log(extent[0]) - from));
+    }
+    return [Math.exp(from + step), Math.exp(until + step)];
+}
+
 /** A viewport command's result, without what only `viewport.follow` answers. */
 function plain<S>(outcome: ReturnType<typeof applyDomain> & S) {
     if (!outcome.ok) return outcome;

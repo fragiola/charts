@@ -20,6 +20,7 @@ import type {
     ChartState,
     SeriesDescriptor,
 } from "../model/chart-types.ts";
+import { bandMiddle } from "../scale/band-middle.ts";
 import type { Range } from "../scale/range.ts";
 import { focusOf } from "./chart-focus.ts";
 import { type SeriesOrder, seriesOrder } from "./series-order.ts";
@@ -59,6 +60,11 @@ export interface SeriesWalk {
     readonly axisId: string;
     /** that axis is a band axis: a place `p` is the band from `p` to `p + 1` */
     readonly band: boolean;
+    /**
+     * on a band axis, how much of its place a band is drawn over: `p` to `p + bandWidth` (the
+     * rest of the step is the gap to the next band); 0 on any other axis
+     */
+    readonly bandWidth: number;
     /** the points in the order of their places */
     readonly order: SeriesOrder;
     /** a point's place: its x; a bar's index (bars sit on their categories by index) */
@@ -88,18 +94,20 @@ export function seriesWalk(
     const horizontal =
         bar && barOrientation(series, state.axes) === "horizontal";
     const axisId = horizontal ? series.yAxisId : series.xAxisId;
-    const band =
-        state.axes.find((axis) => axis.id === axisId)?.scale === "band";
+    const axis = state.axes.find((entry) => entry.id === axisId);
+    const band = axis?.scale === "band";
+    const middle = band ? bandMiddle(axis) : 0;
     const zoomed = state.viewport[axisId];
     // a point on a band axis is in view while its band's middle is
     const domain: Range | undefined =
-        zoomed && band ? [zoomed[0] - 0.5, zoomed[1] - 0.5] : zoomed;
+        zoomed && band ? [zoomed[0] - middle, zoomed[1] - middle] : zoomed;
     const { x, y } = stored;
     if (bar) {
         const values = horizontal ? x : y;
         return {
             axisId,
             band,
+            bandWidth: middle * 2,
             order: indexOrder(stored.length),
             placeAt: (index) => index,
             has: (index) => !Number.isNaN(values[index] as number),
@@ -109,6 +117,7 @@ export function seriesWalk(
     return {
         axisId,
         band,
+        bandWidth: middle * 2,
         order: seriesOrder(stored),
         placeAt: (index) => x[index] as number,
         has: (index) =>

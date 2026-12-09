@@ -5,6 +5,7 @@
 // (fragiola/flow and fragiola/calendar, packages/core/src/engine/), written fresh.
 
 import type { CommandError, CommandResult } from "../commands/command-types.ts";
+import { logPanned } from "../commands/viewport.ts";
 import type { ChartData, DataChange } from "../data/create-chart-data.ts";
 import { dataExtentOf } from "../data/data-extent-of.ts";
 import type { Direction } from "../geometry/inline-range.ts";
@@ -31,7 +32,8 @@ import type {
 import { isBufferView } from "../marks/create-buffer-view.ts";
 import type { Mark } from "../marks/mark.ts";
 import type { ChartState, ChartTypes, PointRef } from "../model/chart-types.ts";
-import type { ChartModel } from "../model/create-chart-model.ts";
+import type { ChartModel, RunOptions } from "../model/create-chart-model.ts";
+import { bandMiddle } from "../scale/band-middle.ts";
 import type { Range } from "../scale/range.ts";
 import type { JsonSchema } from "../schema/json-schema.ts";
 import { validateSchema } from "../schema/validate-schema.ts";
@@ -80,6 +82,15 @@ const shifted = new WeakMap<
     ChartModel,
     Map<string, { readonly lineage: object; readonly first: number }>
 >();
+/** Whether a pixel is inside the plot: never on a plot with no area (it shows nothing). */
+const inPlotRect = (plot: PlotRect, x: number, y: number) =>
+    plot.width > 0 &&
+    plot.height > 0 &&
+    x >= plot.x &&
+    x <= plot.x + plot.width &&
+    y >= plot.y &&
+    y <= plot.y + plot.height;
+
 const NO_INSETS: Insets = Object.freeze({
     top: 0,
     bottom: 0,
@@ -518,6 +529,35 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
 
     const pixelAt = axisPixel;
 
+    /**
+     * How far apart two values of an axis are, as a pan moves it: their difference in its units,
+     * on a log axis the log of their ratio (a pan there keeps the axis as far zoomed).
+     */
+    const panDistance = (axis: AxisView, from: number, to: number) =>
+        axis.scale.kind === "log" ? Math.log(to / from) : to - from;
+
+    /**
+     * Pans a zoomed axis by a `panDistance`: `viewport.pan` on a straight axis; on a log axis a
+     * `viewport.zoom` to the domain moved by that ratio (equal ratios are equal distances there).
+     */
+    const panAxis = (axis: AxisView, by: number, runOptions?: RunOptions) => {
+        if (axis.scale.kind !== "log") {
+            model.run("viewport.pan", { axisId: axis.axisId, by }, runOptions);
+            return;
+        }
+        const domain = model.get("viewport")[axis.axisId];
+        if (!domain || !(domain[0] > 0) || !Number.isFinite(by)) return;
+        const state = model.get("chart-state");
+        model.run(
+            "viewport.zoom",
+            {
+                axisId: axis.axisId,
+                domain: logPanned(domain, by, wholeExtent(axis.axisId, state)),
+            },
+            runOptions,
+        );
+    };
+
     /** the hover's values, kept while the hover and the view are the same */
     let valuesCache:
         | { hover: Hover; view: ChartView; values: HoverValues }
@@ -723,14 +763,13 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             (drag.x !== drag.lastX || drag.y !== drag.lastY)
         ) {
             const current = zoomAxis() ?? axis;
-            model.run(
-                "viewport.pan",
-                {
-                    axisId: current.axisId,
-                    by:
-                        valueAt(current, drag.lastX, drag.lastY) -
-                        valueAt(current, drag.x, drag.y),
-                },
+            panAxis(
+                current,
+                panDistance(
+                    current,
+                    valueAt(current, drag.x, drag.y),
+                    valueAt(current, drag.lastX, drag.lastY),
+                ),
                 { transient: true },
             );
             drag.lastX = drag.x;
@@ -1054,11 +1093,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 y: mark.value,
                 px: mark.x,
                 py: mark.y,
-                inPlot:
-                    mark.x >= plot.x &&
-                    mark.x <= plot.x + plot.width &&
-                    mark.y >= plot.y &&
-                    mark.y <= plot.y + plot.height,
+                inPlot: inPlotRect(plot, mark.x, mark.y),
             });
             focusCache = { point, view: current, target };
             return target;
@@ -1073,7 +1108,6 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             const pixels = pointPixels(current, series, stored, point.index);
             if (pixels) {
                 const { px, py } = pixels;
-                const { plot } = current;
                 target = Object.freeze({
                     seriesId: point.seriesId,
                     index: point.index,
@@ -1081,11 +1115,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                     y: stored.y[point.index] as number,
                     px,
                     py,
-                    inPlot:
-                        px >= plot.x &&
-                        px <= plot.x + plot.width &&
-                        py >= plot.y &&
-                        py <= plot.y + plot.height,
+                    inPlot: inPlotRect(current.plot, px, py),
                 });
             }
         }
@@ -1216,15 +1246,9 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 if (!axis) return;
                 const [d0, d1] = axis.domain;
                 if (action === "pan-forward" || action === "pan-back") {
-                    const by = (d1 - d0) * KEY_PAN;
-                    model.run(
-                        "viewport.pan",
-                        {
-                            axisId: axis.axisId,
-                            by: action === "pan-forward" ? by : -by,
-                        },
-                        options,
-                    );
+                    // a tenth of the view (a log axis: of its ratio)
+                    const by = panDistance(axis, d0, d1) * KEY_PAN;
+                    panAxis(axis, action === "pan-forward" ? by : -by, options);
                     return;
                 }
                 const target = point ? focusTarget() : null;
@@ -1246,7 +1270,14 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                     : !target?.inPlot
                       ? (d0 + d1) / 2
                       : axis.scale.kind === "band"
-                        ? (bar ? target.index : value) + 0.5
+                        ? (bar ? target.index : value) +
+                          bandMiddle(
+                              model
+                                  .get("chart-state")
+                                  .axes.find(
+                                      (entry) => entry.id === axis.axisId,
+                                  ),
+                          )
                         : value;
                 model.run(
                     "viewport.zoom",
@@ -1389,13 +1420,16 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 // the gesture's one non-transient commit. A cancelled drag (the browser took
                 // the touch for its scroll) keeps what its steps applied and moves no further:
                 // a move no frame drew would be a jump
-                model.run("viewport.pan", {
-                    axisId: axis.axisId,
-                    by: cancelled
+                panAxis(
+                    axis,
+                    cancelled
                         ? 0
-                        : valueAt(axis, current.lastX, current.lastY) -
-                          valueAt(axis, current.x, current.y),
-                });
+                        : panDistance(
+                              axis,
+                              valueAt(axis, current.x, current.y),
+                              valueAt(axis, current.lastX, current.lastY),
+                          ),
+                );
                 const domain = model.get("viewport")[axis.axisId];
                 if (
                     current.followEnd !== undefined &&
