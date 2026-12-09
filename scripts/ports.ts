@@ -11,7 +11,17 @@ export const PORTS = {
     examples: 5312,
     /** examples/react: `pnpm --filter examples-react dev` on its own (site:dev gives it a free port) */
     examplesDev: 5313,
+    /** examples/vue: the production build `pnpm e2e` serves */
+    examplesVue: 5314,
+    /** examples/vue: `pnpm --filter examples-vue dev` on its own */
+    examplesVueDev: 5315,
 } as const;
+
+/** Each examples app's e2e port, by framework (examples/shared/e2e/config.ts, scripts/visual.ts). */
+export const EXAMPLES_E2E_PORTS: Readonly<Record<string, number>> = {
+    react: PORTS.examples,
+    vue: PORTS.examplesVue,
+};
 
 /**
  * `pnpm site:dev`: every framework's embed behind one port, the `devUrl` this project registers in

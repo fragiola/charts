@@ -29,6 +29,12 @@ const LOADER_TYPES: Record<
         component: "ComponentType",
         specifier: "",
     },
+    vue: {
+        module: "vue",
+        type: "Component",
+        component: "Component",
+        specifier: "/index.vue",
+    },
 };
 
 /** The text of `src/embed/loaders.generated.ts` for these examples. */
@@ -68,7 +74,7 @@ export async function generateLoaders(app: ExamplesApp): Promise<number> {
 if (import.meta.main) {
     const [framework] = process.argv.slice(2);
     if (!isFramework(framework)) {
-        console.error("usage: node scripts/generate.ts <react>");
+        console.error("usage: node scripts/generate.ts <react|vue>");
         process.exit(1);
     }
     const count = await generateLoaders(examplesApp(framework));

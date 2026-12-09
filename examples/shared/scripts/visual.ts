@@ -13,7 +13,7 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PORTS } from "../../../scripts/ports.ts";
+import { EXAMPLES_E2E_PORTS } from "../../../scripts/ports.ts";
 import { embedBase } from "../e2e/available.ts";
 import { FRAMEWORKS, isFramework } from "../src/framework.ts";
 
@@ -63,8 +63,7 @@ async function main(): Promise<number> {
     }
     const app = join(root, "examples", framework);
     const port = Number(
-        process.env.EXAMPLES_E2E_PORT ??
-            PORTS.examples + FRAMEWORKS.indexOf(framework),
+        process.env.EXAMPLES_E2E_PORT ?? EXAMPLES_E2E_PORTS[framework],
     );
     const base = embedBase(framework);
     const out = `.e2e/dist-${port}`;
