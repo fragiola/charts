@@ -1,19 +1,14 @@
 // The cartesian coordinate system over two of the core's scales (a band scale maps a category
 // index to its band's middle).
-import type { BandScale } from "../scale/create-band-scale.ts";
-import type { LinearScale } from "../scale/create-linear-scale.ts";
-import type { LogScale } from "../scale/create-log-scale.ts";
-import type { TimeScale } from "../scale/create-time-scale.ts";
+import type { AxisScale } from "../engine/engine-types.ts";
 import type { CoordinateSystem } from "./coordinate-system.ts";
 
-type AnyScale = LinearScale | TimeScale | LogScale | BandScale;
-
-const mapOf = (scale: AnyScale) =>
+const mapOf = (scale: AxisScale) =>
     scale.kind === "band"
         ? (value: number) => scale.position(value) + scale.bandwidth / 2
         : (value: number) => scale.map(value);
 
-const invertOf = (scale: AnyScale) =>
+const invertOf = (scale: AxisScale) =>
     scale.kind === "band"
         ? (pixel: number) => {
               const index = scale.indexAt(pixel);
@@ -22,7 +17,7 @@ const invertOf = (scale: AnyScale) =>
         : (pixel: number) => scale.invert(pixel);
 
 /** A cartesian system: `x` maps the first value, `y` the second. */
-export function createCartesian(x: AnyScale, y: AnyScale): CoordinateSystem {
+export function createCartesian(x: AxisScale, y: AxisScale): CoordinateSystem {
     const mapX = mapOf(x);
     const mapY = mapOf(y);
     const invertX = invertOf(x);
