@@ -147,6 +147,7 @@ the rules a schema cannot say:
 | a cartesian series (`line`, `area`, `scatter`, `bar`) names both of its axes | `/series/0/xAxisId` |
 | a series' `xAxisId` names an axis of dimension `x`, its `yAxisId` one of dimension `y` | `/series/0/yAxisId` |
 | a stacked series is on no log axis: a stack starts at zero, which a log scale has no place for | `/series/0/stack` |
+| bars stacked by their band axis' `barMode: "stacked"` are on no log value axis, for the same reason | `/axes/0/barMode` |
 | an `extent` is ascending (`start < end`) | `/axes/0/extent` |
 | a log axis' `extent` does not reach zero: all positive, or all negative | `/axes/0/extent` |
 | a viewport key names an axis; its domain is ascending and, on a log axis, does not reach zero | `/viewport/time` |
