@@ -41,6 +41,7 @@ export {
     type MarksPaintStats,
     type OverlayReason,
 } from "./canvas/create-marks-painter.ts";
+export { normalizeColor } from "./canvas/normalize-color.ts";
 export {
     type BufferLooks,
     type BufferPaintStats,
@@ -54,6 +55,7 @@ export {
     parseCanvasColor,
     type RasterRegion,
     type Rgba,
+    rasterCounts,
     rasterDensity,
     rasterMask,
     rasterSquares,
@@ -65,5 +67,14 @@ export {
     type SeriesTokens,
     TOKEN_NAMES,
 } from "./canvas/read-chart-tokens.ts";
+export {
+    type BarsContext,
+    type TraceBarsOptions,
+    traceBars,
+} from "./canvas/trace-bars.ts";
 export { type TraceContext, traceMark } from "./canvas/trace-mark.ts";
-export { type BackingStore, backingStore } from "./geometry/backing-store.ts";
+export {
+    type BackingStore,
+    backingStore,
+    type DeviceSize,
+} from "./geometry/backing-store.ts";

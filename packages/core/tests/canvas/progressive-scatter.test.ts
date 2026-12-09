@@ -127,4 +127,125 @@ describe("the canvas' progressive scatter", () => {
         // no chunk of the token-mode frame lands over the paint function's
         expect(chunked.canvas.named("putImageData").length).toBe(puts);
     });
+
+    it("keeps the picture it had, resized, when the canvas' size changes: never an empty canvas while the frame comes", () => {
+        const chunked = setup(60_000, {
+            progressive: 20_000,
+            tick: 10,
+            surfaces: true,
+        });
+        for (let i = 0; i < 200; i++) chunked.page.frame();
+        expect(chunked.painter.get("paint-stats").pending).toBe(false);
+        chunked.canvas.clear();
+        chunked.fake.resize({ width: 900, height: 400 });
+        expect(chunked.canvas.canvas.width).toBe(900);
+        // the old picture drawn over the new size, in the same turn as the resize
+        const [kept] = chunked.canvas.named("drawImage");
+        expect(kept?.args.slice(1)).toEqual([0, 0, 900, 400]);
+        const stats = chunked.painter.get("paint-stats");
+        expect(stats.pending).toBe(true);
+        // no half-made frame over it meanwhile: the next put is a step of real points or the
+        // whole exact frame
+        while (chunked.painter.get("paint-stats").pending) chunked.page.frame();
+        const direct = setup(60_000, { progressive: false });
+        direct.fake.resize({ width: 900, height: 400 });
+        expect(chunked.pixels().equals(direct.pixels())).toBe(true);
+    });
+});
+
+describe("the big-scatter path for round and translucent points (Issue #13)", () => {
+    const LOOKS: Record<string, Record<string, string>> = {
+        "round points": {
+            "--charts-point-shape": "circle",
+            "--charts-point-size": "3",
+        },
+        "translucent points": {
+            "--charts-series-a-color": "rgba(255, 0, 0, 0.3)",
+            "--charts-series-b-color": "rgba(0, 0, 255, 0.3)",
+        },
+        "a size per series": {
+            "--charts-series-a-point-size": "2",
+            "--charts-series-b-point-size": "3",
+        },
+    };
+
+    for (const [name, style] of Object.entries(LOOKS)) {
+        it(`${name}: the exact frame a chunk per frame, equal to the direct paint`, () => {
+            const direct = setup(60_000, { progressive: false, style });
+            expect(direct.painter.get("paint-stats").pending).toBe(false);
+            // counted per pixel, not stamped point by point
+            expect(
+                direct.painter.get("paint-stats").densityCells,
+            ).toBeGreaterThan(0);
+            const chunked = setup(60_000, {
+                progressive: 20_000,
+                tick: 10,
+                style,
+            });
+            expect(chunked.painter.get("paint-stats").pending).toBe(true);
+            let frames = 0;
+            while (chunked.painter.get("paint-stats").pending && frames < 50) {
+                chunked.page.frame();
+                frames++;
+            }
+            expect(frames).toBeGreaterThan(1);
+            const done = chunked.painter.get("paint-stats");
+            expect(done.rasterPoints).toBe(120_000);
+            expect(done.densityCells).toBe(
+                direct.painter.get("paint-stats").densityCells,
+            );
+            expect(chunked.pixels().equals(direct.pixels())).toBe(true);
+        });
+
+        it(`${name}: gesture steps from the points, then the exact frame`, () => {
+            const chunked = setup(60_000, {
+                progressive: 20_000,
+                stepPoints: 30_000,
+                style,
+            });
+            chunked.settle();
+            for (let step = 0; step < 5; step++) {
+                chunked.element.dispatchEvent(
+                    input("wheel", { clientX: 500, clientY: 200, deltaY: -40 }),
+                );
+                chunked.fake.frame();
+            }
+            const during = chunked.painter.get("paint-stats");
+            expect(during.sampledSteps + during.exactSteps).toBe(5);
+            expect(during.sampledSteps).toBeGreaterThan(0);
+            expect(during.fallbackSteps).toBe(0);
+            chunked.fake.advance(200);
+            chunked.settle();
+            expect(chunked.painter.get("paint-stats").previewing).toBe(false);
+            const direct = setup(60_000, { progressive: false, style });
+            direct.model.run("viewport.zoom", {
+                axisId: "x",
+                domain: chunked.model.get("viewport").x as [number, number],
+            });
+            expect(chunked.pixels().equals(direct.pixels())).toBe(true);
+        });
+    }
+
+    it("a step that draws every point in view shows the exact frame's very pixels", () => {
+        const style = LOOKS["round points"] as Record<string, string>;
+        const chunked = setup(60_000, {
+            progressive: 20_000,
+            stepPoints: 1_000_000,
+            style,
+        });
+        chunked.settle();
+        chunked.element.dispatchEvent(
+            input("wheel", { clientX: 500, clientY: 200, deltaY: -40 }),
+        );
+        chunked.fake.frame();
+        const stats = chunked.painter.get("paint-stats");
+        expect(stats.exactSteps).toBe(1);
+        expect(stats.previewing).toBe(false);
+        const direct = setup(60_000, { progressive: false, style });
+        direct.model.run("viewport.zoom", {
+            axisId: "x",
+            domain: chunked.model.get("viewport").x as [number, number],
+        });
+        expect(chunked.pixels().equals(direct.pixels())).toBe(true);
+    });
 });

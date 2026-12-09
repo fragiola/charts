@@ -37,9 +37,18 @@ export function fakeContext(options: { pixels?: boolean } = {}) {
         };
     const context = new Proxy(state, {
         get(target, key: string) {
-            if (key === "save") return () => stack.push({ ...target });
-            if (key === "restore")
-                return () => Object.assign(target, stack.pop() ?? {});
+            if (key === "save") {
+                return () => {
+                    record(key)();
+                    stack.push({ ...target });
+                };
+            }
+            if (key === "restore") {
+                return () => {
+                    record(key)();
+                    Object.assign(target, stack.pop() ?? {});
+                };
+            }
             if (key in target) return target[key];
             if (key === "createImageData" && options.pixels) {
                 return (width: number, height: number) => {
@@ -92,6 +101,7 @@ export function fakeCanvasHost(style: Record<string, string> = {}) {
     const frames = new Map<number, (time: number) => void>();
     const ratioListeners = new Set<() => void>();
     const themeListeners = new Set<() => void>();
+    const deviceListeners = new Set<(width: number, height: number) => void>();
     let reads = 0;
     const host: CanvasHost = {
         requestFrame: (callback) => {
@@ -111,6 +121,10 @@ export function fakeCanvasHost(style: Record<string, string> = {}) {
         observeTheme: (callback) => {
             themeListeners.add(callback);
             return () => themeListeners.delete(callback);
+        },
+        observeDeviceSize: (_element, callback) => {
+            deviceListeners.add(callback);
+            return () => deviceListeners.delete(callback);
         },
         readStyle: () => {
             reads++;
@@ -136,6 +150,12 @@ export function fakeCanvasHost(style: Record<string, string> = {}) {
             Object.assign(style, values);
             for (const listener of [...themeListeners]) listener();
         },
-        listeners: () => ratioListeners.size + themeListeners.size,
+        /** the browser lays the canvas out on this many device pixels */
+        setDeviceSize(width: number, height: number) {
+            for (const listener of [...deviceListeners])
+                listener(width, height);
+        },
+        listeners: () =>
+            ratioListeners.size + themeListeners.size + deviceListeners.size,
     };
 }

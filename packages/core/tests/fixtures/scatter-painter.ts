@@ -25,6 +25,8 @@ export interface ScatterPainterOptions
     readonly surfaces?: boolean;
     /** the page asks for reduced motion */
     readonly reducedMotion?: boolean;
+    /** more tokens on the canvas (a point shape, an opacity, a size per series) */
+    readonly style?: Record<string, string>;
 }
 
 /** Two clusters of `points` square points each (1 px), seeded. */
@@ -76,6 +78,7 @@ export function scatterPainter(
         "--charts-series-a-color": "#ff0000",
         "--charts-series-b-color": "#0000ff",
         "--charts-point-size": "1",
+        ...options.style,
     });
     let time = 0;
     const surfaces: ReturnType<typeof fakeCanvas>[] = [];

@@ -163,7 +163,7 @@ describe("the canvas painter", () => {
         ]);
     });
 
-    it("draws scatter points as one path, squares or circles by token, and bars as rects", () => {
+    it("draws scatter points as one path, squares or circles by token, and a bar series as one path", () => {
         const data = createChartData();
         const model = createChartModel(
             {
@@ -214,12 +214,191 @@ describe("the canvas painter", () => {
             canvas: canvas.canvas,
             host: canvasHost.host,
         });
-        // three squares (the clip rect is the first rect), two circles, two bars
-        expect(canvas.named("rect")).toHaveLength(1 + 3);
+        // three squares (the clip rect is the first rect), two circles, two bars in one path
+        expect(canvas.named("rect")).toHaveLength(1 + 3 + 2);
         expect(canvas.named("rect")[1]?.args.slice(2)).toEqual([4, 4]);
         expect(canvas.named("arc")).toHaveLength(2);
-        expect(canvas.named("fill")).toHaveLength(2);
-        expect(canvas.named("fillRect")).toHaveLength(2);
+        expect(canvas.named("fill")).toHaveLength(3);
+        expect(canvas.named("fillRect")).toHaveLength(0);
+        // the bars' edges are whole device pixels
+        for (const call of canvas.named("rect").slice(4)) {
+            for (const value of call.args as number[]) {
+                expect(Number.isInteger(value)).toBe(true);
+            }
+        }
+    });
+
+    it("draws bars from the series' buffers through the view's transform: no rectangle is made for a zoom", () => {
+        const data = createChartData();
+        const categories = Array.from({ length: 40 }, (_, i) => `c${i}`);
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "band", dimension: "x", scale: "band", categories },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [
+                    { id: "a", kind: "bar", xAxisId: "band", yAxisId: "y" },
+                    { id: "b", kind: "bar", xAxisId: "band", yAxisId: "y" },
+                ],
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        const places = new Float64Array(40).map((_, i) => i);
+        data.set("a", { x: places, y: places.map((i) => 5 + (i % 7)) });
+        data.set("b", { x: places, y: places.map((i) => 3 + (i % 5)) });
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        engine.adapter.attach(fakeElement());
+        const canvasHost = fakeCanvasHost({
+            "--charts-series-1-color": "red",
+            "--charts-series-2-color": "green",
+            "--charts-bar-opacity": "0.5",
+        });
+        canvasHost.setRatio(1.5);
+        const canvas = fakeCanvas();
+        const painter = createCanvasPainter({
+            engine,
+            model,
+            canvas: canvas.canvas,
+            host: canvasHost.host,
+        });
+        // a path and a fill per series, at the bars' opacity
+        const fills = canvas.named("fill");
+        expect(fills.map((call) => call.fillStyle)).toEqual(["red", "green"]);
+        expect(fills.map((call) => call.globalAlpha)).toEqual([0.5, 0.5]);
+        expect(canvas.named("rect")).toHaveLength(1 + 80);
+        // every edge on a device pixel at ratio 1.5, and where the engine's own rectangle is
+        const drawn = canvas.named("rect").slice(1, 41);
+        const own = engine.get("view").series[0]?.bars ?? [];
+        drawn.forEach((call, index) => {
+            const [x, y, width, height] = call.args as number[];
+            const bar = own[index];
+            if (!bar) throw new Error("no bar");
+            for (const edge of [x, (x as number) + (width as number)]) {
+                expect((edge as number) * 1.5).toBeCloseTo(
+                    Math.round((edge as number) * 1.5),
+                    9,
+                );
+            }
+            expect(Math.abs((x as number) - bar.x)).toBeLessThanOrEqual(1 / 3);
+            expect(Math.abs((y as number) - bar.y)).toBeLessThanOrEqual(1 / 3);
+            expect(
+                Math.abs((height as number) - bar.height),
+            ).toBeLessThanOrEqual(2 / 3);
+        });
+        // a zoom of the band axis: the same buffers under a new transform, and the engine made
+        // no rectangle for the painter (they are made only when read)
+        const buffers = engine.get("view").series[0]?.buffers;
+        canvas.clear();
+        model.run("viewport.zoom", { axisId: "band", domain: [10, 20] });
+        const zoomed = engine.get("view").series[0];
+        expect(zoomed?.buffers).toBe(buffers);
+        // only the bars in view are traced (and their neighbours at the plot's edge)
+        const traced = canvas.named("rect").length - 1;
+        expect(traced).toBeGreaterThanOrEqual(20);
+        expect(traced).toBeLessThanOrEqual(24);
+        expect(painter.get("paint-stats").paints).toBe(2);
+        // a paint function still gets the rectangles, when it reads them
+        const seen: number[] = [];
+        painter.run("set-paint", {
+            paint: (_context, mark) => {
+                seen.push(mark.bars.length);
+            },
+        });
+        expect(seen).toEqual([40, 40]);
+    });
+
+    it("takes the canvas' own device size for the backing store, where the host tells it", () => {
+        const { canvas, canvasHost, painter } = setup();
+        canvasHost.setRatio(1.5);
+        canvasHost.frame();
+        expect(canvas.canvas.width).toBe(1500);
+        const paints = painter.get("paint-stats").paints;
+        // the browser laid the 1000 × 400 canvas out on 1501 × 600 device pixels: painted at once
+        canvasHost.setDeviceSize(1501, 600);
+        expect(canvas.canvas.width).toBe(1501);
+        expect(canvas.canvas.height).toBe(600);
+        expect(painter.get("paint-stats").paints).toBe(paints + 1);
+        const [scaleX, , , scaleY] = (canvas
+            .named("setTransform")
+            .filter((call) => call.args[0] !== 1)
+            .at(-1)?.args ?? []) as number[];
+        expect((scaleX as number) * 1000).toBeCloseTo(1501, 9);
+        expect(scaleY).toBe(1.5);
+        // the same size again paints nothing; a size that is not this view's is left out
+        canvasHost.setDeviceSize(1501, 600);
+        expect(painter.get("paint-stats").paints).toBe(paints + 1);
+        canvasHost.setDeviceSize(700, 300);
+        expect(canvas.canvas.width).toBe(1500);
+    });
+
+    it("keeps a theme's oklch colours on the raster path: read back as RGB through the host", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "linear" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [
+                    { id: "s", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+                ],
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        data.set(
+            "s",
+            {
+                x: new Float64Array([0, 5, 10]),
+                y: new Float64Array([0, 5, 10]),
+            },
+            { sorted: false },
+        );
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.attach(fakeElement());
+        const paintWith = (parse: boolean) => {
+            const canvasHost = fakeCanvasHost({
+                "--charts-series-1-color": "oklch(0.55 0.2 250)",
+            });
+            const asked: string[] = [];
+            const canvas = fakeCanvas({ pixels: true });
+            const painter = createCanvasPainter({
+                engine,
+                model,
+                canvas: canvas.canvas,
+                host: {
+                    ...canvasHost.host,
+                    ...(parse
+                        ? {
+                              parseColor: (value: string) => {
+                                  asked.push(value);
+                                  return [0, 113, 223, 1] as const;
+                              },
+                          }
+                        : {}),
+                },
+            });
+            return { canvas, painter, asked, canvasHost };
+        };
+        const plain = paintWith(false);
+        expect(plain.painter.get("paint-stats").rasterPoints).toBe(0);
+        expect(plain.canvas.named("rect")).toHaveLength(1 + 3);
+        const parsed = paintWith(true);
+        expect(parsed.painter.get("paint-stats").rasterPoints).toBe(3);
+        expect(parsed.canvas.named("putImageData")).toHaveLength(1);
+        // once per theme, not per paint
+        model.run("viewport.zoom", { axisId: "x", domain: [2, 8] });
+        expect(parsed.asked).toEqual(["oklch(0.55 0.2 250)"]);
+        parsed.canvasHost.changeTheme({
+            "--charts-series-1-color": "CanvasText",
+        });
+        parsed.canvasHost.frame();
+        expect(parsed.asked).toEqual(["oklch(0.55 0.2 250)", "CanvasText"]);
     });
 
     it("token mode writes scatter points as pixels under the paths, circles stamped from a mask", () => {

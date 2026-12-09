@@ -7,7 +7,7 @@
 import type { CommandResult } from "../commands/command-types.ts";
 import type { ChartEngine } from "../engine/chart-engine.ts";
 import type { Hover, PlotRect } from "../engine/engine-types.ts";
-import { backingStore } from "../geometry/backing-store.ts";
+import { backingStore, type DeviceSize } from "../geometry/backing-store.ts";
 import type { ChartTypes } from "../model/chart-types.ts";
 import { type CanvasHost, canvasHostOf } from "./canvas-host.ts";
 import type { PainterCanvas } from "./create-canvas-painter.ts";
@@ -43,6 +43,9 @@ export interface CrosshairPaintState {
 /**
  * Draws the crosshair instead of the painter. The context is in CSS pixels, clipped to the plot,
  * and saved and restored around the call. The whole canvas is cleared before each call.
+ *
+ * (Token mode clips its lines to the plot and not its marker: the ring of a point on the plot's
+ * edge is whole, as `Chart.CrosshairMarker`'s is in the DOM.)
  */
 export type CrosshairPaintFunction = (
     context: CanvasRenderingContext2D,
@@ -117,6 +120,8 @@ export function createCrosshairPainter<T extends ChartTypes = ChartTypes>(
     let dirty: Box[] = [];
     /** what the last paint drew, as a key: an equal one draws nothing */
     let drawn = "";
+    /** the canvas' size in device pixels, as the browser laid it out (where it tells) */
+    let device: DeviceSize | undefined;
 
     const readTokens = (): CrosshairTokens => {
         const style = host.readStyle(canvas);
@@ -152,7 +157,7 @@ export function createCrosshairPainter<T extends ChartTypes = ChartTypes>(
         const view = engine.get("view");
         const hover = engine.get("hover");
         const pixelRatio = host.pixelRatio();
-        const store = backingStore(view.width, view.height, pixelRatio);
+        const store = backingStore(view.width, view.height, pixelRatio, device);
         const resized =
             canvas.width !== store.width || canvas.height !== store.height;
         const { plot } = view;
@@ -244,6 +249,9 @@ export function createCrosshairPainter<T extends ChartTypes = ChartTypes>(
                     }
                     context.stroke();
                 }
+                // the marker is not clipped: a point on the plot's edge keeps its whole ring
+                context.restore();
+                context.save();
                 if (marker && hover.target && look.markerSize > 0) {
                     const radius = look.markerSize / 2;
                     context.setLineDash([]);
@@ -289,6 +297,12 @@ export function createCrosshairPainter<T extends ChartTypes = ChartTypes>(
         });
     };
     const stopRatio = host.observePixelRatio(schedule);
+    const stopDevice = host.observeDeviceSize?.(canvas, (width, height) => {
+        if (device?.width === width && device.height === height) return;
+        device = { width, height };
+        // (a new backing store is painted in the observer's turn, before the frame is drawn)
+        paint();
+    });
     const stopTheme = host.observeTheme(() => {
         tokens = undefined;
         schedule();
@@ -324,6 +338,7 @@ export function createCrosshairPainter<T extends ChartTypes = ChartTypes>(
         destroy: () => {
             stopEngine();
             stopRatio();
+            stopDevice?.();
             stopTheme();
             if (frame !== undefined) host.cancelFrame(frame);
             frame = undefined;

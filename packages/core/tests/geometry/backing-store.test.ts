@@ -28,4 +28,22 @@ describe("backingStore", () => {
         });
         expect(backingStore(10, 10, 0).width).toBe(10);
     });
+
+    it("takes the canvas' own device size where the browser tells it, while it agrees with the CSS size", () => {
+        // 300.3 CSS px at 1.5 is 450.45: the browser laid it out on 451 device pixels
+        const store = backingStore(300.3, 100, 1.5, {
+            width: 451,
+            height: 150,
+        });
+        expect(store.width).toBe(451);
+        expect(store.height).toBe(150);
+        expect(store.scaleX * 300.3).toBeCloseTo(451, 10);
+        // a size measured before a resize, or in other units: left out
+        expect(
+            backingStore(300.3, 100, 1.5, { width: 301, height: 100 }).width,
+        ).toBe(450);
+        expect(
+            backingStore(600, 100, 1.5, { width: 451, height: 150 }).width,
+        ).toBe(900);
+    });
 });
