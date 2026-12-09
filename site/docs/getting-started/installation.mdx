@@ -1,0 +1,86 @@
+---
+title: Installation
+description: Install the React package, which brings the core and re-exports it, and import each canvas, WebGL or worker painter from its own entry.
+---
+
+An app installs one package: `@fragiola/charts-react`. It depends on the core `@fragiola/charts`
+(at the exact same version) and re-exports all of it: the `Chart.*` parts, the part hooks, the
+model, the data store and every core type come from the same import.
+
+## Install the package
+
+<Tabs items={["pnpm", "npm", "yarn"]}>
+    <Tab value="pnpm">
+        ```sh
+        pnpm add @fragiola/charts-react
+        ```
+    </Tab>
+    <Tab value="npm">
+        ```sh
+        npm install @fragiola/charts-react
+        ```
+    </Tab>
+    <Tab value="yarn">
+        ```sh
+        yarn add @fragiola/charts-react
+        ```
+    </Tab>
+</Tabs>
+
+`react` and `react-dom` (`^19`) are peer dependencies: your app provides them. The package has no
+other runtime dependency, and ships ES modules only, with their type declarations.
+
+## The entries
+
+```ts title="imports.ts"
+// the parts, the hooks, and the whole core
+import { Chart, createChartData, useChart } from "@fragiola/charts-react";
+import type { ChartDocument, Tick } from "@fragiola/charts-react";
+
+// the painters: each one is its own entry, so an SVG chart never downloads them
+import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import { ChartWebgl } from "@fragiola/charts-react/webgl";
+import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
+```
+
+| entry | gives |
+| --- | --- |
+| `@fragiola/charts-react` | the `Chart.*` parts, the part hooks (`useChart`, `useChartAxis`, `useChartHover`, …) and everything the core exports |
+| `@fragiola/charts-react/canvas` | `ChartCanvas`, the 2D canvas painter |
+| `@fragiola/charts-react/webgl` | `ChartWebgl`, the WebGL painter |
+| `@fragiola/charts-react/worker` | `ChartWorkerCanvas`, the canvas painter in a worker |
+
+The keyboard parts (`Chart.FocusIndicator`, `Chart.LiveRegion`, `Chart.DataTable`) are in the main
+entry: accessibility is not an option to turn on.
+
+## No stylesheet
+
+There is nothing else to import: the package ships no CSS. A part renders an element with
+`data-charts-part` and its state as `data-*` attributes, and takes your `className` and `style`.
+
+## The core alone
+
+`@fragiola/charts` runs without React or a DOM: the document and its JSON Schemas, the model and
+its commands (`createChartModel`), the data store (`createChartData`) and the engine
+(`createChartEngine`). Install it by itself for a server, a worker or a test that only needs the
+model; in a React app, import the same names from `@fragiola/charts-react`.
+
+```ts title="server.ts"
+import { createChartModel } from "@fragiola/charts";
+
+const model = createChartModel({
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "time", timeZone: "UTC" },
+        { id: "output", dimension: "y", scale: "linear" },
+    ],
+    series: [{ id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" }],
+});
+
+// a command never throws: it returns { ok: true, value } or { ok: false, error }
+const result = model.run("series.hide", { seriesId: "solar" });
+```
+
+<Cards>
+<Card title="Your first chart" href="/docs/getting-started/first-chart" description="A document, a data store, and the parts of a line chart with your labels." />
+</Cards>

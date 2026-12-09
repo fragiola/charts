@@ -1,18 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PORTS } from "../scripts/ports.ts";
+import { PORTS, SITE_DEV_PORT } from "../scripts/ports.ts";
+import { DEV_PORT } from "../site/dev-proxy.ts";
 
 const root = join(import.meta.dirname, "..");
 
 /**
- * Ports other Fragiola projects serve on (their dev servers, previews and fixtures), and 5201,
- * this library's site dev: an app here on one of them would fail, or answer another project's
- * suite, when both run on the same machine.
+ * Ports other Fragiola projects serve on (their dev servers, previews and fixtures): an app here
+ * on one of them would fail, or answer another project's suite, when both run on the same machine.
  */
 const TAKEN = [
     5174, 5180, 5181, 5182, 5183, 5184, 5185, 5190, 5191, 5192, 5197, 5198,
-    5199, 5200, 5201, 5320, 5330, 5340,
+    5199, 5200, 5320, 5330, 5340,
 ];
 
 describe("the apps' ports", () => {
@@ -21,7 +21,14 @@ describe("the apps' ports", () => {
         expect(new Set(ports).size).toBe(ports.length);
         for (const port of ports) {
             expect(TAKEN).not.toContain(port);
+            expect(port).not.toBe(SITE_DEV_PORT);
         }
+    });
+
+    it("keep 5201 for the site dev server, the one fragiola.com proxies", () => {
+        expect(SITE_DEV_PORT).toBe(5201);
+        expect(DEV_PORT).toBe(SITE_DEV_PORT);
+        expect(TAKEN).not.toContain(SITE_DEV_PORT);
     });
 
     it("come from scripts/ports.ts only: no app script or config names one", () => {

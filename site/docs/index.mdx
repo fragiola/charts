@@ -1,0 +1,60 @@
+---
+title: Charts — headless, accessible, for React
+description: Headless, accessible charts. They ship scales, geometry, zoom, hit-testing and the keyboard, in SVG, canvas or WebGL; every colour, label and word is yours.
+layout: landing
+---
+
+<Hero
+    eyebrow="@fragiola/charts · React"
+    title="Charts that bring the behaviour, and none of the looks."
+    description="Line, area, bar and scatter charts on time, linear, log and band scales. The core computes everything but pixels: ticks, downsampled series, hit-testing, zoom and pan, keyboard targets. You compose unstyled parts in SVG, or paint a million points on a canvas, and write every label yourself."
+    actions={[
+        { label: "Browse the {examples} examples", href: "/examples", variant: "primary", icon: "arrow" },
+        { label: "Set up your agent", href: "/ai", variant: "secondary" },
+        { label: "Read the docs", href: "/docs/getting-started/introduction", variant: "ghost" },
+    ]}
+/>
+
+<Example
+    id="basic-line"
+    variant="showcase"
+    theme="light"
+    label="One chart, five themes: only the CSS changes:"
+/>
+
+<Features columns={4}>
+<Feature title="A chart as data">
+A versioned JSON document of axes and series, with your values beside it in typed arrays. Zoom,
+selection and hidden series are state changed by commands, each with a JSON Schema: run them from
+a click, a key, a server or an assistant.
+</Feature>
+<Feature title="One view, any renderer">
+The same view draws as SVG parts, on a canvas, in WebGL or in a worker. You pick the renderer per
+chart; the axes, the tooltip and the keyboard stay the same DOM over the marks.
+</Feature>
+<Feature title="Keyboard and screen reader">
+One tab stop, arrow keys between points and series, a focus indicator, announcements as typed
+records your formatter turns into sentences, and a data table of every point.
+</Feature>
+<Feature title="Made for a lot of points">
+Series live in typed arrays and are downsampled to the pixels there are. Zooming and panning move
+a transform: no layout runs and no value is read while the gesture lasts.
+</Feature>
+</Features>
+
+<Section title="What it never ships">
+<Pills strike items={["CSS", "Colours", "Icons", "Text", "Number formats", "A tooltip's look", "A legend's look"]} />
+
+The state is exposed as `data-*` attributes and ARIA, so any styling solution works: Tailwind,
+plain CSS, CSS modules, CSS-in-JS. A canvas takes its look from CSS custom properties on its own
+element. Tick labels, tooltip sentences and every announcement are your words; the examples use
+Fragiola UI and its palettes.
+</Section>
+
+<Section title="Start here">
+<Cards>
+<Card title="Introduction" href="/docs/getting-started/introduction" description="What the package gives you, and what stays yours." />
+<Card title="Installation" href="/docs/getting-started/installation" description="One package for React 19, and an entry for each opt-in painter." />
+<Card title="Your first chart" href="/docs/getting-started/first-chart" description="A document, a data store, and the parts of a line chart with your labels." />
+</Cards>
+</Section>

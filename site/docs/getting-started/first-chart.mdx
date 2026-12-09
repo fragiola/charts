@@ -1,0 +1,289 @@
+---
+title: Your first chart
+description: Build a line chart step by step. A document and a data store, the root and the plot, a line per series, then axes, a tooltip and a legend with your labels.
+---
+
+A chart is a **document** that says which axes and series there are, a **data store** that holds
+their values, and the **parts** you compose inside `Chart.Root`. The package draws nothing you did
+not write: each part is an unstyled element, and every label is yours.
+
+<Example id="basic-line" />
+
+## The document
+
+The document is plain JSON, with `version: 1`. An axis has an id, a dimension and a scale
+(`"time"`, `"linear"`, `"log"` or `"band"`); a series has an id, a kind (`"line"`, `"area"`,
+`"bar"` or `"scatter"`) and the ids of its two axes.
+
+```ts title="chart.ts"
+import type { ChartDocument } from "@fragiola/charts-react";
+
+export const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "time", timeZone: "UTC" },
+        { id: "output", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" },
+        { id: "wind", kind: "line", xAxisId: "day", yAxisId: "output" },
+    ],
+};
+```
+
+`nice` widens the axis to round tick values. A time axis reads its `x` values as milliseconds
+since the epoch, in the `timeZone` you name.
+
+## The data
+
+Values are not part of the document. They go in a data store, as two `Float64Array`s of the same
+length per series, keyed by the series id. A `NaN` in `y` is a gap.
+
+```ts title="data.ts"
+import { createChartData } from "@fragiola/charts-react";
+
+const DAY = 86_400_000;
+const start = Date.UTC(2025, 0, 1);
+
+export const data = createChartData();
+
+data.set("solar", {
+    x: Float64Array.from({ length: 365 }, (_, day) => start + day * DAY),
+    y: Float64Array.from({ length: 365 }, (_, day) => 40 + 20 * Math.sin(day / 58)),
+});
+data.set("wind", {
+    x: Float64Array.from({ length: 365 }, (_, day) => start + day * DAY),
+    y: Float64Array.from({ length: 365 }, (_, day) => 35 + 15 * Math.cos(day / 40)),
+});
+```
+
+`set` never throws: it returns `{ ok: true, value }`, or `{ ok: false, error }` when the arrays
+are not valid (different lengths, or an `x` that is not ascending: pass `{ sorted: false }` as a
+third argument for a scatter). Calling `set` again for a series replaces its values, and the chart
+redraws.
+
+## The root and the plot
+
+`Chart.Root` is a `div` that creates the model and the engine and gives them to its parts. It is
+the positioning context, and **you give it a size**: a chart has no height of its own.
+`Chart.Plot` is the `svg` over it, which takes the pointer and the keyboard.
+
+```tsx title="output-chart.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { document } from "./chart";
+import { data } from "./data";
+
+// the room your axis labels take around the plot area, in pixels
+const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+
+export function OutputChart() {
+    return (
+        <Chart.Root
+            document={document}
+            data={data}
+            insets={insets}
+            className="chart"
+        >
+            <Chart.Plot
+                aria-label="Daily output of the solar and wind farms in 2025"
+                aria-roledescription="line chart"
+            >
+                {/* the parts of the next sections go here */}
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+```css title="chart.css"
+.chart {
+    height: 320px;
+}
+```
+
+`document` and `data` are read when the root mounts. Keep them outside the component, or in state,
+so that a render does not create new ones; to show another document, remount the root with a
+`key`.
+
+The plot is the chart's one tab stop, with `role="group"`. Its accessible name is yours: give it
+an `aria-label`, and an `aria-roledescription` in your language.
+
+## A line per series
+
+`Chart.Series` calls its child once per visible series, inside a `g` that carries
+`data-series-id`. `Chart.Line` renders that series' `path`, with no fill and no stroke of its own.
+
+```tsx title="output-chart.tsx"
+const drawLine = () => <Chart.Line className="line" />;
+
+<Chart.Series itemClassName={(state) => `series-${state.seriesId}`}>
+    {drawLine}
+</Chart.Series>
+```
+
+```css title="chart.css"
+.line {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+}
+.series-solar {
+    color: darkorange;
+}
+.series-wind {
+    color: royalblue;
+}
+```
+
+Define the functions you pass as children outside the component, as `drawLine` is: a stable
+function lets a part skip the series and ticks that did not change.
+
+With this much, the chart already zooms on the wheel, pans on a drag and resets on a double click.
+
+## Axes and gridlines
+
+`Chart.Axis` calls its child once per tick; `Chart.AxisTick` moves a `g` to the tick, on the
+axis' edge of the plot, and you draw the mark and the text from `0, 0`. The tick gives a number:
+the label is yours, formatted with `Intl`.
+
+```tsx title="output-chart.tsx"
+import { Chart, type ChartAxisState, type Tick } from "@fragiola/charts-react";
+
+const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+const dayOfMonth = new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+});
+const number = new Intl.NumberFormat("en");
+
+// a time axis says which interval its ticks are on: pick the format from it
+const dayTick = (tick: Tick, axis: ChartAxisState) => (
+    <Chart.AxisTick tick={tick}>
+        <text y={20} textAnchor="middle" className="tick">
+            {(axis.interval?.unit === "month" ? month : dayOfMonth).format(
+                tick.value,
+            )}
+        </text>
+    </Chart.AxisTick>
+);
+
+const outputTick = (tick: Tick) => (
+    <Chart.AxisTick tick={tick}>
+        <text x={-8} dy="0.32em" textAnchor="end" className="tick">
+            {number.format(tick.value)}
+        </text>
+    </Chart.AxisTick>
+);
+
+<Chart.Gridlines axisId="output" lineClassName="gridline" />
+<Chart.Axis axisId="day">{dayTick}</Chart.Axis>
+<Chart.Axis axisId="output">{outputTick}</Chart.Axis>
+```
+
+An x axis is drawn on the bottom edge and a y axis on the start edge, unless you give `edge`. The
+parts stack in document order: put the gridlines before the series, and the axes after.
+
+## A crosshair and a tooltip
+
+`Chart.Crosshair` is rendered while the pointer is over the plot, with a line through the point
+under the pointer and a marker on it. `Chart.Tooltip` is a `div` placed on that point, and its content is a
+function of the point: your words, your formats.
+
+```tsx title="output-chart.tsx"
+import type { HoverTarget } from "@fragiola/charts-react";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+
+const tooltipContent = (target: HoverTarget) => (
+    <>
+        <strong>{names[target.seriesId]}</strong>
+        <span>{date.format(target.x)}</span>
+        <span>{number.format(target.y)} MWh</span>
+    </>
+);
+
+// inside Chart.Plot, after the axes
+<Chart.Crosshair>
+    <Chart.CrosshairLine className="crosshair" />
+    <Chart.CrosshairMarker className="marker" />
+</Chart.Crosshair>
+
+// inside Chart.Root, after Chart.Plot
+<Chart.Tooltip className="tooltip">{tooltipContent}</Chart.Tooltip>
+```
+
+The tooltip's top-left corner sits on the point; offset it with your own CSS (`translate`), and use
+its `data-side` attribute (`left` or `right`) to keep it inside the plot.
+
+## A legend
+
+`Chart.Legend` calls its child once per series of the document. `Chart.LegendItem` is a toggle
+`button`: a click hides or shows the series, and it carries `aria-pressed` and, while the series
+is hidden, `data-hidden`.
+
+```tsx title="output-chart.tsx"
+import type { SeriesDescriptor } from "@fragiola/charts-react";
+
+const legendItem = (series: SeriesDescriptor) => (
+    <Chart.LegendItem seriesId={series.id} className="legend-item">
+        {names[series.id]}
+    </Chart.LegendItem>
+);
+
+// inside Chart.Root, after Chart.Plot
+<Chart.Legend role="group" aria-label="Series" className="legend">
+    {legendItem}
+</Chart.Legend>
+```
+
+## The keyboard
+
+The keys work as soon as there is a plot: Tab reaches it, the arrow keys walk the points, Up and
+Down change series, `+` and `-` zoom, Enter selects. Show where the focus is with
+`Chart.FocusIndicator`, inside the plot:
+
+```tsx title="output-chart.tsx"
+<Chart.FocusIndicator r={6} className="focus" />
+```
+
+`Chart.LiveRegion` says each move to a screen reader in a sentence your formatter writes, and
+`Chart.DataTable` gives the same data as a table. The keyboard and screen reader example composes
+all three:
+
+<Example id="accessible-line" />
+
+## The whole chart
+
+The parts above, in the order they stack:
+
+```tsx title="output-chart.tsx"
+<Chart.Root document={document} data={data} insets={insets} className="chart">
+    <Chart.Plot
+        aria-label="Daily output of the solar and wind farms in 2025"
+        aria-roledescription="line chart"
+    >
+        <Chart.Gridlines axisId="output" lineClassName="gridline" />
+        <Chart.Series itemClassName={(state) => `series-${state.seriesId}`}>
+            {drawLine}
+        </Chart.Series>
+        <Chart.Axis axisId="day">{dayTick}</Chart.Axis>
+        <Chart.Axis axisId="output">{outputTick}</Chart.Axis>
+        <Chart.Crosshair>
+            <Chart.CrosshairLine className="crosshair" />
+            <Chart.CrosshairMarker className="marker" />
+        </Chart.Crosshair>
+        <Chart.FocusIndicator r={6} className="focus" />
+    </Chart.Plot>
+    <Chart.Tooltip className="tooltip">{tooltipContent}</Chart.Tooltip>
+    <Chart.Legend role="group" aria-label="Series" className="legend">
+        {legendItem}
+    </Chart.Legend>
+</Chart.Root>
+```
+
+<Cards>
+<Card title="Stacked and grouped bars" href="/examples/stacked-bars" description="Three series on a band axis, with hover and selection styled from the bars' state." />
+<Card title="Scatter on a canvas" href="/examples/scatter-canvas" description="Twenty thousand points painted on a canvas, under an SVG layer for the axes and the keyboard." />
+</Cards>
