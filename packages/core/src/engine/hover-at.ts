@@ -1,6 +1,6 @@
 // Hit-testing the view at a pixel: the hover target, whatever renders the marks. Lines and areas
 // answer by x (binary search in the series' data at the pointer's value, then the series whose
-// point is nearest the pointer vertically); scatter by a grid over its data values, built once per
+// point is nearest the pointer vertically, a stacked one at its layer's end); scatter by a grid over its data values, built once per
 // stored series and queried through the scales, so a zoom never rebuilds it; bars by containment.
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
 import {
@@ -100,10 +100,10 @@ export function hoverAt(
                         target: {
                             seriesId: series.seriesId,
                             index: rect.index,
-                            x: rect.index,
-                            y: rect.value,
-                            px: rect.x + rect.width / 2,
-                            py: rect.y,
+                            x: stored.x[rect.index] ?? rect.index,
+                            y: stored.y[rect.index] ?? rect.value,
+                            px: rect.anchorX,
+                            py: rect.anchorY,
                         },
                     };
                 }
@@ -140,7 +140,8 @@ export function hoverAt(
         const valueX = stored.x[index] as number;
         const valueY = stored.y[index] as number;
         const px = xAxis.scale.map(valueX);
-        const py = yAxis.scale.map(valueY);
+        // a stacked series is where its layer ends, not where its own value would be
+        const py = yAxis.scale.map(series.stack?.y1[index] ?? valueY);
         const distance = Math.abs(py - y);
         if (distance < bestDistance) {
             bestDistance = distance;

@@ -47,6 +47,7 @@ import type {
     ViewStats,
 } from "./engine-types.ts";
 import { hoverAt, pendingIndexes } from "./hover-at.ts";
+import { pointPixels } from "./point-pixels.ts";
 import { runWhenIdle } from "./run-when-idle.ts";
 import { clearTouchAction, writeTouchAction } from "./structural-style.ts";
 import { createViewComputer, type ViewLayout } from "./view.ts";
@@ -139,7 +140,11 @@ export interface ChartEngineOptions {
     readonly data: ChartData;
     /** frames, timers, clock and size; default: the attached element's window */
     readonly host?: ChartHost;
-    /** the axis wheel, drag and brush act on; default: the first x axis that is not a band */
+    /**
+     * the axis wheel, drag and brush act on; default: the first x axis that is not a band, else
+     * the first x axis (a band axis zooms and pans over its bands). A y axis follows the
+     * pointer's y
+     */
     readonly zoomAxisId?: string;
     /**
      * The family's layout (polar, hierarchy, ...): it places the marks and answers hover, keys
@@ -158,8 +163,9 @@ interface Drag {
     /** a press the layout took */
     readonly press?: LayoutPress;
     y: number;
-    /** the x the last pan step was computed from */
+    /** the pointer the last pan step was computed from */
     lastX: number;
+    lastY: number;
     x: number;
     moved: boolean;
 }
@@ -304,8 +310,10 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
     const zoomAxis = (): AxisView | undefined => {
         const current = view();
         if (options.zoomAxisId) return current.axisBy[options.zoomAxisId];
-        return current.axes.find(
-            (axis) => axis.dimension === "x" && axis.scale.kind !== "band",
+        return (
+            current.axes.find(
+                (axis) => axis.dimension === "x" && axis.scale.kind !== "band",
+            ) ?? current.axes.find((axis) => axis.dimension === "x")
         );
     };
 
@@ -325,8 +333,9 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         emit("hover");
     };
 
-    const valueAt = (axis: AxisView, x: number) =>
-        axis.scale.kind === "band" ? Number.NaN : axis.scale.invert(x);
+    /** an axis' value under the pointer (a band axis: the band place), along its dimension */
+    const valueAt = (axis: AxisView, x: number, y: number) =>
+        axis.scale.invert(axis.dimension === "y" ? y : x);
 
     /** Applies the input gathered since the last frame. */
     const flush = () => {
@@ -351,7 +360,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 {
                     axisId: axis.axisId,
                     factor: Math.exp(wheelDelta * WHEEL_SPEED),
-                    around: valueAt(axis, wheelX),
+                    around: valueAt(axis, wheelX, wheelY),
                 },
                 { transient: true },
             );
@@ -359,24 +368,31 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         }
         if (axis && drag?.moved) {
             const current = zoomAxis() ?? axis;
-            if (drag.mode === "pan" && drag.x !== drag.lastX) {
+            if (
+                drag.mode === "pan" &&
+                (drag.x !== drag.lastX || drag.y !== drag.lastY)
+            ) {
                 model.run(
                     "viewport.pan",
                     {
                         axisId: current.axisId,
                         by:
-                            valueAt(current, drag.lastX) -
-                            valueAt(current, drag.x),
+                            valueAt(current, drag.lastX, drag.lastY) -
+                            valueAt(current, drag.x, drag.y),
                     },
                     { transient: true },
                 );
                 drag.lastX = drag.x;
+                drag.lastY = drag.y;
             } else if (drag.mode === "brush") {
                 model.run(
                     "brush.set",
                     {
                         axisId: current.axisId,
-                        range: [drag.startValue, valueAt(current, drag.x)],
+                        range: [
+                            drag.startValue,
+                            valueAt(current, drag.x, drag.y),
+                        ],
                     },
                     { transient: true },
                 );
@@ -557,25 +573,15 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             : undefined;
         const stored = point ? data.get(point.seriesId) : undefined;
         if (point && series && stored) {
-            const xScale = current.axisBy[series.xAxisId]?.scale;
-            const yScale = current.axisBy[series.yAxisId]?.scale;
-            if (xScale && yScale) {
-                const x = stored.x[point.index] as number;
-                const y = stored.y[point.index] as number;
-                const px =
-                    xScale.kind === "band"
-                        ? xScale.position(point.index) + xScale.bandwidth / 2
-                        : xScale.map(x);
-                const py =
-                    yScale.kind === "band"
-                        ? yScale.position(point.index) + yScale.bandwidth / 2
-                        : yScale.map(y);
+            const pixels = pointPixels(current, series, stored, point.index);
+            if (pixels) {
+                const { px, py } = pixels;
                 const { plot } = current;
                 target = Object.freeze({
                     seriesId: point.seriesId,
                     index: point.index,
-                    x,
-                    y,
+                    x: stored.x[point.index] as number,
+                    y: stored.y[point.index] as number,
                     px,
                     py,
                     inPlot:
@@ -597,7 +603,11 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         if (!series || !stored) return;
         const domain = model.get("viewport")[series.xAxisId];
         if (!domain) return;
-        const x = stored.x[point.index] as number;
+        // a band axis counts in band places: the point's band's middle
+        const x =
+            model.get("axis-by", { id: series.xAxisId })?.scale === "band"
+                ? point.index + 0.5
+                : (stored.x[point.index] as number);
         const span = domain[1] - domain[0];
         const margin = span * KEY_PAN;
         let by = 0;
@@ -641,7 +651,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             case "pan-forward":
             case "pan-back": {
                 const axis = zoomAxis();
-                if (!axis || axis.scale.kind === "band") return;
+                if (!axis) return;
                 const [d0, d1] = axis.domain;
                 if (action === "pan-forward" || action === "pan-back") {
                     const by = (d1 - d0) * KEY_PAN;
@@ -656,7 +666,14 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     return;
                 }
                 const target = point ? focusTarget() : null;
-                const around = target?.inPlot ? target.x : (d0 + d1) / 2;
+                // around the focused point when it is in the plot (a band axis: its band's middle)
+                const around = !target?.inPlot
+                    ? (d0 + d1) / 2
+                    : axis.scale.kind === "band"
+                      ? target.index + 0.5
+                      : axis.dimension === "y"
+                        ? target.y
+                        : target.x;
                 model.run(
                     "viewport.zoom",
                     {
@@ -777,10 +794,11 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 y: at.y,
                 startX: at.x,
                 startY: at.y,
-                startValue: axis ? valueAt(axis, at.x) : Number.NaN,
+                startValue: axis ? valueAt(axis, at.x, at.y) : Number.NaN,
                 // a Shift press that does not move adds, as Ctrl and Cmd do
                 additive: event.ctrlKey || event.metaKey || event.shiftKey,
                 lastX: at.x,
+                lastY: at.y,
                 x: at.x,
                 moved: false,
             };
@@ -852,13 +870,16 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     model.run("viewport.pan", {
                         axisId: axis.axisId,
                         by:
-                            valueAt(axis, current.lastX) -
-                            valueAt(axis, current.x),
+                            valueAt(axis, current.lastX, current.lastY) -
+                            valueAt(axis, current.x, current.y),
                     });
                 } else {
                     model.run("brush.set", {
                         axisId: axis.axisId,
-                        range: [current.startValue, valueAt(axis, current.x)],
+                        range: [
+                            current.startValue,
+                            valueAt(axis, current.x, current.y),
+                        ],
                     });
                 }
             } else if (!current.moved && hitReady()) {

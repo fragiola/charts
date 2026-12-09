@@ -24,9 +24,25 @@ const resultSchema = {
 } as const;
 
 /**
- * Applies a requested domain to an axis under its rules: a zoomable axis (not a band), at least
- * its minimum span, kept inside its extent (shifted in when it overlaps an end; the whole extent
- * means "not zoomed").
+ * An axis' whole domain: a band axis' is its bands (`[0, count]`, in band places), another's its
+ * extent or its data's.
+ */
+function wholeDomain(
+    state: ChartState,
+    axisId: string,
+    context: ReduceContext,
+): Range | undefined {
+    const axis = state.axes.find((entry) => entry.id === axisId);
+    if (axis?.scale === "band") {
+        return [0, Math.max(1, axis.categories?.length ?? 0)];
+    }
+    return context.extentOf(axisId, state);
+}
+
+/**
+ * Applies a requested domain to an axis under its rules: at least its minimum span (a band
+ * axis: one band), kept inside its extent (shifted in when it overlaps an end; the whole extent
+ * means "not zoomed"), and never reaching zero on a log axis.
  */
 function applyDomain(
     state: ChartState,
@@ -38,13 +54,6 @@ function applyDomain(
     if (!axis) {
         return fail("not_found", `No axis "${axisId}"`, "/axisId");
     }
-    if (axis.scale === "band") {
-        return fail(
-            "refused",
-            `Axis "${axisId}" is a band axis: it does not zoom`,
-            "/axisId",
-        );
-    }
     let [start, end] = requested;
     if (!(start < end)) {
         return fail(
@@ -53,11 +62,15 @@ function applyDomain(
             "/domain",
         );
     }
-    const extent = context.extentOf(axisId, state);
+    const extent = wholeDomain(state, axisId, context);
     const extentSpan = extent ? extent[1] - extent[0] : undefined;
     const minSpan =
         axis.minSpan ??
-        (extentSpan !== undefined ? extentSpan * DEFAULT_MIN_SPAN_SHARE : 0);
+        (axis.scale === "band"
+            ? 1
+            : extentSpan !== undefined
+              ? extentSpan * DEFAULT_MIN_SPAN_SHARE
+              : 0);
     if (end - start < minSpan) {
         return fail(
             "refused",
@@ -81,6 +94,13 @@ function applyDomain(
             domain = [start, end];
         }
     }
+    if (domain && axis.scale === "log" && domain[0] <= 0 && domain[1] >= 0) {
+        return fail(
+            "refused",
+            "A log axis' domain cannot reach zero",
+            "/domain",
+        );
+    }
     const current = state.viewport[axisId];
     const viewport = { ...state.viewport };
     if (domain) {
@@ -101,7 +121,7 @@ function applyDomain(
 export const viewportZoom = defineCommand({
     name: "viewport.zoom",
     description:
-        "Zoom an axis: to a domain ([start, end] in the axis' units, epoch ms on a time axis), or by a factor around a value (factor < 1 zooms in, > 1 out). The domain stays inside the axis' extent and above its minimum span; zooming out to the whole extent resets the axis.",
+        "Zoom an axis: to a domain ([start, end] in the axis' units: epoch ms on a time axis, band places on a band axis, where band i is i to i + 1), or by a factor around a value (factor < 1 zooms in, > 1 out; by ratios on a log axis). The domain stays inside the axis' extent and above its minimum span (one band on a band axis); zooming out to the whole extent resets the axis.",
     payloadSchema: {
         oneOf: [
             {
@@ -132,7 +152,7 @@ export const viewportZoom = defineCommand({
         }
         const current =
             state.viewport[payload.axisId] ??
-            context.extentOf(payload.axisId, state);
+            wholeDomain(state, payload.axisId, context);
         if (!current) {
             return fail(
                 "refused",
@@ -141,13 +161,24 @@ export const viewportZoom = defineCommand({
             );
         }
         const { factor, around } = payload;
+        const log =
+            state.axes.find((axis) => axis.id === payload.axisId)?.scale ===
+                "log" &&
+            around > 0 &&
+            current[0] > 0;
         return applyDomain(
             state,
             payload.axisId,
-            [
-                around + (current[0] - around) * factor,
-                around + (current[1] - around) * factor,
-            ],
+            // a log axis zooms by ratios: the value under the pointer keeps its place
+            log
+                ? [
+                      around * (current[0] / around) ** factor,
+                      around * (current[1] / around) ** factor,
+                  ]
+                : [
+                      around + (current[0] - around) * factor,
+                      around + (current[1] - around) * factor,
+                  ],
             context,
         );
     },

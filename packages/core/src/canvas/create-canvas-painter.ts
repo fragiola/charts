@@ -18,6 +18,8 @@
 // frame blended in when the gesture rests. A view with scatter points never previews a picture
 // scaled up: a point would grow past its size (Epic F).
 import type { CommandResult } from "../commands/command-types.ts";
+import { type AreaBase, traceArea } from "../curve/trace-area.ts";
+import { type TraceOptions, traceLine } from "../curve/trace-line.ts";
 import type { ChartData } from "../data/create-chart-data.ts";
 import type { DensityGrid } from "../density/density-grid.ts";
 import type { ChartEngine } from "../engine/chart-engine.ts";
@@ -73,8 +75,13 @@ export interface PaintMark {
     readonly length: number;
     /** a bar series' rectangles */
     readonly bars: readonly BarRect[];
-    /** the y of the value axis' zero (clamped to its domain): an area's base */
+    /** the y of the value axis' zero (clamped to its domain): an area's base when it is flat */
     readonly baseline: number;
+    /**
+     * an area's lower edge: `baseline`, or a stacked area's own points (the top of the layer
+     * below); what `traceArea` closes the area on
+     */
+    readonly base: AreaBase;
     /** the series as the engine computed it */
     readonly series: SeriesView;
 }
@@ -222,58 +229,6 @@ export interface CanvasPainter {
     destroy(): void;
 }
 
-/** Traces a series' points as one path, a gap (`NaN`) ending a segment. */
-function traceLine(
-    context: CanvasRenderingContext2D,
-    points: Float32Array,
-    length: number,
-): void {
-    let drawing = false;
-    for (let i = 0; i < length; i++) {
-        const x = points[i * 2] as number;
-        const y = points[i * 2 + 1] as number;
-        if (Number.isNaN(y) || Number.isNaN(x)) {
-            drawing = false;
-            continue;
-        }
-        if (drawing) context.lineTo(x, y);
-        else context.moveTo(x, y);
-        drawing = true;
-    }
-}
-
-/** Fills an area under each run of points, down to the baseline. */
-function traceArea(
-    context: CanvasRenderingContext2D,
-    points: Float32Array,
-    length: number,
-    baseline: number,
-): void {
-    let first = -1;
-    const close = (last: number) => {
-        if (first < 0) return;
-        context.lineTo(points[last * 2] as number, baseline);
-        context.lineTo(points[first * 2] as number, baseline);
-        context.closePath();
-        first = -1;
-    };
-    for (let i = 0; i < length; i++) {
-        const x = points[i * 2] as number;
-        const y = points[i * 2 + 1] as number;
-        if (Number.isNaN(y) || Number.isNaN(x)) {
-            close(i - 1);
-            continue;
-        }
-        if (first < 0) {
-            first = i;
-            context.moveTo(x, y);
-        } else {
-            context.lineTo(x, y);
-        }
-    }
-    close(length - 1);
-}
-
 /**
  * The highest point (least y) a segment stroked `r` wide with round ends and joins reaches over
  * the columns `[a, b]`: `+Infinity` when it does not reach them. The stroke is the segment's
@@ -394,6 +349,14 @@ function traceEnvelope(
     for (const k of tops.keys()) emit(k);
 }
 
+/** How a mark's line is traced: its curve (straight when downsampled) and its gaps. */
+function traceOf(mark: PaintMark): TraceOptions {
+    return {
+        curve: mark.series.downsampled ? "linear" : mark.series.curve,
+        connectGaps: mark.series.connectGaps,
+    };
+}
+
 /** Strokes a line, or fills its envelope when it is downsampled (`traceEnvelope`). */
 function drawLine(
     context: CanvasRenderingContext2D,
@@ -402,7 +365,8 @@ function drawLine(
     pixelRatio: number,
 ): void {
     context.beginPath();
-    if (mark.series.downsampled) {
+    // (a line that runs over its gaps is stroked: the envelope breaks at them)
+    if (mark.series.downsampled && !mark.series.connectGaps) {
         traceEnvelope(
             context,
             mark.points,
@@ -413,7 +377,7 @@ function drawLine(
         context.fill();
         return;
     }
-    traceLine(context, mark.points, mark.length);
+    traceLine(context, mark.points, mark.length, traceOf(mark));
     context.stroke();
 }
 
@@ -440,7 +404,13 @@ export function paintMark(
             const alpha = context.globalAlpha;
             context.globalAlpha = alpha * tokens.areaOpacity;
             context.beginPath();
-            traceArea(context, mark.points, mark.length, mark.baseline);
+            traceArea(
+                context,
+                mark.points,
+                mark.length,
+                mark.base,
+                traceOf(mark),
+            );
             context.fill();
             context.globalAlpha = alpha;
             drawLine(context, mark, tokens.lineWidth, state.pixelRatio);
@@ -1469,6 +1439,7 @@ export function createCanvasPainter(
             const seriesTokens = current.series[series.seriesId];
             if (!seriesTokens || rastered.series.has(series.seriesId)) continue;
             context.save();
+            const baseline = baselineOf(view, series);
             paint(
                 context,
                 {
@@ -1477,7 +1448,11 @@ export function createCanvasPainter(
                     points: series.points,
                     length: series.length,
                     bars: series.bars,
-                    baseline: baselineOf(view, series),
+                    baseline,
+                    base:
+                        series.baseLength > 0
+                            ? { points: series.base, length: series.baseLength }
+                            : baseline,
                     series,
                 },
                 {

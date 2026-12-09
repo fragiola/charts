@@ -97,8 +97,10 @@ export type {
     Tick,
     ViewStats,
 } from "./engine/engine-types.ts";
+export { pointPixels } from "./engine/point-pixels.ts";
 export { areaPath } from "./geometry/area-path.ts";
 export {
+    type BandLayout,
     type BarRect,
     type BarRectsOptions,
     type BarSeries,

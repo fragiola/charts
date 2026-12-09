@@ -84,6 +84,8 @@ describe("barRects", () => {
                 y: 200,
                 width: 50,
                 height: 100,
+                anchorX: 25,
+                anchorY: 200,
             },
             {
                 seriesId: "s2",
@@ -93,6 +95,8 @@ describe("barRects", () => {
                 y: 250,
                 width: 50,
                 height: 50,
+                anchorX: 75,
+                anchorY: 250,
             },
             {
                 seriesId: "s1",
@@ -102,6 +106,8 @@ describe("barRects", () => {
                 y: 100,
                 width: 50,
                 height: 200,
+                anchorX: 125,
+                anchorY: 100,
             },
             {
                 seriesId: "s2",
@@ -111,6 +117,8 @@ describe("barRects", () => {
                 y: 300,
                 width: 50,
                 height: 100,
+                anchorX: 175,
+                anchorY: 400,
             },
         ]);
     });

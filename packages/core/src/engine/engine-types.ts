@@ -1,14 +1,17 @@
 import type { ViewTransform } from "../coord/view-transform.ts";
+import type { Curve } from "../curve/curve.ts";
 import type { BarRect } from "../geometry/bar-rects.ts";
 import type { Direction } from "../geometry/inline-range.ts";
 import type { BufferView } from "../marks/create-buffer-view.ts";
 import type { MarkBuffers } from "../marks/mark-buffers.ts";
+import type { BarOrientation } from "../model/bar-orientation.ts";
 import type { SeriesKind } from "../model/chart-types.ts";
 import type { BandScale } from "../scale/create-band-scale.ts";
 import type { LinearScale } from "../scale/create-linear-scale.ts";
 import type { LogScale } from "../scale/create-log-scale.ts";
 import type { TimeScale } from "../scale/create-time-scale.ts";
 import type { Range } from "../scale/range.ts";
+import type { StackedColumn } from "../stack/stack-series.ts";
 import type { TimeInterval } from "../tick/time-ticks.ts";
 
 /** Space kept around the plot for the axes, in pixels; sides are logical. */
@@ -40,7 +43,7 @@ export interface AxisView {
     readonly axisId: string;
     readonly dimension: "x" | "y";
     readonly scale: AxisScale;
-    /** the shown domain (a band axis: `[0, categories]`) */
+    /** the shown domain (a band axis: the band places shown, `[0, categories]` when not zoomed) */
     readonly domain: Range;
     readonly zoomed: boolean;
     readonly ticks: readonly Tick[];
@@ -61,19 +64,37 @@ export interface SeriesView {
     readonly start: number;
     /** whether points were dropped: when not, drawn point `i` is data point `start + i` */
     readonly downsampled: boolean;
-    /** SVG path data: the line, or the area down to zero; empty for scatter and bars */
+    /**
+     * SVG path data: the line, or the area down to zero (a stacked area: down to the layer
+     * below), along the series' curve; empty for scatter and bars
+     */
     readonly path: string;
     /** SVG path data of the line through the points (an area's top edge); empty for scatter and bars */
     readonly line: string;
-    /** a bar series' rectangles */
+    /**
+     * a stacked area's lower edge in pixels, interleaved as `points` (its own points when the
+     * series is downsampled, with the same runs between gaps); empty when the area's base is flat
+     */
+    readonly base: Float32Array;
+    readonly baseLength: number;
+    /** how the line joins its points (a downsampled line is drawn straight whatever it is) */
+    readonly curve: Curve;
+    /** the line runs over its missing points */
+    readonly connectGaps: boolean;
+    /** the series' layer in its stack, per data index, in its value axis' units; absent: not stacked */
+    readonly stack?: StackedColumn;
+    /** a bar series' rectangles, in pixels */
     readonly bars: readonly BarRect[];
+    /** which way a bar series' bars grow (`"vertical"` for the other kinds) */
+    readonly orientation: BarOrientation;
     /**
      * the series' marks on the render pipeline (Epic G): a scatter's points and a line's or an
-     * area's vertices in data space (the data store's own arrays), a bar series' rectangles in
-     * pixels; what the painters draw through `transform`
+     * area's vertices in data space (the data store's own arrays, or a stacked series' layer), a
+     * bar series' rectangles in the space of its axes (band places and values); what the
+     * painters draw through `transform`
      */
     readonly buffers: MarkBuffers;
-    /** the buffers' space to pixels: the series' axes (the identity for bars) */
+    /** the buffers' space to pixels: the series' axes */
     readonly transform: ViewTransform;
 }
 
