@@ -54,7 +54,10 @@ export function DataTablePanel(props: {
     );
     const cells = (row: ChartDataTableRow) => (
         <>
-            <th scope="row" className="px-2 text-start font-normal tabular-nums">
+            <th
+                scope="row"
+                className="px-2 text-start font-normal tabular-nums"
+            >
                 {props.x(row.x)}
             </th>
             {row.cells.map((cell) => (
