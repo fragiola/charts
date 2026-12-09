@@ -206,23 +206,20 @@ const IN_ENVELOPE: ErrorPaths = { command: "/command", payload: "/payload" };
 function under(prefix: string, failure: Failure): Failure {
     const { error } = failure;
     if (prefix === "" || error.path === undefined) return failure;
-    return {
-        ok: false,
-        error: {
-            ...error,
-            path: `${prefix}${error.path}`,
-            // a failed batch step's schema issues point into the payload too; a refused
-            // descriptor edit's are the document's
-            ...(error.issues && error.code === "invalid_payload"
-                ? {
-                      issues: error.issues.map((issue) => ({
-                          ...issue,
-                          path: `${prefix}${issue.path}`,
-                      })),
-                  }
-                : {}),
-        },
-    };
+    const path = `${prefix}${error.path}`;
+    // a failed batch step's schema issues point into the payload too, and its message starts
+    // with the first one's path; a refused descriptor edit's issues are the document's
+    if (error.issues && error.code === "invalid_payload") {
+        const issues = error.issues.map((issue) => ({
+            ...issue,
+            path: `${prefix}${issue.path}`,
+        }));
+        const message = error.message.startsWith(`${error.path} `)
+            ? `${prefix}${error.message}`
+            : error.message;
+        return { ok: false, error: { ...error, message, path, issues } };
+    }
+    return { ok: false, error: { ...error, path } };
 }
 
 /** The state as a document: a copy, without the empty axis ids of a layout's series. */

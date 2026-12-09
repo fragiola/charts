@@ -253,3 +253,135 @@ describe("where an error points", () => {
         ]);
     });
 });
+
+describe("the two forms of a zoom and of a fit, over every subset of their fields", () => {
+    /** Every way to give `fields`: each left out, given, or given as `undefined`. */
+    function subsets(
+        fields: Readonly<Record<string, unknown>>,
+    ): { payload: Record<string, unknown>; given: string[] }[] {
+        let all: { payload: Record<string, unknown>; given: string[] }[] = [
+            { payload: {}, given: [] },
+        ];
+        for (const [field, value] of Object.entries(fields)) {
+            all = all.flatMap(({ payload, given }) => [
+                { payload, given },
+                { payload: { ...payload, [field]: undefined }, given },
+                {
+                    payload: { ...payload, [field]: value },
+                    given: [...given, field],
+                },
+            ]);
+        }
+        return all;
+    }
+
+    function expectForms(
+        command: "viewport.zoom" | "viewport.fit",
+        base: Record<string, unknown>,
+        fields: Readonly<Record<string, unknown>>,
+        forms: readonly string[],
+        prepare: (model: ReturnType<typeof makeModel>) => void = () => {},
+    ) {
+        for (const { payload, given } of subsets(fields)) {
+            const model = makeModel();
+            prepare(model);
+            const input = { ...base, ...payload };
+            const label = `${command} ${JSON.stringify(given)} ${Object.keys(payload)}`;
+            const before = model.get("chart-state");
+            const checked = model.check(command, input as never);
+            expect(model.get("chart-state"), label).toBe(before);
+            expect(model.can(command, input as never), label).toBe(checked.ok);
+            const viaJson = model.dispatch(
+                JSON.parse(JSON.stringify({ command, payload: input })),
+            );
+            if (forms.includes(given.join("+"))) {
+                expect(checked, label).toMatchObject({ ok: true });
+                expect(viaJson, label).toMatchObject({ ok: true });
+            } else {
+                expect(checked, label).toMatchObject({
+                    ok: false,
+                    error: {
+                        code: "invalid_payload",
+                        path: expect.stringMatching(/^\/\w+$/),
+                    },
+                });
+                expect(viaJson, label).toMatchObject({
+                    ok: false,
+                    error: {
+                        code: "invalid_payload",
+                        path: expect.stringMatching(/^\/payload\/\w+$/),
+                    },
+                });
+                expect(model.get("chart-state"), label).toBe(before);
+            }
+        }
+    }
+
+    it("a zoom is a domain, or a factor with around, and nothing else", () => {
+        expectForms(
+            "viewport.zoom",
+            { axisId: "x" },
+            { domain: [10, 20], factor: 0.5, around: 50 },
+            ["domain", "factor+around"],
+        );
+    });
+
+    it("a fit is ranges, or to the brush, and nothing else", () => {
+        expectForms(
+            "viewport.fit",
+            {},
+            { ranges: [{ axisId: "x", range: [10, 20] }], to: "brush" },
+            ["ranges", "to"],
+            (model) => {
+                model.run("brush.set", {
+                    ranges: [{ axisId: "x", range: [30, 40] }],
+                });
+            },
+        );
+    });
+
+    it("a field given as `undefined` is a field left out", () => {
+        const model = makeModel();
+        expect(
+            model.run("viewport.fit", {
+                ranges: [{ axisId: "x", range: [10, 20] }],
+                to: undefined,
+            } as never),
+        ).toMatchObject({
+            ok: true,
+            value: { axes: [{ axisId: "x", domain: [10, 20] }] },
+        });
+        expect(
+            model.run("viewport.zoom", {
+                axisId: "x",
+                domain: undefined,
+                factor: 0.5,
+                around: 15,
+            } as never),
+        ).toMatchObject({
+            ok: true,
+            value: { axisId: "x", domain: [12.5, 17.5] },
+        });
+    });
+});
+
+describe("an invalid payload's message", () => {
+    it("names the same place as its path, in a batch that came by `dispatch` too", () => {
+        const model = makeModel();
+        const result = model.dispatch({
+            command: "batch",
+            payload: {
+                commands: [
+                    { command: "series.hide", payload: { seriesId: 3 } },
+                ],
+            },
+        });
+        expect(result).toMatchObject({
+            ok: false,
+            error: { path: "/payload/commands/0/payload/seriesId" },
+        });
+        expect(!result.ok && result.error.message).toMatch(
+            /^\/payload\/commands\/0\/payload\/seriesId /,
+        );
+    });
+});

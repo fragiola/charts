@@ -227,10 +227,10 @@ export const viewportZoom = defineCommand({
     },
     resultSchema,
     reduce: (state, payload, context) => {
-        if ("domain" in payload) {
-            return plain(
-                applyDomain(state, payload.axisId, payload.domain, context),
-            );
+        // a field given as `undefined` is a field left out, as the schema reads it
+        const domain = "domain" in payload ? payload.domain : undefined;
+        if (domain !== undefined) {
+            return plain(applyDomain(state, payload.axisId, domain, context));
         }
         const current =
             state.viewport[payload.axisId] ??
@@ -242,7 +242,11 @@ export const viewportZoom = defineCommand({
                 "/axisId",
             );
         }
-        const { factor, around } = payload;
+        // `payloadIssues` left the other form
+        const { factor, around } = payload as Extract<
+            typeof payload,
+            { factor: number }
+        >;
         const log =
             state.axes.find((axis) => axis.id === payload.axisId)?.scale ===
                 "log" &&
@@ -346,11 +350,13 @@ export const viewportFit = defineCommand({
         additionalProperties: false,
     },
     reduce: (state, payload, context) => {
-        const toBrush = "to" in payload;
+        // a field given as `undefined` is a field left out, as the schema reads it
+        const given = "ranges" in payload ? payload.ranges : undefined;
+        const toBrush = given === undefined;
         if (toBrush && !state.brush) {
             return fail("refused", "There is no brush to fit", "/to");
         }
-        const ranges = toBrush ? (state.brush?.ranges ?? []) : payload.ranges;
+        const ranges = given ?? state.brush?.ranges ?? [];
         const seen = new Set<string>();
         const axes: ViewportResult[] = [];
         let working = state;
