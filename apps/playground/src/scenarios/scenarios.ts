@@ -87,6 +87,12 @@ export const SCENARIOS: readonly Scenario[] = [
         load: () => import("./hybrid-alignment/hybrid-alignment.tsx"),
     },
     {
+        id: "geometry-alignment",
+        title: "Stacks, curves and bars, canvas and SVG aligned",
+        question: "Q3",
+        load: () => import("./geometry-alignment/geometry-alignment.tsx"),
+    },
+    {
         id: "a11y-line",
         title: "Keyboard and screen readers, SVG",
         question: "Q4",
