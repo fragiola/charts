@@ -73,6 +73,7 @@ import {
 import { rasterScatterLayers } from "./raster-scatter-layers.ts";
 import {
     type ChartTokens,
+    INHERITED_COLOR,
     readChartTokens,
     type SeriesTokens,
 } from "./read-chart-tokens.ts";
@@ -652,7 +653,7 @@ function colorOf(
         // the canvas' own context normalizes any CSS colour it accepts, a system colour by the
         // element's scheme and the page's forced colours (`#rrggbb` or `rgba(...)`); one it keeps
         // in another space (oklch) is read back from a pixel, off the page
-        context.fillStyle = tokens.series[seriesId]?.color ?? "#000";
+        context.fillStyle = tokens.series[seriesId]?.color ?? INHERITED_COLOR;
         const normalized = context.fillStyle;
         color =
             parseCanvasColor(normalized) ??

@@ -133,14 +133,16 @@ when it mounts, caches them, and reads them again only when the theme may have c
 
 - the `class`, `style` or `[data-theme]` attribute of the document's root element (`html`)
   changes;
+- the `class` or `[data-theme]` attribute of the canvas, or of one of its ancestors, changes: a
+  theme scoped to a section of the page, or a class on the chart's root;
 - `prefers-color-scheme`, `forced-colors` or `prefers-contrast` changes.
 
 A colour reaches the painter as the browser resolves it, so `oklch()`, a `var()` chain and the
 system colours of a forced-colours theme all work.
 
-When your theme switch touches none of those (a class on a wrapper element, a token set from
-script), either write the root's `[data-theme]` attribute as part of the switch, or tell the
-painter:
+When your theme switch touches none of those (a token set from script, an ancestor's inline
+`style`, a rule that depends on a sibling's state), either write a `[data-theme]` attribute on
+the root or on a wrapper of the chart as part of the switch, or tell the painter:
 
 ```tsx title="theme-switch.tsx"
 import { type CanvasPainter, ChartCanvas } from "@fragiola/charts-react/canvas";

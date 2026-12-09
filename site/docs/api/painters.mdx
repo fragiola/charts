@@ -288,7 +288,7 @@ from globals, and a test passes its own. `canvasHostOf(element)` is the default 
 | `requestIdle`, `cancelIdle` | optional: the page's idle time (frames stand in for it) |
 | `pixelRatio()` | the device pixels per CSS pixel now |
 | `observePixelRatio(callback)` | calls back when the ratio changes (a zoom, a move to another screen); returns the cleanup |
-| `observeTheme(callback)` | calls back when the theme may have changed: an attribute of the root element (`[data-theme]`, `class`, `style`), or one of the media features a theme follows (`prefers-color-scheme`, `forced-colors`, `prefers-contrast`); returns the cleanup |
+| `observeTheme(callback)` | calls back when the theme may have changed: an attribute of the root element (`[data-theme]`, `class`, `style`), the `[data-theme]` or `class` of the canvas or of one of its ancestors, or one of the media features a theme follows (`prefers-color-scheme`, `forced-colors`, `prefers-contrast`); returns the cleanup |
 | `observeDeviceSize(element, callback)` | optional: the canvas' size in device pixels as the browser lays it out, now and on every change. Without it the painters round the CSS size times the ratio themselves |
 | `parseColor(value)` | optional: any CSS colour as an `Rgba`, or `undefined` |
 | `reducedMotion()` | optional: whether the page asks for reduced motion; the exact frame then replaces a gesture's sampled step at once instead of blending in |

@@ -11,7 +11,7 @@ import { backingStore, type DeviceSize } from "../geometry/backing-store.ts";
 import type { ChartTypes } from "../model/chart-types.ts";
 import { type CanvasHost, canvasHostOf } from "./canvas-host.ts";
 import type { PainterCanvas } from "./create-canvas-painter.ts";
-import { TOKEN_NAMES } from "./read-chart-tokens.ts";
+import { INHERITED_COLOR, TOKEN_NAMES } from "./read-chart-tokens.ts";
 
 /** The crosshair's look on the canvas. */
 export interface CrosshairTokens {
@@ -131,7 +131,7 @@ export function createCrosshairPainter<T extends ChartTypes = ChartTypes>(
             read("crosshair-color") ||
             read("color") ||
             style.getPropertyValue("color").trim() ||
-            "#000";
+            INHERITED_COLOR;
         stats = { ...stats, tokenReads: stats.tokenReads + 1 };
         return Object.freeze({
             color,

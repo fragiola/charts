@@ -15,6 +15,7 @@
 import type { Rgba } from "../canvas/raster-points.ts";
 import {
     type ChartTokens,
+    INHERITED_COLOR,
     readChartTokens,
     type SeriesTokens,
 } from "../canvas/read-chart-tokens.ts";
@@ -385,8 +386,9 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         let color = colors.get(seriesId);
         if (color === undefined) {
             color =
-                host.parseColor(current.series[seriesId]?.color ?? "#000") ??
-                null;
+                host.parseColor(
+                    current.series[seriesId]?.color ?? INHERITED_COLOR,
+                ) ?? null;
             colors.set(seriesId, color);
         }
         return color ?? undefined;

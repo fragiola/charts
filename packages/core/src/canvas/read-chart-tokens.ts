@@ -53,6 +53,13 @@ export const TOKEN_NAMES = {
     chart: (token: string) => `--charts-${token}`,
 } as const;
 
+/**
+ * The colour of a mark no token colours: the canvas element's own `color`, as an SVG mark
+ * inherits it. The library ships no colour: where a computed style gives none (a stand-in), the
+ * keyword a canvas context resolves to its element's `color`.
+ */
+export const INHERITED_COLOR = "currentColor";
+
 /** A dash token's lengths (`6 3`, `6, 3`); none for `none`, nothing, or a list with no length. */
 export function parseDash(value: string): readonly number[] {
     const lengths = value
@@ -78,7 +85,7 @@ export function readChartTokens(
     const read = (name: string) => style.getPropertyValue(name).trim();
     const chart = (token: string) => read(TOKEN_NAMES.chart(token));
     const defaults = {
-        color: chart("color") || read("color") || "#000",
+        color: chart("color") || read("color") || INHERITED_COLOR,
         lineWidth: numberOr(chart("line-width"), 1),
         pointSize: numberOr(chart("point-size"), 2),
         pointShape: chart("point-shape"),

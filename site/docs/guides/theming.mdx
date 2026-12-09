@@ -156,6 +156,8 @@ must read the new values and paint again. It does so by itself when:
 
 - the `class`, the `style` or the `[data-theme]` attribute of the document's root element
   (`html`) changes;
+- the `class` or the `[data-theme]` attribute of the canvas or of one of its ancestors changes
+  (a theme scoped to a section of the page);
 - the system's `prefers-color-scheme`, `forced-colors` or `prefers-contrast` changes.
 
 So write one of those attributes as part of your theme switch, even when its value does not
