@@ -175,3 +175,99 @@ describe("the modules that run", () => {
         });
     }
 });
+
+/** The PascalCase functions a module exports that take no props: its components to render. */
+function componentsOf(code: string): string[] {
+    return [
+        ...code.matchAll(/export (?:default )?function ([A-Z]\w*)\s*\(\s*\)/g),
+    ].map(([, name]) => name ?? "");
+}
+
+// A React module is compiled above; this renders it once, on the server (React DOM's
+// `renderToString`, no DOM needed): each exported component that takes no props, alone, or
+// inside a chart when it is a part of one (it throws outside a root). A module with a `declare`
+// (the page's data, shown elsewhere) is compiled only.
+describe("the React modules that render", () => {
+    const modules = all.filter(
+        (snippet) =>
+            isModule(snippet) &&
+            snippet.title?.endsWith(".tsx") === true &&
+            // a module that declares what the page does not show has nothing to render it with
+            !/^\s*declare\s/m.test(snippet.code) &&
+            componentsOf(snippet.code).length > 0,
+    );
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    // a module that keeps the chart in the browser's storage reads it while rendering
+    const stored = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => stored.delete(key),
+    });
+    afterAll(() => {
+        error.mockRestore();
+        vi.unstubAllGlobals();
+    });
+
+    it.skipIf(only.length > 0)("are found", () => {
+        expect(modules.length).toBeGreaterThan(60);
+    });
+
+    for (const snippet of modules) {
+        it(`${where(snippet)} renders`, async () => {
+            const { createElement } = await import("react");
+            const { renderToString } = await import("react-dom/server");
+            const { Chart } = await import("@fragiola/charts-react");
+            const module = (await import(
+                pathToFileURL(fileOf(snippet)).href
+            )) as Record<string, unknown>;
+            for (const name of componentsOf(snippet.code)) {
+                const component = (module[name] ?? module.default) as
+                    | (() => React.ReactNode)
+                    | undefined;
+                expect(component, `${where(snippet)}: ${name}`).toBeTypeOf(
+                    "function",
+                );
+                if (!component) continue;
+                // a part of a chart throws outside its parents: render it in a chart, inside the
+                // part it names (a crosshair, a series)
+                const inChart = (part: React.ReactNode) =>
+                    createElement(
+                        Chart.Root,
+                        {
+                            rows: [
+                                { x: 1, y: 2 },
+                                { x: 2, y: 3 },
+                            ],
+                            x: "x",
+                            series: ["y"],
+                            width: 400,
+                            height: 200,
+                        },
+                        createElement(Chart.Plot, null, part),
+                    );
+                const element = createElement(component);
+                const tries = [
+                    element,
+                    inChart(element),
+                    inChart(createElement(Chart.Crosshair, null, element)),
+                    inChart(createElement(Chart.Series, null, () => element)),
+                ];
+                let html = "";
+                for (const [index, tried] of tries.entries()) {
+                    try {
+                        html = renderToString(tried);
+                        break;
+                    } catch (thrown) {
+                        const outside = /must be inside <Chart\./.test(
+                            String(thrown),
+                        );
+                        if (!outside || index === tries.length - 1)
+                            throw thrown;
+                    }
+                }
+                expect(html, `${where(snippet)}: ${name}`).not.toBe("");
+            }
+        });
+    }
+});
