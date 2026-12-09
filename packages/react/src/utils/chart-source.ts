@@ -43,6 +43,8 @@ export interface ChartSource {
 
 const EMPTY: ChartDocument = { version: 1, axes: [], series: [] };
 const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
+/** What places an axis: `axis.set` never takes them away. */
+const PLACES: readonly string[] = ["id", "dimension", "scale"];
 
 /** Whether two tables hold the same columns, value by value. */
 function sameTable(a: DataTable, b: DataTable): boolean {
@@ -146,11 +148,30 @@ export const chartSource = {
             const patch: { [key: string]: unknown } = { ...axis };
             delete patch.id;
             delete patch.dimension;
-            // what the last table's document set and this one does not goes back to its default
-            for (const key of ["extent", "categories", "nice"] as const) {
-                if (!(key in axis) && key in now) patch[key] = null;
+            // what the last document set and this one does not (an extent, a key the `axes`
+            // prop gives no more) goes back to its default
+            for (const key of Object.keys(now)) {
+                if (!(key in axis) && !PLACES.includes(key)) patch[key] = null;
             }
             model.run("axis.set", { axisId: axis.id, ...patch } as never);
+        }
+        // a zoom the new extent no longer holds is brought back into it (the command's own
+        // rule: shifted in, or reset when it spans it all); one still inside is not touched
+        for (const [axisId, domain] of Object.entries(model.get("viewport"))) {
+            const axis = source.document.axes.find(
+                (entry) => entry.id === axisId,
+            );
+            const whole =
+                axis?.scale === "band"
+                    ? [0, Math.max(1, axis.categories?.length ?? 0)]
+                    : axis?.extent;
+            if (
+                whole &&
+                (domain[0] < (whole[0] as number) ||
+                    domain[1] > (whole[1] as number))
+            ) {
+                model.run("viewport.zoom", { axisId, domain });
+            }
         }
     },
 };

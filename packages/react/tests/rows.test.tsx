@@ -286,6 +286,59 @@ describe("what Chart.Root follows of its rows", () => {
         expect(part(container, "bar")).toHaveLength(4);
     });
 
+    it("keeps the zoom inside the extent of the rows that replace the others", () => {
+        const into: Into = { current: null };
+        const { rerender, container } = render(<Sales into={into} />);
+        act(() => {
+            into.current?.model.run("viewport.zoom", {
+                axisId: "x",
+                domain: [2, 4],
+            });
+        });
+        expect(into.current?.model.get("viewport")).toEqual({ x: [2, 4] });
+        // March and April are gone: a zoom on them would show a plot with nothing in it
+        rerender(<Sales into={into} rows={SALES.slice(0, 3)} />);
+        const [from, to] = into.current?.engine.get("view").axisBy.x
+            ?.domain ?? [0, 0];
+        expect(from).toBeGreaterThanOrEqual(0);
+        expect(to).toBeLessThanOrEqual(3);
+        expect(part(container, "line")[0]?.getAttribute("d")).toMatch(/^M/);
+        // a zoom that is still inside stays as it was
+        act(() => {
+            into.current?.model.run("viewport.zoom", {
+                axisId: "x",
+                domain: [0, 2],
+            });
+        });
+        rerender(
+            <Sales
+                into={into}
+                rows={SALES.slice(0, 3).map((row) => ({ ...row, revenue: 1 }))}
+            />,
+        );
+        expect(into.current?.model.get("viewport")).toEqual({ x: [0, 2] });
+    });
+
+    it("follows what `axes` sets, and what it sets no more", () => {
+        const into: Into = { current: null };
+        const { rerender } = render(
+            <Sales into={into} axes={{ y: { tickCount: 3, minSpan: 5 } }} />,
+        );
+        const first = into.current?.model;
+        const y = () =>
+            into.current?.model
+                .get("chart-state")
+                .axes.find((axis) => axis.id === "y");
+        expect(y()).toMatchObject({ tickCount: 3, minSpan: 5 });
+        rerender(<Sales into={into} axes={{ y: { tickCount: 6 } }} />);
+        expect(into.current?.model).toBe(first);
+        expect(y()?.tickCount).toBe(6);
+        expect(y() && "minSpan" in y()).toBe(false);
+        rerender(<Sales into={into} />);
+        expect(into.current?.model).toBe(first);
+        expect(y() && "tickCount" in y()).toBe(false);
+    });
+
     it("takes columns, and a table the app typed", () => {
         const into: Into = { current: null };
         const columns = {
