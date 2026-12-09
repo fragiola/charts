@@ -26,8 +26,8 @@ As soon as there is a `Chart.Plot`, with no option:
 
 A gesture is many steps and one result. Each step is a **transient** commit (`event.transient`
 is `true`), and the gesture ends with one commit that is not: an undo stack, a URL writer or a
-synced chart keeps the last and may skip the others. A press that moves less than three pixels is
-a click.
+synced chart keeps the last and may skip the others. A press that moves no more than three pixels
+is a click.
 
 The keyboard has the same moves: `+` and `-` zoom around the focused point, Shift with an arrow
 pans, Escape clears the brush (see [Keyboard and screen readers](/docs/guides/keyboard)).

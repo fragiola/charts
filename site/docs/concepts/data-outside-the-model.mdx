@@ -218,8 +218,8 @@ That holds while indexes hold, so two changes need care:
   their points. A reference to a point that was dropped is let go. The commit carries
   `meta: { source: "data" }`, for an undo stack or a URL writer to skip. The engine does it while
   it listens to the store: while a chart is mounted on it, or something has subscribed to it
-  ([Engine: life cycle](/docs/api/engine#life-cycle)). A model with no engine runs the command
-  itself.
+  ([Engine: life cycle](/docs/api/engine#life-cycle)). With a model and no engine, run the command
+  yourself.
 - **A `set` that replaces the values.** The store cannot know how the new points relate to the old
   ones, so this one is yours: clear the selection, or run `points.shift` yourself when you know
   the offset (you prepended history, say).
@@ -267,9 +267,6 @@ model.run("points.shift", { seriesId: "load", by: 2 });
 stop();
 engine.adapter.destroy();
 ```
-
-The remap happens while an engine is listening to the store, which is always the case for a
-mounted `Chart.Root`.
 
 ## With React
 

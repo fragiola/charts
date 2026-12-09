@@ -316,6 +316,9 @@ see [`ChartCanvas`](/docs/api/painter-components#chartcanvas) and
 [Large data](/docs/guides/large-data). The selection and the focus stay in SVG over a canvas, with
 `Chart.SelectedPoints` and `Chart.FocusIndicator`.
 
+**A missing value draws no point.** A row whose value is `NaN` (a gap) is skipped, and the points
+around it keep their own index in the series' data (`data-index`).
+
 ### Props
 
 `ChartPointsProps<T>` are the part's own props: it renders no element, so it takes none of the

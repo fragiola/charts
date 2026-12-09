@@ -151,7 +151,8 @@ prop of the root changes.
 | Enter, Space | opens the series: its points | selects the point, or adds it to the selection |
 | Escape | back to the chart | back to the series |
 
-`+` and `-` zoom, Shift with an arrow pans, and `?` announces the keys. The moves run the focus
+`+` and `-` zoom, Shift with an arrow pans, and `?` emits the keymap as an announcement record,
+for your app to say or show. The moves run the focus
 commands (`focus.next`, `focus.previous`, `focus.in`, `focus.out`, …), so a script moves the focus
 the same way, and `model.get("focus")` says where it is. See [Keyboard](/docs/guides/keyboard) and
 [Navigation](/docs/api/navigation).

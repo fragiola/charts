@@ -111,7 +111,7 @@ a `CommandResult<null>`; an unknown action is answered with `unknown_command`, n
 | action | payload | does |
 | --- | --- | --- |
 | `"repaint"` | none | paints now |
-| `"refresh-tokens"` | none | reads the tokens again, then paints: for a look changed in a way the host's theme observation does not see (a class on an ancestor) |
+| `"refresh-tokens"` | none | reads the tokens again, then paints: for a look changed in a way the host's theme observation does not see (an ancestor's inline style, a property set from script) |
 | `"set-paint"` | `{ paint? }` | switches to a paint function, or back to token mode when `paint` is left out, and paints |
 
 `destroy()` stops listening and leaves the canvas as it is.

@@ -186,7 +186,7 @@ export function applyTheme(theme: ThemeName): void {
 }
 ```
 
-For a change the painter cannot see (a class on a wrapper, a property set from script),
+For a change the painter cannot see (an ancestor's inline `style`, a property set from script),
 `painterRef` gives the painter, and `painter.run("refresh-tokens")` reads them again.
 
 ## Writing your own theme

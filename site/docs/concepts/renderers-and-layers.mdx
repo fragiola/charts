@@ -162,9 +162,9 @@ whether it is `drawn` all the same.
 | WebGL | `"point-size"` | `false` | A scatter whose points are larger than the largest point the graphics driver draws: the series is left for another renderer |
 | Worker | `"bars"` | `false` | A bar series: the worker painter draws scatter, lines and areas, and leaves bars for another renderer |
 
-The canvas painter draws every mark of the cartesian family, so its list is always empty and it
-has no such key. On a page with no WebGL2, the WebGL painter draws nothing and
-`painter.get("paint-stats").supported` is `false`.
+The canvas painter draws every mark of the cartesian family, so its list is always empty. On a
+page with no WebGL2, the WebGL painter draws nothing and `painter.get("paint-stats").supported` is
+`false`.
 
 ## More than one renderer in a chart
 
@@ -211,8 +211,10 @@ import { serveWorkerPainter } from "@fragiola/charts-react/worker";
 serveWorkerPainter(self);
 ```
 
-And a factory starts it. `ChartWorkerCanvas` calls the factory once, on mount, and terminates the
-worker when it unmounts:
+And a factory starts it. `ChartWorkerCanvas` calls the factory when it mounts, and again when the
+root makes another engine (another document, model or data store): a canvas can be handed to a
+worker only once, so each engine gets a canvas and a worker of its own. It terminates the worker
+it replaces, and the last one when it unmounts:
 
 ```ts title="start-worker.ts"
 export const startWorker = () =>
@@ -276,7 +278,7 @@ export function Points(props: { onLeftOut: (seriesIds: string[]) => void }) {
 | --- | --- |
 | `get("tokens")` | The resolved tokens of every series |
 | `get("paint-stats")` | What the last paints did: a report for your own diagnostics |
-| `get("unsupported")` | WebGL and worker painters: the series not drawn as asked |
+| `get("unsupported")` | The series not drawn as asked (always empty on the canvas painter) |
 | `run("repaint")` | Paints now |
 | `run("refresh-tokens")` | Reads the tokens again, then paints: for a theme change the painter cannot see |
 | `run("set-paint", { paint })` | Canvas painter: switches between token mode and a paint function |
