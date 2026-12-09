@@ -819,7 +819,8 @@ if (description.series[0]?.highest !== 78) {
 ```
 
 In an app, the engine keeps that summary up to date: `engine.get("summary")`, or
-`useChartSummary()` in React, is the same `ChartSummary` for the chart on screen.
+`useChartSummary()` (a hook in React, a composable in Vue), is the same `ChartSummary` for the
+chart on screen.
 
 The values themselves are your decision. The summary above sends two extents per series; a
 question such as "which month was best?" needs the numbers, so answer it with a tool of your own

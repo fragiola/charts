@@ -96,6 +96,8 @@ export function createColumnsLayout(): ChartLayout {
 }
 ```
 
+<Framework name="react">
+
 ```tsx title="columns-chart.tsx"
 import {
     Chart,
@@ -143,6 +145,46 @@ export function ColumnsChart() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="columns-chart.vue"
+<script setup lang="ts">
+import { Chart, type ChartDocument, createChartData } from "@fragiola/charts-vue";
+import { createColumnsLayout } from "./columns-layout";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [],
+    series: [{ id: "share", kind: "layout" }],
+};
+
+const data = createChartData();
+data.set("share", {
+    x: Float64Array.of(0, 1, 2, 3),
+    y: Float64Array.of(12, 30, 18, 24),
+});
+
+// one layout per chart, made once in setup
+const layout = createColumnsLayout();
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :layout="layout" class="chart">
+        <Chart.Plot aria-label="Share per region" aria-roledescription="column chart">
+            <Chart.Guides class="guides" />
+            <Chart.Marks v-slot="{ mark }">
+                <Chart.Mark :mark="mark" class="column" />
+            </Chart.Marks>
+            <Chart.FocusIndicator :r="6" class="focus" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 ```css title="columns-chart.css"
 .column {
     fill: royalblue;
@@ -168,12 +210,27 @@ moves among the points the marks stand for.
 layers apart. `selected` and `hovered` render only those marks: that is how a layout painted on a
 canvas shows its selection and its hover in the DOM, over the canvas.
 
+<Framework name="react">
+
 ```tsx
 <Chart.Marks part={null} />
 <Chart.Marks part="head" className="heads" />
 <Chart.Marks selected className="selected-marks" />
 <Chart.Marks hovered className="hovered-mark" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Marks :part="null" />
+<Chart.Marks part="head" class="heads" />
+<Chart.Marks selected class="selected-marks" />
+<Chart.Marks hovered class="hovered-mark" />
+```
+
+</Framework>
 
 **During a gesture.** When the layout expresses its viewport as a transform, a zoom or a pan
 does not render the marks again: the marks drawn at rest stay, the layer takes one `transform`
@@ -196,7 +253,7 @@ of a `g`.
 | `part` | `string \| null` | every part | only the marks of this part (`"stem"`, `"head"`: the layout names them); `null`: only the marks that name no part |
 | `selected` | `boolean` | `false` | only the selected marks: the main mark of each selected point |
 | `hovered` | `boolean` | `false` | only the hovered mark |
-| `children` | `(mark: Mark) => ReactNode` | a bare `Chart.Mark` | called per mark. Pass a stable function, declared at module level or with `useCallback`: a mark is then rendered again only when it changes |
+| `children` | `(mark: Mark) => ReactNode` | a bare `Chart.Mark` | called per mark. Pass a stable function, declared at module level or with `useCallback`: a mark is then rendered again only when it changes. Vue: the default slot, its scope `{ mark }` |
 
 With `hovered` or `selected`, the `seriesId` and `part` filters are not applied.
 
@@ -234,9 +291,21 @@ A `Mark` is what the layout placed:
 One mark as a `path`: a bar, a point, a stem. The core writes its `d` from the mark's shape; its
 look is yours.
 
+<Framework name="react">
+
 ```tsx
 <Chart.Mark mark={mark} className="mark" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Mark :mark="mark" class="mark" />
+```
+
+</Framework>
 
 A `"polygon"` (a reserved shape) gets `fill-rule="evenodd"` as an attribute, which a class can
 override.
@@ -261,6 +330,8 @@ override.
 | `hovered` | `boolean` | the pointer is over it |
 | `focused` | `boolean` | its point is the keyboard's focused point |
 
+<Framework name="react">
+
 ```tsx title="toned-mark.tsx"
 import { Chart, type ChartMarkState, type Mark } from "@fragiola/charts-react";
 
@@ -272,6 +343,33 @@ export const drawCell = (mark: Mark) => (
     <Chart.Mark mark={mark} className={markClass} />
 );
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="toned-mark.vue"
+<script setup lang="ts">
+import { Chart, type ChartMarkState, type Mark } from "@fragiola/charts-vue";
+
+// a class per tone step, for a layout that gives marks a tone
+const markClass = (state: ChartMarkState) =>
+    `cell cell-${Math.round((state.mark.tone ?? 0) * 4)}`;
+
+defineProps<{ mark: Mark }>();
+</script>
+
+<template>
+    <!-- a class from the part's state: its #render slot -->
+    <Chart.Mark :mark="mark">
+        <template #render="{ props, state }">
+            <path v-bind="props" :class="markClass(state)" />
+        </template>
+    </Chart.Mark>
+</template>
+```
+
+</Framework>
 
 ### Data attributes
 
@@ -292,6 +390,8 @@ export const drawCell = (mark: Mark) => (
 A `g` with one `Chart.Guide`, or what your function returns, per guide of the layout. A guide is
 what a layout draws around its marks that stands for no data point: a baseline, a grid line, a
 tick.
+
+<Framework name="react">
 
 ```tsx title="labelled-guides.tsx"
 import { Chart, type Guide } from "@fragiola/charts-react";
@@ -318,6 +418,29 @@ export function Guides() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="labelled-guides.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const number = new Intl.NumberFormat("en");
+</script>
+
+<template>
+    <Chart.Guides kind="baseline" class="baselines" />
+    <!-- a guide gives the place for its label; the text is yours -->
+    <Chart.Guides kind="grid" v-slot="{ guide }">
+        <Chart.Guide :guide="guide" class="grid-line" />
+        <text :x="guide.x" :y="guide.y" class="grid-label">{{ number.format(guide.value) }}</text>
+    </Chart.Guides>
+</template>
+```
+
+</Framework>
+
 Like `Chart.Marks`, the layer follows a zoom or a pan with one `transform` when the layout has
 one, and draws the guides again at rest.
 
@@ -329,7 +452,7 @@ a `g`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `kind` | `string` | every kind | only the guides of this kind (`"baseline"`, `"grid"`, …): the layout names them |
-| `children` | `(guide: Guide) => ReactNode` | a bare `Chart.Guide` | called per guide. Its labels are yours |
+| `children` | `(guide: Guide) => ReactNode` | a bare `Chart.Guide` | called per guide. Its labels are yours. Vue: the default slot, its scope `{ guide }` |
 
 A `Guide` has a `kind`, an `index` among the guides of its kind, a `shape`, the place for a label
 (`x`, `y`), the `value` it marks, and the `seriesId` it belongs to when it has one.
@@ -353,9 +476,21 @@ A `Guide` has a `kind`, an `index` among the guides of its kind, a `shape`, the 
 
 One guide as a `path`. It is unstyled: a line needs a stroke and `fill: none` from your CSS.
 
+<Framework name="react">
+
 ```tsx
 <Chart.Guide guide={guide} className="guide" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Guide :guide="guide" class="guide" />
+```
+
+</Framework>
 
 ### Props
 

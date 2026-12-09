@@ -310,11 +310,13 @@ Each undo gives another model, which `Chart.Root` follows through its `model` pr
 drawn again from the restored document, with the view it had at that step. The data store is the
 same one throughout. The two histories combine: views inside a model, documents across them.
 
-## Wiring it to React
+## Wiring it to a component
 
-The history is a small external store: `subscribe` and `getSnapshot` go straight into
-`useSyncExternalStore`. Create it where you create the model, once, and `destroy` it when you
-drop the model.
+The history is a small external store: in React, `subscribe` and `getSnapshot` go straight into
+`useSyncExternalStore`; in Vue, a `shallowRef` takes each snapshot from `subscribe`. Create it
+where you create the model, once, and `destroy` it when you drop the model.
+
+<Framework name="react">
 
 ```tsx title="undoable-chart.tsx"
 import { Chart, type ChartData, type ChartModel } from "@fragiola/charts-react";
@@ -356,7 +358,59 @@ export function UndoableChart(props: {
 }
 ```
 
-The model is the app's (`createChartModel`, kept in state or at module level, with
+</Framework>
+
+<Framework name="vue">
+
+```vue title="undoable-chart.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartModel } from "@fragiola/charts-vue";
+import { shallowRef, watch } from "vue";
+import type { History } from "./history";
+import { handleUndoKey } from "./undo-keys";
+
+const props = defineProps<{ model: ChartModel; data: ChartData; history: History }>();
+
+// the history's snapshot, taken again on each of its changes
+const snapshot = shallowRef(props.history.getSnapshot());
+watch(
+    () => props.history,
+    (history, _, onCleanup) => {
+        snapshot.value = history.getSnapshot();
+        onCleanup(
+            history.subscribe(() => {
+                snapshot.value = history.getSnapshot();
+            }),
+        );
+    },
+    { immediate: true },
+);
+</script>
+
+<template>
+    <div @keydown="handleUndoKey(history, $event)">
+        <div role="toolbar" aria-label="History">
+            <button type="button" :disabled="!snapshot.canUndo" @click="history.undo()">
+                Undo
+            </button>
+            <button type="button" :disabled="!snapshot.canRedo" @click="history.redo()">
+                Redo
+            </button>
+        </div>
+        <Chart.Root :model="model" :data="data" :height="320">
+            <Chart.Plot aria-label="Daily output of the solar and wind farms">
+                <Chart.Series>
+                    <Chart.Line />
+                </Chart.Series>
+            </Chart.Plot>
+        </Chart.Root>
+    </div>
+</template>
+```
+
+</Framework>
+
+The model is the app's (`createChartModel`, kept in the app's state or at module level, with
 `createHistory(model)` beside it) and is given to both the history and the root. Undo changes the
 model's state, so the root keeps its engine.
 

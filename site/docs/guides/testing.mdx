@@ -238,7 +238,7 @@ give it through the root's `host` prop: the host is what the engine
 asks for frames, timers and its size, and a test passes one that answers with the size you want.
 
 ```ts title="test-host.ts"
-import type { ChartHost } from "@fragiola/charts-react";
+import type { ChartHost } from "@fragiola/charts";
 
 /** A host for a DOM with no layout: the chart measures `width` × `height`, whatever the element. */
 export function sizedHost(width: number, height: number): ChartHost {
@@ -258,6 +258,8 @@ export function sizedHost(width: number, height: number): ChartHost {
 
 The component under test passes it on. An app leaves the prop out, and the chart uses its
 element's own window:
+
+<Framework name="react">
 
 ```tsx title="output-chart.tsx"
 import {
@@ -328,7 +330,66 @@ export function OutputChart(props: { host?: ChartHost; chartRef?: ChartRef }) {
 }
 ```
 
-The tests, here with Testing Library and Vitest in jsdom:
+</Framework>
+
+<Framework name="vue">
+
+```vue title="output-chart.vue"
+<script setup lang="ts">
+import {
+    Chart,
+    type ChartDocument,
+    type ChartHost,
+    type ChartRef,
+    createChartData,
+} from "@fragiola/charts-vue";
+
+/** `host` is for tests: an app leaves it out. `chartRef` hands the chart to what is around it. */
+defineProps<{ host?: ChartHost; chartRef?: ChartRef }>();
+
+const chart: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear" },
+        { id: "output", dimension: "y", scale: "linear" },
+    ],
+    series: [
+        { id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" },
+        { id: "wind", kind: "line", xAxisId: "day", yAxisId: "output" },
+    ],
+};
+
+const data = createChartData();
+data.set("solar", { x: [1, 2, 3, 4, 5], y: [40, 44, 52, 49, 58] });
+data.set("wind", { x: [1, 2, 3, 4, 5], y: [35, 31, 38, 42, 36] });
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+</script>
+
+<template>
+    <Chart.Root :document="chart" :data="data" :host="host" :chart-ref="chartRef" :height="320">
+        <Chart.Plot
+            aria-label="Daily output of the solar and wind farms"
+            aria-roledescription="line chart"
+        >
+            <Chart.Series>
+                <Chart.Line />
+            </Chart.Series>
+            <Chart.FocusIndicator :r="6" />
+        </Chart.Plot>
+        <Chart.Tooltip v-slot="{ target }">{{ names[target.seriesId] }}: {{ target.y }}</Chart.Tooltip>
+        <Chart.Legend role="group" aria-label="Series" v-slot="{ series }">
+            <Chart.LegendItem :series-id="series.id">{{ names[series.id] }}</Chart.LegendItem>
+        </Chart.Legend>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+The tests, here with Vitest in jsdom, and Testing Library in React or Vue Test Utils in Vue:
+
+<Framework name="react">
 
 ```tsx
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -376,6 +437,60 @@ it("the keys zoom the plot and walk to a point", () => {
 });
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```ts
+import { mount } from "@vue/test-utils";
+import { expect, it } from "vitest";
+import OutputChart from "./output-chart.vue";
+import { sizedHost } from "./test-host";
+
+const parts = (name: string) => [
+    ...document.querySelectorAll(`[data-charts-part="${name}"]`),
+];
+
+it("draws a line per series, across the plot", () => {
+    mount(OutputChart, { props: { host: sizedHost(600, 320) }, attachTo: document.body });
+    const lines = parts("line");
+    expect(lines).toHaveLength(2);
+    // five points from the left edge to the right one
+    expect(lines[0]?.getAttribute("d")).toMatch(/^M0,[\d.]+(L[\d.]+,[\d.]+){3}L600,/);
+});
+
+it("a legend item hides its series", async () => {
+    const wrapper = mount(OutputChart, { props: { host: sizedHost(600, 320) } });
+    const wind = wrapper.get('[data-charts-part="legend-item"][data-series-id="wind"]');
+    expect(wind.attributes("aria-pressed")).toBe("true");
+    await wind.trigger("click");
+    expect(wind.attributes("aria-pressed")).toBe("false");
+    expect(wind.attributes()).toHaveProperty("data-hidden");
+    expect(
+        wrapper.findAll('[data-charts-part="series"]').map((g) => g.attributes("data-series-id")),
+    ).toEqual(["solar"]);
+});
+
+it("the keys zoom the plot and walk to a point", async () => {
+    const wrapper = mount(OutputChart, {
+        props: { host: sizedHost(600, 320) },
+        attachTo: document.body,
+    });
+    const plot = wrapper.get('[data-charts-part="plot"]');
+    expect(plot.attributes("data-focus-level")).toBe("chart");
+    (plot.element as SVGElement).focus(); // the keys are the focused plot's
+    await plot.trigger("keydown", { key: "+" });
+    expect(plot.attributes()).toHaveProperty("data-zoomed");
+    await plot.trigger("keydown", { key: "ArrowRight" }); // the first series
+    await plot.trigger("keydown", { key: "Enter" }); // its first point
+    expect(plot.attributes("data-focus-level")).toBe("point");
+    expect(wrapper.findAll('[data-charts-part="focus-indicator"]')).toHaveLength(1);
+    wrapper.unmount();
+});
+```
+
+</Framework>
+
 What to select by, at this level and the next:
 
 | select | with | for |
@@ -401,8 +516,8 @@ What to select by, at this level and the next:
 - **`:focus-visible`.** `Chart.FocusIndicator` is rendered while the plot holds the keyboard's
   focus: focus the plot, then send a key.
 
-A server render needs no host at all: with `initialSize`, `renderToString` gives the whole chart
-as markup, which a test can assert on as a string.
+A server render needs no host at all: with `initialSize`, `renderToString` (React DOM's or Vue's
+server renderer) gives the whole chart as markup, which a test can assert on as a string.
 
 ## End to end with Playwright
 
@@ -519,6 +634,8 @@ A wheel says that the chart zoomed, not where to. For an exact view, run the com
 root, a chart is reached through `useChartRef`: that is how the page's own "Reset zoom" button
 works, and the same handle can give a test the model.
 
+<Framework name="react">
+
 ```tsx title="output-page.tsx"
 import { type ChartContextValue, useChartRef } from "@fragiola/charts-react";
 import { useEffect } from "react";
@@ -547,6 +664,46 @@ export function OutputPage(props: { exposeForTests?: boolean }) {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="output-page.vue"
+<script lang="ts">
+import type { ChartContextValue } from "@fragiola/charts-vue";
+
+declare global {
+    interface Window {
+        /** the chart, for the end-to-end tests of a test build */
+        outputChart?: ChartContextValue | null;
+    }
+}
+</script>
+
+<script setup lang="ts">
+import { useChartRef } from "@fragiola/charts-vue";
+import { watch } from "vue";
+import OutputChart from "./output-chart.vue";
+
+const props = defineProps<{ exposeForTests?: boolean }>();
+const chart = useChartRef();
+// the handle changes when the chart mounts: `value` is then the chart
+watch(
+    () => chart.value,
+    (current) => {
+        if (props.exposeForTests) window.outputChart = current;
+    },
+);
+</script>
+
+<template>
+    <button type="button" @click="chart.value?.model.run('viewport.reset', {})">Reset zoom</button>
+    <OutputChart :chart-ref="chart" />
+</template>
+```
+
+</Framework>
 
 ```ts
 test("zooms to an exact range through the model", async ({ page }) => {

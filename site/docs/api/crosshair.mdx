@@ -12,6 +12,8 @@ any label beside an axis are yours.
 A pointer move re-renders the crosshair and the tooltip, and no other part: the series, the axes
 and the gridlines read the view, not the hover.
 
+<Framework name="react">
+
 ```tsx title="crosshair.tsx"
 import { Chart, type ChartCrosshairState } from "@fragiola/charts-react";
 
@@ -37,6 +39,34 @@ export function Crosshair() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="axis-crosshair.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <!-- inside Chart.Plot, after the series and the axes: a line on each axis, and a marker on
+         every series' point at the pointer's day -->
+    <Chart.Crosshair scope="axis" v-slot="{ points }">
+        <Chart.CrosshairLine axis-id="day" class="crosshair" />
+        <Chart.CrosshairLine axis-id="output" :snap="false" class="crosshair" />
+        <Chart.CrosshairMarker
+            v-for="point in points"
+            :key="point.seriesId"
+            :point="point"
+            :r="5"
+            class="marker"
+        />
+    </Chart.Crosshair>
+</template>
+```
+
+</Framework>
+
 ```css title="crosshair.css"
 .crosshair {
     stroke: currentColor;
@@ -53,7 +83,7 @@ export function Crosshair() {
 ```
 
 On a chart whose marks are painted on a canvas, `ChartCrosshairCanvas` paints the same crosshair
-without a React render per move: see
+without a render of the framework per move: see
 [the painter components](/docs/api/painter-components#chartcrosshaircanvas). The
 [tooltips and crosshairs guide](/docs/guides/tooltips-and-crosshairs) composes these parts with
 `Chart.Tooltip`.
@@ -68,10 +98,23 @@ x axis.
 With no children it renders its default structure: one `Chart.CrosshairLine`, then a
 `Chart.CrosshairMarker` per point of the scope.
 
+<Framework name="react">
+
 ```tsx
 <Chart.Crosshair />
 <Chart.Crosshair scope="axis" className="crosshair-group" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Crosshair />
+<Chart.Crosshair scope="axis" class="crosshair-group" />
+```
+
+</Framework>
 
 ### Props
 
@@ -81,11 +124,12 @@ attributes of an SVG `g`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `scope` | `"point" \| "axis"` | `"point"` | which points it shows: `"point"`, the one under the pointer; `"axis"`, every visible series' point at that place |
-| `children` | `ReactNode \| ((state: ChartCrosshairState<T>) => ReactNode)` | a line and a marker per point | the lines and markers. A function gets the state, so it can map `state.points` to markers; pass a stable function |
+| `children` | `ReactNode \| ((state: ChartCrosshairState<T>) => ReactNode)`; in Vue the default slot, with the state as its scope | a line and a marker per point | the lines and markers. A function gets the state, so it can map `state.points` to markers; pass a stable function |
 
 ### State
 
-`ChartCrosshairState<T>`: what `className`, `style`, `render` and a children function receive.
+`ChartCrosshairState<T>`: what `className`, `style`, `render` and a children function receive
+(in Vue, the default slot's and the `#render` slot's scope).
 
 | field | type | description |
 | --- | --- | --- |
@@ -120,10 +164,23 @@ band's index.
 
 It must be inside `Chart.Crosshair`: outside one it throws.
 
+<Framework name="react">
+
 ```tsx
 <Chart.CrosshairLine className="crosshair" />
 <Chart.CrosshairLine axisId="output" snap={false} className="crosshair" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.CrosshairLine class="crosshair" />
+<Chart.CrosshairLine axis-id="output" :snap="false" class="crosshair" />
+```
+
+</Framework>
 
 ### Props
 
@@ -151,7 +208,10 @@ attributes of an SVG `line`, less `x1`, `x2`, `y1` and `y2`, which the part writ
 | `position` | `number` | the line's pixel along that dimension |
 | `value` | `number \| undefined` | the value at the line on its axis, in the axis' units (a band axis: the band's index). Undefined without an `axisId` |
 
-A label that follows the line is a `render` function: it gets the line's props and this state.
+A label that follows the line is a `render` function (the `#render` slot in Vue): it gets the
+line's props and this state.
+
+<Framework name="react">
 
 ```tsx title="value-line.tsx"
 import {
@@ -180,6 +240,34 @@ export function ValueLine() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="value-line.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+</script>
+
+<template>
+    <!-- the line, and the value it stands on written at the start edge of the plot -->
+    <Chart.CrosshairLine axis-id="output" :snap="false">
+        <template #render="{ props, state }">
+            <g>
+                <line v-bind="props" />
+                <text :x="state.plot.x - 8" :y="state.position" text-anchor="end" dy="0.32em">
+                    {{ state.value === undefined ? "" : number.format(state.value) }}
+                </text>
+            </g>
+        </template>
+    </Chart.CrosshairLine>
+</template>
+```
+
+</Framework>
+
 ### Data attributes and ARIA
 
 | attribute | value |
@@ -197,10 +285,23 @@ attribute, 4 until you give your own, as a prop or in CSS.
 
 It must be inside `Chart.Crosshair`: outside one it throws.
 
+<Framework name="react">
+
 ```tsx
 <Chart.CrosshairMarker className="marker" />
 <Chart.CrosshairMarker point={point} r={6} className="marker" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.CrosshairMarker class="marker" />
+<Chart.CrosshairMarker :point="point" :r="6" class="marker" />
+```
+
+</Framework>
 
 ### Props
 

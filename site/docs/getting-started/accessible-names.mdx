@@ -37,6 +37,8 @@ The plot is the chart for assistive technology: one group, one tab stop. Its `ar
 what the chart shows, as a title would. `aria-roledescription` replaces the word "group" with the
 kind of chart, so write it in the page's language.
 
+<Framework name="react">
+
 ```tsx title="plot-name.tsx"
 import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
 
@@ -58,17 +60,46 @@ export function Temperatures() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="plot-name.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :aspect="2">
+        <Chart.Plot
+            aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+            aria-roledescription="line chart"
+        >
+            <Chart.Series />
+            <Chart.FocusIndicator :r="7" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 Pass another `role` to the plot when your own screen reader testing asks for one; the name and the
 description stay yours either way.
 
 ## The legend and the brush handles
 
 The legend is a group of toggle buttons. Name the group, and give each button its series' name as
-text: a default `Chart.Legend` with no children labels each button with the series id, which is
+text: a default `Chart.Legend` with no children (no slot in Vue) labels each button with the series id, which is
 your own string but rarely the words you would show a person.
 
 The two brush handles are a slider with two thumbs. Each needs an `aria-label`, and `valueText`
-turns the raw number of `aria-valuenow` (milliseconds on a time axis) into words.
+(`value-text` in a Vue template) turns the raw number of `aria-valuenow` (milliseconds on a time axis) into words.
+
+<Framework name="react">
 
 ```tsx title="legend-and-brush.tsx"
 import {
@@ -104,6 +135,45 @@ export function CityLegend() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="range-brush.vue"
+<script setup lang="ts">
+import { Chart, type ChartBrushHandleState } from "@fragiola/charts-vue";
+
+// inside `Chart.Plot`, after the series
+const day = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
+
+// the handle's value as a date
+const handleValue = (state: ChartBrushHandleState) => day.format(state.value);
+</script>
+
+<template>
+    <Chart.Brush />
+    <Chart.BrushHandle edge="start" aria-label="Range start" :value-text="handleValue" />
+    <Chart.BrushHandle edge="end" aria-label="Range end" :value-text="handleValue" />
+</template>
+```
+
+```vue title="city-legend.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+// inside `Chart.Root`, after the plot
+const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
+</script>
+
+<template>
+    <Chart.Legend aria-label="Cities" v-slot="{ series }">
+        <Chart.LegendItem :series-id="series.id">{{ names[series.id] ?? series.id }}</Chart.LegendItem>
+    </Chart.Legend>
+</template>
+```
+
+</Framework>
+
 Tab goes from the plot to the start handle, the end handle, then the legend's buttons, in the
 order you render them.
 
@@ -123,8 +193,8 @@ When the focus moves, the selection changes or the keyboard zooms, the engine em
 | `"keymap"` | The help key (`?`) is pressed | `keymap`: the keys as data |
 | `"data"` | A stream appends or updates points | Per series: `appended`, `dropped`, `length`, the last `x` and `y` |
 
-```tsx title="announce.ts"
-import type { AnnounceFormatter } from "@fragiola/charts-react";
+```ts title="announce.ts"
+import type { AnnounceFormatter } from "@fragiola/charts";
 
 const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
 const nameOf = (seriesId: string) => names[seriesId] ?? seriesId;
@@ -155,8 +225,11 @@ export const announce: AnnounceFormatter = (record) => {
 };
 ```
 
-Give the formatter to the root as `announce`, and the root renders a live region of its own after
+The formatter is plain TypeScript over the core's types (`@fragiola/charts`, re-exported by both
+adapters). Give it to the root as `announce`, and the root renders a live region of its own after
 its children, hidden from sight with structural style only:
+
+<Framework name="react">
 
 ```tsx title="announced-chart.tsx"
 import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
@@ -180,6 +253,34 @@ export function Temperatures() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="announced-chart.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+import { announce } from "./announce";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :aspect="2" :announce="announce">
+        <Chart.Plot
+            aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+            aria-roledescription="line chart"
+        >
+            <Chart.Series />
+            <Chart.FocusIndicator :r="7" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 To place the region yourself, show the sentences on screen or change its pace, leave `announce`
 out and render `Chart.LiveRegion` with the same function as its `format`. Bursts are throttled
 (the first sentence at once, the last when the burst settles; `throttleMs`, 300 by default), and a
@@ -189,9 +290,12 @@ stream's `"data"` record comes at most once per `announceData` milliseconds (500
 ## The summary
 
 A chart is easier to enter when something says what it holds before the first key. The library
-gives the facts as data and never a paragraph: `useChartSummary()` returns the series with their
+gives the facts as data and never a paragraph: `useChartSummary()` (a hook in React, a composable
+returning a computed in Vue) returns the series with their
 kinds and point counts, how many are shown, and each axis' extent. You write the sentence, give
 its element an id and point the plot's `aria-describedby` at it.
+
+<Framework name="react">
 
 ```tsx title="summary.tsx"
 import {
@@ -238,15 +342,72 @@ export function Temperatures() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="facts.vue"
+<script setup lang="ts">
+import { useChartSummary } from "@fragiola/charts-vue";
+
+// inside `Chart.Root`: it follows the chart, so hiding a series changes the sentence
+defineProps<{ id: string }>();
+
+const count = new Intl.NumberFormat("en");
+const day = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
+const summary = useChartSummary();
+const days = () => summary.value.axes.find((axis) => axis.axisId === "day")?.extent;
+</script>
+
+<template>
+    <p :id="id">
+        {{ summary.shown }} {{ summary.shown === 1 ? "line" : "lines" }},
+        {{ count.format(summary.points) }} points{{
+            days() ? `, from ${day.format(days()![0])} to ${day.format(days()![1])}` : ""
+        }}.
+    </p>
+</template>
+```
+
+```vue title="temperatures.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+import { useId } from "vue";
+import Facts from "./facts.vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const factsId = useId();
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :aspect="2">
+        <Facts :id="factsId" />
+        <Chart.Plot
+            aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+            aria-roledescription="line chart"
+            :aria-describedby="factsId"
+        >
+            <Chart.Series />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 `aria-describedby` takes several ids: the example at the top of this page points at a paragraph
-an editor wrote (what the data means) and at the facts computed from the chart. Outside React the same data is
-`engine.get("summary")`.
+an editor wrote (what the data means) and at the facts computed from the chart. Outside a
+component the same data is `engine.get("summary")`.
 
 ## The data table
 
 `Chart.DataTable` gives every point as a native table, for a reader who prefers rows to a line.
 Its `caption` names the table and the scrolling region around it. The header cells and the body
 cells are yours too: column names in your words, values in your formats.
+
+<Framework name="react">
 
 ```tsx title="table.tsx"
 import { Chart, type ChartDataTableRow } from "@fragiola/charts-react";
@@ -293,11 +454,55 @@ export function TemperatureTable() {
 }
 ```
 
-A table with no `header` and no children draws a default structure, labelled with the series ids
+</Framework>
+
+<Framework name="vue">
+
+```vue title="temperature-table.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+// inside `Chart.Root`
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const degrees = new Intl.NumberFormat("en", { style: "unit", unit: "celsius" });
+const cities = ["lisbon", "porto"] as const;
+</script>
+
+<template>
+    <Chart.DataTable
+        :series-ids="cities"
+        :row-height="28"
+        caption="Daily mean temperature in Lisbon and Porto, every day of 2025"
+    >
+        <template #header>
+            <Chart.DataTableHeader>
+                <Chart.DataTableSort>Day</Chart.DataTableSort>
+            </Chart.DataTableHeader>
+            <Chart.DataTableHeader series-id="lisbon">
+                <Chart.DataTableSort>Lisbon</Chart.DataTableSort>
+            </Chart.DataTableHeader>
+            <Chart.DataTableHeader series-id="porto">
+                <Chart.DataTableSort>Porto</Chart.DataTableSort>
+            </Chart.DataTableHeader>
+        </template>
+        <template #default="{ row }">
+            <th scope="row">{{ day.format(row.key) }}</th>
+            <td v-for="cell in row.cells" :key="cell.seriesId">
+                {{ cell.index === undefined ? "" : degrees.format(cell.value) }}
+            </td>
+        </template>
+    </Chart.DataTable>
+</template>
+```
+
+</Framework>
+
+A table with no `header` and no children (in Vue, no `#header` and no default slot) draws a
+default structure, labelled with the series ids
 and written by the root's `format`: enough to start, and the same rule as everywhere else, since
 an id is your string and the numbers are `Intl`'s. The x column's default header is the rows' x
 field, or the x axis' id when your document gave one; an axis with no `id` of yours gets a
-nameless cell with no sort button, so pass `header` to name it.
+nameless cell with no sort button, so give a header to name it.
 
 ## Checking the names
 

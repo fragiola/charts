@@ -32,7 +32,8 @@ is a click.
 The keyboard has the same moves: `+` and `-` zoom around the focused point, Shift with an arrow
 pans, Escape clears the brush (see [Keyboard and screen readers](/docs/guides/keyboard)).
 
-The options are props of `Chart.Root` (and options of `createChartEngine`):
+The options are props of `Chart.Root` (kebab-case in a Vue template: `zoom-axis-id`), and options
+of `createChartEngine`:
 
 | Option | Default | What it sets |
 | --- | --- | --- |
@@ -40,6 +41,8 @@ The options are props of `Chart.Root` (and options of `createChartEngine`):
 | `brushAxisIds` | The zoom axis alone | The axes a brush drag ranges over: one axis for a band across the plot, an x and a y axis for a rectangle |
 | `dragAction` | `"pan"` | What a plain drag does: `"pan"` or `"brush"`. Shift does the other |
 | `touchAction` | `"none"` | The plot's `touch-action`: `"none"` keeps every touch for the chart, `"pan-y"` or `"pan-x"` leaves the page's scroll in that direction to the browser |
+
+<Framework name="react">
 
 ```tsx title="scatter.tsx"
 import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
@@ -69,6 +72,41 @@ export function Scatter() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="scatter.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+// a constant array: the option is followed by value, and this spares the comparison
+const BRUSH_AXES = ["weight", "height"] as const;
+</script>
+
+<template>
+    <Chart.Root
+        :document="document"
+        :data="data"
+        zoom-axis-id="weight"
+        :brush-axis-ids="BRUSH_AXES"
+        drag-action="brush"
+        touch-action="pan-y"
+        class="chart"
+    >
+        <Chart.Plot aria-label="Height by weight" aria-roledescription="scatter plot">
+            <Chart.Series />
+            <Chart.Brush class="brush" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 Here a plain drag draws a rectangle and Shift + drag pans. Once a region is drawn, a press inside
 it moves that region instead of starting a new one (the `Chart.Brush` body takes the pointer, see
@@ -187,8 +225,10 @@ if (zoomed || check.ok) throw new Error("unexpected");
 ## A controlled viewport
 
 `defaultViewport` seeds the zoom of a chart the root creates. `viewport` with `onViewportChange`
-makes it yours: the handler gets every commit's viewport, gesture steps included, and the value
+(`v-model:viewport` in Vue) makes it yours: the handler gets every commit's viewport, gesture steps included, and the value
 you pass back is applied by commands when it differs from the model's.
+
+<Framework name="react">
 
 ```tsx title="controlled.tsx"
 import {
@@ -230,12 +270,47 @@ export function Rain() {
 }
 ```
 
-A gesture commits first and your next value wins, so the handler may also round or refuse a
-domain. The second argument is the commit (`event.transient`, `event.meta`), for a handler that
-only keeps the end of a gesture.
+</Framework>
 
-Outside React state, the same is `model.subscribe` and `model.run`. To reach a chart's model
-from a toolbar beside it, give the root a `chartRef` from `useChartRef`, as
+<Framework name="vue">
+
+```vue title="rain.vue"
+<script setup lang="ts">
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type Viewport,
+} from "@fragiola/charts-vue";
+import { ref } from "vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const LAST_WEEK: Viewport = { day: [93, 100] };
+const viewport = ref<Viewport>({});
+</script>
+
+<template>
+    <button type="button" @click="viewport = LAST_WEEK">Last week</button>
+    <button type="button" @click="viewport = {}">Everything</button>
+    <Chart.Root v-model:viewport="viewport" :document="document" :data="data" class="chart">
+        <Chart.Plot aria-label="Rain per day" aria-roledescription="line chart">
+            <Chart.Series />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+A gesture commits first and your next value wins, so the handler may also round or refuse a
+domain. The second argument (of `onViewportChange` in React, of the `viewport-change` event in
+Vue) is the commit (`event.transient`, `event.meta`), for a handler that only keeps the end of a
+gesture.
+
+Outside the component's state, the same is `model.subscribe` and `model.run`. To reach a chart's
+model from a toolbar beside it, give the root a chart ref from `useChartRef`, as
 [Synced charts](/docs/guides/synced-charts) does.
 
 ## The brush
@@ -243,7 +318,8 @@ from a toolbar beside it, give the root a `chartRef` from `useChartRef`, as
 A brush is one range per axis: `{ ranges: [{ axisId, range }] }`. A range on an x axis is a band
 across the plot, a range on an x and on a y axis is a rectangle. It is document state
 (`model.get("brush")`), set by the brush drag or by `brush.set`, removed by `brush.clear` or by
-Escape on the plot. Its props on the root are `brush`, `defaultBrush` and `onBrushChange`.
+Escape on the plot. Its props on the root are `brush`, `defaultBrush` and `onBrushChange`
+(`v-model:brush` in Vue).
 
 `Chart.Brush` draws the region as a `rect`, rendered only while there is a brush. Its body takes
 the pointer: a drag on it moves the drawn ranges (the first on each dimension) as they are,
@@ -254,6 +330,8 @@ value is the first range's lower end, the arrows move it as they move a handle, 
 it to the extent's ends, and its name (`aria-label`) and `valueText` are yours, as a handle's are.
 It is off by default, because a slider must be named. `Chart.BrushHandle` is a `rect` on one end
 of the region that moves that end:
+
+<Framework name="react">
 
 ```tsx title="brushed.tsx"
 import {
@@ -293,6 +371,51 @@ export function Brushed() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="brushed.vue"
+<script setup lang="ts">
+import {
+    Chart,
+    type ChartBrushHandleState,
+    type ChartData,
+    type ChartDocument,
+} from "@fragiola/charts-vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+// your words for a handle's value
+const handleDay = (state: ChartBrushHandleState) => day.format(state.value);
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" class="chart">
+        <Chart.Plot aria-label="Visits per day" aria-roledescription="line chart">
+            <Chart.Series />
+            <Chart.Brush class="brush" />
+            <Chart.BrushHandle
+                edge="start"
+                aria-label="Selected period, first day"
+                :value-text="handleDay"
+                class="brush-handle"
+            />
+            <Chart.BrushHandle
+                edge="end"
+                aria-label="Selected period, last day"
+                :value-text="handleDay"
+                class="brush-handle"
+            />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 ```css title="brushed.css"
 .brush {
@@ -378,8 +501,9 @@ if (model.get("brush") !== null) throw new Error("still brushed");
 stop();
 ```
 
-In React, call it in an effect of a component inside the root (`useChart().model`), or run the
-batch from a "Zoom to selection" button and leave the brush on screen until then.
+In a component, call it once the chart is mounted, from a component inside the root
+(`useChart().model`; an effect in React, `onMounted` in Vue), or run the batch from a "Zoom to
+selection" button and leave the brush on screen until then.
 `viewport.fit` with `to: "brush"` is refused when nothing is brushed, so `model.can` disables
 that button.
 
@@ -416,8 +540,8 @@ A point counts when its place (where it is drawn: a stacked series where its lay
 inside every range the brush has on its series' axes. A missing value is never inside, and hidden
 series are left out.
 
-In React, read the brush with `useChartSelector` and run `selection.set` in an effect when it
-changes, after the render rather than inside a model listener:
+In a component, read the brush with `useChartSelector` and run `selection.set` when it changes
+(an effect in React, a `watch` in Vue), after the render rather than inside a model listener:
 
 <Example id="brush-select" />
 
@@ -425,11 +549,14 @@ changes, after the render rather than inside a model listener:
 
 The selection is a list of point references in the model (`model.get("selection")`), set by a
 click, by Enter and Space on a focused point, and by `selection.set`, `selection.add`,
-`selection.remove`, `selection.toggle` and `selection.clear`. On the root it is `selection`, `defaultSelection` and `onSelectionChange`.
+`selection.remove`, `selection.toggle` and `selection.clear`. On the root it is `selection`,
+`defaultSelection` and `onSelectionChange` (`v-model:selection` in Vue).
 
 Show it with the state the parts already carry: a `Chart.Bar` and a `Chart.Point` have
 `data-selected`, and `Chart.SelectedPoints` renders only the selected points of a line, whatever
 its length:
+
+<Framework name="react">
 
 ```tsx title="selected.tsx"
 import { Chart, type ChartPointDatum } from "@fragiola/charts-react";
@@ -443,6 +570,25 @@ export const selectedPoints = (
     <Chart.SelectedPoints>{selectedPoint}</Chart.SelectedPoints>
 );
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="selected-points.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <!-- inside Chart.Plot, after the series -->
+    <Chart.SelectedPoints v-slot="{ point }">
+        <Chart.Point :point="point" r="4" class="selected-point" />
+    </Chart.SelectedPoints>
+</template>
+```
+
+</Framework>
 
 [Bars with a mode switch and selection](/examples/selectable-bars) styles hovered and selected
 bars from those attributes.

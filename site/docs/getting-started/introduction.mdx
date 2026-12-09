@@ -4,10 +4,12 @@ description: What the headless charts package gives you (scales, geometry, zoom,
 ---
 
 Fragiola Charts is a **headless**, accessible charts library for React 19
-(`@fragiola/charts-react`): the time series of a dashboard, the bars of a report, the scatter plot
-of an analysis tool. It draws line, area, bar and scatter series on time, linear, log and band
-scales. It ships that behaviour as composable `Chart.*` parts and part hooks over a framework-free
-core (`@fragiola/charts`), which the React package re-exports, so an app installs one package.
+(`@fragiola/charts-react`) and Vue 3.5 (`@fragiola/charts-vue`): the time series of a dashboard,
+the bars of a report, the scatter plot of an analysis tool. It draws line, area, bar and scatter
+series on time, linear, log and band scales. It ships that behaviour as composable `Chart.*` parts
+and part hooks (composables in Vue) over a framework-free core (`@fragiola/charts`), which each
+adapter re-exports, so an app installs one package. Both adapters render the same parts, with the
+same `data-*` attributes, keys and ARIA.
 
 ## What it gives you
 
@@ -25,7 +27,7 @@ core (`@fragiola/charts`), which the React package re-exports, so an app install
   `data-charts-part` and their state as `data-*` attributes.
 - **Painters you opt into.** `ChartCanvas`, `ChartWebgl` and `ChartWorkerCanvas` draw the same
   view on a canvas, each from its own entry (`@fragiola/charts-react/canvas`, `/webgl`,
-  `/worker`). You choose one per chart: the library never switches renderer by itself.
+  `/worker`, the same paths in `@fragiola/charts-vue`). You choose one per chart: the library never switches renderer by itself.
 - **Keyboard and accessibility.** The plot is one tab stop; the arrow keys walk the series, Enter
   opens one and the arrows walk its points, Escape goes back up. `Chart.FocusIndicator`, `Chart.LiveRegion` and `Chart.DataTable` are part of the main
   entry, and work the same over SVG and over a canvas.
@@ -33,8 +35,8 @@ core (`@fragiola/charts`), which the React package re-exports, so an app install
 ## What stays yours
 
 - **The look.** No CSS, no colour and no icon ship with the package. You style each part with a
-  `className` or a `style` (a value, or a function of the part's state) and its `data-*`
-  attributes. A canvas reads CSS custom properties from its own element
+  class or a style (in React a value or a function of the part's state; in Vue a plain `class`
+  and `style`, and the `#render` slot's state) and its `data-*` attributes. A canvas reads CSS custom properties from its own element
   (`--charts-series-<id>-color`, `--charts-line-width`, `--charts-point-size`, …), or calls your
   paint function.
 - **The words.** The package renders no text and gives no accessible name. Tick labels, tooltip
@@ -57,7 +59,7 @@ to the chart, press an arrow key to reach a series, then Enter for its points.
 ## Where to go next
 
 <Cards>
-<Card title="Installation" href="/docs/getting-started/installation" description="One package for React 19, an entry for each opt-in painter and one for the Intl formats." />
+<Card title="Installation" href="/docs/getting-started/installation" description="One package for React 19 or Vue 3.5, an entry for each opt-in painter and one for the Intl formats." />
 <Card title="Your first chart" href="/docs/getting-started/first-chart" description="A line chart from rows in a few lines, then each part replaced with your own." />
 <Card title="Sizing the chart" href="/docs/getting-started/sizing" description="The container's width, an aspect or a height, the insets, and the size a server renders." />
 <Card title="Accessible names" href="/docs/getting-started/accessible-names" description="Which part needs which name, and where each announced sentence comes from." />

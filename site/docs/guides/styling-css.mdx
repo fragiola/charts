@@ -17,6 +17,8 @@ writes it as attributes and structural style your CSS never has to fight.
 A chart from rows, with every part left to its default structure, so the markup carries no
 styling decision at all:
 
+<Framework name="react">
+
 ```tsx title="orders.tsx"
 import { Chart } from "@fragiola/charts-react";
 import { chartFormat } from "@fragiola/charts-react/format";
@@ -64,6 +66,60 @@ export function Orders() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="orders.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+import "./chart.css";
+
+const rows = [
+    { month: "Jan", orders: 310, returns: 24, target: 300 },
+    { month: "Feb", orders: 420, returns: 31, target: 350 },
+    { month: "Mar", orders: 390, returns: 28, target: 400 },
+    { month: "Apr", orders: 560, returns: 40, target: 450 },
+    { month: "May", orders: 640, returns: 37, target: 500 },
+];
+const series = [
+    { kind: "bar", x: "month", y: "orders" },
+    { kind: "bar", x: "month", y: "returns" },
+    { kind: "line", x: "month", y: "target" },
+] as const;
+const format = chartFormat({ locale: "en" });
+const insets = { top: 40 };
+</script>
+
+<template>
+    <Chart.Root
+        :rows="rows"
+        :series="series"
+        :format="format"
+        :insets="insets"
+        class="chart"
+    >
+        <Chart.Plot
+            aria-label="Orders and returns per month against the target"
+            aria-roledescription="bar chart"
+        >
+            <Chart.Gridlines axis-id="y" />
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.Brush />
+            <Chart.Crosshair scope="axis" />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+        <Chart.Tooltip scope="axis" />
+        <Chart.Legend aria-label="Series" />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 ## The root: a size and the values
 
@@ -273,8 +329,8 @@ else. `data-side` says which side of the point it ended on.
 .chart [data-charts-part="tooltip-item"][data-target] { font-weight: 600; }
 ```
 
-When you give `Chart.Tooltip` a children function, the inner elements are yours and take your
-own classes.
+When you give `Chart.Tooltip` your own content (a children function in React, its slot in Vue),
+the inner elements are yours and take your own classes.
 
 ## The legend
 
@@ -376,7 +432,10 @@ the plot's edge with `data-outside`. The plot's gesture state sets the cursor.
 ## With your own classes
 
 Attribute selectors are what styles a default structure. When you compose the parts yourself,
-each takes a `className`, and the state attributes work the same on it:
+each takes a class (`className` in React, `class` in Vue), and the state attributes work the same
+on it:
+
+<Framework name="react">
 
 ```tsx title="classes.tsx"
 import { type BarRect, Chart } from "@fragiola/charts-react";
@@ -395,6 +454,32 @@ export function Series() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+A Vue `item-class` is a plain value: a class from the series' id goes on a `g` of yours, inside
+the series' slot.
+
+```vue title="classes.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Gridlines axis-id="y" line-class="gridline" />
+    <Chart.Series item-class="series" v-slot="{ series }">
+        <g :class="`series-${series.seriesId}`">
+            <Chart.Bars v-slot="{ bar }">
+                <Chart.Bar :bar="bar" class="bar" />
+            </Chart.Bars>
+        </g>
+    </Chart.Series>
+</template>
+```
+
+</Framework>
 
 ```css title="classes.css"
 .series-orders { color: #2563eb; }

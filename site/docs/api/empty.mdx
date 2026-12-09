@@ -4,7 +4,7 @@ description: The part that shows your message over the plot area while the chart
 ---
 
 A chart with no data is not an error: the axes have nothing to scale, the series draw nothing, and
-the plot is blank. `Chart.Empty` is where you say so. It renders your children in a `div` over the
+the plot is blank. `Chart.Empty` is where you say so. It renders your children (its default slot, in Vue) in a `div` over the
 plot area while the chart has no data, and nothing at all while it has some. The message, its
 actions and its look are yours: the part has no text, no role and no name of its own.
 
@@ -14,6 +14,8 @@ actions and its look are yours: the part has no text, no role and no name of its
 
 Put it inside [`Chart.Root`](/docs/api/root#chartroot), as a sibling of `Chart.Plot`, after it so
 it is drawn over the plot.
+
+<Framework name="react">
 
 ```tsx title="tickets-chart.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -50,6 +52,49 @@ export function TicketsChart(props: { rows: readonly Day[]; onReload: () => void
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="tickets-chart.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+interface Day {
+    day: string;
+    tickets: number;
+}
+
+defineProps<{ rows: readonly Day[] }>();
+const emit = defineEmits<{ reload: [] }>();
+
+const series = [{ kind: "bar", x: "day", y: "tickets" }] as const;
+const format = chartFormat({ locale: "en" });
+</script>
+
+<template>
+    <Chart.Root :rows="rows" :series="series" :format="format" :aspect="2">
+        <Chart.Plot
+            aria-label="Support tickets opened per day this week"
+            aria-roledescription="bar chart"
+        >
+            <Chart.Gridlines axis-id="y" />
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+        </Chart.Plot>
+        <Chart.Empty class="empty">
+            <p>No tickets to show yet</p>
+            <button type="button" @click="emit('reload')">Load again</button>
+        </Chart.Empty>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 ```css title="tickets-chart.css"
 .empty {
@@ -90,11 +135,11 @@ For an empty state outside the plot area, or to switch something else on the sam
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `ReactNode` | none | what the chart shows while it has no data: your message and actions |
+| `children` | `ReactNode` (in Vue, the default slot) | none | what the chart shows while it has no data: your message and actions |
 
 ### State
 
-`ChartEmptyState`, passed to the part's `render`, `className` and `style` functions.
+`ChartEmptyState`, passed to the part's `render`, `className` and `style` functions (in Vue, the `state` of its `#render` slot).
 
 | field | type | description |
 | --- | --- | --- |

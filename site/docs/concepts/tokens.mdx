@@ -33,6 +33,8 @@ Give the painter component a class, and set the tokens in it. `ChartCanvas`, `Ch
 }
 ```
 
+<Framework name="react">
+
 ```tsx title="chart.tsx"
 import { ChartCanvas } from "@fragiola/charts-react/canvas";
 import "./chart.css";
@@ -41,6 +43,23 @@ export function Marks() {
     return <ChartCanvas className="points" />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="marks.vue"
+<script setup lang="ts">
+import { ChartCanvas } from "@fragiola/charts-vue/canvas";
+import "./chart.css";
+</script>
+
+<template>
+    <ChartCanvas class="points" />
+</template>
+```
+
+</Framework>
 
 Custom properties inherit, so a token set on the root, on a theme's wrapper or on `:root` reaches
 the canvas too. That is how one theme file styles every chart of an app: see
@@ -117,6 +136,8 @@ not a number falls back to the default.
 }
 ```
 
+<Framework name="react">
+
 ```tsx title="crosshair.tsx"
 import { ChartCrosshairCanvas } from "@fragiola/charts-react/canvas";
 import "./crosshair.css";
@@ -125,6 +146,23 @@ export function Crosshair() {
     return <ChartCrosshairCanvas lines="both" className="crosshair" />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="crosshair.vue"
+<script setup lang="ts">
+import { ChartCrosshairCanvas } from "@fragiola/charts-vue/canvas";
+import "./crosshair.css";
+</script>
+
+<template>
+    <ChartCrosshairCanvas lines="both" class="crosshair" />
+</template>
+```
+
+</Framework>
 
 ## Read once per theme change
 
@@ -154,6 +192,8 @@ When your theme switch touches none of those (a token set from script, an ancest
 `style`, a rule that depends on a sibling's state), either write a `[data-theme]` attribute on
 the root or on a wrapper of the chart as part of the switch, or tell the painter:
 
+<Framework name="react">
+
 ```tsx title="theme-switch.tsx"
 import { type CanvasPainter, ChartCanvas } from "@fragiola/charts-react/canvas";
 import { useEffect, useRef } from "react";
@@ -171,6 +211,37 @@ export function Marks(props: { accent: string }) {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="theme-switch.vue"
+<script setup lang="ts">
+import { type CanvasPainter, ChartCanvas } from "@fragiola/charts-vue/canvas";
+import { watch } from "vue";
+
+const props = defineProps<{ accent: string }>();
+let painter: CanvasPainter | null = null;
+const keep = (made: CanvasPainter | null) => {
+    painter = made;
+};
+// the wrapper's class changed: read the tokens again and repaint
+watch(
+    () => props.accent,
+    () => painter?.run("refresh-tokens"),
+    { flush: "post" },
+);
+</script>
+
+<template>
+    <div :class="`accent-${accent}`">
+        <ChartCanvas :painter-ref="keep" />
+    </div>
+</template>
+```
+
+</Framework>
 
 `painter.get("tokens")` gives the resolved values: each series' `color`, `lineWidth`, `dash`,
 `pointSize`, `pointShape`, `areaOpacity`, `barOpacity` and `barRadius`, and the chart's
@@ -219,6 +290,8 @@ label drawn on the mark), `ChartCanvas` takes a `paint` function that draws each
 The context is already in CSS pixels, clipped to the plot, and saved and restored around the
 call.
 
+<Framework name="react">
+
 ```tsx title="rings.tsx"
 import {
     ChartCanvas,
@@ -252,6 +325,48 @@ export function Marks() {
     return <ChartCanvas paint={paintRings} className="points" />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="rings.vue"
+<script setup lang="ts">
+import {
+    ChartCanvas,
+    type PaintFunction,
+    paintMark,
+} from "@fragiola/charts-vue/canvas";
+
+// stable: a new function repaints, the same one never does
+const paintRings: PaintFunction = (context, mark, state) => {
+    // every other kind as token mode draws it
+    if (mark.kind !== "scatter") {
+        paintMark(context, mark, state);
+        return;
+    }
+    const radius = state.tokens.pointSize;
+    context.strokeStyle = state.tokens.color;
+    context.globalAlpha =
+        state.selecting && !state.selected ? state.chartTokens.unselectedOpacity : 1;
+    context.beginPath();
+    for (let index = 0; index < mark.length; index++) {
+        const x = mark.points[index * 2] ?? Number.NaN;
+        const y = mark.points[index * 2 + 1] ?? Number.NaN;
+        if (Number.isNaN(y)) continue;
+        context.moveTo(x + radius, y);
+        context.arc(x, y, radius, 0, Math.PI * 2);
+    }
+    context.stroke();
+};
+</script>
+
+<template>
+    <ChartCanvas :paint="paintRings" class="points" />
+</template>
+```
+
+</Framework>
 
 The function still receives the series' tokens (`state.tokens`), so it can follow the theme, or
 ignore them. `mark.points` are the drawn points' pixels, interleaved; a `NaN` y is a gap. The

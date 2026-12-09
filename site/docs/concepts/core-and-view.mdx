@@ -5,8 +5,8 @@ description: The framework-free core computes everything but pixels. The model, 
 
 `@fragiola/charts` is a core with no framework and no DOM in it. It holds a chart as three
 objects, and computes from them one plain value, the **view**, that says where everything is in
-pixels. A renderer only draws that view: the React parts as SVG elements, a painter on a canvas.
-No renderer decides a pixel, so the same chart looks the same in SVG, on a canvas, in WebGL and in
+pixels. A renderer only draws that view: the React or Vue parts as SVG elements, a painter on a
+canvas. No renderer decides a pixel, so the same chart looks the same in SVG, on a canvas, in WebGL and in
 a worker, and the core runs by itself on a server or in a test.
 
 ## Three objects and a view
@@ -65,7 +65,7 @@ solar.path; // "M48,…": the line's SVG path data
 solar.points; // Float32Array of pixels, [x0, y0, x1, y1, …]: what a canvas draws
 ```
 
-This file has no React in it and runs in Node as it is. `Chart.Root` does the same three calls and
+This file has no framework in it and runs in Node as it is. `Chart.Root` does the same three calls and
 gives the result to its parts.
 
 ## What the engine computes
@@ -116,11 +116,14 @@ move and means nothing without a size.
 An engine action never throws either: `engine.run` returns `{ ok: true, value: null }` or
 `{ ok: false, error }`, as a command does.
 
-## In React
+## In a component
 
 `Chart.Root` creates the model and the engine and keeps them across renders. `useChart()` returns
 the three objects from any component inside the root; the part hooks (`useChartSeries`,
-`useChartAxis`, `useChartHover`, …) subscribe to the slice a part needs.
+`useChartAxis`, `useChartHover`, …; composables of the same names in Vue, returning computed refs)
+subscribe to the slice a part needs.
+
+<Framework name="react">
 
 ```tsx title="reset-zoom.tsx"
 import { useChart, useChartSelector } from "@fragiola/charts-react";
@@ -142,9 +145,39 @@ export function ResetZoom() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="reset-zoom.vue"
+<script setup lang="ts">
+import { type ChartState, useChart, useChartSelector } from "@fragiola/charts-vue";
+
+// a button of the app's, anywhere inside `Chart.Root`
+const chart = useChart();
+// a computed: the button renders again only when the answer changes
+const zoomed = useChartSelector(
+    (state: ChartState) => Object.keys(state.viewport).length > 0,
+);
+</script>
+
+<template>
+    <button
+        type="button"
+        :disabled="!zoomed"
+        @click="chart.model.run('viewport.reset', {})"
+    >
+        Reset zoom
+    </button>
+</template>
+```
+
+</Framework>
+
 To own the model (to share it between two roots, add middleware, or keep it across remounts),
 create it yourself and pass it as the root's `model` prop with its `data`. For a component outside
-the root, `useChartRef` holds the same three objects.
+the root, `useChartRef` holds the same three objects (read through `.current` in React, `.value`
+in Vue).
 
 ## The core alone
 
@@ -179,7 +212,7 @@ const bad = model.run("viewport.zoom", { axisId: "week", domain: [0, 1] });
 if (bad.ok || bad.error.code !== "not_found") throw new Error("no such axis");
 ```
 
-When an engine is no longer needed outside React, call `engine.adapter.destroy()`: it stops
+When an engine you created yourself is no longer needed, call `engine.adapter.destroy()`: it stops
 listening to the model and the data.
 
 ## Where to go next

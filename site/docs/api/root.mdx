@@ -19,6 +19,8 @@ same parts.
 With a **document and a data store**, you write the axes and the series, and keep the values in a
 store of `createChartData`:
 
+<Framework name="react">
+
 ```tsx title="output-chart.tsx"
 import {
     Chart,
@@ -65,9 +67,52 @@ export function OutputChart() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="output-chart.vue"
+<script setup lang="ts">
+import { Chart, type ChartDocument, createChartData } from "@fragiola/charts-vue";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear" },
+        { id: "output", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [{ id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" }],
+};
+
+const data = createChartData();
+data.set("solar", {
+    x: Float64Array.from({ length: 90 }, (_, day) => day),
+    y: Float64Array.from({ length: 90 }, (_, day) => 40 + 20 * Math.sin(day / 9)),
+});
+
+const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :insets="insets" class="chart">
+        <Chart.Plot aria-label="Daily output of the solar farm" aria-roledescription="line chart">
+            <Chart.Series>
+                <Chart.Line class="line" />
+            </Chart.Series>
+            <Chart.Axis axis-id="day" />
+            <Chart.Axis axis-id="output" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 With **rows**, the root writes the document for you: give it your records and one entry per
 series, and it infers the scales, the axes (`"x"` and `"y"`), the domains and the categories, and
 keeps the values in a store of its own.
+
+<Framework name="react">
 
 ```tsx title="sales-chart.tsx"
 import { Chart, type ValidationIssue } from "@fragiola/charts-react";
@@ -113,12 +158,64 @@ export function SalesChart() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="sales-chart.vue"
+<script setup lang="ts">
+import { Chart, type ValidationIssue } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+interface Sale {
+    month: string;
+    revenue: number;
+}
+
+declare const sales: readonly Sale[];
+
+const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+const axes = { y: { tickCount: 4 } };
+const format = chartFormat({ locale: "en" });
+
+const report = (issues: readonly ValidationIssue[]) => {
+    for (const issue of issues) console.warn(issue.message);
+};
+</script>
+
+<template>
+    <Chart.Root
+        :rows="sales"
+        :series="series"
+        :axes="axes"
+        :format="format"
+        :aspect="2"
+        @issues="report"
+    >
+        <Chart.Plot aria-label="Revenue per month" aria-roledescription="line chart">
+            <Chart.Gridlines axis-id="y" />
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+        </Chart.Plot>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 The root has **no height of its own**: give it one in CSS, or with `aspect` or `height`. See
 [Sizing the chart](/docs/getting-started/sizing).
 
 `Chart.Root` is generic over the chart's ids, as `ChartRootProps<T>`: with a typed document, the
-callbacks and the controlled values are typed by its series and axis ids. See
-[Typed ids](/docs/concepts/typed-ids).
+callbacks and the controlled values are typed by its series and axis ids (in Vue, through
+`typedChart<T>()`). See [Typed ids](/docs/concepts/typed-ids).
+
+The props below are named as in React. In Vue a template writes them in kebab-case
+(`zoom-axis-id`, `default-viewport`), a callback is an event (`onIssues` is `@issues`,
+`onCommit` is `@commit`), and a controlled value is a `v-model` (`v-model:viewport`): the root's
+events are listed on the [Vue page](/docs/api/vue#the-roots-events).
 
 ### Props
 
@@ -194,10 +291,10 @@ The rest:
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `chartRef` | `ChartRef<T> \| Ref<ChartContextValue<T>>` | none | the chart, for the components outside this root: the handle of [`useChartRef`](/docs/api/hooks#usechartref), or a React ref. It holds the model, the engine and the data while the root is mounted |
+| `chartRef` | `ChartRef<T> \| Ref<ChartContextValue<T>>` | none | the chart, for the components outside this root: the handle of [`useChartRef`](/docs/api/hooks#usechartref), or a React ref (in Vue, a ref or a function called with the chart and then with `null`). It holds the model, the engine and the data while the root is mounted |
 | `host` | `ChartHost` | the element's window | frames, timers and size. Read when the engine is created. A test gives a fake one |
 | `layout` | `ChartLayout` | none: the cartesian chart | a layout that places the chart's marks, drawn by [`Chart.Marks`](/docs/api/marks#chartmarks). One layout per chart: a layout keeps its chart's keyboard and hit state, so two roots never share one. Another layout is followed. See [Layouts and marks](/docs/api/layouts-and-marks) |
-| `children` | `ReactNode` | none | the chart's parts: a `Chart.Plot`, canvases and layers under it, a `Chart.Tooltip`, a `Chart.Legend`, and anything else |
+| `children` | `ReactNode` (in Vue, the default slot) | none | the chart's parts: a `Chart.Plot`, canvases and layers under it, a `Chart.Tooltip`, a `Chart.Legend`, and anything else |
 
 ### How the root follows its props
 
@@ -223,11 +320,13 @@ are made from changes.
 - **`host`** and **`announceData`** are read when an engine is created.
 - **`default*`** props seed only a model the root creates, once, before anything listens. A
   `model` of the app's is left as it is.
-- The callbacks (`onCommit`, `onViewportChange`, …) may be new functions on every render: the
-  latest one is called.
+- The callbacks (`onCommit`, `onViewportChange`, …; Vue's events) may be new functions on every
+  render: the latest one is called.
 
 A controlled value is semi-controlled: a gesture commits to the model first and calls your
-callback, and the value you pass on the next render wins.
+callback (emits its `update:*` event in Vue), and the value you pass on the next render wins.
+
+<Framework name="react">
 
 ```tsx title="controlled-chart.tsx"
 import {
@@ -269,9 +368,51 @@ export function ControlledChart() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="controlled-chart.vue"
+<script setup lang="ts">
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type Viewport,
+} from "@fragiola/charts-vue";
+import { ref } from "vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const viewport = ref<Viewport>({});
+const hidden = ref<readonly string[]>([]);
+</script>
+
+<template>
+    <button type="button" @click="viewport = {}">Show the whole range</button>
+    <Chart.Root
+        v-model:viewport="viewport"
+        v-model:hidden-series="hidden"
+        :document="document"
+        :data="data"
+        class="chart"
+    >
+        <Chart.Plot aria-label="Daily output">
+            <Chart.Series>
+                <Chart.Line class="line" />
+            </Chart.Series>
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 ### State
 
-`ChartRootState`, passed to the root's `render`, `className` and `style` functions.
+`ChartRootState`, passed to the root's `render`, `className` and `style` functions (in Vue, the
+`state` of its `#render` slot).
 
 | field | type | description |
 | --- | --- | --- |
@@ -305,14 +446,16 @@ your `style`. Everything else, colours and spacing included, is yours.
 
 ### Behaviour
 
-- Provides the context the parts and the hooks read: [`useChart`](/docs/api/hooks#usechart) gives
-  the model, the engine and the data store.
+- Provides the context the parts and the hooks (the composables in Vue) read:
+  [`useChart`](/docs/api/hooks#usechart) gives the model, the engine and the data store.
 - Subscribes to the model once, and calls your callbacks from its commits.
 - With `announce`, renders one visually hidden `Chart.LiveRegion` after its children.
 - With rows that cannot draw the series, renders an empty chart with `data-invalid`. With no rows
   at all it is an empty chart with no issue: [`Chart.Empty`](/docs/api/empty) shows your message.
 
 ## Common props
+
+<Framework name="react">
 
 Every part that renders an element takes these on top of its own props, as `PartProps<State, E>`,
 and forwards any other attribute of its element (`aria-*`, `data-*`, `id`, event handlers):
@@ -367,6 +510,59 @@ export function Parts() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+In Vue every part that renders an element takes `as` (a tag or a component to render instead)
+and the `#render` scoped slot, and passes any other attribute (`class`, `style`, `aria-*`,
+`data-*`, `id`, listeners) to its element. `class` and `style` are plain values, merged under the
+part's structural style; a class that follows the part's state reads its `data-*` attributes, or
+the `state` of the `#render` slot. There is no `asChild`.
+
+| React | Vue |
+| --- | --- |
+| `render` | `as`, or the `#render` slot: `{ props, state, children }`. Bind `v-bind="props"` on your element and render `<component :is="children" />` inside it |
+| `className`, `style` | `class`, `style`: values |
+| `ref` | a template ref: the part's element |
+| `onClick` and the other handlers | `@click` and the other listeners, after the part's own |
+
+The structural keys the part sets (position, size, `pointer-events`) always win, and a plain
+attribute you pass wins over the part's default (`role`, `tabindex`, `fill`), except the geometry a
+part owns (`d`, `x`, `cx`, `transform`).
+
+```vue title="common-props.vue"
+<script setup lang="ts">
+import { Chart, type ChartPlotState } from "@fragiola/charts-vue";
+
+const plotClass = (state: ChartPlotState) =>
+    state.panning ? "plot plot-panning" : "plot";
+</script>
+
+<template>
+    <Chart.Root as="section" aria-label="Output" class="chart">
+        <Chart.Plot aria-label="Daily output">
+            <template #render="{ props, state, children }">
+                <svg v-bind="props" :class="plotClass(state)">
+                    <component :is="children" />
+                </svg>
+            </template>
+            <Chart.Series>
+                <Chart.Line class="line">
+                    <template #render="{ props, state }">
+                        <path v-bind="props" :stroke-dasharray="state.selected ? undefined : '4 2'" />
+                    </template>
+                </Chart.Line>
+            </Chart.Series>
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+See [Vue](/docs/api/vue) for the whole contract in Vue.
+
+</Framework>
 
 Styling from the state does not need a function: every part writes its state as `data-*`
 attributes, listed in its section, so a selector such as `[data-panning]` or a Tailwind variant

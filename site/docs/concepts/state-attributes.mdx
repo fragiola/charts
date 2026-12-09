@@ -210,6 +210,8 @@ line, its tooltip marker and its legend marker from one rule.
 
 Tailwind 4 has a variant for each form. On the part's own class:
 
+<Framework name="react">
+
 ```tsx title="bar.tsx"
 import { type BarRect, Chart } from "@fragiola/charts-react";
 
@@ -222,7 +224,31 @@ export const drawBar = (bar: BarRect) => (
 );
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="bars.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Bars v-slot="{ bar }">
+        <!-- data-hovered: a boolean attribute; data-[orientation=horizontal]: a value -->
+        <Chart.Bar
+            :bar="bar"
+            class="fill-current opacity-85 data-hovered:opacity-100 data-selected:stroke-2 data-[orientation=horizontal]:[rx:2px]"
+        />
+    </Chart.Bars>
+</template>
+```
+
+</Framework>
+
 And from a parent, for the elements of a default structure, with an arbitrary variant:
+
+<Framework name="react">
 
 ```tsx title="series.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -240,8 +266,33 @@ export function Series() {
 }
 ```
 
-When a look depends on more than an attribute can say, `className` also takes a function of the
-part's state: [The primitive contract](/docs/concepts/primitive-contract).
+</Framework>
+
+<Framework name="vue">
+
+```vue title="series-items.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const series = [
+    "[&_[data-series-index='1']]:text-blue-600",
+    "[&_[data-series-index='2']]:text-orange-600",
+    "[&_[data-charts-part=line]]:stroke-current",
+    "[&_[data-charts-part=bar]]:fill-current",
+    "[&_[data-charts-part=bar][data-hovered]]:opacity-100",
+].join(" ");
+</script>
+
+<template>
+    <Chart.Series :class="series" />
+</template>
+```
+
+</Framework>
+
+When a look depends on more than an attribute can say, a class can follow the part's state (a
+`className` function in React, the `#render` slot in Vue):
+[The primitive contract](/docs/concepts/primitive-contract).
 
 <Cards>
 <Card title="Styling with plain CSS" href="/docs/guides/styling-css" description="A whole chart styled with one stylesheet of attribute selectors." />

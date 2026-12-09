@@ -112,6 +112,8 @@ for its default points) draws a `square`, `diamond`, `triangle` or `cross` inste
 and the element carries `data-shape`. Choosing shapes only under forced colours takes the media
 query in script:
 
+<Framework name="react">
+
 ```tsx title="shaped-points.tsx"
 import {
     Chart,
@@ -162,6 +164,56 @@ export function Points() {
 ```
 
 Shapes that are always on are simpler, and help more readers: drop the hook and pass the shape.
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="shaped-points.vue"
+<script setup lang="ts">
+import { Chart, type PointShape } from "@fragiola/charts-vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+
+const QUERY = "(forced-colors: active)";
+
+// one shape per series, by its id
+const SHAPES: Record<string, PointShape> = {
+    north: "circle",
+    east: "square",
+    south: "diamond",
+    west: "triangle",
+};
+
+// the mode, read in the browser only (false on the server)
+const forced = ref(false);
+let media: MediaQueryList | undefined;
+const update = () => {
+    forced.value = media?.matches ?? false;
+};
+onMounted(() => {
+    media = window.matchMedia(QUERY);
+    media.addEventListener("change", update);
+    update();
+});
+onBeforeUnmount(() => media?.removeEventListener("change", update));
+</script>
+
+<template>
+    <Chart.Points v-slot="{ point }">
+        <Chart.Point
+            :point="point"
+            :r="forced ? 5 : 3"
+            :shape="forced ? (SHAPES[point.seriesId] ?? 'circle') : 'circle'"
+            class="point"
+        />
+    </Chart.Points>
+</template>
+```
+
+Shapes that are always on are simpler, and help more readers: drop the media query and pass the
+shape.
+
+</Framework>
 
 An area's edge takes the dash; a bar has no cue token. Where two bar series must differ without
 colour, the recipe is an outline in your CSS: a `stroke-dasharray` on the bars of one series.

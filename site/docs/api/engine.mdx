@@ -10,7 +10,7 @@ way) and **changes the model only by running commands**, so your middleware sees
 and selection a gesture makes. The words, the look and the drawing stay with the app and its
 renderer.
 
-In React you never create one: `Chart.Root` does, and `useChart()` gives you the engine of the
+In an app you never create one: `Chart.Root` does, and `useChart()` gives you the engine of the
 chart your component renders in ([Hooks](/docs/api/hooks)). An engine has the model's verbs, for
 what depends on pixels: the model changes and reads the chart
 ([Model](/docs/api/model), [Command bus](/docs/api/command-bus)), the engine acts on the screen
@@ -51,7 +51,7 @@ the data store that holds its values. Its options are a `ChartEngineOptions<T>`:
 `TouchAction` is `"none" | "pan-x" | "pan-y"`. It is the only style the core writes: the plot's
 `touch-action`, set by `attach` and removed by its cleanup.
 
-## Using the engine without React
+## Using the engine without an adapter
 
 An engine needs no element to compute a view: give it a size with the `"measure"` action and read.
 This module runs in Node as it is. It listens to the model and the data from its first
@@ -116,7 +116,7 @@ engine.adapter.destroy();
 ```
 
 On a page, the engine takes its input from the element it is attached to. The element is yours
-(the React package attaches `Chart.Plot`'s); the renderer reads `engine.get("view")` on every
+(the React and Vue packages attach `Chart.Plot`'s); the renderer reads `engine.get("view")` on every
 `"view"` change.
 
 ```ts title="attach.ts"
@@ -424,8 +424,8 @@ the element once, and a box with no size is not reported: the size the chart was
 
 ## For adapter authors: `engine.adapter`
 
-`engine.adapter` is an `EngineAdapter`: what a framework adapter calls, and an app in React never
-does. The React package calls `attach` from `Chart.Plot`, `attachBrushHandle` from
+`engine.adapter` is an `EngineAdapter`: what a framework adapter calls, and an app never does. The
+React and the Vue packages call `attach` from `Chart.Plot`, `attachBrushHandle` from
 `Chart.BrushHandle` and `setLayout` from `Chart.Root`.
 
 | member | description |

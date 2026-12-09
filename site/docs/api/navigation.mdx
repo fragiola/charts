@@ -9,7 +9,7 @@ sentence. The words, their language and the number and date formats are the app'
 turns each record into text, and the key help is written from the same entries the engine
 follows, so it cannot drift from them.
 
-In React, `Chart.LiveRegion` takes the formatter and `Chart.FocusIndicator` shows the focus
+In an app, `Chart.LiveRegion` (React or Vue) takes the formatter and `Chart.FocusIndicator` shows the focus
 ([Chart.LiveRegion and Chart.FocusIndicator](/docs/api/keyboard-parts)); the guide is
 [Keyboard](/docs/guides/keyboard). This page is the reference of the core functions and types
 behind them.
@@ -78,7 +78,7 @@ uses Alt, Insert or CapsLock, the screen readers' modifiers. The commands are in
 | `keymapOf(direction, extra?, drop?)` | a family's keymap: the default one for a direction without the `drop`ped actions, with the `extra` entries first (an extra entry wins over a default entry for the same key). What a layout's own keymap is built with |
 
 An app remaps the plot's keys with the engine's `keymap` option
-(`<Chart.Root keymap={…}>` in React): a function of the default entries and the direction that
+(`<Chart.Root keymap={…}>` in React, `:keymap` in Vue): a function of the default entries and the direction that
 returns the keymap to follow. Drop, replace or add entries; an added one names a command of its
 own. What the function returns is kept as given, except the entries no key can run (Tab; Enter,
 Space or Escape with Shift or Ctrl), which are left out of the keymap; a result that is not a

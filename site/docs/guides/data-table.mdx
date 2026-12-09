@@ -17,6 +17,8 @@ The caption, the column names, every cell's text and the height of the scrolling
 
 Inside `Chart.Root`, a table needs only a row height:
 
+<Framework name="react">
+
 ```tsx title="default-table.tsx"
 import { Chart } from "@fragiola/charts-react";
 import { chartFormat } from "@fragiola/charts-react/format";
@@ -49,6 +51,44 @@ export function Temperatures() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="default-table.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+declare const rows: readonly { day: Date; Lisbon: number; Porto: number }[];
+
+const series = [
+    { kind: "line", x: "day", y: "Lisbon" },
+    { kind: "line", x: "day", y: "Porto" },
+] as const;
+const format = chartFormat({ locale: "en-GB" });
+</script>
+
+<template>
+    <Chart.Root :rows="rows" :series="series" :format="format" time-zone="UTC">
+        <div class="chart">
+            <Chart.Plot aria-label="Daily mean temperature, Lisbon and Porto" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.Axis axis-id="x" />
+                <Chart.Axis axis-id="y" />
+            </Chart.Plot>
+        </div>
+        <Chart.DataTable
+            :row-height="28"
+            caption="Daily mean temperature in Lisbon and Porto, in degrees Celsius"
+            class="data-table"
+        />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 ```css title="default-table.css"
 .chart {
     position: relative;
@@ -59,7 +99,8 @@ export function Temperatures() {
 }
 ```
 
-With no `header` and no children it draws a default structure: a sortable header per column and,
+With no `header` and no children (no `#header` and no default slot, in Vue) it draws a default
+structure: a sortable header per column and,
 per row, a row header with the x value and a cell per series. The text follows the same rule as
 the default legend and tooltip:
 
@@ -107,12 +148,16 @@ Past the height a browser can lay out, the scroll range is mapped onto the rows 
 the last row of any table is reachable by scrolling to the end.
 
 The state says what is rendered (`rowCount`, `start`, `end`), for a "rows 1,201 to 1,230 of
-365,000" line of yours through a `className` or `render` function.
+365,000" line of yours through a `className` or `render` function (the `#render` slot, in
+Vue).
 
 ## Your headers and cells
 
-`header` is the header row's cells, and the children function writes a row's cells. Define the
-function outside the component.
+`header` is the header row's cells, and the children function writes a row's cells: in Vue, the
+`#header` slot and the default slot, whose scope is `{ row }`. In React, define the function
+outside the component.
+
+<Framework name="react">
 
 ```tsx title="temperature-table.tsx"
 import { Chart, type ChartDataTableRow } from "@fragiola/charts-react";
@@ -176,6 +221,60 @@ export const table = (
 );
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="sort-arrow.vue"
+<!-- your arrow on the sorted column; the order itself is the header's aria-sort -->
+<template>
+    <span aria-hidden="true" class="arrow up">↑</span>
+    <span aria-hidden="true" class="arrow down">↓</span>
+</template>
+```
+
+```vue title="temperature-table.vue"
+<script setup lang="ts">
+import { Chart, type ChartDataTableCell } from "@fragiola/charts-vue";
+import SortArrow from "./sort-arrow.vue";
+
+const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
+const CITIES = ["lisbon", "porto"] as const;
+
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+const degrees = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+const value = (cell: ChartDataTableCell) =>
+    cell.index === undefined || Number.isNaN(cell.value) ? "" : `${degrees.format(cell.value)} °C`;
+</script>
+
+<template>
+    <!-- inside Chart.Root -->
+    <Chart.DataTable
+        :series-ids="CITIES"
+        :row-height="28"
+        caption="Daily mean temperature in Lisbon and Porto, every day of 2025"
+        class="data-table"
+    >
+        <template #header>
+            <Chart.DataTableHeader>
+                <Chart.DataTableSort class="sort">Day <SortArrow /></Chart.DataTableSort>
+            </Chart.DataTableHeader>
+            <Chart.DataTableHeader v-for="id in CITIES" :key="id" :series-id="id" class="number">
+                <Chart.DataTableSort class="sort">{{ names[id] }} <SortArrow /></Chart.DataTableSort>
+            </Chart.DataTableHeader>
+        </template>
+        <!-- one row: its header, then each city's value on that day -->
+        <template #default="{ row }">
+            <th scope="row">{{ day.format(row.key) }}</th>
+            <td v-for="cell in row.cells" :key="cell.seriesId" class="number">{{ value(cell) }}</td>
+        </template>
+    </Chart.DataTable>
+</template>
+```
+
+</Framework>
+
 ```css title="temperature-table.css"
 .data-table {
     height: 240px;
@@ -223,7 +322,7 @@ its series, the one `point.focus` and `selection.set` take) and `value`.
   of the row.
 - Format with the same `Intl` formatters as the axis, the tooltip and the announcements.
 - Put the unit in the caption or the column header when every cell has the same one.
-- `header={null}` renders no header row.
+- `header={null}` renders no header row (a `#header` slot that renders nothing, in Vue).
 
 The parts the table renders carry `data-charts-part` for your CSS: `data-table` (the scrolling
 `div`), `data-table-table`, `data-table-caption`, `data-table-head`, `data-table-header-row`,
@@ -248,8 +347,10 @@ ascending on the first press, descending on the next.
 
 The table starts sorted by x, ascending (descending when the axis its first series is laid
 along is `reversed`, so the rows read as the chart does). `defaultSort` starts it otherwise, and
-`sort` with `onSortChange` makes the order yours, to keep it in the URL or to share it between two
-tables:
+`sort` with `onSortChange` makes the order yours (`default-sort` and `v-model:sort`, in Vue), to
+keep it in the URL or to share it between two tables:
+
+<Framework name="react">
 
 ```tsx title="sorted-table.tsx"
 import { Chart, type ChartTableSort } from "@fragiola/charts-react";
@@ -279,6 +380,36 @@ export function SortedTable() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="sorted-table.vue"
+<script setup lang="ts">
+import { Chart, type ChartTableSort } from "@fragiola/charts-vue";
+import { ref } from "vue";
+
+// the warmest days in Lisbon first
+const WARMEST: ChartTableSort = { seriesId: "lisbon", direction: "descending" };
+const BY_DAY: ChartTableSort = { direction: "ascending" };
+
+const sort = ref<ChartTableSort>(WARMEST);
+</script>
+
+<template>
+    <!-- inside Chart.Root -->
+    <button type="button" @click="sort = BY_DAY">In date order</button>
+    <Chart.DataTable
+        v-model:sort="sort"
+        :row-height="28"
+        caption="Daily mean temperature in Lisbon and Porto"
+        class="data-table"
+    />
+</template>
+```
+
+</Framework>
+
 A sort is `{ seriesId?, direction }`: no `seriesId` means the x column. A sort naming a series
 that is not one of the table's columns is read as a sort by x in its direction: the state's
 `sort` and the x header say so. Sorting is state of the table, not of the chart: it changes
@@ -299,6 +430,8 @@ finish:
 
 Most charts do not need the table on screen all the time. Put it behind a disclosure of yours,
 and render it only while it is open:
+
+<Framework name="react">
 
 ```tsx title="table-toggle.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -324,6 +457,34 @@ export function TableToggle() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="table-toggle.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { ref } from "vue";
+
+const open = ref(false);
+</script>
+
+<template>
+    <!-- inside Chart.Root, after the chart -->
+    <button type="button" :aria-expanded="open" @click="open = !open">
+        {{ open ? "Hide data table" : "Show data table" }}
+    </button>
+    <Chart.DataTable
+        v-if="open"
+        :row-height="28"
+        caption="Daily mean temperature in Lisbon and Porto"
+        class="data-table"
+    />
+</template>
+```
+
+</Framework>
+
 ## Beside the chart, and for painted charts
 
 The table reads the **data store**, not the marks. So:
@@ -333,9 +494,11 @@ The table reads the **data store**, not the marks. So:
   keyboard are how each value is reached.
 - A table **outside** `Chart.Root` takes the store as `data` and the columns as `seriesIds`
   (required there). It then has no default header and no `format`: give it `header` and the
-  children function.
+  children function (the `#header` and default slots, in Vue).
 - It follows the store: `data.set` and `data.append` update the rows, and a table sorted by a
   column sorts the new rows in.
+
+<Framework name="react">
 
 ```tsx title="beside.tsx"
 import { Chart, type ChartData, type ChartDataTableRow } from "@fragiola/charts-react";
@@ -374,6 +537,46 @@ export const table = (
     </Chart.DataTable>
 );
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="beside.vue"
+<script setup lang="ts">
+import { Chart, type ChartData } from "@fragiola/charts-vue";
+
+declare const data: ChartData;
+
+const IDS = ["north", "south"] as const;
+const number = new Intl.NumberFormat("en");
+</script>
+
+<template>
+    <!-- anywhere in the page: a side panel, a dialog, another route -->
+    <Chart.DataTable
+        :data="data"
+        :series-ids="IDS"
+        :row-height="24"
+        caption="Readings of the north and south sensors, by sample"
+        class="data-table"
+    >
+        <template #header>
+            <th scope="col">Sample</th>
+            <th scope="col">North</th>
+            <th scope="col">South</th>
+        </template>
+        <template #default="{ row }">
+            <th scope="row">{{ number.format(row.key) }}</th>
+            <td v-for="cell in row.cells" :key="cell.seriesId">
+                {{ cell.index === undefined ? "" : number.format(cell.value) }}
+            </td>
+        </template>
+    </Chart.DataTable>
+</template>
+```
+
+</Framework>
 
 ## The join without the part
 

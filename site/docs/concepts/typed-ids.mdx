@@ -122,9 +122,11 @@ if (model.can("series.hide", { seriesId: "revenue" })) throw new Error("vetoed")
 
 ## The parts and the hooks
 
-In React every part, state and hook takes the same parameter. `typedChart<Types>()` binds it once:
-it returns the `Chart` namespace with the registry applied to every part, so no part needs a type
-argument.
+Every part, state and hook (a composable in Vue) takes the same parameter. `typedChart<Types>()`
+binds it once: it returns the `Chart` namespace with the registry applied to every part, so no part
+needs a type argument.
+
+<Framework name="react">
 
 ```tsx title="typed-chart.tsx"
 import {
@@ -187,7 +189,79 @@ export function Finance() {
 }
 ```
 
-With it, these do not compile:
+</Framework>
+
+<Framework name="vue">
+
+```ts title="chart.ts"
+import { typedChart } from "@fragiola/charts-vue";
+import type { Types } from "./types";
+
+// a template cannot pass type arguments: the parts are bound once, here
+export const Chart = typedChart<Types>();
+```
+
+```vue title="cost-switch.vue"
+<script setup lang="ts">
+import { useChart, useChartLegendItem } from "@fragiola/charts-vue";
+import type { Types } from "./types";
+
+// a composable with the registry: its argument is checked, and so is what it returns
+const chart = useChart<Types>();
+const { state } = useChartLegendItem<Types>("cost");
+</script>
+
+<template>
+    <button type="button" @click="chart.model.run('series.toggle', { seriesId: 'cost' })">
+        {{ state.hidden ? "Show cost" : "Hide cost" }}
+    </button>
+</template>
+```
+
+```vue title="finance.vue"
+<script setup lang="ts">
+import { createChartData } from "@fragiola/charts-vue";
+import { Chart } from "./chart";
+import CostSwitch from "./cost-switch.vue";
+import { document, type Types } from "./types";
+
+const data = createChartData<Types>();
+
+const names: Record<Types["seriesId"], string> = { revenue: "Revenue", cost: "Cost" };
+const number = new Intl.NumberFormat("en");
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" zoom-axis-id="month" :aspect="2">
+        <Chart.Plot aria-label="Revenue and cost per month">
+            <Chart.Gridlines axis-id="amount" />
+            <Chart.Series />
+            <Chart.Axis axis-id="month" />
+            <Chart.Axis axis-id="amount">
+                <!-- what a slot receives is typed too -->
+                <Chart.AxisTicks v-slot="{ tick, axis }">
+                    <Chart.AxisTick :tick="tick">
+                        <Chart.AxisTickLabel>
+                            {{ axis.axisId === "amount" ? number.format(tick.value) : "" }}
+                        </Chart.AxisTickLabel>
+                    </Chart.AxisTick>
+                </Chart.AxisTicks>
+            </Chart.Axis>
+        </Chart.Plot>
+        <!-- names[id] is a string, not string | undefined: the record covers the registry -->
+        <Chart.Legend aria-label="Series" v-slot="{ series: { id } }">
+            <Chart.LegendItem :series-id="id">{{ names[id] }}</Chart.LegendItem>
+        </Chart.Legend>
+        <CostSwitch />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+With it, these do not compile (under `vue-tsc` in Vue):
+
+<Framework name="react">
 
 ```tsx
 <Chart.Axis axisId="amuont" />
@@ -195,13 +269,26 @@ With it, these do not compile:
 <Chart.Root document={document} data={data} zoomAxisId="mnth" />
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Axis axis-id="amuont" />
+<Chart.LegendItem series-id="revenu" />
+<Chart.Root :document="document" :data="data" zoom-axis-id="mnth" />
+```
+
+</Framework>
+
 `typedChart` wraps nothing: it returns the same components under another type, so
 `typedChart<Types>().Series` and `Chart.Series` are one function, and there is no extra element or
 render. Call it once per registry, at module level, and export the result for the files that draw
 that chart.
 
-You can also type one part at a time (`<Chart.Axis<Types> axisId="amount" />`), which is useful in
-a file that draws several charts with different registries.
+In React you can also type one part at a time (`<Chart.Axis<Types> axisId="amount" />`), which is
+useful in a file that draws several charts with different registries. A Vue template cannot pass
+a type argument: call `typedChart` once per registry and use each result in its own template.
 
 ## Where it reaches
 
@@ -213,8 +300,8 @@ a file that draws several charts with different registries.
 | Middleware and events | `context.payload`, `event.payload`, `event.result`, the states before and after |
 | The data store | The series id of `set`, `append`, `update`, `get`, `delete` and of a listener |
 | The engine | The view's series and axes, the hover, the focused point, the keymap's own commands |
-| React parts | Every `seriesId`, `axisId`, `seriesIds`, `zoomAxisId`, `brushAxisIds`, the controlled props and their callbacks |
-| States and hooks | What a `className` function, a `render` function and a children function receive; a hook's argument and result |
+| The parts | Every `seriesId`, `axisId`, `seriesIds`, `zoomAxisId`, `brushAxisIds`, the controlled props and their callbacks (in Vue, the `v-model`s and the events) |
+| States, hooks and composables | What a `className` function, a `render` function and a children function receive (in Vue, the `#render` slot's and every slot's scope); a hook's or composable's argument and result |
 
 ## What stays a string
 
@@ -239,6 +326,8 @@ A chart made from rows has ids as well: a series is named after the field it mea
 horizontal bar's `x`) unless its spec gives an `id`, and the axes are `x` and `y` (then `x-2`,
 `y-2`, … or the ids the spec names). Read the registry from the spec, so nothing is written twice:
 
+<Framework name="react">
+
 ```ts title="rows-types.ts"
 import { type SeriesSpec, typedChart } from "@fragiola/charts-react";
 
@@ -254,6 +343,28 @@ export type Types = {
 
 export const Chart = typedChart<Types>();
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts title="rows-types.ts"
+import { type SeriesSpec, typedChart } from "@fragiola/charts-vue";
+
+export const SERIES = [
+    { kind: "bar", x: "quarter", y: "online" },
+    { kind: "bar", x: "quarter", y: "stores" },
+] as const satisfies readonly SeriesSpec[];
+
+export type Types = {
+    seriesId: (typeof SERIES)[number]["y"]; // "online" | "stores"
+    axisId: "x" | "y";
+};
+
+export const Chart = typedChart<Types>();
+```
+
+</Framework>
 
 <Example id="typed-rows" />
 

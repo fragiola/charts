@@ -1,6 +1,6 @@
 ---
 title: Painter components
-description: The canvas, WebGL and worker components that paint a chart's marks under the SVG plot, each from its own opt-in entry of the React package.
+description: The canvas, WebGL and worker components that paint a chart's marks under the SVG plot, each from its own opt-in entry of the React and the Vue package.
 ---
 
 When a chart has more marks than the DOM should hold, a **painter** draws them on a `canvas`
@@ -9,7 +9,9 @@ the crosshair, the brush, the selection, the focus. The painters are in the core
 ([Painters](/docs/api/painters)); the components on this page mount one on a `canvas` element
 inside [`Chart.Root`](/docs/api/root#chartroot).
 
-Each renderer is an opt-in entry, so a chart that draws only SVG ships none of them:
+Each renderer is an opt-in entry, so a chart that draws only SVG ships none of them. The table
+names the React entries; the Vue ones are the same paths of `@fragiola/charts-vue`
+(`@fragiola/charts-vue/canvas`, `/webgl`, `/worker`), with the same components and props:
 
 | entry | components |
 | --- | --- |
@@ -25,10 +27,10 @@ All six share the same shape:
 - **Layer order is document order.** Put the canvas before `Chart.Plot`, and what goes under the
   painted marks (gridlines) in a [`Chart.Layer`](/docs/api/plot#chartlayer) before the canvas. The
   plot on top takes the gestures and draws the hovered, selected and focused points in SVG.
-- **No React render per frame.** The painter listens to the engine and paints on its changes
+- **No render per frame** (React's or Vue's). The painter listens to the engine and paints on its changes
   itself: a zoom, a pan or new data repaints the canvas without rendering a component.
-- **`painterRef`** receives the core painter when the canvas mounts, and `null` when it
-  unmounts.
+- **`painterRef`** (`painter-ref` in Vue: a function, or a ref whose `value` is set) receives
+  the core painter when the canvas mounts, and `null` when it unmounts.
 - **`host`** replaces the canvas' window as the source of frames, the pixel ratio, the theme and
   the computed style. A test gives a fake one.
 - They take the [common props](/docs/api/root#common-props) and the attributes of a `canvas`.
@@ -40,6 +42,8 @@ and [Large data](/docs/guides/large-data).
 
 The series of a cartesian chart painted with the 2D canvas painter: lines, areas, bars and
 scatter points.
+
+<Framework name="react">
 
 ```tsx title="canvas-chart.tsx"
 import {
@@ -83,6 +87,43 @@ export function CanvasChart() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="canvas-chart.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+import { ChartCanvas } from "@fragiola/charts-vue/canvas";
+
+defineProps<{ document: ChartDocument; data: ChartData }>();
+
+const insets = { top: 16, bottom: 28, start: 48, end: 16 };
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :insets="insets" class="chart">
+        <Chart.Layer>
+            <Chart.Gridlines axis-id="x" line-class="gridline" />
+            <Chart.Gridlines axis-id="y" line-class="gridline" />
+        </Chart.Layer>
+        <ChartCanvas class="marks" />
+        <Chart.Plot aria-label="Six clusters of measurements" aria-roledescription="scatter plot">
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.SelectedPoints v-slot="{ point }">
+                <Chart.Point :point="point" :r="5" class="selected-point" />
+            </Chart.SelectedPoints>
+            <Chart.Crosshair />
+            <Chart.FocusIndicator :r="6" class="focus" />
+        </Chart.Plot>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 **Token mode** is the default: a canvas has no CSS for its pixels, so the painter reads the look
 from CSS custom properties on the canvas element. Set them with a class, like any style, and a
 theme change repaints the canvas from the new values. Every token is on
@@ -101,6 +142,8 @@ theme change repaints the canvas from the new values. Every token is on
 per series with a 2D context already in CSS pixels, clipped to the plot area, and saved and
 restored around the call. `paintMark`, from the same entry, is what token mode draws: call it for
 the series you do not want to change.
+
+<Framework name="react">
 
 ```tsx title="paint-function.tsx"
 import {
@@ -134,11 +177,56 @@ export function Crosses() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="paint-function.vue"
+<script setup lang="ts">
+import { ChartCanvas, type PaintFunction, paintMark } from "@fragiola/charts-vue/canvas";
+
+// scatter series as small crosses; every other kind as token mode draws it
+const paint: PaintFunction = (context, mark, state) => {
+    if (mark.kind !== "scatter") {
+        paintMark(context, mark, state);
+        return;
+    }
+    context.strokeStyle = state.tokens.color;
+    context.beginPath();
+    for (let index = 0; index < mark.length; index++) {
+        const x = mark.points[index * 2] ?? 0;
+        const y = mark.points[index * 2 + 1] ?? Number.NaN;
+        if (Number.isNaN(y)) continue;
+        context.moveTo(x - 3, y);
+        context.lineTo(x + 3, y);
+        context.moveTo(x, y - 3);
+        context.lineTo(x, y + 3);
+    }
+    context.stroke();
+};
+</script>
+
+<template>
+    <ChartCanvas :paint="paint" />
+</template>
+```
+
+A function declared in `setup` is stable: a new one (a prop changing to another function)
+repaints at once.
+
+</Framework>
+
+<Framework name="react">
+
 Keep the function stable (module level, or `useCallback`): a new function repaints at once, a
 stable one never repaints by itself.
 
+</Framework>
+
 **Some kinds on the canvas, the rest in SVG.** `kind` keeps the canvas to the series of some
 kinds; draw the others with a `Chart.Series` of the other kinds in the plot.
+
+<Framework name="react">
 
 ```tsx
 <ChartCanvas kind="scatter" />
@@ -146,6 +234,19 @@ kinds; draw the others with a `Chart.Series` of the other kinds in the plot.
     <Chart.Series kind="line" />
 </Chart.Plot>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<ChartCanvas kind="scatter" />
+<Chart.Plot aria-label="Measurements and their trend">
+    <Chart.Series kind="line" />
+</Chart.Plot>
+```
+
+</Framework>
 
 ### Props
 
@@ -194,6 +295,8 @@ The look is your `markStyle`: a function from a mark to its fill, stroke, line w
 opacity, or `null` to skip the mark. The hovered, selected and focused marks stay in SVG over the
 canvas, with `Chart.Marks hovered`, `Chart.Marks selected` and `Chart.FocusIndicator`.
 
+<Framework name="react">
+
 ```tsx title="marks-canvas.tsx"
 import { Chart, type Mark, type MarkStyle } from "@fragiola/charts-react";
 import { ChartMarksCanvas } from "@fragiola/charts-react/canvas";
@@ -217,6 +320,34 @@ export function PaintedMarks() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="marks-canvas.vue"
+<script setup lang="ts">
+import { Chart, type Mark, type MarkStyle } from "@fragiola/charts-vue";
+import { ChartMarksCanvas } from "@fragiola/charts-vue/canvas";
+
+// few distinct looks: the painter draws the marks of one look in one path
+const quiet: MarkStyle = { fill: "#93c5fd" };
+const strong: MarkStyle = { fill: "#2563eb" };
+
+const markStyle = (mark: Mark) => (mark.value > 20 ? strong : quiet);
+</script>
+
+<template>
+    <ChartMarksCanvas :mark-style="markStyle" />
+    <Chart.Plot aria-label="Share per region">
+        <Chart.Marks selected class="selected-mark" />
+        <Chart.Marks hovered class="hovered-mark" />
+        <Chart.FocusIndicator :r="6" class="focus" />
+    </Chart.Plot>
+</template>
+```
+
+</Framework>
 
 `markStyle` is called once per mark when the marks or the function change, never per frame. Read
 the mark's fields (`seriesId`, `index`, `part`, `value`, `depth`, `tone`, `fields`) and return one
@@ -247,13 +378,16 @@ attributes of a `canvas`.
 ## ChartCrosshairCanvas
 
 The crosshair on a canvas of its own: the lines through the hovered point and a ring on it,
-painted straight from the engine's hover, with no React render and no DOM change per pointer move.
+painted straight from the engine's hover, with no component render and no DOM change per pointer
+move.
 It is for charts whose marks are painted and whose hover follows a fast pointer.
 [`Chart.Crosshair`](/docs/api/crosshair#chartcrosshair) is the SVG one, styled by CSS.
 
 Put it **after** `Chart.Plot`, so it is drawn over the plot; it takes no pointer input, so the
 plot under it still gets every gesture. It is decoration: the tooltip, the focus and everything a
 screen reader meets stay in the DOM.
+
+<Framework name="react">
 
 ```tsx title="crosshair-canvas.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -276,6 +410,29 @@ export function Layers() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="crosshair-canvas.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-vue/canvas";
+</script>
+
+<template>
+    <ChartCanvas class="marks" />
+    <Chart.Plot aria-label="Six clusters of measurements">
+        <Chart.Axis axis-id="x" />
+        <Chart.Axis axis-id="y" />
+    </Chart.Plot>
+    <ChartCrosshairCanvas lines="both" class="crosshair" />
+    <Chart.Tooltip />
+</template>
+```
+
+</Framework>
 
 Its look is tokens on its own element, or a `paint` function:
 
@@ -308,7 +465,7 @@ attributes of a `canvas`.
 ### State
 
 `ChartCrosshairCanvasState` has no field: a pointer move never renders the component, so there
-is nothing for a `className` function to follow. Style the canvas with a plain class.
+is nothing for a class to follow. Style the canvas with a plain class.
 
 ### Data attributes
 
@@ -322,6 +479,8 @@ is nothing for a `className` function to follow. Style the canvas with a plain c
 The series of a cartesian chart painted with WebGL: scatter points, lines, areas and bars, from
 the chart's data uploaded once and zoomed by the GPU. It goes where `ChartCanvas` goes, before
 `Chart.Plot`, and is styled by the same tokens as the canvas' token mode.
+
+<Framework name="react">
 
 ```tsx title="webgl-chart.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -351,6 +510,41 @@ export function WebglLayers() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="webgl-chart.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { ChartWebgl, type WebglPainter } from "@fragiola/charts-vue/webgl";
+
+let painter: WebglPainter | null = null;
+// a function: a template unwraps the refs of its setup, so it hands a ref's value, not the ref
+const keep = (made: WebglPainter | null) => {
+    painter = made;
+};
+// the series the painter leaves to another renderer, or draws without a part of their look
+const report = () => {
+    for (const entry of painter?.get("unsupported") ?? []) {
+        console.warn(entry.seriesId, entry.reason, entry.drawn);
+    }
+};
+</script>
+
+<template>
+    <button type="button" @click="report">Log what WebGL left out</button>
+    <ChartWebgl class="marks" :painter-ref="keep" />
+    <Chart.Plot aria-label="Six clusters of measurements">
+        <Chart.Axis axis-id="x" />
+        <Chart.Axis axis-id="y" />
+        <Chart.SelectedPoints />
+    </Chart.Plot>
+</template>
+```
+
+</Framework>
 
 The WebGL painter never draws a series wrong. It draws a line's dash; a `dash` token of more than
 16 lengths is drawn solid and listed in `painter.get("unsupported")` with the reason `"dash"`; a
@@ -388,6 +582,8 @@ layout's mark buffers: a viewport step moves them on the GPU without building th
 the same `markStyle` as `ChartMarksCanvas` and goes in the same place, before `Chart.Plot`, with
 `Chart.Marks hovered`, `Chart.Marks selected` and `Chart.FocusIndicator` in SVG over it.
 
+<Framework name="react">
+
 ```tsx title="marks-webgl.tsx"
 import type { Mark, MarkStyle } from "@fragiola/charts-react";
 import { ChartMarksWebgl } from "@fragiola/charts-react/webgl";
@@ -401,6 +597,28 @@ export function Network() {
     return <ChartMarksWebgl markStyle={markStyle} />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="marks-webgl.vue"
+<script setup lang="ts">
+import type { Mark, MarkStyle } from "@fragiola/charts-vue";
+import { ChartMarksWebgl } from "@fragiola/charts-vue/webgl";
+
+const node: MarkStyle = { fill: "#2563eb" };
+const link: MarkStyle = { stroke: "#94a3b8", lineWidth: 1, opacity: 0.6 };
+
+const markStyle = (mark: Mark) => (mark.part === "link" ? link : node);
+</script>
+
+<template>
+    <ChartMarksWebgl :mark-style="markStyle" />
+</template>
+```
+
+</Framework>
 
 ### Props
 
@@ -432,7 +650,10 @@ thread keeps only the engine, the SVG parts and one small message per frame. It 
 sends the worker each series' look.
 
 The worker is your script: a module that calls `serveWorkerPainter` with its own scope. The
-`/worker` entry is a plain module, so the worker's bundle holds the painter and nothing of React.
+`/worker` entry is a plain module, so the worker's bundle holds the painter and nothing of React or
+Vue.
+
+<Framework name="react">
 
 ```ts title="paint-worker.ts"
 import { serveWorkerPainter } from "@fragiola/charts-react/worker";
@@ -443,8 +664,25 @@ serveWorkerPainter(self, {
 });
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```ts title="paint-worker.ts"
+import { serveWorkerPainter } from "@fragiola/charts-vue/worker";
+
+// the worker's global scope is the port the page posts to
+serveWorkerPainter(self, {
+    now: () => performance.now(),
+});
+```
+
+</Framework>
+
 The `worker` prop is a factory that starts it. How a worker script is bundled is your build
 tool's: the `new URL(…, import.meta.url)` form below is the one bundlers follow.
+
+<Framework name="react">
 
 ```tsx title="worker-chart.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -469,6 +707,33 @@ export function WorkerLayers() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="worker-chart.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { ChartWorkerCanvas } from "@fragiola/charts-vue/worker";
+
+// the component calls it once, when the canvas mounts
+const startWorker = () =>
+    new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
+</script>
+
+<template>
+    <ChartWorkerCanvas :worker="startWorker" class="marks" />
+    <Chart.Plot aria-label="Six clusters of measurements">
+        <Chart.Axis axis-id="x" />
+        <Chart.Axis axis-id="y" />
+        <Chart.SelectedPoints />
+        <Chart.FocusIndicator :r="6" />
+    </Chart.Plot>
+</template>
+```
+
+</Framework>
+
 - **Where a worker cannot paint**, the canvas painter paints on the main thread instead: when the
   browser has no `OffscreenCanvas`, or when the factory returns `undefined`. The chart is the same
   either way.
@@ -478,7 +743,7 @@ export function WorkerLayers() {
   too, with the reason `"color"`.
 - **A canvas is handed to a worker once**, so the painter belongs to its element: it is kept when
   React detaches and attaches the same element again in the same task (Strict Mode), and the
-  worker is stopped when the canvas unmounts. When the root makes another engine (another
+  worker is stopped when the canvas unmounts (in Vue, the canvas is keyed on the engine). When the root makes another engine (another
   `document`, `model` or `data`, or a gesture option such as `dragAction`), the part renders a
   new canvas for a new worker and stops the old one, so a `ref` to the element changes with it.
 

@@ -181,7 +181,8 @@ if (memory.writes !== 1) throw new Error("one write per gesture");
 
 Every commit reaches the listener, including the ones that change nothing you store (a focus
 move). Compare the string with the last one written, or debounce the write, when the store is
-slow or remote. In React, the root's `onCommit` prop receives the same events.
+slow or remote. The root's `onCommit` prop in React, its `commit` event in Vue, receives the same
+events.
 
 ## Loading a saved chart
 
@@ -257,10 +258,12 @@ The document is `version: 1`, and a document that loads today keeps loading. Wha
 it (a name, the id of a data set, your own settings) is yours to version: store the document as
 one field of your own record.
 
-### In React
+### In a component
 
 Create the model once from what was stored and give it to the root, with the data store beside
 it. A model the app creates outlives a remount of the chart.
+
+<Framework name="react">
 
 ```tsx title="saved-chart.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -284,6 +287,41 @@ export function SavedChart() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="saved-chart.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { onBeforeUnmount, onMounted } from "vue";
+import { createData } from "./chart";
+import { loadChart } from "./load";
+import { saveOnCommit } from "./save";
+
+// once per mount: the setup is the component's constructor
+const data = createData();
+const { model } = loadChart(localStorage, data);
+let stop = () => {};
+onMounted(() => {
+    stop = saveOnCommit(model, localStorage);
+});
+onBeforeUnmount(() => stop());
+</script>
+
+<template>
+    <Chart.Root :model="model" :data="data" :height="320">
+        <Chart.Plot aria-label="Daily output of the solar and wind farms">
+            <Chart.Series>
+                <Chart.Line />
+            </Chart.Series>
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 ## Restoring a view onto a chart that exists
 
@@ -531,8 +569,9 @@ export function syncUrl(
 ```
 
 `pushState` makes each view a history entry, so the browser's back button steps through the
-zooms; use `replaceState` when a link should only ever hold the latest view. In React, call
-`syncUrl` in an effect with the model, and return its cleanup.
+zooms; use `replaceState` when a link should only ever hold the latest view. Call `syncUrl` with
+the model once the chart is mounted (an effect in React, `onMounted` in Vue), and call what it
+returns when the chart goes away.
 
 A time axis' domain is in epoch milliseconds, which makes a long URL. Encode it your way (ISO
 dates, seconds, a named range): only `encode` and `decode` change.
