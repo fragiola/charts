@@ -3,7 +3,7 @@ import type { ValidationIssue } from "../schema/json-schema.ts";
 import { validateSchema } from "../schema/validate-schema.ts";
 import { isTimeZone } from "../time-zone/is-time-zone.ts";
 import type { SeriesKind } from "./chart-types.ts";
-import { isCartesianKind } from "./series-kinds.ts";
+import { isCartesianKind, seriesNoun } from "./series-kinds.ts";
 
 /** Thrown by `createChartModel` for a document that is not valid; `issues` says what and where. */
 export class ChartValidationError extends Error {
@@ -131,7 +131,7 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
                 if (isCartesianKind(entry.kind)) {
                     issues.push({
                         path: `/series/${index}/${field}`,
-                        message: `is required for a ${entry.kind} series`,
+                        message: `is required for ${seriesNoun(entry.kind)}`,
                     });
                 }
                 continue;

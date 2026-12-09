@@ -54,7 +54,7 @@ export interface LayoutPress {
 }
 
 /**
- * A layout's marks as buffers (Epic G): the buffers and the guides in the layout's own space
+ * A layout's marks as buffers: the buffers and the guides in the layout's own space
  * (mapped through the transform when drawn), its frame in pixels, and how its marks answer a hit.
  * The engine makes one view of it with one index, and every viewport step a view of the same
  * buffers under the step's transform.
@@ -65,7 +65,7 @@ export interface ChartLayout {
     /** the family, for the app and the reports (`"polar"`, `"hierarchy"`, ...) */
     readonly family: string;
     /**
-     * The render pipeline (Epic G, #38; every family since Epic H): the marks as buffers in the
+     * The render pipeline: the marks as buffers in the
      * layout's own space. Called again only when the data, the series, the axes' descriptors, the
      * plot, the direction, the layout's revision or its `layoutKey` change, never on a viewport
      * step: the viewport is `transform`.

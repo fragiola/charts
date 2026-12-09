@@ -28,3 +28,8 @@ The API cleanup before v1: what writing the documentation showed. Nothing was pu
 **Parts**
 
 - `Chart.FocusIndicator` no longer writes `data-focused` (it was always there while the indicator is rendered), and `Chart.Gridlines` no longer writes `data-edge` (gridlines are on no edge).
+
+**Types and messages**
+
+- `CoordinateSystem.kind` is `"cartesian"` (it admitted `"polar"`, which nothing produces).
+- Validation messages name a series with its article ("an area series").

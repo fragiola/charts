@@ -209,8 +209,8 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      */
     announce?: AnnounceFormatter<T>;
     /**
-     * The family's layout (`createPolarLayout()`, `createTreemapLayout()`, ...): it places the
-     * marks (`Chart.Marks`). One layout per chart: a layout keeps its chart's keyboard and hit
+     * A layout of the app's or of a family (a `ChartLayout`): it places the marks
+     * (`Chart.Marks`). One layout per chart: a layout keeps its chart's keyboard and hit
      * state, so two roots never share one. Another layout is followed.
      */
     layout?: ChartLayout;

@@ -5,9 +5,10 @@ import { planChart } from "./plan-chart.ts";
 
 /**
  * Every issue of a spec over a table: a field the table does not have, a bar series without
- * exactly one category field or with a category on two rows, a line, area or scatter series on
- * strings, a line or an area whose x is not ascending, a series id used twice. Empty: `inferChart`
- * takes it. Never throws.
+ * exactly one category field or with a category on two rows, a line or an area that measures
+ * strings on y (a scatter takes a category field on either axis: a point sits in the middle of
+ * its band), a line or an area whose x is not ascending, a series id used twice, a named axis of
+ * another dimension, scale or category field. Empty: `inferChart` takes it. Never throws.
  */
 export function validateChartSpec(
     spec: ChartSpec,

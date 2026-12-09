@@ -7,7 +7,6 @@ import { type PointShape, pointShapeCovers } from "../geometry/point-shape.ts";
 // than a frame; written as pixels they cost a few milliseconds (docs/reports/canvas.md). Squares
 // are snapped to whole device pixels: the alignment rule's snapping, done in the painter.
 
-/** An RGBA colour, each channel 0–255, alpha 0–1. */
 import type { Rgba } from "../marks/mark-style.ts";
 
 export type { Rgba } from "../marks/mark-style.ts";

@@ -523,7 +523,7 @@ and a context: none touches the engine.
 | `circleMask(diameter)` | `/canvas` | the coverage mask of a circle |
 | `PointMask` | `/canvas` | a shaped point's coverage: `side` × `side` device pixels, each 0 to 1 |
 | `RasterRegion` | `/canvas` | a region of the canvas in device pixels (`x`, `y`, `width`, `height`) and its `pixels` (RGBA) |
-| `Rgba` | `/canvas` | a colour as `[red, green, blue, alpha]` |
+| `Rgba` | `/canvas` | a colour as `[red, green, blue, alpha]`: red, green and blue 0–255, alpha 0–1 |
 | `parseCanvasColor(value)` | `/canvas` | a colour as a 2D context normalizes it (`#rrggbb`, `rgba(…)`), parsed to an `Rgba`; `undefined` for anything else |
 | `backingStore(width, height, pixelRatio, device?)` | `/canvas` | a canvas' `BackingStore` for a CSS size: whole device pixels, and the scale from CSS pixels, so a CSS coordinate lands on the same device pixel as in the SVG drawn over it |
 | `BackingStore` | `/canvas` | `width` and `height` in device pixels (the canvas' attributes), `scaleX` and `scaleY` |

@@ -27,9 +27,11 @@ type DocumentSeries = Mutable<ChartDocument["series"][number]>;
  *   categories), numbers on a linear one; series share an axis per dimension and scale (`"x"`,
  *   `"y"`, then `"x-2"`, ...), a band axis belongs to one category field, and a series that
  *   names an axis (`yAxisId`) gets that one: a second value axis;
- * - **domains** from the values (`extent`; left to the data store with `extents: "data"`): bars,
- *   areas and stacks reach zero, lines and scatters keep the data's own ends, a single value or
- *   no value gets a domain around it;
+ * - **domains** from the values (`extent`; left to the data store with `extents: "data"`): on a
+ *   value axis a bar and an area are measured from zero and a stack starts at zero whatever the
+ *   kinds of its series, while a line and a scatter outside a stack keep the data's own ends; a
+ *   log axis has no zero, so nothing reaches it there; a single value or no value gets a
+ *   domain around it;
  * - **`nice`** on every linear axis something is measured on (not on the axis a line runs along);
  * - a bar's **orientation** from where its category field is, a stack's offset and order;
  * - series **ids** from the field each measures.
@@ -87,8 +89,8 @@ export function inferChart(spec: ChartSpec, table: DataTable): ChartDocument {
     const issues = validateChart(chart);
     if (issues.length > 0) throw new ChartValidationError(issues);
     if (spec.extents !== "data") {
-        // the store's own extents and rules (zero for bars, areas and stacks; a domain around a
-        // single value), read once from a store of the table's columns (no copy)
+        // the store's own extents and rules (zero for bars, areas and stacks on a linear axis;
+        // a domain around a single value), read once from a store of the table's columns (no copy)
         const data = createChartData();
         fillChartData(data, spec, table);
         const state = loadDocument(chart, () => "");

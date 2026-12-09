@@ -74,12 +74,12 @@ export interface ViewLayout {
     readonly direction: Direction;
 }
 
-/** Pixels per tick, by dimension: about one tick per 90 px across, per 50 px down. */
+/** Pixels per tick, by dimension: about one tick per 80 px across, per 40 px down. */
 const TICK_SPACING = { x: 80, y: 40 } as const;
 
 const EMPTY_BARS: readonly BarRect[] = Object.freeze([]);
 const EMPTY_POINTS = new Float32Array();
-/** The kinds the cartesian view draws itself; a layout draws the others (decision 41). */
+/** The kinds the cartesian view draws itself; a layout draws the others. */
 const SERIES_VIEW_KINDS = new Set(["line", "area", "scatter", "bar"]);
 const FALLBACK_DOMAIN: Range = [0, 1];
 /** A band axis' paddings when its descriptor names none. */

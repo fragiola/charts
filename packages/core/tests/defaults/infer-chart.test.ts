@@ -535,6 +535,42 @@ describe("validateChartSpec", () => {
         ).toEqual([]);
     });
 
+    it("its messages are sentences: an area series, a line series", () => {
+        const unsorted = createDataTable({ x: [1, 3, 2], y: [1, 2, 3] });
+        const named = createDataTable([
+            { day: 1, city: "Lisbon" },
+            { day: 2, city: "Porto" },
+        ]);
+        const messages = [
+            ...validateChartSpec(
+                { series: [{ kind: "area", x: "x", y: "y" }] },
+                unsorted,
+            ),
+            ...validateChartSpec(
+                { series: [{ kind: "area", x: "day", y: "city" }] },
+                named,
+            ),
+            ...validateChart({
+                version: 1,
+                axes: [],
+                series: [{ id: "a", kind: "area" }],
+            }),
+        ].map((issue) => issue.message);
+        expect(messages).toEqual([
+            "is not ascending at row 2 (an area series takes rows in the order of x)",
+            "an area series measures numbers or dates on y, not strings",
+            "is required for an area series",
+            "is required for an area series",
+        ]);
+        // a scatter may have a category on y: a point sits in the middle of its band
+        expect(
+            validateChartSpec(
+                { series: [{ kind: "scatter", x: "day", y: "city" }] },
+                named,
+            ),
+        ).toEqual([]);
+    });
+
     it("a bar takes one row per category", () => {
         const table = createDataTable([
             { city: "Lisbon", sales: 1 },

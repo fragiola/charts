@@ -424,7 +424,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
     });
     // ---- the hit test's deferred indexes (Epic E): built in idle time after the first frame ----
     let stopWarming: (() => void) | undefined;
-    /** a layout on the render pipeline: its one index over the buffers (Epic G) */
+    /** a layout on the render pipeline: its one index over the buffers */
     const bufferIndexOf = () => {
         const layout = view().layout;
         return layout && isBufferView(layout) ? layout.index : undefined;
