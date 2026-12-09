@@ -168,4 +168,30 @@ describe("traceBars", () => {
         expect(rounded).toEqual([[10, 10, 20, 40, 3]]);
         expect(calls).toHaveLength(1);
     });
+
+    it("keeps a bar whose far edge is billions of pixels away (a deep zoom on its value axis)", () => {
+        const { calls, context } = recorder();
+        // zoomed until the bar's base is 4e9 device pixels below the plot it still crosses
+        traceBars(
+            context,
+            rects([[10, 0, 20, 100]]),
+            affineTransform(1, 0, 2e7, 0),
+            {
+                scaleX: 2,
+                scaleY: 2,
+                clip: { x: 0, y: 0, width: 100, height: 100 },
+            },
+        );
+        expect(calls).toEqual([[10, 0, 20, 2e9]]);
+    });
+
+    it("traces nothing for a bar with no place (a missing edge)", () => {
+        const { calls, context } = recorder();
+        traceBars(context, rects([[Number.NaN, 0, 20, 100]]), IDENTITY, {
+            scaleX: 1,
+            scaleY: 1,
+            clip: { x: 0, y: 0, width: 100, height: 100 },
+        });
+        expect(calls).toEqual([]);
+    });
 });

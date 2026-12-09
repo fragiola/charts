@@ -39,7 +39,7 @@ function snap(
     start: number,
     extent: number,
     scale: number,
-    out: Int32Array,
+    out: Float64Array,
     at: number,
 ): void {
     const a = axis.map(start) * scale;
@@ -81,7 +81,9 @@ export function traceBars(
     const bottom = clip
         ? Math.ceil((clip.y + clip.height) * scaleY) + 1
         : Number.POSITIVE_INFINITY;
-    const edges = new Int32Array(4);
+    // (whole numbers kept as floats: a deep zoom puts an edge past what 32 bits hold, and an
+    // edge with no place stays NaN, which fails the clip's comparisons)
+    const edges = new Float64Array(4);
     // the rectangle still growing (device pixels), and whether there is one
     let x0 = 0;
     let x1 = 0;
