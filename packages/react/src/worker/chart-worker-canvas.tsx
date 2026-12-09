@@ -53,12 +53,31 @@ function setRef<T>(ref: React.Ref<T | null> | undefined, value: T | null) {
  * series is not drawn: `painter.get("unsupported")` lists it, for another renderer. Like
  * `ChartCanvas` it takes no input and has no accessible content. Styled by the canvas' token mode.
  * A canvas is handed to a worker once: when React detaches and attaches the same element again
- * in the same task (Strict Mode), the painter is kept. The engine, model and data never change
- * under it: `Chart.Root` reads them on mount only (a new chart is a remount, a new element).
+ * in the same task (Strict Mode), the painter is kept. When `Chart.Root` makes another engine
+ * (another document, model, data or gesture option), the part renders another canvas for another
+ * worker and the old worker is stopped: no `key` is needed.
  */
 export function ChartWorkerCanvas(
     props: ChartWorkerCanvasProps,
 ): React.ReactElement {
+    const { engine } = useChartContext();
+    return <WorkerCanvas key={engineKey(engine)} {...props} />;
+}
+
+/** A number per engine: the key of the canvas handed to that engine's worker. */
+const engineKeys = new WeakMap<object, number>();
+let lastEngineKey = 0;
+function engineKey(engine: object): number {
+    let key = engineKeys.get(engine);
+    if (key === undefined) {
+        key = ++lastEngineKey;
+        engineKeys.set(engine, key);
+    }
+    return key;
+}
+
+/** The canvas of one engine: mounted once per engine, so its element is transferred once. */
+function WorkerCanvas(props: ChartWorkerCanvasProps): React.ReactElement {
     const { host, painterRef, worker, kind, ...rest } = props;
     const { engine, model, data } = useChartContext();
     const optionsRef = React.useRef({ host, painterRef, worker, kind });

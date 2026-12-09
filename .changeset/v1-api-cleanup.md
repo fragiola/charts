@@ -13,3 +13,7 @@ The API cleanup before v1: what writing the documentation showed. Nothing was pu
 - `ChartModelOptions.now` is gone: nothing read it.
 - Every command's payload schema is one object at its top (`type: "object"`, no `oneOf`), as a tool definition's input schema must be. `viewport.zoom` and `viewport.fit` list the fields of both their forms; a payload that mixes or misses them is still `invalid_payload`, answered before any middleware. Their TypeScript payloads are unchanged. `chartFocusSchema` has `type: "object"` at its top.
 - `COMMANDS` is a `ReadonlyMap<CommandName, CommandInfo>` (name, description, schemas). The 34 command definitions (`seriesHide`, `viewportZoom`, …, `batch`) and the `CommandDefinition` type are no longer exported: their reducers needed a context only the model has. A command's schemas are `COMMANDS.get(name)`.
+
+**Painters**
+
+- `ChartWorkerCanvas` follows a new engine of its root (another document, model or data): it renders a new canvas for a new worker and stops the old one. It kept the old engine's painter; no `key` is needed now.

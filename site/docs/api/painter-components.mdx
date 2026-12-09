@@ -476,8 +476,8 @@ export function WorkerLayers() {
 - **A canvas is handed to a worker once**, so the painter belongs to its element: it is kept when
   React detaches and attaches the same element again in the same task (Strict Mode), and the
   worker is stopped when the canvas unmounts. When you replace the chart under a mounted root
-  (another `document`, `model` or `data`), give the component a `key` that changes with it, so a
-  new canvas is handed to a new worker.
+  (another `document`, `model` or `data`), the part renders a new canvas for a new worker and
+  stops the old one, so a `ref` to the element changes with the chart.
 
 ### Props
 
