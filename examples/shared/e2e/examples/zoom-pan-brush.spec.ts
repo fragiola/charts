@@ -104,7 +104,10 @@ test("the brushed period drags to move it, and its keys move it too", async ({
         await pointIn(plot, 0.3, 0.4),
         await pointIn(plot, 0.5, 0.6),
     );
-    const body = stage.getByRole("slider", { name: "Brushed period" });
+    const body = stage.getByRole("slider", {
+        name: "Brushed period",
+        exact: true,
+    });
     await expect(body).toHaveAttribute(
         "aria-valuetext",
         /^[A-Z][a-z]{2} \d{1,2}, 2025 to [A-Z][a-z]{2} \d{1,2}, 2025$/,

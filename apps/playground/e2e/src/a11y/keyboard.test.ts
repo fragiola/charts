@@ -445,13 +445,24 @@ test.describe("a11y-line: the keyboard on SVG", () => {
             "Jan 1, 2025",
         );
         await expect(rows.first().getByRole("cell")).toHaveCount(2);
-        await table.evaluate((element) => {
+        // the rows start under the caption and the header: the row at the view's top is
+        // the one that far above row 200, and 8 more are rendered before it
+        const above = await table.evaluate((element) => {
+            const spacer = element.querySelector(
+                '[data-charts-part="data-table-spacer"]',
+            );
+            const top =
+                (spacer?.getBoundingClientRect().top ?? 0) -
+                element.getBoundingClientRect().top -
+                element.clientTop;
             element.scrollTop = 200 * 24;
+            return Math.ceil(top / 24);
         });
-        await expect(rows.first()).toHaveAttribute("data-row", String(200 - 8));
+        const first = 200 - above - 8;
+        await expect(rows.first()).toHaveAttribute("data-row", String(first));
         await expect(rows.first()).toHaveAttribute(
             "aria-rowindex",
-            String(200 - 8 + 2),
+            String(first + 2),
         );
         await expect(rows.first().getByRole("rowheader")).toHaveText(/2025$/);
     });

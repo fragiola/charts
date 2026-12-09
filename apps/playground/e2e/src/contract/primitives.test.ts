@@ -392,13 +392,19 @@ test.describe("the primitive contract", () => {
             .boundingBox();
         if (!plot) throw new Error("no plot box");
         const low = start.y < end.y ? start : end;
+        // a band handle snaps to the bands' edges: drag it one band (of four) further out
+        const band = plot.height / 4;
         await page.mouse.move(low.x + low.width / 2, low.y + low.height / 2);
         await page.mouse.down();
-        await page.mouse.move(low.x + low.width / 2, low.y - 20, { steps: 4 });
+        await page.mouse.move(
+            low.x + low.width / 2,
+            low.y + low.height / 2 - band,
+            { steps: 4 },
+        );
         await page.mouse.up();
         await expect
             .poll(async () => (await brush.boundingBox())?.height ?? 0)
-            .toBeGreaterThan(before.height + 10);
+            .toBeGreaterThan(before.height + band / 2);
         // hover, so the crosshair renders too
         await page.mouse.move(
             plot.x + plot.width / 4,
