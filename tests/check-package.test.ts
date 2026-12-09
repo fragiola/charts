@@ -5,6 +5,8 @@ import {
     corePinProblem,
     exportProblems,
     publishedExportsProblems,
+    SCHEMA_EXPORTS,
+    schemaExportProblems,
     scratchRoot,
     unlistedPackages,
 } from "../scripts/check-package.ts";
@@ -40,6 +42,22 @@ describe("the package check", () => {
         expect(exportProblems({ ".": "./src/index.ts" })).toEqual([
             'exports["."]: "./src/index.ts" is not in dist',
         ]);
+        // a published schema file is JSON beside `dist`
+        expect(
+            exportProblems(
+                { "./schema/chart.json": "./schema/chart.json" },
+                new Set(["./schema/chart.json"]),
+            ),
+        ).toEqual([]);
+        expect(
+            exportProblems(
+                { "./schema/chart.json": "./schema/chart.json" },
+                files,
+            ),
+        ).toEqual([
+            'exports["./schema/chart.json"]: "./schema/chart.json" is not in the tarball',
+        ]);
+        expect(exportProblems({ "./x": "./schema/chart.ts" })).toHaveLength(1);
         expect(
             exportProblems({ "./canvas": "./dist/canvas.js" }, files),
         ).toEqual([
@@ -102,6 +120,33 @@ describe("the package check", () => {
         expect(builtWorkerProblems([worker("")])).toHaveLength(1);
         expect(
             builtWorkerProblems([worker(`${serving}import"react";`)]),
+        ).toHaveLength(1);
+    });
+
+    it("reads the core's schema files by their package paths", () => {
+        const [chart, commands] = SCHEMA_EXPORTS;
+        const files: Record<string, unknown> = {
+            [chart]: { properties: { version: { const: 1 } } },
+            [commands]: [{ name: "a.b", payloadSchema: {}, resultSchema: {} }],
+        };
+        const read = (from: Record<string, unknown>) => (specifier: string) => {
+            if (!(specifier in from)) throw new Error(`no ${specifier}`);
+            return from[specifier];
+        };
+        expect(schemaExportProblems(read(files))).toEqual([]);
+        expect(
+            schemaExportProblems(read({ [chart]: files[chart] })),
+        ).toHaveLength(1);
+        expect(
+            schemaExportProblems(read({ ...files, [chart]: {} })),
+        ).toHaveLength(1);
+        expect(
+            schemaExportProblems(read({ ...files, [commands]: [] })),
+        ).toHaveLength(1);
+        expect(
+            schemaExportProblems(
+                read({ ...files, [commands]: [{ name: "a" }] }),
+            ),
         ).toHaveLength(1);
     });
 });

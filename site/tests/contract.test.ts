@@ -240,8 +240,8 @@ async function mdxProblem(source: string): Promise<string | undefined> {
 
 describe("the MDX pages", () => {
     it("every page under site/docs compiles", async () => {
-        // the landing and the three Getting started pages
-        expect(site.pages.size).toBe(4);
+        // the landing, the three Getting started pages and the generated command reference
+        expect(site.pages.size).toBe(5);
         for (const [path, source] of site.pages) {
             expect(await mdxProblem(source), `${path}.mdx`).toBeUndefined();
         }
@@ -509,10 +509,12 @@ describe("the landing", () => {
 
 describe("the sidebar", () => {
     // Dockable's information architecture (guidelines docs/site.md) has Concepts, Guides and the
-    // API sections between these two: they come with the documentation Epic (#25).
-    it("has Getting started and More, the sections this Epic writes", () => {
+    // rest of the API section too: they come with the documentation Epic (#25). The command
+    // reference is here already, generated from the registry (`pnpm generate:commands`).
+    it("has Getting started, the generated API reference and More", () => {
         expect(site.config.sections.map((section) => section.label)).toEqual([
             "Getting started",
+            "API",
             "More",
         ]);
         const more = site.config.sections.at(-1)?.pages ?? [];
@@ -535,6 +537,7 @@ describe("the sidebar", () => {
             "getting-started/introduction",
             "getting-started/installation",
             "getting-started/first-chart",
+            "api/commands",
         ]);
     });
 

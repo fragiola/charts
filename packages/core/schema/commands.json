@@ -1,0 +1,1840 @@
+[
+    {
+        "name": "chart.set",
+        "description": "Change what belongs to the whole chart. `timeZone`: the zone its time axes put midnight in and dates are written in (an IANA name such as \"Europe/Lisbon\", \"UTC\", or \"local\"); null goes back to the host's zone. A field left out stays as it is.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "timeZone": {
+                    "description": "an IANA time zone name, \"UTC\" or \"local\"; absent: the host's zone",
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "an IANA time zone name, \"UTC\" or \"local\"; absent: the host's zone"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "timeZone": {
+                    "oneOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "timeZone"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "axis.add",
+        "description": "Add an axis: its `dimension` (\"x\" or \"y\") and its `scale` (\"linear\", \"time\" for instants in epoch ms, \"band\" for categories, \"log\"), with any of its options. Leave `id` out to get one. Add the axes first, then the series that use them (`series.add`); the values themselves go in the app's data store, never in a command.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "dimension": {
+                    "enum": [
+                        "x",
+                        "y"
+                    ],
+                    "description": "x runs along the inline direction, y up"
+                },
+                "scale": {
+                    "enum": [
+                        "linear",
+                        "time",
+                        "band",
+                        "log"
+                    ],
+                    "description": "how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm"
+                },
+                "extent": {
+                    "type": "array",
+                    "description": "the full domain [start, end]; absent: the extent of the data on this axis",
+                    "prefixItems": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "number"
+                        }
+                    ],
+                    "items": false,
+                    "minItems": 2
+                },
+                "minSpan": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band)"
+                },
+                "nice": {
+                    "type": "boolean",
+                    "description": "widen the unzoomed domain to round tick values"
+                },
+                "timeZone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "a time axis' own zone when it is not the chart's: an IANA name, \"UTC\" or \"local\""
+                },
+                "tickCount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "about how many ticks to show (default: from the plot's size)"
+                },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "a band axis' categories, in order"
+                },
+                "barMode": {
+                    "enum": [
+                        "grouped",
+                        "stacked"
+                    ],
+                    "description": "a band axis' bars: side by side (default) or piled in one stack"
+                },
+                "bandPadding": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "a band axis: the share of a step left empty between two bands (default 0.2)"
+                },
+                "bandPaddingOuter": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "a band axis: the space before the first band and after the last, in steps (default 0.1)"
+                },
+                "bandAlign": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5"
+                },
+                "barGap": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "a band axis: the share of a bar's slot left empty between bars side by side (default 0)"
+                },
+                "stackOffset": {
+                    "enum": [
+                        "none",
+                        "expand",
+                        "diverging"
+                    ],
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                },
+                "stackOrder": {
+                    "enum": [
+                        "series",
+                        "reverse"
+                    ],
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                }
+            },
+            "required": [
+                "dimension",
+                "scale"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "dimension": {
+                    "enum": [
+                        "x",
+                        "y"
+                    ],
+                    "description": "x runs along the inline direction, y up"
+                },
+                "scale": {
+                    "enum": [
+                        "linear",
+                        "time",
+                        "band",
+                        "log"
+                    ],
+                    "description": "how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm"
+                },
+                "extent": {
+                    "type": "array",
+                    "description": "the full domain [start, end]; absent: the extent of the data on this axis",
+                    "prefixItems": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "number"
+                        }
+                    ],
+                    "items": false,
+                    "minItems": 2
+                },
+                "minSpan": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band)"
+                },
+                "nice": {
+                    "type": "boolean",
+                    "description": "widen the unzoomed domain to round tick values"
+                },
+                "timeZone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "a time axis' own zone when it is not the chart's: an IANA name, \"UTC\" or \"local\""
+                },
+                "tickCount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "about how many ticks to show (default: from the plot's size)"
+                },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "a band axis' categories, in order"
+                },
+                "barMode": {
+                    "enum": [
+                        "grouped",
+                        "stacked"
+                    ],
+                    "description": "a band axis' bars: side by side (default) or piled in one stack"
+                },
+                "bandPadding": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "a band axis: the share of a step left empty between two bands (default 0.2)"
+                },
+                "bandPaddingOuter": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "a band axis: the space before the first band and after the last, in steps (default 0.1)"
+                },
+                "bandAlign": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5"
+                },
+                "barGap": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "a band axis: the share of a bar's slot left empty between bars side by side (default 0)"
+                },
+                "stackOffset": {
+                    "enum": [
+                        "none",
+                        "expand",
+                        "diverging"
+                    ],
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                },
+                "stackOrder": {
+                    "enum": [
+                        "series",
+                        "reverse"
+                    ],
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                }
+            },
+            "required": [
+                "id",
+                "dimension",
+                "scale"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "axis.set",
+        "description": "Change an axis: its scale or any of its options (extent, nice, tick count, categories, bar mode, band paddings, stack offset and order, time zone, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units. Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending).",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "axisId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "scale": {
+                    "enum": [
+                        "linear",
+                        "time",
+                        "band",
+                        "log"
+                    ],
+                    "description": "how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm"
+                },
+                "extent": {
+                    "description": "the full domain [start, end]; absent: the extent of the data on this axis; null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "array",
+                            "description": "the full domain [start, end]; absent: the extent of the data on this axis",
+                            "prefixItems": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "number"
+                                }
+                            ],
+                            "items": false,
+                            "minItems": 2
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "minSpan": {
+                    "description": "the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band); null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "description": "the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band)"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "nice": {
+                    "description": "widen the unzoomed domain to round tick values; null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "boolean",
+                            "description": "widen the unzoomed domain to round tick values"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "timeZone": {
+                    "description": "a time axis' own zone when it is not the chart's: an IANA name, \"UTC\" or \"local\"; null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "a time axis' own zone when it is not the chart's: an IANA name, \"UTC\" or \"local\""
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "tickCount": {
+                    "description": "about how many ticks to show (default: from the plot's size); null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "about how many ticks to show (default: from the plot's size)"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "categories": {
+                    "description": "a band axis' categories, in order; null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "description": "a band axis' categories, in order"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "barMode": {
+                    "description": "a band axis' bars: side by side (default) or piled in one stack; null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "enum": [
+                                "grouped",
+                                "stacked"
+                            ],
+                            "description": "a band axis' bars: side by side (default) or piled in one stack"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "bandPadding": {
+                    "description": "a band axis: the share of a step left empty between two bands (default 0.2); null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1,
+                            "description": "a band axis: the share of a step left empty between two bands (default 0.2)"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "bandPaddingOuter": {
+                    "description": "a band axis: the space before the first band and after the last, in steps (default 0.1); null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "number",
+                            "minimum": 0,
+                            "description": "a band axis: the space before the first band and after the last, in steps (default 0.1)"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "bandAlign": {
+                    "description": "a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5; null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1,
+                            "description": "a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "barGap": {
+                    "description": "a band axis: the share of a bar's slot left empty between bars side by side (default 0); null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1,
+                            "description": "a band axis: the share of a bar's slot left empty between bars side by side (default 0)"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "stackOffset": {
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %; null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "enum": [
+                                "none",
+                                "expand",
+                                "diverging"
+                            ],
+                            "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "stackOrder": {
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "enum": [
+                                "series",
+                                "reverse"
+                            ],
+                            "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "axisId"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "dimension": {
+                    "enum": [
+                        "x",
+                        "y"
+                    ],
+                    "description": "x runs along the inline direction, y up"
+                },
+                "scale": {
+                    "enum": [
+                        "linear",
+                        "time",
+                        "band",
+                        "log"
+                    ],
+                    "description": "how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm"
+                },
+                "extent": {
+                    "type": "array",
+                    "description": "the full domain [start, end]; absent: the extent of the data on this axis",
+                    "prefixItems": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "number"
+                        }
+                    ],
+                    "items": false,
+                    "minItems": 2
+                },
+                "minSpan": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band)"
+                },
+                "nice": {
+                    "type": "boolean",
+                    "description": "widen the unzoomed domain to round tick values"
+                },
+                "timeZone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "a time axis' own zone when it is not the chart's: an IANA name, \"UTC\" or \"local\""
+                },
+                "tickCount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "about how many ticks to show (default: from the plot's size)"
+                },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "a band axis' categories, in order"
+                },
+                "barMode": {
+                    "enum": [
+                        "grouped",
+                        "stacked"
+                    ],
+                    "description": "a band axis' bars: side by side (default) or piled in one stack"
+                },
+                "bandPadding": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "a band axis: the share of a step left empty between two bands (default 0.2)"
+                },
+                "bandPaddingOuter": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "a band axis: the space before the first band and after the last, in steps (default 0.1)"
+                },
+                "bandAlign": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5"
+                },
+                "barGap": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "a band axis: the share of a bar's slot left empty between bars side by side (default 0)"
+                },
+                "stackOffset": {
+                    "enum": [
+                        "none",
+                        "expand",
+                        "diverging"
+                    ],
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                },
+                "stackOrder": {
+                    "enum": [
+                        "series",
+                        "reverse"
+                    ],
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                }
+            },
+            "required": [
+                "id",
+                "dimension",
+                "scale"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "axis.remove",
+        "description": "Remove an axis no series uses, with its zoom and its brush range. Refused while a series is drawn on it: move the series to another axis (`series.set`) or remove it first.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "axisId": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": [
+                "axisId"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "axisId": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "axisId"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "series.add",
+        "description": "Add a series: its `kind` (\"line\", \"area\", \"scatter\" or \"bar\") and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series' values are not part of the command: the app puts them in its data store under the series id.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "kind": {
+                    "enum": [
+                        "line",
+                        "area",
+                        "scatter",
+                        "bar",
+                        "layout"
+                    ],
+                    "description": "the marks the series draws; \"layout\" is a series the engine's own layout places, without axes"
+                },
+                "xAxisId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "required for a cartesian kind"
+                },
+                "yAxisId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "required for a cartesian kind"
+                },
+                "hidden": {
+                    "type": "boolean"
+                },
+                "stack": {
+                    "type": "string",
+                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes"
+                },
+                "curve": {
+                    "enum": [
+                        "linear",
+                        "step-before",
+                        "step-after",
+                        "step-middle",
+                        "monotone"
+                    ],
+                    "description": "how a line or an area joins its points (default \"linear\")"
+                },
+                "connectGaps": {
+                    "type": "boolean",
+                    "description": "a line or an area runs over its missing values instead of breaking (default false)"
+                },
+                "orientation": {
+                    "enum": [
+                        "vertical",
+                        "horizontal"
+                    ],
+                    "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                },
+                "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "where the series goes among the series, from 0 (default: last)"
+                }
+            },
+            "required": [
+                "kind"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "kind": {
+                    "enum": [
+                        "line",
+                        "area",
+                        "scatter",
+                        "bar",
+                        "layout"
+                    ],
+                    "description": "the marks the series draws; \"layout\" is a series the engine's own layout places, without axes"
+                },
+                "xAxisId": {
+                    "type": "string"
+                },
+                "yAxisId": {
+                    "type": "string"
+                },
+                "hidden": {
+                    "type": "boolean"
+                },
+                "stack": {
+                    "type": "string",
+                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes"
+                },
+                "curve": {
+                    "enum": [
+                        "linear",
+                        "step-before",
+                        "step-after",
+                        "step-middle",
+                        "monotone"
+                    ],
+                    "description": "how a line or an area joins its points (default \"linear\")"
+                },
+                "connectGaps": {
+                    "type": "boolean",
+                    "description": "a line or an area runs over its missing values instead of breaking (default false)"
+                },
+                "orientation": {
+                    "enum": [
+                        "vertical",
+                        "horizontal"
+                    ],
+                    "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                }
+            },
+            "required": [
+                "id",
+                "kind",
+                "xAxisId",
+                "yAxisId",
+                "hidden"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "series.set",
+        "description": "Change a series: its kind (a line into bars), the axes it is drawn on, or its options (stack, curve, connectGaps, orientation). A field left out stays as it is; null removes an option, so the series goes back to its default. Its id, its place among the series (`series.move`) and whether it is hidden (`series.hide`, `series.show`) are not changed here. Refused when the chart would no longer be valid (an x axis given as its y axis, a stack on a log axis).",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "kind": {
+                    "enum": [
+                        "line",
+                        "area",
+                        "scatter",
+                        "bar",
+                        "layout"
+                    ],
+                    "description": "the marks the series draws; \"layout\" is a series the engine's own layout places, without axes"
+                },
+                "xAxisId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "yAxisId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "stack": {
+                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes; null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "curve": {
+                    "description": "how a line or an area joins its points (default \"linear\"); null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "enum": [
+                                "linear",
+                                "step-before",
+                                "step-after",
+                                "step-middle",
+                                "monotone"
+                            ],
+                            "description": "how a line or an area joins its points (default \"linear\")"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "connectGaps": {
+                    "description": "a line or an area runs over its missing values instead of breaking (default false); null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "boolean",
+                            "description": "a line or an area runs over its missing values instead of breaking (default false)"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "orientation": {
+                    "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not; null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "enum": [
+                                "vertical",
+                                "horizontal"
+                            ],
+                            "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "seriesId"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "kind": {
+                    "enum": [
+                        "line",
+                        "area",
+                        "scatter",
+                        "bar",
+                        "layout"
+                    ],
+                    "description": "the marks the series draws; \"layout\" is a series the engine's own layout places, without axes"
+                },
+                "xAxisId": {
+                    "type": "string"
+                },
+                "yAxisId": {
+                    "type": "string"
+                },
+                "hidden": {
+                    "type": "boolean"
+                },
+                "stack": {
+                    "type": "string",
+                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes"
+                },
+                "curve": {
+                    "enum": [
+                        "linear",
+                        "step-before",
+                        "step-after",
+                        "step-middle",
+                        "monotone"
+                    ],
+                    "description": "how a line or an area joins its points (default \"linear\")"
+                },
+                "connectGaps": {
+                    "type": "boolean",
+                    "description": "a line or an area runs over its missing values instead of breaking (default false)"
+                },
+                "orientation": {
+                    "enum": [
+                        "vertical",
+                        "horizontal"
+                    ],
+                    "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                }
+            },
+            "required": [
+                "id",
+                "kind",
+                "xAxisId",
+                "yAxisId",
+                "hidden"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "series.move",
+        "description": "Move a series to a place among the series, from 0. The order is the drawing order (a later series is drawn over an earlier one), the order of a stack's layers, of the legend, and of the keyboard's up and down; the series' colour follows it too, since themes colour series by place. An index past the end means last.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "index": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "seriesId",
+                "index"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string"
+                },
+                "index": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "seriesId",
+                "index"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "series.remove",
+        "description": "Remove a series from the chart, with its selected points and its focused point. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": [
+                "seriesId"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "seriesId"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "series.hide",
+        "description": "Hide a series: it is no longer drawn, hit-tested or focusable (its data and its selection are kept). Blurs its focused point.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": [
+                "seriesId"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string"
+                },
+                "hidden": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "seriesId",
+                "hidden"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "series.show",
+        "description": "Show a hidden series again.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": [
+                "seriesId"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string"
+                },
+                "hidden": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "seriesId",
+                "hidden"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "series.toggle",
+        "description": "Hide a visible series or show a hidden one (a legend item's action).",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": [
+                "seriesId"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string"
+                },
+                "hidden": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "seriesId",
+                "hidden"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "viewport.zoom",
+        "description": "Zoom an axis: to a domain ([start, end] in the axis' units: epoch ms on a time axis, band places on a band axis, where band i is i to i + 1), or by a factor around a value (factor < 1 zooms in, > 1 out; by ratios on a log axis). The domain stays inside the axis' extent and above its minimum span (one band on a band axis); zooming out to the whole extent resets the axis.",
+        "payloadSchema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "axisId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "domain": {
+                            "type": "array",
+                            "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                            "prefixItems": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "number"
+                                }
+                            ],
+                            "items": false,
+                            "minItems": 2
+                        }
+                    },
+                    "required": [
+                        "axisId",
+                        "domain"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "axisId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "factor": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                        },
+                        "around": {
+                            "type": "number"
+                        }
+                    },
+                    "required": [
+                        "axisId",
+                        "factor",
+                        "around"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "axisId": {
+                    "type": "string"
+                },
+                "domain": {
+                    "oneOf": [
+                        {
+                            "type": "array",
+                            "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                            "prefixItems": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "number"
+                                }
+                            ],
+                            "items": false,
+                            "minItems": 2
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "axisId",
+                "domain"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "viewport.pan",
+        "description": "Pan a zoomed axis by a distance in its units (positive moves towards larger values). It stops at the extent's ends; an axis that is not zoomed does not move.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "axisId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "by": {
+                    "type": "number"
+                }
+            },
+            "required": [
+                "axisId",
+                "by"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "axisId": {
+                    "type": "string"
+                },
+                "domain": {
+                    "oneOf": [
+                        {
+                            "type": "array",
+                            "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                            "prefixItems": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "number"
+                                }
+                            ],
+                            "items": false,
+                            "minItems": 2
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "axisId",
+                "domain"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "viewport.fit",
+        "description": "Zoom several axes at once, as one step: to the given ranges (one per axis, [start, end] in the axis' units, in either order), or to the brush with `to: \"brush\"` (refused when nothing is brushed; the brush stays, clear it with `brush.clear`). Each range follows the rules of `viewport.zoom`: kept inside the axis' extent and above its minimum span. All apply or none does.",
+        "payloadSchema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "ranges": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "description": "a range on an axis",
+                                "properties": {
+                                    "axisId": {
+                                        "type": "string",
+                                        "minLength": 1
+                                    },
+                                    "range": {
+                                        "type": "array",
+                                        "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                                        "prefixItems": [
+                                            {
+                                                "type": "number"
+                                            },
+                                            {
+                                                "type": "number"
+                                            }
+                                        ],
+                                        "items": false,
+                                        "minItems": 2
+                                    }
+                                },
+                                "required": [
+                                    "axisId",
+                                    "range"
+                                ],
+                                "additionalProperties": false
+                            },
+                            "minItems": 1
+                        }
+                    },
+                    "required": [
+                        "ranges"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "to": {
+                            "const": "brush"
+                        }
+                    },
+                    "required": [
+                        "to"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "axes": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "axisId": {
+                                "type": "string"
+                            },
+                            "domain": {
+                                "oneOf": [
+                                    {
+                                        "type": "array",
+                                        "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                                        "prefixItems": [
+                                            {
+                                                "type": "number"
+                                            },
+                                            {
+                                                "type": "number"
+                                            }
+                                        ],
+                                        "items": false,
+                                        "minItems": 2
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "axisId",
+                            "domain"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "axes"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "viewport.reset",
+        "description": "Show an axis' whole extent again, or every axis' when no axis is given.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "axisId": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "axisIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            },
+            "required": [
+                "axisIds"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "viewport.follow",
+        "description": "Make a zoomed axis follow the end of its extent as the data grows (a live feed): its domain moves to the end, keeping its span, and stays there on every append until a zoom or a pan takes it away. `follow: false` leaves the domain where it is and stops following. An axis that is not zoomed shows its whole extent and needs no following. Panning or zooming a domain to the end of the extent follows too.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "axisId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "follow": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "axisId"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "axisId": {
+                    "type": "string"
+                },
+                "domain": {
+                    "oneOf": [
+                        {
+                            "type": "array",
+                            "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                            "prefixItems": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "number"
+                                }
+                            ],
+                            "items": false,
+                            "minItems": 2
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "following": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "axisId",
+                "domain",
+                "following"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "brush.set",
+        "description": "Brush a region of the plot: one range ([start, end] in the axis' units, in either order) on an x axis for a band across the plot, or a range on an x axis and one on a y axis for a rectangle. A chart with several axes of one dimension may give a range for each. One range per axis. Replaces the previous brush; the brush only marks the region (`viewport.fit` with `to: \"brush\"` zooms to it).",
+        "payloadSchema": {
+            "type": "object",
+            "description": "the brush: a range on one axis (a band across the plot) or on several (a rectangle); one range per axis",
+            "properties": {
+                "ranges": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a range on an axis",
+                        "properties": {
+                            "axisId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "range": {
+                                "type": "array",
+                                "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                                "prefixItems": [
+                                    {
+                                        "type": "number"
+                                    },
+                                    {
+                                        "type": "number"
+                                    }
+                                ],
+                                "items": false,
+                                "minItems": 2
+                            }
+                        },
+                        "required": [
+                            "axisId",
+                            "range"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "ranges"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "description": "the brush: a range on one axis (a band across the plot) or on several (a rectangle); one range per axis",
+            "properties": {
+                "ranges": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a range on an axis",
+                        "properties": {
+                            "axisId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "range": {
+                                "type": "array",
+                                "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                                "prefixItems": [
+                                    {
+                                        "type": "number"
+                                    },
+                                    {
+                                        "type": "number"
+                                    }
+                                ],
+                                "items": false,
+                                "minItems": 2
+                            }
+                        },
+                        "required": [
+                            "axisId",
+                            "range"
+                        ],
+                        "additionalProperties": false
+                    },
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "ranges"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "brush.clear",
+        "description": "Remove the brush.",
+        "payloadSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "null"
+        }
+    },
+    {
+        "name": "selection.set",
+        "description": "Replace the selection with these points (series id and index in the series' data). Points of hidden series are refused.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a point of a series: its index in the series' data",
+                        "properties": {
+                            "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "index": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "seriesId",
+                            "index"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "points"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a point of a series: its index in the series' data",
+                        "properties": {
+                            "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "index": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "seriesId",
+                            "index"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "points"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "selection.add",
+        "description": "Add points to the selection (points already selected stay once).",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a point of a series: its index in the series' data",
+                        "properties": {
+                            "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "index": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "seriesId",
+                            "index"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "points"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a point of a series: its index in the series' data",
+                        "properties": {
+                            "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "index": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "seriesId",
+                            "index"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "points"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "selection.clear",
+        "description": "Select nothing.",
+        "payloadSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a point of a series: its index in the series' data",
+                        "properties": {
+                            "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "index": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "seriesId",
+                            "index"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "points"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "point.focus",
+        "description": "Focus a point (series id and index): the keyboard's current point. A point of a hidden series cannot be focused.",
+        "payloadSchema": {
+            "type": "object",
+            "description": "a point of a series: its index in the series' data",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "index": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "seriesId",
+                "index"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "description": "a point of a series: its index in the series' data",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "index": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "seriesId",
+                "index"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "point.blur",
+        "description": "Focus no point.",
+        "payloadSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "null"
+        }
+    },
+    {
+        "name": "points.shift",
+        "description": "Move every reference to a series' points (the focused point, the selection) by a number of indexes, after the series' data moved under them: `by: -100` when its 100 oldest points were dropped. A reference that falls before the first point is let go (the focus is cleared, the point leaves the selection). The engine runs it when a data store drops a series' head; an app that replaces a series' data itself runs it with what it knows.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "by": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "seriesId",
+                "by"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "integer"
+                },
+                "dropped": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "seriesId",
+                "by",
+                "dropped"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "batch",
+        "description": "Run several commands as one atomic step: all apply or none does, and listeners get one event. A batch cannot hold a batch.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "commands": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "command": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "payload": {}
+                        },
+                        "required": [
+                            "command"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "commands"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "results": {
+                    "type": "array",
+                    "items": {}
+                }
+            },
+            "required": [
+                "results"
+            ],
+            "additionalProperties": false
+        }
+    }
+]

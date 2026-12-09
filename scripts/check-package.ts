@@ -6,7 +6,7 @@
 //
 // - its packed `exports` (from `publishConfig.exports`) are the repo's `exports` without the source
 //   condition, and use only the `types`, `import` and `default` conditions, with targets in `dist`
-//   that the tarball holds;
+//   (or a JSON file in `schema`, the published schemas) that the tarball holds;
 // - publint (strict) and attw (`esm-only` profile) pass on the tarball;
 // - every package is the core or an adapter of `ADAPTERS` (React), and each adapter depends on
 //   the core at its exact version and passes its smoke test: a scratch app outside the workspace
@@ -14,7 +14,9 @@
 //   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
 //   React package's own devDependencies). The app draws a chart from every entry (`/canvas`,
 //   `/webgl`, `/worker`, with labels from `/format`) and starts its own worker script, which
-//   serves the worker painter: the build must emit that worker as a chunk of its own.
+//   serves the worker painter: the build must emit that worker as a chunk of its own. The core's
+//   schema files (`@fragiola/charts/schema/chart.json`, `/commands.json`) are read from the
+//   install too, by their package paths.
 //
 // The scratch directories live under `~/.cache/fragiola-charts` (`CHECK_PACKAGE_DIR` moves them):
 // an install is too large for a small tmpfs `/tmp`.
@@ -24,9 +26,11 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -48,9 +52,13 @@ export function scratchRoot(
 /** The only conditions a published `exports` may use: ESM, with its types. */
 const PUBLISHED_CONDITIONS = ["types", "import", "default"];
 
+/** A published schema file: JSON, not built, so it lives beside `dist` and not in it. */
+const SCHEMA_FILE = /^\.\/schema\/[a-z-]+\.json$/;
+
 /**
  * What is wrong with published `exports`: a condition other than `types`, `import` and `default`,
- * or a target outside `dist` or missing from the tarball (`files`, when given).
+ * or a target that is neither in `dist` nor a schema file (`./schema/<name>.json`), or missing
+ * from the tarball (`files`, when given).
  */
 export function exportProblems(
     exports: unknown,
@@ -59,7 +67,7 @@ export function exportProblems(
 ): string[] {
     if (typeof exports === "string") {
         if (exports === "./package.json") return [];
-        if (!exports.startsWith("./dist/")) {
+        if (!exports.startsWith("./dist/") && !SCHEMA_FILE.test(exports)) {
             return [`${path}: "${exports}" is not in dist`];
         }
         return files && !files.has(exports)
@@ -453,6 +461,55 @@ export function builtWorkerProblems(
     ];
 }
 
+/** The schema files the core publishes, by the paths an app reads them at. */
+export const SCHEMA_EXPORTS = [
+    "@fragiola/charts/schema/chart.json",
+    "@fragiola/charts/schema/commands.json",
+] as const;
+
+/**
+ * What is wrong with the installed core's schema files, resolved as a module of `from` does (the
+ * adapter's install: the core is its dependency): each is JSON, the document schema describes
+ * `version: 1` and the command list names commands with their two schemas.
+ */
+export function schemaExportProblems(
+    read: (specifier: string) => unknown,
+): string[] {
+    const problems: string[] = [];
+    const [chartPath, commandsPath] = SCHEMA_EXPORTS;
+    let chart: unknown;
+    let commands: unknown;
+    try {
+        chart = read(chartPath);
+        commands = read(commandsPath);
+    } catch (error) {
+        return [`a schema file cannot be read: ${String(error)}`];
+    }
+    const version = (
+        chart as { properties?: { version?: { const?: unknown } } } | null
+    )?.properties?.version?.const;
+    if (version !== 1) {
+        problems.push(`${chartPath}: not the schema of a version 1 document`);
+    }
+    const listed =
+        Array.isArray(commands) &&
+        commands.length > 0 &&
+        commands.every(
+            (command: unknown) =>
+                typeof command === "object" &&
+                command !== null &&
+                "name" in command &&
+                "payloadSchema" in command &&
+                "resultSchema" in command,
+        );
+    if (!listed) {
+        problems.push(
+            `${commandsPath}: not a list of commands with their schemas`,
+        );
+    }
+    return problems;
+}
+
 /**
  * The React smoke test: the scratch Vite + React app installs the React tarball, typechecks,
  * builds (its worker a chunk of its own) and loads its dev server.
@@ -476,6 +533,18 @@ async function reactSmoke(
     );
     if (problems.length > 0) throw new Error(problems.join("\n"));
     console.log("check-package: the build emits the worker as its own chunk");
+    // the core is the adapter's dependency: its schema files are read from there
+    // (its real path: pnpm links the package from its store, where its dependencies are)
+    const fromAdapter = createRequire(
+        realpathSync(
+            join(app, "node_modules/@fragiola/charts-react/package.json"),
+        ),
+    );
+    const schemaProblems = schemaExportProblems((specifier) =>
+        fromAdapter(specifier),
+    );
+    if (schemaProblems.length > 0) throw new Error(schemaProblems.join("\n"));
+    console.log("check-package: the schema files are read by their paths");
     await loadThroughDevServer(app, "/src/main.tsx");
 }
 
