@@ -2,9 +2,9 @@
 // (`scatter-1m-worker`) and with WebGL, beside ECharts (large mode), ECharts GL (`scatterGL`) and
 // uPlot (faceted mode), each interaction unthrottled and at 4× CPU, plus the
 // hit-testing per pointer move. A report only: docs/reports/data/scatter-1m.json, never a gate
-// (AGENTS.md rule 8).
+// (AGENTS.md rule 12).
 import { test } from "@playwright/test";
-import { BASELINE, PLAYGROUND } from "../ports.ts";
+import { BASELINE, PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { chartOf, compare, plotOf, type Renderer } from "./compare.ts";
 import { hitTest, inPage } from "./in-page.ts";
 import { compareLoads } from "./load.ts";

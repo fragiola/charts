@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { PLAYGROUND } from "../ports.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 
 test.describe("the playground shell", () => {
     test("lists the scenarios and has no axe violation", async ({ page }) => {

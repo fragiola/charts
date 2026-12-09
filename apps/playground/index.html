@@ -3,11 +3,11 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Headless chart POC</title>
+        <title>Fragiola Charts playground</title>
         <script>
             // the saved theme before the first paint, so a dark page never flashes light
             try {
-                const theme = localStorage.getItem("poc-theme");
+                const theme = localStorage.getItem("charts-theme");
                 if (theme === "light" || theme === "dark") {
                     document.documentElement.dataset.theme = theme;
                 }

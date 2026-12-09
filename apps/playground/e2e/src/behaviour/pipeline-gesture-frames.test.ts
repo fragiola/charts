@@ -5,8 +5,8 @@
 // fails when it lights a pixel the exact frame leaves dark: a stretched picture would, a sample
 // of the real marks at their true size never does. Compared within the same run.
 import { expect, type Page, test } from "@playwright/test";
-import "../perf/page-globals.ts";
-import { PLAYGROUND } from "../ports.ts";
+import "../page-globals.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 
 interface Capture {
     readonly width: number;
@@ -46,7 +46,7 @@ const capture = (page: Page): Promise<Capture> =>
                         height: canvas.height,
                         lit,
                         viewport: JSON.stringify(
-                            window.__pocChart?.model?.get("viewport") ?? {},
+                            window.__chartsChart?.model?.get("viewport") ?? {},
                         ),
                     });
                 });
@@ -59,7 +59,7 @@ async function rest(page: Page): Promise<void> {
         .poll(
             () =>
                 page.evaluate(() => {
-                    const chart = window.__pocChart;
+                    const chart = window.__chartsChart;
                     const stats = chart?.painter?.get("paint-stats");
                     return (
                         chart !== undefined &&
@@ -79,7 +79,7 @@ const sampledSteps = (page: Page) =>
     page.evaluate(
         () =>
             (
-                window.__pocChart?.painter?.get("paint-stats") as
+                window.__chartsChart?.painter?.get("paint-stats") as
                     | { sampledSteps?: number }
                     | undefined
             )?.sampledSteps ?? 0,
@@ -105,7 +105,7 @@ test("pipeline gesture steps draw real marks at their true size", async ({
     await page.goto(
         `${PLAYGROUND}/pipeline-shapes?renderer=canvas&points=300000`,
     );
-    await page.waitForFunction(() => window.__pocFirstRender !== undefined, {
+    await page.waitForFunction(() => window.__chartsFirstRender !== undefined, {
         timeout: 120_000,
     });
     await rest(page);

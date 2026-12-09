@@ -7,8 +7,8 @@
 // Compared within the same run, never against a stored image (canvas output varies by machine).
 import { writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import "../perf/page-globals.ts";
-import { PLAYGROUND } from "../ports.ts";
+import "../page-globals.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 
 /** A capture of the canvas, reduced in the page to what the check needs. */
 interface Capture {
@@ -52,7 +52,7 @@ const capture = (page: Page, withImage = false): Promise<Capture> =>
                     for (let at = 0; at < lit.length; at++) {
                         lit[at] = (data[at * 4 + 3] as number) > 0 ? 1 : 0;
                     }
-                    const chart = window.__pocChart;
+                    const chart = window.__chartsChart;
                     resolve({
                         width: canvas.width,
                         height: canvas.height,
@@ -80,7 +80,7 @@ async function rest(page: Page): Promise<void> {
         .poll(
             () =>
                 page.evaluate(() => {
-                    const chart = window.__pocChart;
+                    const chart = window.__chartsChart;
                     const stats = chart?.painter?.get("paint-stats");
                     return (
                         chart !== undefined &&
@@ -167,7 +167,7 @@ async function dragSteps(
  */
 async function open(page: Page, scenario: string): Promise<void> {
     await page.goto(`${PLAYGROUND}/${scenario}?renderer=canvas`);
-    await page.waitForFunction(() => window.__pocFirstRender !== undefined, {
+    await page.waitForFunction(() => window.__chartsFirstRender !== undefined, {
         timeout: 120_000,
     });
     await rest(page);
@@ -175,7 +175,7 @@ async function open(page: Page, scenario: string): Promise<void> {
         .poll(
             () =>
                 page.evaluate(() => {
-                    const chart = window.__pocChart;
+                    const chart = window.__chartsChart;
                     const ready = chart?.painter?.get("paint-stats").stepsReady;
                     return ready ?? chart?.engine.is("hit-ready") ?? false;
                 }),

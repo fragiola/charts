@@ -1,14 +1,14 @@
 // The load metrics (Epic E, #26), the same for Fragiola and the baselines: from the navigation,
 // the first frame with points on screen, the frame with every point drawn, and the time to
 // interactive: the first pointer move the page answers within a frame. The pages mark the first
-// two (`__pocFirstPoints`, `__pocFullyDrawn`: the playground from its painter, the baseline from
+// two (`__chartsFirstPoints`, `__chartsFullyDrawn`: the playground from its painter, the baseline from
 // ECharts' first `rendered` and its `finished`); interactive is measured from outside: once points
 // are visible the harness moves the pointer over the chart every 50 ms, and a script added before
 // the page's own records, for each move, how long until the frame after the one that handled it
 // began (the move's own work, the hover's included, falls in between). A move answered within 50
 // ms (RAIL's input budget: a frame and its slack) marks the page interactive at the move's time.
-// Fragiola's pages also mark when the hit test is ready (`__pocHitReady`: its deferred index). A
-// report only (AGENTS.md rule 8).
+// Fragiola's pages also mark when the hit test is ready (`__chartsHitReady`: its deferred index). A
+// report only (AGENTS.md rule 12).
 import type { Locator, Page } from "@playwright/test";
 import type { Renderer } from "./compare.ts";
 import { step, within } from "./deadline.ts";
@@ -37,7 +37,7 @@ export interface LoadRun {
      * ECharts hit-tests it). The report compares this one with the baselines' `interactiveMs`.
      */
     readonly hoverInteractiveMs?: number | null;
-    /** the page's own measures: `poc:dataset`, `poc:ingest`, `poc:prepare` */
+    /** the page's own measures: `charts:dataset`, `charts:ingest`, `charts:prepare` */
     readonly measures: readonly {
         readonly name: string;
         readonly startMs: number;
@@ -54,17 +54,17 @@ interface PageLoad {
 
 declare global {
     interface Window {
-        __pocLoad?: PageLoad;
-        __pocFirstPoints?: number;
-        __pocFullyDrawn?: number;
-        __pocHitReady?: number;
+        __chartsLoad?: PageLoad;
+        __chartsFirstPoints?: number;
+        __chartsFullyDrawn?: number;
+        __chartsHitReady?: number;
     }
 }
 
 /** Runs in the page before its own scripts: records each pointer move's answer and long tasks. */
 function recordLoad() {
     const load: PageLoad = { inputs: [], longTasks: [] };
-    window.__pocLoad = load;
+    window.__chartsLoad = load;
     addEventListener(
         "pointermove",
         (event) => {
@@ -111,7 +111,10 @@ export async function measureLoad(
         await tab.addInitScript(recordLoad);
         await tab.goto(renderer.url, { waitUntil: "commit" });
         const mark = async (
-            name: "__pocFirstPoints" | "__pocFullyDrawn" | "__pocHitReady",
+            name:
+                | "__chartsFirstPoints"
+                | "__chartsFullyDrawn"
+                | "__chartsHitReady",
             timeout = LOAD_TIMEOUT_MS,
         ) =>
             tab
@@ -121,7 +124,7 @@ export async function measureLoad(
                 })
                 .then(() => tab.evaluate((key) => window[key], name))
                 .catch(() => undefined);
-        const firstPoints = await mark("__pocFirstPoints");
+        const firstPoints = await mark("__chartsFirstPoints");
         let interactive: number | undefined;
         if (firstPoints !== undefined) {
             const target: Locator = renderer.target(tab);
@@ -145,7 +148,7 @@ export async function measureLoad(
                     interactive = await tab
                         .evaluate(
                             (limit) =>
-                                window.__pocLoad?.inputs.find(
+                                window.__chartsLoad?.inputs.find(
                                     (input) => input.ms <= limit,
                                 )?.at,
                             INTERACTIVE_MS,
@@ -155,15 +158,15 @@ export async function measureLoad(
                 }
             }
         }
-        const fullyDrawn = await mark("__pocFullyDrawn");
+        const fullyDrawn = await mark("__chartsFullyDrawn");
         const fragiola = renderer.renderer.startsWith("fragiola");
-        const hitReady = fragiola ? await mark("__pocHitReady") : undefined;
+        const hitReady = fragiola ? await mark("__chartsHitReady") : undefined;
         const page = await tab.evaluate(() => ({
-            firstRender: window.__pocFirstRender,
-            longTasks: window.__pocLoad?.longTasks ?? [],
+            firstRender: window.__chartsFirstRender,
+            longTasks: window.__chartsLoad?.longTasks ?? [],
             measures: performance
                 .getEntriesByType("measure")
-                .filter((entry) => entry.name.startsWith("poc:"))
+                .filter((entry) => entry.name.startsWith("charts:"))
                 .map((entry) => ({
                     name: entry.name,
                     startMs: Math.round(entry.startTime * 100) / 100,

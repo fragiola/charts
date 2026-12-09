@@ -1,5 +1,5 @@
 // The app's sentences for the chart's announcements and keys: the library hands over records
-// (`ChartAnnouncement`, `KeymapEntry`) and writes no text (AGENTS.md rule 3).
+// (`ChartAnnouncement`, `KeymapEntry`) and writes no text (AGENTS.md rule 4).
 import type {
     AnnounceFormatter,
     ChartAnnouncement,

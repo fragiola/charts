@@ -1,4 +1,4 @@
-// Hands the chart around it to the e2e and perf harness (`window.__pocChart`), and marks the
+// Hands the chart around it to the e2e and perf harness (`window.__chartsChart`), and marks the
 // first render. Renders nothing.
 import { useChart } from "@fragiola/charts-react";
 import { useEffect } from "react";

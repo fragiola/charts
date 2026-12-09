@@ -1,6 +1,7 @@
-// What a measured page exposes to the harness (playground/src/kit/probe.ts, baseline/src/kit/probe.ts).
-// The chart's engine and painter are typed here by the few keys the tests read: the e2e package
-// does not depend on the chart packages.
+// What a page exposes to the suites (apps/playground/src/kit/probe.ts, apps/perf/src/kit/probe.ts):
+// the window probes are the apps' own, never package API. The chart's engine and painter are typed
+// here by the few keys the tests read. The perf harness (apps/perf/harness) imports this file too:
+// the perf app depends on the playground, never the other way round.
 
 /** One chart frame: the core's view time, the canvas paint (if any) and the whole frame. */
 export interface FrameSample {
@@ -105,11 +106,11 @@ export interface ExposedPainter {
 
 declare global {
     interface Window {
-        __pocFirstRender?: number;
-        __pocFrames?: FrameSample[];
+        __chartsFirstRender?: number;
+        __chartsFrames?: FrameSample[];
         /** live-feed: each tick's `data.set` and each view it invalidated, ms */
-        __pocFeed?: { setMs: number[]; viewMs: number[]; ticks: number };
-        __pocChart?: {
+        __chartsFeed?: { setMs: number[]; viewMs: number[]; ticks: number };
+        __chartsChart?: {
             readonly engine: ExposedEngine;
             readonly model?: ExposedModel;
             readonly painter?: ExposedPainter | null;

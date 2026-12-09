@@ -4,12 +4,12 @@
 // and paint function modes.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import "../perf/page-globals.ts";
-import { PLAYGROUND } from "../ports.ts";
+import "../page-globals.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 
 async function open(page: Page, scenario: string) {
     await page.goto(`${PLAYGROUND}/${scenario}`);
-    await page.waitForFunction(() => window.__pocFirstRender !== undefined);
+    await page.waitForFunction(() => window.__chartsFirstRender !== undefined);
     const root = page.getByTestId("chart");
     const plot = root.locator('[data-charts-part="plot"]');
     const box = await plot.boundingBox();
@@ -21,7 +21,7 @@ async function open(page: Page, scenario: string) {
 async function pointOf(page: Page, seriesIndex: number, index: number) {
     return page.evaluate(
         ([s, i]) => {
-            const series = window.__pocChart?.engine.get("view").series[s];
+            const series = window.__chartsChart?.engine.get("view").series[s];
             if (!series) throw new Error("no series");
             return {
                 seriesId: series.seriesId,
@@ -62,7 +62,7 @@ test.describe("scatter-300k: a headless canvas", () => {
         const canvas = root.locator('[data-charts-part="canvas"]');
         await expect(canvas).toHaveAttribute("data-mode", "tokens");
         const stats = await page.evaluate(() =>
-            window.__pocChart?.painter?.get("paint-stats"),
+            window.__chartsChart?.painter?.get("paint-stats"),
         );
         expect(stats?.rasterPoints).toBe(300_000);
         // the canvas is under the plot, which takes the pointer
@@ -116,7 +116,8 @@ test.describe("scatter-300k: a headless canvas", () => {
         const paints = () =>
             page.evaluate(
                 () =>
-                    window.__pocChart?.painter?.get("paint-stats").paints ?? 0,
+                    window.__chartsChart?.painter?.get("paint-stats").paints ??
+                    0,
             );
         const before = await paints();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

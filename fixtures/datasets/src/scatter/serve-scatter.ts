@@ -1,7 +1,7 @@
 // Clustered scatter data made in a worker (Epic E, #27): generating 10 M points is the app's
 // cost, not the chart's, so the playground and the baseline both make it off the main thread,
 // through this one module, and hand the chart (or ECharts) the finished series. The page measures
-// the round trip as `poc:dataset`.
+// the round trip as `charts:dataset`.
 import {
     type ClusteredScatterOptions,
     clusteredScatter,

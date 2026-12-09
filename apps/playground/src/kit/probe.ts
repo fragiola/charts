@@ -1,6 +1,6 @@
 import type { ChartEngine, ChartModel } from "@fragiola/charts-react";
 
-// What the performance harness (e2e/src/perf) reads from a page: the first render's time, and
+// What the performance harness (apps/perf/harness) reads from a page: the first render's time, and
 // the per-frame split between the chart core and React's render and commit. Every scenario and
 // both baselines mark the same way, so their numbers compare.
 
@@ -39,26 +39,26 @@ export interface ExposedChart {
 declare global {
     interface Window {
         /** set by the scenario: ms since navigation start when the chart first painted */
-        __pocFirstRender?: number;
+        __chartsFirstRender?: number;
         /** the load marks (Epic E): the first frame with points, every point drawn, hover ready */
-        __pocFirstPoints?: number;
-        __pocFullyDrawn?: number;
-        __pocHitReady?: number;
+        __chartsFirstPoints?: number;
+        __chartsFullyDrawn?: number;
+        __chartsHitReady?: number;
         /** per-frame samples, appended while the harness records */
-        __pocFrames?: FrameSample[];
+        __chartsFrames?: FrameSample[];
         /** the measured chart's engine and painter */
-        __pocChart?: ExposedChart;
+        __chartsChart?: ExposedChart;
     }
 }
 
 export const probe = {
     /** marks the first render (after the next paint), once per page */
     firstRender: (): void => {
-        if (window.__pocFirstRender !== undefined) {
+        if (window.__chartsFirstRender !== undefined) {
             return;
         }
         requestAnimationFrame(() => {
-            window.__pocFirstRender ??= performance.now();
+            window.__chartsFirstRender ??= performance.now();
         });
     },
     /**
@@ -72,21 +72,21 @@ export const probe = {
     }): boolean => {
         const now = performance.now();
         if (state.points > 0) {
-            window.__pocFirstPoints ??= now;
-            if (!state.pending) window.__pocFullyDrawn ??= now;
+            window.__chartsFirstPoints ??= now;
+            if (!state.pending) window.__chartsFullyDrawn ??= now;
         }
-        if (state.hitReady) window.__pocHitReady ??= now;
+        if (state.hitReady) window.__chartsHitReady ??= now;
         return (
-            window.__pocFullyDrawn !== undefined &&
-            window.__pocHitReady !== undefined
+            window.__chartsFullyDrawn !== undefined &&
+            window.__chartsHitReady !== undefined
         );
     },
     /** hands the chart to the harness */
     expose: (chart: ExposedChart): void => {
-        window.__pocChart = chart;
+        window.__chartsChart = chart;
     },
     /** records one frame's split */
     frame: (sample: FrameSample): void => {
-        window.__pocFrames?.push(sample);
+        window.__chartsFrames?.push(sample);
     },
 };

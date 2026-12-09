@@ -1,9 +1,9 @@
-// The primitive contract (AGENTS.md rule 3) on the built playground: every element the adapter
+// The primitive contract (AGENTS.md rule 4) on the built playground: every element the adapter
 // renders carries `data-charts-part`, writes no text and no accessible name, and its inline style
 // holds only structural properties. The Q6 scenarios add no cosmetic inline style of their own.
 import { expect, type Locator, test } from "@playwright/test";
-import "../perf/page-globals.ts";
-import { PLAYGROUND } from "../ports.ts";
+import "../page-globals.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 
 /** The inline style properties the adapter and the core may write. */
 const STRUCTURAL = [

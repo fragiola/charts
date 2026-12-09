@@ -9,8 +9,8 @@
 // PREVIEW_INK (docs/plan.md, Q3; docs/decisions.md). The measured numbers are logged for the
 // reports.
 import { expect, type Page, test } from "@playwright/test";
-import "../perf/page-globals.ts";
-import { PLAYGROUND } from "../ports.ts";
+import "../page-globals.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { alignment, compareStrokes, screenshotOf } from "./pixels.ts";
 
 /** The canvas' pixels over the plot, on white, as base64 PNG (what `compareStrokes` reads). */
@@ -64,7 +64,7 @@ async function previewOfWheelStep(page: Page) {
         );
         // the engine's frame applies the step and the painter previews it in that frame
         await new Promise((resolve) => requestAnimationFrame(resolve));
-        return window.__pocChart?.painter?.get("paint-stats").previewing;
+        return window.__chartsChart?.painter?.get("paint-stats").previewing;
     });
     const preview = await canvasOverPlot(page);
     return { previewing, preview };
@@ -151,7 +151,7 @@ for (const deviceScaleFactor of [1, 2]) {
                 .poll(() =>
                     page.evaluate(
                         () =>
-                            window.__pocChart?.painter?.get("paint-stats")
+                            window.__chartsChart?.painter?.get("paint-stats")
                                 .previewing,
                     ),
                 )

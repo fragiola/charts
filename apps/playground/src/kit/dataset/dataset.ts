@@ -37,12 +37,12 @@ const loadingScatters = new Map<number, Promise<ChartData>>();
 
 /** One scatter series per cluster (its category), so each takes its own colour token. */
 function storeScatter(series: readonly ScatterSeries[]): ChartData {
-    performance.mark("poc:ingest:start");
+    performance.mark("charts:ingest:start");
     const data = createChartData();
     series.forEach(({ x, y }, index) => {
         data.set(`cluster-${index + 1}`, { x, y }, { sorted: false });
     });
-    performance.measure("poc:ingest", "poc:ingest:start");
+    performance.measure("charts:ingest", "charts:ingest:start");
     return data;
 }
 
@@ -126,7 +126,7 @@ export const dataset = {
     },
     /**
      * The same clusters made in a worker (`scatter-5m`, `scatter-10m`, as the baseline's): the
-     * round trip is measured as `poc:dataset`, the store's ingestion as `poc:ingest`.
+     * round trip is measured as `charts:dataset`, the store's ingestion as `charts:ingest`.
      */
     loadScatter: (points: number): Promise<ChartData> => {
         // one promise per volume, kept: React's `use` reads a settled promise without suspending
@@ -137,14 +137,14 @@ export const dataset = {
             loadingScatters.set(points, loading);
         }
         if (!loading) {
-            performance.mark("poc:dataset:start");
+            performance.mark("charts:dataset:start");
             loading = requestScatter(
                 new Worker(new URL("./scatter-worker.ts", import.meta.url), {
                     type: "module",
                 }),
                 { points, clusters: CLUSTERS, seed: 3 },
             ).then((reply) => {
-                performance.measure("poc:dataset", "poc:dataset:start");
+                performance.measure("charts:dataset", "charts:dataset:start");
                 const data = storeScatter(reply.series);
                 scatters.set(points, data);
                 return data;

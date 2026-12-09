@@ -165,7 +165,7 @@ interface FeedStats {
 }
 declare global {
     interface Window {
-        __pocFeed?: FeedStats;
+        __chartsFeed?: FeedStats;
     }
 }
 
@@ -207,7 +207,7 @@ export default function LiveFeed() {
         ticks: 0,
     }));
     useEffect(() => {
-        window.__pocFeed = stats;
+        window.__chartsFeed = stats;
     }, [stats]);
 
     useEffect(() => {

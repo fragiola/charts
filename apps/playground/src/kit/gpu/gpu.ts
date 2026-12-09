@@ -8,7 +8,7 @@
 /** From this many points the page prefers WebGL on a hardware GPU (the canvas' progressive default). */
 const WEBGL_POINTS = 2_000_000;
 
-/** Software rasterizers, by the names browsers report (as the perf harness' `e2e/src/perf/gpu.ts`). */
+/** Software rasterizers, by the names browsers report (as the perf harness' `apps/perf/harness/src/perf/gpu.ts`). */
 const SOFTWARE =
     /swiftshader|llvmpipe|lavapipe|softpipe|\bsoftware\b|microsoft basic render|apple software renderer|subzero/i;
 

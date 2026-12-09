@@ -1,8 +1,8 @@
 // Q1 and Q7 (docs/plan.md): `line-1m` in the Fragiola renderer (SVG through React) beside ECharts
 // and uPlot on the same data, each interaction unthrottled and at 4× CPU. A report only:
-// docs/reports/data/line-1m.json, never a gate (AGENTS.md rule 8).
+// docs/reports/data/line-1m.json, never a gate (AGENTS.md rule 12).
 import { test } from "@playwright/test";
-import { BASELINE, PLAYGROUND } from "../ports.ts";
+import { BASELINE, PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { chartOf, compare, plotOf } from "./compare.ts";
 import { writeReport } from "./report.ts";
 

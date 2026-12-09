@@ -1,10 +1,10 @@
 // Q5's measurements (docs/plan.md): what the model API costs per gesture step on `line-1m`, with
 // every listener the chart has attached (the engine, the React root, the frame probe), against
 // the 16.7 ms frame; and the data path of `live-feed` (each tick's `data.set`, and the view it
-// invalidates). A report only: docs/reports/data/model-api.json, never a gate (AGENTS.md rule 8).
+// invalidates). A report only: docs/reports/data/model-api.json, never a gate (AGENTS.md rule 12).
 import { test } from "@playwright/test";
-import "./page-globals.ts";
-import { PLAYGROUND } from "../ports.ts";
+import "../../../../playground/e2e/src/page-globals.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { distribution } from "./harness.ts";
 import { inPage } from "./in-page.ts";
 import { THROTTLING, writeReport } from "./report.ts";
@@ -25,7 +25,7 @@ test("perf: the model API per gesture step, and the live feed's data path", asyn
             cpuThrottling,
             (p) =>
                 p.evaluate((count) => {
-                    const model = window.__pocChart?.model;
+                    const model = window.__chartsChart?.model;
                     if (!model)
                         throw new Error("the scenario exposes no model");
                     const extent: [number, number] = [
@@ -38,7 +38,7 @@ test("perf: the model API per gesture step, and the live feed's data path", asyn
                         const start = extent[0] + span * 0.1 * ((i % 7) / 7);
                         return [start, start + span * share];
                     };
-                    const engine = window.__pocChart?.engine;
+                    const engine = window.__chartsChart?.engine;
                     if (!engine)
                         throw new Error("the scenario exposes no engine");
                     /** the view computations the calls caused (React reads the view at once) */
@@ -121,14 +121,14 @@ test("perf: the model API per gesture step, and the live feed's data path", asyn
             cpuThrottling,
             async (p) => {
                 await p.evaluate(() => {
-                    const stats = window.__pocFeed;
+                    const stats = window.__chartsFeed;
                     if (stats) {
                         stats.setMs.length = 0;
                         stats.viewMs.length = 0;
                     }
                 });
                 await p.waitForTimeout(5000);
-                const stats = await p.evaluate(() => window.__pocFeed);
+                const stats = await p.evaluate(() => window.__chartsFeed);
                 if (!stats) throw new Error("the feed exposes no stats");
                 return {
                     ticks: stats.setMs.length,

@@ -2,7 +2,7 @@
 // `subscribe`, `dispatch` and middleware only. Synced charts, the URL, undo, tool calls, a
 // cross-filter, and a live feed replacing the data under the hover, the selection and the focus.
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { PLAYGROUND } from "../ports.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 
 async function ready(chart: Locator) {
     await expect(

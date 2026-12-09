@@ -24,8 +24,8 @@ export async function scatterEchartsGl(
             : clusters.create(points);
     const chart = echarts.init(container, undefined, { renderer: "canvas" });
     probe.echarts(chart);
-    // the flat x, y pairs scatterGL reads, made by the page (`poc:prepare`)
-    performance.mark("poc:prepare:start");
+    // the flat x, y pairs scatterGL reads, made by the page (`charts:prepare`)
+    performance.mark("charts:prepare:start");
     const flats = data.map((cluster) => {
         const flat = new Float32Array(cluster.x.length * 2);
         for (let i = 0; i < cluster.x.length; i++) {
@@ -34,7 +34,7 @@ export async function scatterEchartsGl(
         }
         return flat;
     });
-    performance.measure("poc:prepare", "poc:prepare:start");
+    performance.measure("charts:prepare", "charts:prepare:start");
     chart.setOption({
         animation: false,
         grid: { left: 48, right: 16, top: 40, bottom: 28 },

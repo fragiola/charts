@@ -1,7 +1,7 @@
 // `line-1m-area` (docs/plan.md, Q1): the same chart as areas, beside ECharts' areas (Epic H).
 // A report only.
 import { test } from "@playwright/test";
-import { BASELINE, PLAYGROUND } from "../ports.ts";
+import { BASELINE, PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { chartOf, compare, plotOf } from "./compare.ts";
 import { writeReport } from "./report.ts";
 

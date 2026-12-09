@@ -7,8 +7,8 @@ import {
 } from "../apps/perf/harness/src/perf/trace-reader.ts";
 
 const WINDOW = {
-    startMark: "poc:interaction:start",
-    endMark: "poc:interaction:end",
+    startMark: "charts:interaction:start",
+    endMark: "charts:interaction:end",
 };
 
 // A trace recorded by the harness's categories in the pinned Playwright's Chromium (159) during

@@ -47,7 +47,7 @@ export function App() {
                     }}
                     className="font-semibold"
                 >
-                    Headless chart POC
+                    Fragiola Charts playground
                 </a>
                 <ul data-testid="scenario-list" className="flex flex-col gap-1">
                     {listed.map((entry) => (
@@ -96,7 +96,7 @@ export function App() {
                 ) : (
                     <>
                         <h1 className="mb-4 text-lg font-semibold">
-                            Headless chart POC
+                            Fragiola Charts playground
                         </h1>
                         <p className="text-muted">
                             {route === ""

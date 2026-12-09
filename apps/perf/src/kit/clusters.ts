@@ -26,17 +26,17 @@ export const clusters = {
         scatterSeries(clusteredScatter({ points, clusters: 6, seed: 3 }), 6),
     /**
      * The same clusters made in a worker (the 5 M and 10 M pages, as the playground's): the
-     * round trip is measured as `poc:dataset`.
+     * round trip is measured as `charts:dataset`.
      */
     load: async (points: number): Promise<Cluster[]> => {
-        performance.mark("poc:dataset:start");
+        performance.mark("charts:dataset:start");
         const reply = await requestScatter(
             new Worker(new URL("./scatter-worker.ts", import.meta.url), {
                 type: "module",
             }),
             { points, clusters: 6, seed: 3 },
         );
-        performance.measure("poc:dataset", "poc:dataset:start");
+        performance.measure("charts:dataset", "charts:dataset:start");
         return [...reply.series];
     },
 };

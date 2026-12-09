@@ -2,9 +2,9 @@
 // when", its WebGL and worker painters) beside ECharts (large mode) and uPlot (faceted mode), each
 // interaction unthrottled and at 4× CPU; plus the core's hit-testing
 // per pointer move and the canvas' repaint after a theme switch. A report only:
-// docs/reports/data/scatter-300k.json, never a gate (AGENTS.md rule 8).
+// docs/reports/data/scatter-300k.json, never a gate (AGENTS.md rule 12).
 import { test } from "@playwright/test";
-import { BASELINE, PLAYGROUND } from "../ports.ts";
+import { BASELINE, PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { chartOf, compare, plotOf, type Renderer } from "./compare.ts";
 import { hitTest, inPage, themeRepaint } from "./in-page.ts";
 import { compareLoads } from "./load.ts";

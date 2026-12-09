@@ -2,13 +2,13 @@
 // take the theme's colours on a switch without a reload and zoom without uploading the values
 // again; the worker painter draws the same points from a worker, with the same hit-testing.
 import { expect, type Page, test } from "@playwright/test";
-import "../perf/page-globals.ts";
+import "../page-globals.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { screenPixel } from "../alignment/pixels.ts";
-import { PLAYGROUND } from "../ports.ts";
 
 async function open(page: Page, path: string) {
     await page.goto(`${PLAYGROUND}/${path}`);
-    await page.waitForFunction(() => window.__pocFirstRender !== undefined);
+    await page.waitForFunction(() => window.__chartsFirstRender !== undefined);
     const root = page.getByTestId("chart");
     const plot = root.locator('[data-charts-part="plot"]');
     const box = await plot.boundingBox();
@@ -21,7 +21,7 @@ async function pagePointOf(page: Page, seriesIndex: number, index: number) {
     return page.evaluate(
         ([s, i]) => {
             const root = document.querySelector('[data-testid="chart"]');
-            const series = window.__pocChart?.engine.get("view").series[s];
+            const series = window.__chartsChart?.engine.get("view").series[s];
             if (!root || !series) throw new Error("no chart");
             const rect = root.getBoundingClientRect();
             return {
@@ -38,7 +38,9 @@ type Stats = { paints: number; uploads?: number; mode?: string };
 const statsOf = (page: Page) =>
     page.evaluate(
         () =>
-            window.__pocChart?.painter?.get("paint-stats") as unknown as Stats,
+            window.__chartsChart?.painter?.get(
+                "paint-stats",
+            ) as unknown as Stats,
     );
 
 test.describe("scatter with WebGL", () => {

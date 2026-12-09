@@ -5,8 +5,8 @@
 // transform step over the same buffers, then the exact frame at rest). The measured distances
 // are logged for the reports. Compared within the same run, never against a stored image.
 import { expect, type Page, test } from "@playwright/test";
-import "../perf/page-globals.ts";
-import { PLAYGROUND } from "../ports.ts";
+import "../page-globals.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { compareStrokes, screenshotOf } from "./pixels.ts";
 
 const KINDS = [
@@ -28,7 +28,7 @@ async function settle(page: Page, renderer: string): Promise<string> {
         .poll(
             () =>
                 page.evaluate((kind) => {
-                    const chart = window.__pocChart;
+                    const chart = window.__chartsChart;
                     if (!chart) return false;
                     if (chart.engine.is("zooming")) return false;
                     if (chart.engine.is("panning")) return false;
@@ -55,7 +55,7 @@ async function settle(page: Page, renderer: string): Promise<string> {
             ),
     );
     return page.evaluate(() =>
-        JSON.stringify(window.__pocChart?.model?.get("viewport") ?? {}),
+        JSON.stringify(window.__chartsChart?.model?.get("viewport") ?? {}),
     );
 }
 
@@ -81,7 +81,7 @@ async function pictures(page: Page, renderer: string, kind: string) {
     );
     const root = page.getByTestId("chart");
     await expect(root).toHaveAttribute("data-renderer", renderer);
-    await page.waitForFunction(() => window.__pocFirstRender !== undefined, {
+    await page.waitForFunction(() => window.__chartsFirstRender !== undefined, {
         timeout: 60_000,
     });
     await page.mouse.move(0, 0);

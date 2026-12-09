@@ -1,6 +1,6 @@
 // One comparison run: every renderer of a scenario (the Fragiola ones and the baselines), every
 // interaction, unthrottled and at 4× CPU, each repeated, in one browser, one page at a time, so
-// their numbers compare (docs/plan.md, "Measurements"). A report only (AGENTS.md rule 8).
+// their numbers compare (docs/plan.md, "Measurements"). A report only (AGENTS.md rule 12).
 import type { Browser, Locator, Page } from "@playwright/test";
 import { step, within } from "./deadline.ts";
 import { measure, type PerfCase, type PerfRun } from "./harness.ts";

@@ -4,9 +4,9 @@
 // hit-testing per pointer move. uPlot is left out: it drew 1 M points at under a frame a second.
 // On a software rasterizer (headless Chromium's SwiftShader) the WebGL renderers of both sides
 // are left out (decision 68; `PERF_SOFTWARE_WEBGL=1` keeps them); `pnpm perf:gpu` runs them on the
-// machine's GPU. A report only: docs/reports/data/scatter-5m.json, never a gate (AGENTS.md rule 8).
+// machine's GPU. A report only: docs/reports/data/scatter-5m.json, never a gate (AGENTS.md rule 12).
 import { test } from "@playwright/test";
-import { BASELINE, PLAYGROUND } from "../ports.ts";
+import { BASELINE, PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { chartOf, compare, plotOf, type Renderer } from "./compare.ts";
 import { withoutSoftwareWebgl } from "./gpu.ts";
 import { hitTest, inPage } from "./in-page.ts";

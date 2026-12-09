@@ -29,7 +29,8 @@
         "e2e": "pnpm --filter playground e2e",
         "perf": "pnpm --filter perf perf",
         "perf:gpu": "pnpm --filter perf perf:gpu",
-        "perf:profile": "pnpm --filter perf perf:profile"
+        "perf:profile": "pnpm --filter perf perf:profile",
+        "perf:matrix": "node scripts/perf-matrix.ts"
     },
     "devDependencies": {
         "@arethetypeswrong/cli": "0.18.5",

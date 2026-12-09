@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { PLAYGROUND } from "../ports.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 
 test.describe("bars-composition", () => {
     test("draws grouped and stacked bars, with no axe violation in either theme", async ({

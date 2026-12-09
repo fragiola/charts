@@ -1,13 +1,13 @@
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { PORTS } from "./src/ports.ts";
+import { PLAYGROUND } from "../../../scripts/ports.ts";
 
 // the repository's root: the apps are built and served from there
 const root = join(import.meta.dirname, "..", "..", "..");
 
-// The behaviour, contract, alignment and accessibility suites (`pnpm e2e`, in CI), against
-// production builds of the playground and of the perf app's comparison pages. The performance
-// harness is apart, in apps/perf/harness (`pnpm perf`, local only).
+// The behaviour, contract, alignment and accessibility suites (`pnpm e2e`, in CI), against a
+// production build of the playground. The performance harness and the check that the comparison
+// pages render are apart, in apps/perf/harness (`pnpm perf`, local only).
 export default defineConfig({
     testDir: "src",
     forbidOnly: !!process.env.CI,
@@ -29,20 +29,13 @@ export default defineConfig({
             fullyParallel: true,
         },
     ],
-    webServer: [
-        {
-            command: `pnpm --filter playground exec vite build && pnpm --filter playground preview --port ${PORTS.playground} --strictPort`,
-            cwd: root,
-            url: `http://localhost:${PORTS.playground}`,
-            reuseExistingServer: !process.env.CI,
-            timeout: 180_000,
-        },
-        {
-            command: `pnpm --filter perf exec vite build && pnpm --filter perf preview --port ${PORTS.baseline} --strictPort`,
-            cwd: root,
-            url: `http://localhost:${PORTS.baseline}`,
-            reuseExistingServer: !process.env.CI,
-            timeout: 180_000,
-        },
-    ],
+    webServer: {
+        // the port is the app's (vite.config.ts, from scripts/ports.ts)
+        command:
+            "pnpm --filter playground build && pnpm --filter playground preview",
+        cwd: root,
+        url: PLAYGROUND,
+        reuseExistingServer: !process.env.CI,
+        timeout: 180_000,
+    },
 });

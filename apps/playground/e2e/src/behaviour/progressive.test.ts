@@ -4,12 +4,12 @@
 // sample), and when the gesture rests the canvas settles on the very pixels a direct paint of the
 // same view gives.
 import { expect, type Page, test } from "@playwright/test";
-import "../perf/page-globals.ts";
-import { PLAYGROUND } from "../ports.ts";
+import "../page-globals.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 
 const stats = (page: Page) =>
     page.evaluate(() => {
-        const painted = window.__pocChart?.painter?.get("paint-stats");
+        const painted = window.__chartsChart?.painter?.get("paint-stats");
         return {
             paints: painted?.paints ?? 0,
             pending: painted?.pending ?? false,
@@ -48,7 +48,7 @@ async function open(page: Page, progressive: string) {
     await page.goto(
         `${PLAYGROUND}/scatter-1m?renderer=canvas&progressive=${progressive}`,
     );
-    await page.waitForFunction(() => window.__pocFirstRender !== undefined);
+    await page.waitForFunction(() => window.__chartsFirstRender !== undefined);
     await expect
         .poll(async () => {
             const now = await stats(page);
@@ -92,7 +92,7 @@ test.describe("scatter-1m: the canvas' progressive path", () => {
             })
             .toBe(true);
         const viewport = await page.evaluate(
-            () => window.__pocChart?.model?.get("viewport").x,
+            () => window.__chartsChart?.model?.get("viewport").x,
         );
         expect(viewport).toBeDefined();
         const settled = await canvasHash(page);
@@ -101,7 +101,7 @@ test.describe("scatter-1m: the canvas' progressive path", () => {
         const direct = await context.newPage();
         await open(direct, "off");
         await direct.evaluate((domain) => {
-            window.__pocChart?.model?.run("viewport.zoom", {
+            window.__chartsChart?.model?.run("viewport.zoom", {
                 axisId: "x",
                 domain: domain as [number, number],
             });
@@ -133,7 +133,9 @@ test.describe("scatter-1m: the hit index after the first frame", () => {
             window.cancelIdleCallback = () => {};
         });
         await page.goto(`${PLAYGROUND}/scatter-1m?renderer=canvas`);
-        await page.waitForFunction(() => window.__pocFirstRender !== undefined);
+        await page.waitForFunction(
+            () => window.__chartsFirstRender !== undefined,
+        );
         const root = page.getByTestId("chart");
         const box = await root
             .locator('[data-charts-part="plot"]')
@@ -141,11 +143,11 @@ test.describe("scatter-1m: the hit index after the first frame", () => {
         if (!box) throw new Error("no plot box");
         expect(
             await page.evaluate(() =>
-                window.__pocChart?.engine.is("hit-ready"),
+                window.__chartsChart?.engine.is("hit-ready"),
             ),
         ).toBe(false);
         const point = await page.evaluate(() => {
-            const series = window.__pocChart?.engine.get("view").series[0];
+            const series = window.__chartsChart?.engine.get("view").series[0];
             if (!series) throw new Error("no series");
             return {
                 px: series.points[20] as number,
@@ -173,7 +175,7 @@ test.describe("scatter-1m: the hit index after the first frame", () => {
             } as IdleDeadline;
             for (let round = 0; round < 1000; round++) {
                 const held = window.__heldIdle ?? [];
-                if (window.__pocChart?.engine.is("hit-ready")) return;
+                if (window.__chartsChart?.engine.is("hit-ready")) return;
                 const next = held.splice(0);
                 for (const callback of next) callback(deadline);
                 await new Promise((resolve) => setTimeout(resolve, 0));
@@ -181,7 +183,9 @@ test.describe("scatter-1m: the hit index after the first frame", () => {
         });
         await expect
             .poll(() =>
-                page.evaluate(() => window.__pocChart?.engine.is("hit-ready")),
+                page.evaluate(() =>
+                    window.__chartsChart?.engine.is("hit-ready"),
+                ),
             )
             .toBe(true);
         await expect(marker).toHaveCount(1);

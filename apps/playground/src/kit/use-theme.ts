@@ -4,7 +4,7 @@ import { useState } from "react";
 
 export type Theme = "system" | "light" | "dark";
 
-const KEY = "poc-theme";
+const KEY = "charts-theme";
 const NEXT: Record<Theme, Theme> = {
     system: "light",
     light: "dark",

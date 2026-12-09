@@ -10,8 +10,8 @@
 // that enters the plot from a point outside it (clipped by the scissor), the view's SVG path
 // starts at the first point inside.
 import { expect, test } from "@playwright/test";
-import "../perf/page-globals.ts";
-import { PLAYGROUND } from "../ports.ts";
+import "../page-globals.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { alignment } from "./pixels.ts";
 
 /** The scenario's start and end insets, plus the 2 CSS pixels of an entering segment. */
@@ -34,7 +34,7 @@ for (const deviceScaleFactor of [1, 2]) {
                 .poll(() =>
                     page.evaluate(
                         () =>
-                            window.__pocChart?.painter?.get("paint-stats")
+                            window.__chartsChart?.painter?.get("paint-stats")
                                 .paints ?? 0,
                     ),
                 )

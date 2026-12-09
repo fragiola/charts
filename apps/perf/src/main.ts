@@ -1,5 +1,5 @@
 // The baseline app (private): the Q1, Q2, Q7 and Q8 scenarios in ECharts, ECharts GL and uPlot, for
-// comparison only (AGENTS.md rule 6), at `/<library>/<scenario>`. uPlot has no 5 M and 10 M pages:
+// comparison only (AGENTS.md rule 11), at `/<library>/<scenario>`. uPlot has no 5 M and 10 M pages:
 // it drew 1 M points at under one frame a second (docs/reports/performance.md).
 
 import { barsEcharts } from "./echarts/bars.ts";

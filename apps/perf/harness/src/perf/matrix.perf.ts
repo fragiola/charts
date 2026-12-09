@@ -3,9 +3,9 @@
 // chart has them (the band-only bar charts have no zoom axis: hover only), unthrottled and at 4× CPU. A gallery is measured on its first chart; its baseline page
 // draws the same set. The hidden harness pages (contract-bare, pipeline-shapes,
 // perf-placeholder) have no counterpart and are not compared. A report only:
-// docs/reports/data/<scenario>.json, never a gate (AGENTS.md rule 8).
+// docs/reports/data/<scenario>.json, never a gate (AGENTS.md rule 12).
 import { type Locator, type Page, test } from "@playwright/test";
-import { BASELINE, PLAYGROUND } from "../ports.ts";
+import { BASELINE, PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { ALL_INTERACTIONS, chartOf, compare, plotOf } from "./compare.ts";
 import type { Interaction } from "./interactions.ts";
 import { writeReport } from "./report.ts";

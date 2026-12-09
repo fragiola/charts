@@ -5,7 +5,7 @@
 // load; worse means the Fragiola runs' best is worse than the baseline runs' worst. When both
 // medians are at the display's rate (57 fps or more), the dropped frames decide (more than 5
 // more is worse): at 60 Hz a frame or two of 300 is noise. A report
-// only: it never fails (AGENTS.md rule 8). `node scripts/perf-matrix.ts [file.json ...]`.
+// only: it never fails (AGENTS.md rule 12). `node scripts/perf-matrix.ts [file.json ...]`.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

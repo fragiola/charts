@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { PLAYGROUND } from "../ports.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 
 async function open(page: Page, scenario: string) {
     await page.goto(`${PLAYGROUND}/${scenario}`);

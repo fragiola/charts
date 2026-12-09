@@ -1,7 +1,7 @@
-// `pnpm bench`: the cost of each step of the core's math on the POC's datasets (1 M × 3 random
+// `pnpm bench`: the cost of each step of the core's math on the seeded datasets (1 M × 3 random
 // walks, 300 k scatter points), and a visual comparison of the two downsamplers. A report only
 // (docs/reports/data/core-bench.json, docs/reports/data/downsample-comparison.svg): nothing here is
-// asserted, nothing gates on it (AGENTS.md rule 8).
+// asserted, nothing gates on it (AGENTS.md rule 12).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { cpus, platform, release } from "node:os";
 import { join } from "node:path";

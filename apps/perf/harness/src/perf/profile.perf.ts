@@ -2,15 +2,15 @@
 // thread's time goes on every Fragiola renderer and on the baselines, from a V8 CPU profile (CDP
 // `Profiler`) of three phases on one page: the load (navigation to the first render and the
 // settling after it), a wheel zoom and a drag pan (3 s each). Beside each profile: the page's own
-// `poc:*` measures (the dataset, the ingestion, the upload) and the chart's frame samples. What the
+// `charts:*` measures (the dataset, the ingestion, the upload) and the chart's frame samples. What the
 // main thread does is the same on any GPU, so this runs headless (`pnpm perf:profile`, against a
 // build that keeps its names: `vite build --mode profile`). A report only:
-// docs/reports/data/profile/<scenario>.json, never a gate (AGENTS.md rule 8).
+// docs/reports/data/profile/<scenario>.json, never a gate (AGENTS.md rule 12).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Page, test } from "@playwright/test";
-import "./page-globals.ts";
-import { BASELINE, PLAYGROUND } from "../ports.ts";
+import "../../../../playground/e2e/src/page-globals.ts";
+import { BASELINE, PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { chartOf, plotOf, zoomInBy } from "./compare.ts";
 import { type CpuProfile, summarizeProfile } from "./cpu-profile.ts";
 import { probeGpu } from "./gpu.ts";
@@ -28,7 +28,7 @@ async function pageMeasures(page: Page) {
     return page.evaluate(() =>
         performance
             .getEntriesByType("measure")
-            .filter((entry) => entry.name.startsWith("poc:"))
+            .filter((entry) => entry.name.startsWith("charts:"))
             .map((entry) => ({
                 name: entry.name,
                 startMs: Math.round(entry.startTime * 100) / 100,
@@ -93,7 +93,7 @@ test("profile: scatter-5m and scatter-10m, load, zoom and pan", async ({
             const load = await profiled(async () => {
                 await page.goto(url, { waitUntil: "commit" });
                 await page.waitForFunction(
-                    () => window.__pocFirstRender !== undefined,
+                    () => window.__chartsFirstRender !== undefined,
                     undefined,
                     { timeout: 300_000 },
                 );
@@ -101,7 +101,7 @@ test("profile: scatter-5m and scatter-10m, load, zoom and pan", async ({
                 await page.waitForTimeout(2000);
             });
             const firstRenderMs = await page.evaluate(
-                () => window.__pocFirstRender ?? 0,
+                () => window.__chartsFirstRender ?? 0,
             );
             const target = targetOf(page);
             await target.waitFor({ timeout: 120_000 });
@@ -109,7 +109,7 @@ test("profile: scatter-5m and scatter-10m, load, zoom and pan", async ({
                 interaction: "wheel-zoom" | "drag-pan",
             ): Promise<Record<string, unknown>> => {
                 await page.evaluate(() => {
-                    window.__pocFrames = [];
+                    window.__chartsFrames = [];
                 });
                 const summary = await profiled(async () => {
                     await INTERACTIONS[interaction](
@@ -121,8 +121,8 @@ test("profile: scatter-5m and scatter-10m, load, zoom and pan", async ({
                     await page.waitForTimeout(300);
                 });
                 const frames = await page.evaluate(() => {
-                    const all = window.__pocFrames ?? [];
-                    window.__pocFrames = undefined;
+                    const all = window.__chartsFrames ?? [];
+                    window.__chartsFrames = undefined;
                     return all;
                 });
                 return {

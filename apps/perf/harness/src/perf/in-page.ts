@@ -1,8 +1,8 @@
 // Measurements taken inside a page rather than from its frames (Q2's hit-testing and theme
 // repaint): the page is loaded at a CPU throttling rate, and the chart the scenario exposes
-// (`window.__pocChart`) is driven directly. Reports only (AGENTS.md rule 8).
+// (`window.__chartsChart`) is driven directly. Reports only (AGENTS.md rule 12).
 import type { Page } from "@playwright/test";
-import "./page-globals.ts";
+import "../../../../playground/e2e/src/page-globals.ts";
 import { type Distribution, distribution } from "./harness.ts";
 
 /** Loads `url` at `cpuThrottling`, waits for the first render, runs `measure`, resets the CPU. */
@@ -17,7 +17,7 @@ export async function inPage<T>(
     try {
         await page.goto(url);
         await page.waitForFunction(
-            () => window.__pocFirstRender !== undefined,
+            () => window.__chartsFirstRender !== undefined,
             {
                 timeout: 120_000,
             },
@@ -50,12 +50,12 @@ export interface HitTestReport {
 export async function hitTest(page: Page, moves = 500): Promise<HitTestReport> {
     // until the deferred index is built, a hit test answers nothing (and costs nothing)
     await page.waitForFunction(
-        () => window.__pocChart?.engine.is("hit-ready") ?? true,
+        () => window.__chartsChart?.engine.is("hit-ready") ?? true,
         undefined,
         { timeout: 120_000, polling: 50 },
     );
     const result = await page.evaluate((count) => {
-        const chart = window.__pocChart;
+        const chart = window.__chartsChart;
         if (!chart) throw new Error("the scenario exposes no chart");
         const plot = document
             .querySelector('[data-charts-part="plot"]')
@@ -106,7 +106,7 @@ export async function themeRepaint(
     switches = 10,
 ): Promise<ThemeRepaintReport> {
     const samples = await page.evaluate(async (count) => {
-        const painter = window.__pocChart?.painter;
+        const painter = window.__chartsChart?.painter;
         if (!painter) throw new Error("the scenario exposes no painter");
         const root = document.documentElement;
         const result: { tokenMs: number; paintMs: number; totalMs: number }[] =

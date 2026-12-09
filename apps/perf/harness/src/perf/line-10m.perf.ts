@@ -1,8 +1,8 @@
 // Q7 (docs/plan.md): `line-10m`, 10 walks of 1 M points, in the Fragiola SVG and canvas renderers
 // beside ECharts and uPlot on the same data, each interaction unthrottled and at 4× CPU. A report
-// only: docs/reports/data/line-10m.json, never a gate (AGENTS.md rule 8).
+// only: docs/reports/data/line-10m.json, never a gate (AGENTS.md rule 12).
 import { test } from "@playwright/test";
-import { BASELINE, PLAYGROUND } from "../ports.ts";
+import { BASELINE, PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { chartOf, compare, plotOf } from "./compare.ts";
 import { writeReport } from "./report.ts";
 

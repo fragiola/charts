@@ -1,6 +1,6 @@
 // The performance harness (docs/plan.md, "Measurements"). For one page and one interaction it:
 // sets the CPU throttling (CDP `Emulation.setCPUThrottlingRate`), loads the page and waits for its
-// first render (`window.__pocFirstRender`), then records a Chromium trace while the interaction
+// first render (`window.__chartsFirstRender`), then records a Chromium trace while the interaction
 // runs, between two marks. The trace gives what a person sees: every frame the browser presented,
 // the frames it dropped, and where each frame's time went (script, GC, style and layout, paint,
 // raster, the display compositor: `trace-reader.ts`). Beside it: the page's own frame cadence
@@ -18,7 +18,7 @@ import {
     type TraceFrames,
 } from "./trace-reader.ts";
 import { startTracing } from "./tracing.ts";
-import "./page-globals.ts";
+import "../../../../playground/e2e/src/page-globals.ts";
 
 export { type Distribution, distribution } from "./trace-reader.ts";
 
@@ -136,7 +136,7 @@ export interface PaintSteps {
 /** The canvas painter's step counters now, or undefined on a page without them. */
 async function readSteps(page: Page) {
     return page.evaluate(() => {
-        const stats = window.__pocChart?.painter?.get("paint-stats");
+        const stats = window.__chartsChart?.painter?.get("paint-stats");
         if (stats?.exactSteps === undefined) return undefined;
         return {
             exact: stats.exactSteps ?? 0,
@@ -153,7 +153,7 @@ async function readSteps(page: Page) {
 /** The engine's layout runs and the painter's stats now (Epic G). */
 async function readPipeline(page: Page) {
     return page.evaluate(() => {
-        const chart = window.__pocChart;
+        const chart = window.__chartsChart;
         const layoutRuns = chart?.engine.get("view-stats").layoutRuns;
         if (layoutRuns === undefined) return undefined;
         const stats = chart?.painter?.get("paint-stats");
@@ -192,8 +192,8 @@ function stepsBetween(
     };
 }
 
-const START_MARK = "poc:interaction:start";
-const END_MARK = "poc:interaction:end";
+const START_MARK = "charts:interaction:start";
+const END_MARK = "charts:interaction:end";
 
 /** Starts recording frames and long tasks in the page. */
 async function startRecording(page: Page): Promise<void> {
@@ -202,9 +202,10 @@ async function startRecording(page: Page): Promise<void> {
             deltas: [] as number[],
             running: true,
         };
-        (window as unknown as { __pocRecording: typeof state }).__pocRecording =
-            state;
-        window.__pocFrames = [];
+        (
+            window as unknown as { __chartsRecording: typeof state }
+        ).__chartsRecording = state;
+        window.__chartsFrames = [];
         let last = performance.now();
         const tick = (time: number) => {
             state.deltas.push(time - last);
@@ -224,15 +225,15 @@ async function stopRecording(page: Page) {
     return page.evaluate(() => {
         const state = (
             window as unknown as {
-                __pocRecording: {
+                __chartsRecording: {
                     deltas: number[];
                     running: boolean;
                 };
             }
-        ).__pocRecording;
+        ).__chartsRecording;
         state.running = false;
-        const frames = window.__pocFrames ?? [];
-        window.__pocFrames = undefined;
+        const frames = window.__chartsFrames ?? [];
+        window.__chartsFrames = undefined;
         return {
             deltas: state.deltas,
             chartFrames: frames,
@@ -255,13 +256,13 @@ export async function measure(
     try {
         await page.goto(perfCase.url);
         await page.waitForFunction(
-            () => window.__pocFirstRender !== undefined,
+            () => window.__chartsFirstRender !== undefined,
             {
                 timeout: 120_000,
             },
         );
         const firstRenderMs = await page.evaluate(
-            () => window.__pocFirstRender ?? 0,
+            () => window.__chartsFirstRender ?? 0,
         );
         const target = perfCase.target(page);
         await target.waitFor({ timeout: 120_000 });

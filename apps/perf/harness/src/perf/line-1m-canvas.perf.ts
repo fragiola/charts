@@ -2,9 +2,9 @@
 // (`line-1m`), in one run, each interaction unthrottled and at 4× CPU, with the frame split into
 // the core, the canvas paint and React, and the trace's raster and compositor work; plus the theme
 // repaint. The ECharts and uPlot numbers for this data are in docs/reports/data/line-1m.json. A
-// report only: docs/reports/data/line-1m-canvas.json, never a gate (AGENTS.md rule 8).
+// report only: docs/reports/data/line-1m-canvas.json, never a gate (AGENTS.md rule 12).
 import { test } from "@playwright/test";
-import { PLAYGROUND } from "../ports.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { compare, plotOf } from "./compare.ts";
 import { hitTest, inPage, themeRepaint } from "./in-page.ts";
 import { writeReport } from "./report.ts";

@@ -4,7 +4,7 @@ import {
     devices,
     type PlaywrightWorkerOptions,
 } from "@playwright/test";
-import { PORTS } from "./src/ports.ts";
+import { BASELINE, PLAYGROUND } from "../../../scripts/ports.ts";
 
 // the repository's root: the apps are built and served from there
 const root = join(import.meta.dirname, "..", "..", "..");
@@ -53,6 +53,14 @@ export default defineConfig({
     },
     projects: [
         {
+            // the comparison pages render (`pnpm --filter perf pages`): they are measured, never
+            // asserted on, and stay out of `pnpm e2e` and of CI with the libraries they install
+            name: "pages",
+            testMatch: ["pages/**/*.test.ts"],
+            fullyParallel: true,
+            workers: 4,
+        },
+        {
             name: "perf",
             testMatch: ["perf/**/*.perf.ts"],
             fullyParallel: false,
@@ -80,16 +88,17 @@ export default defineConfig({
     workers: 1,
     webServer: [
         {
-            command: `pnpm --filter playground exec vite build${buildMode} && pnpm --filter playground preview --port ${PORTS.playground} --strictPort`,
+            // the ports are the apps' (their vite.config.ts, from scripts/ports.ts)
+            command: `pnpm --filter playground exec vite build${buildMode} && pnpm --filter playground preview`,
             cwd: root,
-            url: `http://localhost:${PORTS.playground}`,
+            url: PLAYGROUND,
             reuseExistingServer: !process.env.CI,
             timeout: 180_000,
         },
         {
-            command: `pnpm --filter perf exec vite build${buildMode} && pnpm --filter perf preview --port ${PORTS.baseline} --strictPort`,
+            command: `pnpm --filter perf exec vite build${buildMode} && pnpm --filter perf preview`,
             cwd: root,
-            url: `http://localhost:${PORTS.baseline}`,
+            url: BASELINE,
             reuseExistingServer: !process.env.CI,
             timeout: 180_000,
         },

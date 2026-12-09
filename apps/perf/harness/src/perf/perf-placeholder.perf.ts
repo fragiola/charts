@@ -1,6 +1,6 @@
 // The harness on its placeholder (a requestAnimationFrame loop): proves the pipeline end to end.
 import { test } from "@playwright/test";
-import { PLAYGROUND } from "../ports.ts";
+import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 import { compare } from "./compare.ts";
 import { writeReport } from "./report.ts";
 
