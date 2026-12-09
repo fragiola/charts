@@ -555,7 +555,7 @@ function useChartBrush<T extends ChartTypes = ChartTypes>(): ChartBrushView<T> |
 | field | type | description |
 | --- | --- | --- |
 | `brush` | `Brush<T>` | the model's brush: its `ranges`, one per axis |
-| `x`, `y` | `number` | the region's top-left corner, in the plot element's pixels |
+| `x`, `y` | `number` | the region's top-left corner, in the plot element's pixels; the rectangle stays inside the plot (a range past a zoomed view is cut at its edge) |
 | `width`, `height` | `number` | the region's size. A dimension with no range spans the plot |
 | `ranges` | `readonly ChartBrushRange<T>[]` | the ranges that give the rectangle its sides: the first on an x axis, the first on a y axis |
 

@@ -13,12 +13,18 @@ export interface ChartBrushRange<T extends ChartTypes = ChartTypes> {
     readonly dimension: "x" | "y";
     /** the range in the axis' units (a band axis: band places), ascending */
     readonly range: readonly [number, number];
-    /** the pixel of the range's lower value, and of its higher one */
+    /**
+     * the pixel of the range's lower value, and of its higher one (outside the plot when the
+     * range runs past a zoomed view)
+     */
     readonly start: number;
     readonly end: number;
 }
 
-/** The brush as drawn: the region's rectangle in the plot, and the range drawn per dimension. */
+/**
+ * The brush as drawn: the region's rectangle, inside the plot (a range that runs past a zoomed
+ * view is cut at the plot's edge), and the range drawn per dimension.
+ */
 export interface ChartBrushView<T extends ChartTypes = ChartTypes> {
     readonly brush: Brush<T>;
     readonly x: number;
@@ -45,6 +51,9 @@ function sameView(a: ChartBrushView | null, b: ChartBrushView | null): boolean {
     );
 }
 
+const clamp = (value: number, low: number, high: number) =>
+    Math.min(high, Math.max(low, value));
+
 /** The brushed region's rectangle for a brush in a view, or null when no range can be drawn. */
 function brushView(
     brush: Brush | null,
@@ -69,12 +78,15 @@ function brushView(
             start,
             end,
         });
+        // the rectangle is cut at the plot's edges: a range may run past a zoomed view
         if (axis.dimension === "x") {
-            x = Math.min(start, end);
-            width = Math.abs(end - start);
+            x = clamp(Math.min(start, end), plot.x, plot.x + plot.width);
+            width =
+                clamp(Math.max(start, end), plot.x, plot.x + plot.width) - x;
         } else {
-            y = Math.min(start, end);
-            height = Math.abs(end - start);
+            y = clamp(Math.min(start, end), plot.y, plot.y + plot.height);
+            height =
+                clamp(Math.max(start, end), plot.y, plot.y + plot.height) - y;
         }
     }
     return ranges.length > 0 ? { brush, x, y, width, height, ranges } : null;

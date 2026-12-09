@@ -87,20 +87,30 @@ export function ZoomToBrush() {
 The brushed region's `rect`, rendered while the model has a brush with a range that can be drawn.
 A range on an x axis alone is a band across the plot's height, one on a y axis alone a band
 across its width, and both a rectangle. When the brush has several ranges on one dimension, the
-first is drawn. A range on a band axis is drawn too: its units are band places.
+first is drawn. A range on a band axis is drawn too: its units are band places. The rectangle
+stays inside the plot: a range that runs past a zoomed view is cut at the plot's edge.
 
-It takes no pointer input (`pointer-events="none"`): the plot under it still pans, zooms and
-brushes, and `Chart.BrushHandle` is what the user grabs.
+**The body moves the region.** It takes the pointer (`pointer-events="all"`): a drag on it moves
+the drawn ranges as they are (the first on each dimension), each keeping its width and staying
+inside its axis' whole extent; on a band axis it moves by whole bands. A press on it is the
+body's: it starts no pan and no new brush there, so a new brush is drawn outside the region. The
+wheel and a double click still reach the plot. With `focusable` the body is also a tab stop, a
+slider over the first range's lower end, which the keys move (see [Keyboard](#keyboard-on-the-body)).
 
 ```tsx
 <Chart.Brush className="brush" />
+<Chart.Brush focusable aria-label="Selected period" valueText={periodText} className="brush" />
 ```
 
 ### Props
 
 `ChartBrushProps<T>` extends the [common part props](/docs/api/root#common-props) and the
-attributes of an SVG `rect`, less `x`, `y`, `width` and `height`, which the part writes. It has
-no prop of its own.
+attributes of an SVG `rect`, less `x`, `y`, `width` and `height`, which the part writes.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `focusable` | `boolean` | `false` | the body is a tab stop too: a `role="slider"` whose value is the first drawn range's lower end, moved by the keys. Name it (`aria-label`) |
+| `valueText` | `(state: ChartBrushState<T>) => string` | none | with `focusable`, your words for the body's value (`aria-valuetext`: the period as a sentence). Pass a stable function |
 
 ### State
 
@@ -111,7 +121,7 @@ no prop of its own.
 | `brush` | `Brush<T>` | the model's brush: its `ranges`, one per axis, each `{ axisId, range }` in the axis' units |
 | `view` | `ChartBrushView<T>` | the region as drawn: its rectangle and its ranges in pixels, as [`useChartBrush`](/docs/api/hooks#usechartbrush) returns it |
 | `plot` | `PlotRect` | the plot area |
-| `brushing` | `boolean` | a brush gesture is under way: a brush drag on the plot, or a handle's drag |
+| `brushing` | `boolean` | a brush gesture is under way: a brush drag on the plot, or a drag of the body or of a handle |
 
 ### Data attributes and ARIA
 
@@ -120,9 +130,29 @@ no prop of its own.
 | `data-charts-part` | `"brush"` |
 | `data-axis-id` | the axis of the first drawn range |
 | `data-brushing` | present while a brush gesture is under way |
-| `x`, `y`, `width`, `height` | the region's rectangle, in the plot element's pixels |
+| `x`, `y`, `width`, `height` | the region's rectangle, in the plot element's pixels, inside the plot |
+| `role`, `tabIndex` | with `focusable`: `"slider"` and `0`; absent without it |
+| `aria-orientation` | with `focusable`: `"horizontal"` when the first drawn range is on an x axis, `"vertical"` on a y axis |
+| `aria-valuenow` | with `focusable`: the first range's lower end, in the axis' units |
+| `aria-valuemin` / `aria-valuemax` | with `focusable`: the axis' whole extent's start, and its end less the range's width (as far as the lower end goes) |
+| `aria-valuetext` | with `focusable`: what `valueText` returns; absent without it |
 
-It has no role: the region is named and operated through its handles.
+Without `focusable` it has no role: the region is named and operated through its handles, and
+moved by the pointer.
+
+### Keyboard on the body
+
+With `focusable`, the focused body has a slider's keys, its own as a handle's are:
+
+| key | what it does |
+| --- | --- |
+| Left, Right, Up, Down | move the range by 1 % of the plot's length (a band on a band axis), keeping its width. With one range, an arrow along its axis moves it the way it points, and across it Up and Right raise it; with a rectangle, Left and Right move the x range and Up and Down the y range, the way they point |
+| Shift with an arrow | 10 % of the plot (a tenth of the bands) |
+| Home | the first range to the start of its axis' whole extent |
+| End | the first range to its end |
+
+Every move runs `brush.set`: transient steps while it drags and one commit on release, or one
+command with the meta `{ source: "keyboard" }` per key.
 
 ## Chart.BrushHandle
 
@@ -131,8 +161,11 @@ once focused. It is rendered while the brush has a range on its axis. Put the ha
 `Chart.Brush`, `start` before `end`: they are tab stops in the order you render them, after the
 plot's own.
 
-The two handles are a slider with two thumbs. A handle never crosses the other one: a move past
-it stops at its value. The handle takes the pointer whatever its paint (`pointer-events="all"`),
+The two handles are a slider with two thumbs. A handle never crosses the other one, and keeps a
+keyboard step from it (1 % of the plot; one band on a band axis), so no move collapses the range
+to nothing. On a band axis a handle snaps to the bands' edges. An end outside a zoomed view is
+drawn at the plot's edge on its side and carries `data-outside`, so its tab stop is never off the
+plot. The handle takes the pointer whatever its paint (`pointer-events="all"`),
 so a transparent handle is still a target; its thickness is `size`, and its cursor and look are
 your CSS.
 
@@ -163,7 +196,8 @@ attributes of an SVG `rect`, less `x`, `y`, `width` and `height`.
 | `dimension` | `"x" \| "y"` | the axis' dimension: an `x` handle is a vertical bar that moves sideways |
 | `edge` | `"start" \| "end"` | the end of the range it moves: `start` is the lower value |
 | `value` | `number` | that end's value, in the axis' units (a time axis: milliseconds; a band axis: a band place) |
-| `position` | `number` | its pixel along the axis' dimension |
+| `position` | `number` | its pixel along the axis' dimension, where it is drawn: an end outside a zoomed view is at the plot's edge |
+| `outside` | `boolean` | its end is outside the zoomed view (`data-outside`) |
 | `range` | `ChartBrushRange<T>` | the range it belongs to: both ends, in the axis' units and in pixels |
 | `brushing` | `boolean` | a brush gesture is under way (this handle's drag, or a brush drag on the plot) |
 
@@ -176,6 +210,7 @@ attributes of an SVG `rect`, less `x`, `y`, `width` and `height`.
 | `data-dimension` | `"x"` or `"y"`: pick the cursor from it |
 | `data-edge` | `"start"` or `"end"` |
 | `data-brushing` | present while a brush gesture is under way |
+| `data-outside` | present while its end is outside the zoomed view: it is drawn at the plot's edge |
 | `role` | `"slider"` |
 | `tabIndex` | `0` |
 | `aria-orientation` | `"horizontal"` on an x axis, `"vertical"` on a y axis |
@@ -191,10 +226,13 @@ arrows move the handle and not the chart's focus.
 
 | key | what it does |
 | --- | --- |
-| Left, Right, Up, Down | move the end by 1 % of the plot's length along the axis (at least one pixel). Along its axis an arrow moves the handle the way it points; across it, Up and Right raise the value |
-| Shift with an arrow | move it by 10 % of the plot |
-| Home | the lowest value in view, wherever the axis draws it |
-| End | the highest value in view |
+| Left, Right, Up, Down | move the end by 1 % of the plot's length along the axis (at least one pixel; one band on a band axis). Along its axis an arrow moves the handle the way it points; across it, Up and Right raise the value |
+| Shift with an arrow | move it by 10 % of the plot (a tenth of the bands) |
+| Home | the lowest value of the axis' whole extent, outside a zoomed view too, wherever the axis draws it; the end handle stops a step past the start |
+| End | the highest value of the whole extent; the start handle stops a step before the end |
+
+The keys move over the same whole extent `aria-valuemin` and `aria-valuemax` give, so what a
+screen reader says and what the keys do agree.
 
 A key with Alt, Ctrl or Command is left to the browser.
 
@@ -203,7 +241,7 @@ A key with Alt, Ctrl or Command is left to the browser.
 Every move goes through the model, so middleware, undo and a synced chart see it:
 
 - a drag runs `brush.set` with `{ transient: true }` on every pointer move, with the whole brush
-  and this end at the pointer (kept inside the plot), then one `brush.set` that is not transient
+  and this end at the pointer (kept inside the plot and the axis' whole extent), then one `brush.set` that is not transient
   on release. Undo and persistence usually skip transient events (`event.transient`) and record
   the release;
 - a key runs one `brush.set`, with the meta `{ source: "keyboard" }`;

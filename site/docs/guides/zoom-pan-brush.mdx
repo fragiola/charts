@@ -231,8 +231,10 @@ across the plot, a range on an x and on a y axis is a rectangle. It is document 
 (`model.get("brush")`), set by the brush drag or by `brush.set`, removed by `brush.clear` or by
 Escape on the plot. Its props on the root are `brush`, `defaultBrush` and `onBrushChange`.
 
-`Chart.Brush` draws the region as a `rect`, rendered only while there is a brush. It takes no
-pointer input. `Chart.BrushHandle` is a `rect` on one end of the region that moves that end:
+`Chart.Brush` draws the region as a `rect`, rendered only while there is a brush. A drag on it
+moves the region as it is (a press inside it starts no pan and no new brush), and with
+`focusable` it is a slider tab stop the keys move too. `Chart.BrushHandle` is a `rect` on one end
+of the region that moves that end:
 
 ```tsx title="brushed.tsx"
 import {
@@ -299,7 +301,9 @@ plot in the tab order, `start` before `end` when you render them in that order:
   `aria-valuetext`, a formatted date or a category's name. Without it a screen reader reads the
   raw number.
 - Focused, an arrow moves the end by one hundredth of the plot, Shift with an arrow by a tenth,
-  Home and End go to the ends of the plot. A handle never crosses the other one.
+  Home and End go to the ends of the axis' whole extent, outside a zoomed view too. A handle
+  keeps a step from the other one, and on a band axis snaps to the bands' edges. An end outside
+  the view is drawn at the plot's edge, with `data-outside`.
 - A drag of a handle is a gesture like the others: transient `brush.set` steps, then one commit.
 
 A handle is 8 pixels thick, centred on the range's end (`size`). On a rectangle, name the axis of
