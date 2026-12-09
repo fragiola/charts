@@ -1,0 +1,210 @@
+---
+title: Focus indicator and live region
+description: Chart.FocusIndicator shows where the keyboard's focus is in the plot. Chart.LiveRegion says each move to a screen reader in a sentence you write.
+---
+
+The keys work as soon as there is a `Chart.Plot`: the focus moves between the chart, a series and
+a point through commands. These two parts make that focus perceivable. `Chart.FocusIndicator`
+draws it over the marks, and `Chart.LiveRegion` holds the text a screen reader says. The library
+gives the place and a record of what happened; the indicator's look and every sentence are yours.
+
+```tsx title="keyboard-parts.tsx"
+import { type AnnounceFormatter, Chart } from "@fragiola/charts-react";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// one sentence per record; an empty string says nothing
+const say: AnnounceFormatter = (announcement) => {
+    switch (announcement.kind) {
+        case "series":
+            return `${names[announcement.seriesId]}, series ${announcement.position} of ${announcement.count}, ${announcement.points} points.`;
+        case "focus":
+            return `${names[announcement.seriesId]}, ${day.format(announcement.x)}: ${number.format(announcement.y)} MWh.`;
+        case "selection":
+            return `${announcement.size} selected.`;
+        case "clear":
+            return announcement.what === "focus" ? "Back on the chart." : "Range cleared.";
+        default:
+            return "";
+    }
+};
+
+// the indicator inside Chart.Plot, over the marks; the region anywhere inside Chart.Root
+export function KeyboardParts() {
+    return (
+        <>
+            <Chart.Plot aria-label="Daily output in 2025" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.FocusIndicator r={6} className="focus" />
+            </Chart.Plot>
+            <Chart.LiveRegion format={say} className="sr-only" />
+        </>
+    );
+}
+```
+
+```css title="keyboard-parts.css"
+.focus {
+    fill: none;
+    stroke: highlight;
+    stroke-width: 2;
+}
+.focus[data-level="series"] {
+    stroke-dasharray: 4 2;
+}
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+```
+
+The [keyboard guide](/docs/guides/keyboard) has the keys and the three levels of the focus, and
+the keyboard and screen reader example composes both parts with a data table:
+
+<Example id="accessible-line" />
+
+## Chart.FocusIndicator
+
+The keyboard's focus inside the plot, rendered while the plot has the keyboard focus (the
+browser's `:focus-visible`: after Tab or a key, not after a click). What it renders follows the
+level of the focus:
+
+- at the **series** level, a `rect` around the box the series' data takes in the plot;
+- at the **point** level, a `circle` on the point, while the point is in view. Its radius is the
+  `r` attribute, 5 until you give your own, as a prop or in CSS;
+- at the chart level, nothing: the plot's own focus outline (the browser's, or your
+  `:focus-visible` rule on the plot) is the indicator.
+
+`data-level` says which of the two it is. It goes inside `Chart.Plot`, after the series, and
+shows the same place whatever draws the marks: SVG, a canvas or WebGL. It never takes the pointer
+(`pointer-events="none"`).
+
+```tsx
+<Chart.FocusIndicator className="focus" />
+<Chart.FocusIndicator r={8} className={(state) => `focus focus-${state.level}`} />
+```
+
+### Props
+
+`ChartFocusIndicatorProps<T>` extends the [common part props](/docs/api/root#common-props) and
+the attributes of an SVG `circle` or `rect`, less `cx`, `cy`, `x`, `y`, `width` and `height`,
+which the part writes. It has no prop of its own.
+
+### State
+
+`ChartFocusIndicatorState<T>`: narrow it by `level`.
+
+| field | type | description |
+| --- | --- | --- |
+| `level` | `"point" \| "series"` | what is focused |
+| `target` | `FocusTarget<T> \| SeriesFocusTarget<T>` | at the point level, the point: its `seriesId`, `index`, values (`x`, `y`), pixels (`px`, `py`) and `inPlot`. At the series level, the series (`seriesId`) and the box its data takes in the plot (`x`, `y`, `width`, `height`) |
+| `seriesIndex` | `number` | the focused series' place among the document's series, from 1 |
+| `plot` | `PlotRect` | the plot area |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"focus-indicator"` |
+| `data-focused` | always present on the indicator |
+| `data-level` | `"point"` (a circle) or `"series"` (a rectangle) |
+| `data-series-id` | the focused series, or the focused point's series |
+| `data-series-index` | that series' place among the document's series, from 1 |
+| `data-index` | at the point level, the point's index in its series' data |
+| `cx`, `cy`, `r` | the circle's centre, and its radius of `5` that your prop or CSS replaces |
+| `x`, `y`, `width`, `height` | the rectangle around the series' data |
+
+It has no role: it is the picture of a focus the plot holds (`model.get("focus")`), and
+`Chart.LiveRegion` is what says it.
+
+## Chart.LiveRegion
+
+A polite, atomic `div` (`role="status"`) holding your text for the chart's last announcement. The
+engine makes a record of each thing worth saying and `format` turns it into a sentence:
+
+- the focus on a series (the record is its summary: its place, its point count, its extents), on
+  a point, or back on the chart;
+- a change of the selection;
+- a zoom or a pan made with the keyboard, and a brush cleared with it;
+- the keymap, when its key asks for it (`?` by default);
+- the data a stream appended, at most once per `announceData` of `Chart.Root` (5000 ms by
+  default).
+
+The record types (`ChartAnnouncement`, one `kind` each) are on
+[Navigation](/docs/api/navigation). The library writes none of the text: a formatter that returns
+an empty string says nothing for that record.
+
+The region is always rendered, empty at first, so a screen reader knows it before it speaks. A
+sentence said twice in a row is said again: the second time the text ends with a no-break space,
+which makes it a new string for assistive technology.
+
+```tsx
+<Chart.LiveRegion format={say} className="sr-only" />
+<Chart.LiveRegion format={say} throttleMs={500} className="status-line" />
+```
+
+### Props
+
+`ChartLiveRegionProps` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `div`, less `aria-live` and `aria-atomic`, which the part writes.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `format` | `AnnounceFormatter` | required | your sentence for each announcement record; an empty string says nothing. It need not be stable: the last one given is used |
+| `throttleMs` | `number` | `300` | at most one announcement per this many milliseconds. Of a burst (a key held down) the first is said at once and the last when the burst settles |
+
+### State
+
+`ChartLiveRegionState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `text` | `string` | the text the region holds now; empty until the first announcement |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"live-region"` |
+| `role` | `"status"` |
+| `aria-live` | `"polite"` |
+| `aria-atomic` | `true` |
+
+### Structural style
+
+The part sets no style. Shown, it is a status line under the chart; hidden from sight, it is your
+class (the `sr-only` rule above). Keep it in the layout and out of `display: none` or the `hidden`
+attribute, which remove it for screen readers too.
+
+### The root's own region
+
+Give `Chart.Root` an `announce` formatter and it renders a `Chart.LiveRegion` for you, after its
+children. That one is hidden from sight with structural style only (`position: absolute`, a width
+and a height of one pixel, `overflow: hidden`), so it needs no class and no CSS of yours:
+
+```tsx title="announced-chart.tsx"
+import { type AnnounceFormatter, Chart, type ChartDocument } from "@fragiola/charts-react";
+
+declare const document: ChartDocument;
+declare const say: AnnounceFormatter;
+
+export function AnnouncedChart() {
+    return (
+        <Chart.Root document={document} announce={say} className="chart">
+            <Chart.Plot aria-label="Daily output in 2025" aria-roledescription="line chart">
+                <Chart.Series />
+                <Chart.FocusIndicator />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+Use one or the other: `announce` when the sentences are for a screen reader only, your own
+`Chart.LiveRegion` when you also show them or hide them your own way.

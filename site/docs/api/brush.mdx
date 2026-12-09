@@ -1,0 +1,233 @@
+---
+title: Chart.Brush
+description: The brushed region's rectangle and the handles on its ends. Each handle is a slider that drags and takes the arrow keys, through the brush.set command.
+---
+
+The brush is a region of the plot the user marks: a range on one axis (a band across the plot),
+or on an x and a y axis (a rectangle). It lives in the model, so a drag, a key, a script and an
+assistant all set it with the same command, `brush.set`. `Chart.Brush` draws the region and
+`Chart.BrushHandle` is a handle on one of its ends. What the region means is the app's: zooming
+to it, selecting the points inside it or filtering another chart are commands and functions you
+call.
+
+A brush drag on the plot is the root's: `dragAction="brush"` on `Chart.Root` makes a plain drag
+brush (Shift with a drag does the other action), and `brushAxisIds` names the axes it ranges
+over. See [zoom, pan and brush](/docs/guides/zoom-pan-brush).
+
+```tsx title="brush.tsx"
+import {
+    Chart,
+    type ChartBrushHandleState,
+    useChart,
+} from "@fragiola/charts-react";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+
+// the handle's value in words, for a screen reader: stable, at module level
+const dayText = (state: ChartBrushHandleState) => day.format(state.value);
+
+// inside Chart.Plot, after the series: the region, then its two handles
+export function RangeBrush() {
+    return (
+        <>
+            <Chart.Brush className="brush" />
+            <Chart.BrushHandle
+                edge="start"
+                aria-label="Range start"
+                valueText={dayText}
+                className="brush-handle"
+            />
+            <Chart.BrushHandle
+                edge="end"
+                aria-label="Range end"
+                valueText={dayText}
+                className="brush-handle"
+            />
+        </>
+    );
+}
+
+// inside Chart.Root: what the region is for is the app's
+export function ZoomToBrush() {
+    const { model } = useChart();
+    return (
+        <button
+            type="button"
+            onClick={() => {
+                // refused while nothing is brushed; the brush stays, so clear it after
+                const zoomed = model.run("viewport.fit", { to: "brush" });
+                if (zoomed.ok) model.run("brush.clear", {});
+            }}
+        >
+            Zoom to the range
+        </button>
+    );
+}
+```
+
+```css title="brush.css"
+.brush {
+    fill: highlight;
+    fill-opacity: 0.2;
+}
+.brush-handle {
+    fill: transparent;
+    cursor: ew-resize;
+}
+.brush-handle[data-dimension="y"] {
+    cursor: ns-resize;
+}
+.brush-handle:focus-visible {
+    fill: highlight;
+}
+```
+
+## Chart.Brush
+
+The brushed region's `rect`, rendered while the model has a brush with a range that can be drawn.
+A range on an x axis alone is a band across the plot's height, one on a y axis alone a band
+across its width, and both a rectangle. When the brush has several ranges on one dimension, the
+first is drawn. A range on a band axis is drawn too: its units are band places.
+
+It takes no pointer input (`pointer-events="none"`): the plot under it still pans, zooms and
+brushes, and `Chart.BrushHandle` is what the user grabs.
+
+```tsx
+<Chart.Brush className="brush" />
+```
+
+### Props
+
+`ChartBrushProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of an SVG `rect`, less `x`, `y`, `width` and `height`, which the part writes. It has
+no prop of its own.
+
+### State
+
+`ChartBrushState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `brush` | `Brush<T>` | the model's brush: its `ranges`, one per axis, each `{ axisId, range }` in the axis' units |
+| `view` | `ChartBrushView<T>` | the region as drawn: its rectangle and its ranges in pixels, as [`useChartBrush`](/docs/api/hooks#usechartbrush) returns it |
+| `plot` | `PlotRect` | the plot area |
+| `brushing` | `boolean` | a brush gesture is under way: a brush drag on the plot, or a handle's drag |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"brush"` |
+| `data-axis-id` | the axis of the first drawn range |
+| `data-brushing` | present while a brush gesture is under way |
+| `x`, `y`, `width`, `height` | the region's rectangle, in the plot element's pixels |
+
+It has no role: the region is named and operated through its handles.
+
+## Chart.BrushHandle
+
+A `rect` on one end of the brushed region that moves that end: by a drag, and with the keyboard
+once focused. It is rendered while the brush has a range on its axis. Put the handles after
+`Chart.Brush`, `start` before `end`: they are tab stops in the order you render them, after the
+plot's own.
+
+The two handles are a slider with two thumbs. A handle never crosses the other one: a move past
+it stops at its value. The handle takes the pointer whatever its paint (`pointer-events="all"`),
+so a transparent handle is still a target; its thickness is `size`, and its cursor and look are
+your CSS.
+
+```tsx
+<Chart.BrushHandle edge="start" aria-label="Range start" />
+<Chart.BrushHandle edge="end" axisId="output" size={12} aria-label="Highest value" />
+```
+
+### Props
+
+`ChartBrushHandleProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of an SVG `rect`, less `x`, `y`, `width` and `height`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `edge` | `"start" \| "end"` | required | the end of the range it moves: `start` is the range's lower value, wherever the axis draws it |
+| `axisId` | `T["axisId"]` | the first drawn range's axis | the axis whose range it moves: name it for a rectangle's four handles |
+| `size` | `number` | `8` | its thickness along the axis, in pixels, centred on the range's end. Across the axis it spans the region |
+| `valueText` | `(state: ChartBrushHandleState<T>) => string` | none | your words for the handle's value (`aria-valuetext`: a formatted date, a category's name). Pass a stable function. Without it a screen reader reads `aria-valuenow`, the raw number |
+
+### State
+
+`ChartBrushHandleState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `axisId` | `T["axisId"]` | the axis whose range it moves |
+| `dimension` | `"x" \| "y"` | the axis' dimension: an `x` handle is a vertical bar that moves sideways |
+| `edge` | `"start" \| "end"` | the end of the range it moves: `start` is the lower value |
+| `value` | `number` | that end's value, in the axis' units (a time axis: milliseconds; a band axis: a band place) |
+| `position` | `number` | its pixel along the axis' dimension |
+| `range` | `ChartBrushRange<T>` | the range it belongs to: both ends, in the axis' units and in pixels |
+| `brushing` | `boolean` | a brush gesture is under way (this handle's drag, or a brush drag on the plot) |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"brush-handle"` |
+| `data-axis-id` | the axis whose range it moves |
+| `data-dimension` | `"x"` or `"y"`: pick the cursor from it |
+| `data-edge` | `"start"` or `"end"` |
+| `data-brushing` | present while a brush gesture is under way |
+| `role` | `"slider"` |
+| `tabIndex` | `0` |
+| `aria-orientation` | `"horizontal"` on an x axis, `"vertical"` on a y axis |
+| `aria-valuenow` | the end's value, in the axis' units |
+| `aria-valuemin` / `aria-valuemax` | the axis' whole extent (`model.get("axis-extent-by", { axisId })`), not the zoomed domain, so the value is between them on a zoomed chart too |
+| `aria-valuetext` | what `valueText` returns; absent without it |
+| `aria-label` | none of its own: name each handle (see [Accessible names](/docs/getting-started/accessible-names)) |
+
+### Keyboard
+
+A focused handle has a slider's keys. They are the handle's own: none reaches the plot, so the
+arrows move the handle and not the chart's focus.
+
+| key | what it does |
+| --- | --- |
+| Left, Right, Up, Down | move the end by 1 % of the plot's length along the axis (at least one pixel). Along its axis an arrow moves the handle the way it points; across it, Up and Right raise the value |
+| Shift with an arrow | move it by 10 % of the plot |
+| Home | the lowest value in view, wherever the axis draws it |
+| End | the highest value in view |
+
+A key with Alt, Ctrl or Command is left to the browser.
+
+### Commands
+
+Every move goes through the model, so middleware, undo and a synced chart see it:
+
+- a drag runs `brush.set` with `{ transient: true }` on every pointer move, with the whole brush
+  and this end at the pointer (kept inside the plot), then one `brush.set` that is not transient
+  on release. Undo and persistence usually skip transient events (`event.transient`) and record
+  the release;
+- a key runs one `brush.set`, with the meta `{ source: "keyboard" }`;
+- a press on a handle is not a press on the plot: it starts no pan and no new brush, and a
+  double click on it does not reset the view.
+
+```ts title="set-brush.ts"
+import { createChartModel } from "@fragiola/charts";
+
+const model = createChartModel({
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear", extent: [0, 365] },
+        { id: "output", dimension: "y", scale: "linear", extent: [0, 100] },
+    ],
+    series: [{ id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" }],
+});
+
+// what a handle's key runs: the whole brush, with one end moved
+const set = model.run("brush.set", {
+    ranges: [{ axisId: "day", range: [90, 180] }],
+});
+if (!set.ok) throw new Error(set.error.message);
+
+const brush = model.get("brush");
+if (brush?.ranges[0]?.range[1] !== 180) throw new Error("the brush was not set");
+```

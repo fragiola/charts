@@ -1,0 +1,236 @@
+---
+title: Chart.Crosshair
+description: The crosshair's group, its lines and its markers. Rendered while the pointer is over the plot, on the point under it or on every series at that place.
+---
+
+The crosshair is three parts inside `Chart.Plot`: `Chart.Crosshair` is the group that exists only
+while the pointer is over the plot, `Chart.CrosshairLine` is a line across the plot and
+`Chart.CrosshairMarker` is a circle on a hovered point. The parts give the geometry (where the
+line is, where each marker is, which series it belongs to); the stroke, the fill, the radius and
+any label beside an axis are yours.
+
+A pointer move re-renders the crosshair and the tooltip, and no other part: the series, the axes
+and the gridlines read the view, not the hover.
+
+```tsx title="crosshair.tsx"
+import { Chart, type ChartCrosshairState } from "@fragiola/charts-react";
+
+// a line on each axis, and a marker on every series' point at the pointer's day
+const marks = (state: ChartCrosshairState) => (
+    <>
+        <Chart.CrosshairLine axisId="day" className="crosshair" />
+        <Chart.CrosshairLine axisId="output" snap={false} className="crosshair" />
+        {state.points.map((point) => (
+            <Chart.CrosshairMarker
+                key={point.seriesId}
+                point={point}
+                r={5}
+                className="marker"
+            />
+        ))}
+    </>
+);
+
+// inside Chart.Plot, after the series and the axes
+export function Crosshair() {
+    return <Chart.Crosshair scope="axis">{marks}</Chart.Crosshair>;
+}
+```
+
+```css title="crosshair.css"
+.crosshair {
+    stroke: currentColor;
+    stroke-dasharray: 2 3;
+}
+.marker {
+    fill: canvas;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+[data-series-index="1"].marker {
+    color: darkorange;
+}
+```
+
+On a chart whose marks are painted on a canvas, `ChartCrosshairCanvas` paints the same crosshair
+without a React render per move: see
+[the painter components](/docs/api/painter-components#chartcrosshaircanvas). The
+[tooltips and crosshairs guide](/docs/guides/tooltips-and-crosshairs) composes these parts with
+`Chart.Tooltip`.
+
+## Chart.Crosshair
+
+A `g` rendered only while the pointer is over the plot (while `useChartHover()` is not null). It
+holds the lines and the markers and gives them its state. `scope` says which points it shows: the
+one under the pointer, or every visible series' point at the pointer's place on the category or
+x axis.
+
+With no children it renders its default structure: one `Chart.CrosshairLine`, then a
+`Chart.CrosshairMarker` per point of the scope.
+
+```tsx
+<Chart.Crosshair />
+<Chart.Crosshair scope="axis" className="crosshair-group" />
+```
+
+### Props
+
+`ChartCrosshairProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of an SVG `g`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `scope` | `"point" \| "axis"` | `"point"` | which points it shows: `"point"`, the one under the pointer; `"axis"`, every visible series' point at that place |
+| `children` | `ReactNode \| ((state: ChartCrosshairState<T>) => ReactNode)` | a line and a marker per point | the lines and markers. A function gets the state, so it can map `state.points` to markers; pass a stable function |
+
+### State
+
+`ChartCrosshairState<T>`: what `className`, `style`, `render` and a children function receive.
+
+| field | type | description |
+| --- | --- | --- |
+| `hover` | `Hover<T>` | the pointer over the plot: its pixels (`x`, `y`) and the point under it (`target`, or null). Never null while the crosshair is rendered |
+| `plot` | `PlotRect` | the plot area, in the pixels of the plot's element |
+| `targeted` | `boolean` | a point is under the pointer |
+| `points` | `readonly HoverTarget<T>[]` | the points the crosshair shows: the one under the pointer with `scope="point"` (none when there is none), or every visible series' point at the place with `scope="axis"`, in the series' order |
+
+`Hover` and `HoverTarget` are described with [`useChartHover`](/docs/api/hooks#usecharthover).
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"crosshair"` |
+| `data-scope` | `"point"` or `"axis"` |
+| `data-targeted` | present while a point is under the pointer |
+| `pointer-events` | the SVG attribute, `"none"`: the crosshair never takes the pointer from the plot |
+
+It has no role and no ARIA attribute: the crosshair follows the pointer, and the keyboard's place
+is shown by [`Chart.FocusIndicator`](/docs/api/keyboard-parts#chartfocusindicator).
+
+## Chart.CrosshairLine
+
+A `line` across the plot at the hover. It goes through the point under the pointer when there is
+one, and follows the pointer otherwise. With an `axisId` it is that axis' line: its dimension is
+the axis' (an x axis gives a vertical line), and its state holds the axis' value at the line, for
+a label of yours beside the axis. One line per axis draws a crosshair on each.
+
+On a band axis the line stands on the middle of the band the pointer is in, and its value is the
+band's index.
+
+It must be inside `Chart.Crosshair`: outside one it throws.
+
+```tsx
+<Chart.CrosshairLine className="crosshair" />
+<Chart.CrosshairLine axisId="output" snap={false} className="crosshair" />
+```
+
+### Props
+
+`ChartCrosshairLineProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of an SVG `line`, less `x1`, `x2`, `y1` and `y2`, which the part writes.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `axisId` | `T["axisId"]` | none | the axis the line marks a place on: the line takes its dimension, and the state its value |
+| `dimension` | `"x" \| "y"` | `"x"` | without an `axisId`: vertical (`"x"`) or horizontal (`"y"`) |
+| `snap` | `boolean` | `true` | the line goes through the point under the pointer when there is one, and through the middle of the band on a band axis; `false`: it follows the pointer |
+
+### State
+
+`ChartCrosshairLineState<T>` is the crosshair's state and where the line is:
+
+| field | type | description |
+| --- | --- | --- |
+| `hover` | `Hover<T>` | as the crosshair's |
+| `plot` | `PlotRect` | as the crosshair's |
+| `targeted` | `boolean` | as the crosshair's |
+| `points` | `readonly HoverTarget<T>[]` | as the crosshair's |
+| `axisId` | `T["axisId"] \| undefined` | the axis the line reads, when one was given |
+| `dimension` | `"x" \| "y"` | the dimension the line marks a place on: an `x` line is vertical |
+| `position` | `number` | the line's pixel along that dimension |
+| `value` | `number \| undefined` | the value at the line on its axis, in the axis' units (a band axis: the band's index). Undefined without an `axisId` |
+
+A label that follows the line is a `render` function: it gets the line's props and this state.
+
+```tsx title="value-line.tsx"
+import {
+    Chart,
+    type ChartCrosshairLineState,
+    type RenderedProps,
+} from "@fragiola/charts-react";
+
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// the line, and the value it stands on written at the start edge of the plot
+const lineWithValue = (
+    props: RenderedProps<SVGLineElement>,
+    state: ChartCrosshairLineState,
+) => (
+    <g>
+        <line {...props} />
+        <text x={state.plot.x - 8} y={state.position} textAnchor="end" dy="0.32em">
+            {state.value === undefined ? "" : number.format(state.value)}
+        </text>
+    </g>
+);
+
+export function ValueLine() {
+    return <Chart.CrosshairLine axisId="output" snap={false} render={lineWithValue} />;
+}
+```
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"crosshair-line"` |
+| `data-axis-id` | the `axisId` given; absent without one |
+| `data-dimension` | `"x"` (a vertical line) or `"y"` (a horizontal one) |
+| `x1`, `x2`, `y1`, `y2` | the line's ends, from one edge of the plot to the other |
+
+## Chart.CrosshairMarker
+
+A `circle` on a hovered point: the one under the pointer, or the `point` you give (one of the
+crosshair's `state.points`). It renders nothing while there is no point. Its radius is the `r`
+attribute, 4 until you give your own, as a prop or in CSS.
+
+It must be inside `Chart.Crosshair`: outside one it throws.
+
+```tsx
+<Chart.CrosshairMarker className="marker" />
+<Chart.CrosshairMarker point={point} r={6} className="marker" />
+```
+
+### Props
+
+`ChartCrosshairMarkerProps<T>` extends the [common part props](/docs/api/root#common-props) and
+the attributes of an SVG `circle`, less `cx` and `cy`, which the part writes.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `point` | `HoverTarget<T>` | the point under the pointer | the point it marks: one of `state.points` of the crosshair |
+
+### State
+
+`ChartCrosshairMarkerState<T>` is the crosshair's state and the point the marker is on:
+
+| field | type | description |
+| --- | --- | --- |
+| `hover` | `Hover<T>` | as the crosshair's |
+| `plot` | `PlotRect` | as the crosshair's |
+| `targeted` | `boolean` | as the crosshair's |
+| `points` | `readonly HoverTarget<T>[]` | as the crosshair's |
+| `point` | `HoverTarget<T>` | the point it marks: its series, its index, its values (`x`, `y`) and its pixels (`px`, `py`) |
+| `seriesIndex` | `number` | its series' place among the document's series, from 1 (hidden series count, so hiding one moves no colour) |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"crosshair-marker"` |
+| `data-series-id` | the id of the point's series |
+| `data-series-index` | the series' place among the document's series, from 1: style a marker per series with it |
+| `data-index` | the point's index in its series' data |
+| `cx`, `cy` | the point's pixels |
+| `r` | `4`, an attribute your prop or CSS `r` replaces |

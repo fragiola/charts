@@ -1,0 +1,163 @@
+---
+title: Chart.Legend
+description: A group with an entry per series of the document, and a toggle button per series that hides or shows it through the series.toggle command.
+---
+
+`Chart.Legend` lists the series of the chart's document and `Chart.LegendItem` is a series'
+toggle `button`. The parts give the list, the pressed state and the command; the series' names,
+the swatches and the layout are yours. A legend goes inside `Chart.Root`, usually after
+`Chart.Plot`, so that Tab reaches it after the plot.
+
+```tsx title="legend.tsx"
+import { Chart, type SeriesDescriptor } from "@fragiola/charts-react";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+
+// called once per series: stable, at module level
+const item = (series: SeriesDescriptor) => (
+    <Chart.LegendItem seriesId={series.id} className="legend-item">
+        <span aria-hidden="true" className="swatch" />
+        {names[series.id] ?? series.id}
+    </Chart.LegendItem>
+);
+
+// inside Chart.Root, after Chart.Plot
+export function Legend() {
+    return (
+        <Chart.Legend aria-label="Series" className="legend">
+            {item}
+        </Chart.Legend>
+    );
+}
+```
+
+```css title="legend.css"
+.legend {
+    display: flex;
+    gap: 12px;
+}
+.legend-item[data-hidden] {
+    opacity: 0.5;
+}
+.legend-item[data-focused] {
+    text-decoration: underline;
+}
+.legend-item[data-series-index="1"] .swatch {
+    background: darkorange;
+}
+.legend-item[data-kind="line"] .swatch {
+    height: 2px;
+}
+```
+
+The [legends guide](/docs/guides/legends) covers swatches per kind, stacks and a legend outside
+the root.
+
+## Chart.Legend
+
+A `div` with an entry per series of the document, in the document's order, hidden series
+included. It has `role="group"`; its name is your `aria-label`. A stack's series are entries like
+any other: each item says its stack and its kind.
+
+With no children, each series is a `Chart.LegendItem` holding a marker and the series' id:
+
+| part | element | content |
+| --- | --- | --- |
+| `legend-marker` | `span` | an empty swatch for your CSS, hidden from assistive technology (`aria-hidden`) |
+| `legend-label` | `span` | the series' id, your own string. Name the series in a children function when its id is not its name |
+
+```tsx
+<Chart.Legend aria-label="Series" />
+<Chart.Legend reversed aria-label="Series" className="legend-column" />
+```
+
+The children function is called per series and memoised on the series' descriptor: with a stable
+function, hiding one series calls it again for that series only.
+
+### Props
+
+`ChartLegendProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `div`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `reversed` | `boolean` | `false` | the last series first: a column legend then reads like a stack, whose last series is on top |
+| `children` | `(series: SeriesDescriptor<T>) => ReactNode` | a `Chart.LegendItem` with a marker and the id | called per series, shown or hidden: put a `Chart.LegendItem` in it. Pass a stable function (declared at module level, or `useCallback`) |
+
+### State
+
+`ChartLegendState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `series` | `readonly SeriesDescriptor<T>[]` | the series as the legend lists them: the document's, in its order, or reversed |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"legend"` |
+| `data-reversed` | present with `reversed` |
+| `role` | `"group"`; pass another `role` to change it |
+| `aria-label` | none of its own: name the legend (see [Accessible names](/docs/getting-started/accessible-names)) |
+
+The legend's items carry the series' own attributes (`data-kind`, `data-stack`), listed below.
+
+## Chart.LegendItem
+
+A toggle `button` (`type="button"`) for one series: a click, Enter or Space runs `series.toggle`,
+which hides a shown series and shows a hidden one. It is pressed (`aria-pressed="true"`) while
+its series is shown. Its content is yours: the series' name, a swatch, a value. The part writes
+no text.
+
+It works anywhere inside `Chart.Root`, in a `Chart.Legend` or on its own (a button beside a
+title, a row of a table). For another element than a `button`, the same state and props come from
+[`useChartLegendItem`](/docs/api/hooks#usechartlegenditem).
+
+```tsx
+<Chart.LegendItem seriesId="solar" className="legend-item">Solar</Chart.LegendItem>
+```
+
+### Props
+
+`ChartLegendItemProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `button`, less `aria-pressed`, which the part writes.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | required | the series it toggles |
+| `children` | `ReactNode` | none | your label: the series' name, a swatch |
+
+### State
+
+`ChartLegendItemState<T>` (also returned by `useChartLegendItem`):
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | the series it toggles |
+| `seriesIndex` | `number` | its place among the document's series, from 1; `0` when the document has no such series |
+| `kind` | `SeriesKind \| undefined` | what the series draws (`"line"`, `"area"`, `"bar"`, `"scatter"`, ...): pick the swatch from it |
+| `stack` | `string \| undefined` | the stack the series piles in: its own `stack`, or the pile of a band axis with `barMode: "stacked"`; undefined when it is not stacked |
+| `hidden` | `boolean` | the series is hidden |
+| `focused` | `boolean` | the keyboard's focus in the plot is on this series itself, at the series level |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"legend-item"` |
+| `data-series-id` | the series' id |
+| `data-series-index` | the series' place among the document's series, from 1: the same number as on its marks, so one rule colours both |
+| `data-kind` | the series' kind |
+| `data-stack` | the name of the stack it piles in; absent when it is not stacked |
+| `data-hidden` | present while the series is hidden |
+| `data-focused` | present while the keyboard's focus in the plot is on its series |
+| `aria-pressed` | `true` while the series is shown, `false` while it is hidden |
+| `type` | `"button"` |
+
+### Commands
+
+A click runs `series.toggle` with `{ seriesId }`. `series.hide` and `series.show` are the same
+change one way only, for a script or a "show all" button of yours; the item follows the model
+whoever ran the command. `model.can("series.toggle", { seriesId })` is the dry run. See
+[the commands](/docs/api/commands#seriestoggle).

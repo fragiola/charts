@@ -1,0 +1,372 @@
+---
+title: Chart.Root
+description: The chart's root creates the model and the engine, gives them to every part, and is the box the plot and the tooltip are positioned in.
+---
+
+`Chart.Root` is one chart. It is a `div` that creates the model and the engine for the chart you
+give it, hands them to every part inside it, and is the positioning context of the plot, the
+canvases and the tooltip. It draws nothing itself and has no text: the parts you compose inside it
+are the chart, and its size, colours and words are yours.
+
+This page also documents the [props every part takes](#common-props): `render`, `className`,
+`style` and `ref`.
+
+## Chart.Root
+
+A chart is given to the root in one of two ways. Both end in the same kind of document and the
+same parts.
+
+With a **document and a data store**, you write the axes and the series, and keep the values in a
+store of `createChartData`:
+
+```tsx title="output-chart.tsx"
+import {
+    Chart,
+    type ChartDocument,
+    createChartData,
+} from "@fragiola/charts-react";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear" },
+        { id: "output", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [{ id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" }],
+};
+
+const data = createChartData();
+data.set("solar", {
+    x: Float64Array.from({ length: 90 }, (_, day) => day),
+    y: Float64Array.from({ length: 90 }, (_, day) => 40 + 20 * Math.sin(day / 9)),
+});
+
+const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+const drawLine = () => <Chart.Line className="line" />;
+
+export function OutputChart() {
+    return (
+        <Chart.Root
+            document={document}
+            data={data}
+            insets={insets}
+            className="chart"
+        >
+            <Chart.Plot
+                aria-label="Daily output of the solar farm"
+                aria-roledescription="line chart"
+            >
+                <Chart.Series>{drawLine}</Chart.Series>
+                <Chart.Axis axisId="day" />
+                <Chart.Axis axisId="output" />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+With **rows**, the root writes the document for you: give it your records and one entry per
+series, and it infers the scales, the axes (`"x"` and `"y"`), the domains and the categories, and
+keeps the values in a store of its own.
+
+```tsx title="sales-chart.tsx"
+import { Chart, type ValidationIssue } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+interface Sale {
+    month: string;
+    revenue: number;
+}
+
+declare const sales: readonly Sale[];
+
+const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+const axes = { y: { tickCount: 4 } };
+const format = chartFormat({ locale: "en" });
+
+const report = (issues: readonly ValidationIssue[]) => {
+    for (const issue of issues) console.warn(issue.message);
+};
+
+export function SalesChart() {
+    return (
+        <Chart.Root
+            rows={sales}
+            series={series}
+            axes={axes}
+            format={format}
+            onIssues={report}
+            aspect={2}
+        >
+            <Chart.Plot
+                aria-label="Revenue per month"
+                aria-roledescription="line chart"
+            >
+                <Chart.Gridlines axisId="y" />
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+The root has **no height of its own**: give it one in CSS, or with `aspect` or `height`. See
+[Sizing the chart](/docs/getting-started/sizing).
+
+`Chart.Root` is generic over the chart's ids, as `ChartRootProps<T>`: with a typed document, the
+callbacks and the controlled values are typed by its series and axis ids. See
+[Typed ids](/docs/concepts/typed-ids).
+
+### Props
+
+`ChartRootProps<T>` extends the [common props](#common-props) and the attributes of a `div`
+(`aria-*`, `data-*`, `id`, event handlers), which are forwarded to the element.
+
+The chart, as a document:
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `document` | `ChartDocument<T>` | an empty chart | the chart's document (`version: 1`): its axes and series. Followed by content, see [How the root follows its props](#how-the-root-follows-its-props) |
+| `model` | `ChartModel<T>` | the root creates one | a model the app created with `createChartModel`, to share it, add middleware or keep it across remounts. It wins over `document` and over the rows. Another model is followed |
+| `data` | `ChartData<T>` | a store of the root's own | the series' values, keyed by series id, of a chart given as a `document` or a `model`. Another store is followed; `data.set` changes one in place. Not used with `rows`, `columns` or `table`: the root then keeps the store itself, and `useChart().data` gives it |
+
+The chart, from rows:
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `rows` | `readonly object[]` | none | the app's records, one object per row, drawn by `series`. Each property is a field, typed by its first value: a `Date` is a time, a string a category, a number a number. A `document` or a `model` wins over it |
+| `columns` | `{ [field: string]: ArrayLike<Cell> }` | none | as `rows`, by field: one array per field. A `Float64Array` is kept without a copy |
+| `table` | `DataTable` | none | as `rows`, typed by the app: a table of `createDataTable`, whose `types` read ISO dates as times and whose `fields` compute a column. It wins over `rows` and `columns` |
+| `series` | `readonly SeriesSpec[]` | none | the series of the rows: a kind and the two fields each reads (`{ kind: "line", x: "month", y: "revenue" }`), with its `stack`, `curve`, `id` or `yAxisId` (a second value axis) when it has one. Compared by content: an inline array is fine |
+| `axes` | `{ [axisId: string]: AxisSpec }` | none | set over what is inferred for an axis, by its id (`{ y: { tickCount: 4 } }`). The inferred ids are `"x"` and `"y"` |
+| `timeZone` | `string` | the host's | the time zone of a chart inferred from rows: an IANA name or `"UTC"`. A chart rendered on a server gives one, and its `format` a `locale`, so that the ticks and the written values are the same when the page hydrates |
+| `extents` | `"fixed" \| "data"` | `"fixed"` | `"fixed"` writes each value axis' extent from the rows; `"data"` leaves it to the data store, for rows that grow |
+| `onIssues` | `(issues: readonly ValidationIssue[]) => void` | none | why the rows cannot draw the series (a field no row has, an x that is not sorted). The chart is then empty and carries `data-invalid`; nothing is thrown. Called when the issues change, with an empty list when they are gone |
+| `format` | `ChartFormat<T>` | none | what the default parts write values with: a `Chart.Axis` and a `Chart.Tooltip` with no children. It is `chartFormat()` of `@fragiola/charts-react/format`. Without it they render structure and no value |
+
+Size and direction:
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `aspect` | `number` | none | the chart's width over its height (`16 / 9`): the root takes its container's width and this share of it as its height. Without it, and without `height`, the height is your CSS |
+| `width` | `number \| string` | its container's | the root's width: pixels, or any CSS length |
+| `height` | `number \| string` | none | the root's height: pixels, or any CSS length |
+| `initialSize` | `Size`: `{ width: number; height: number }` | none | the size the chart is computed for before its element is measured: what a server render, and the first client render that must match it, draw with. The measured size replaces it. Without it nothing is drawn until the element is measured; a `width` and a `height` in pixels, or a `width` in pixels and an `aspect`, are that size when it is not given |
+| `insets` | `Partial<Insets>`: `{ top, bottom, start, end }` | none for a `document` or a `model`; `{ top: 8, end: 16, bottom: 28, start: 48 }` for rows | the room kept around the plot area for the axes, in pixels, by logical side. The default of the rows path leaves room for one line of tick labels under the plot and for a value axis' labels at its start |
+| `dir` | `"ltr" \| "rtl"` | `"ltr"` | the reading direction. It mirrors the x axes and the logical sides, and is written on the element. See [Right to left](/docs/guides/rtl) |
+
+Gestures:
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `zoomAxisId` | `T["axisId"]` | the first x axis that is not a band axis, else the first x axis | the axis the wheel, the drag and the brush act on. A y axis follows the pointer's y |
+| `brushAxisIds` | `readonly T["axisId"][]` | the zoom axis | the axes a brush drag ranges over: one, or an x and a y axis for a rectangle. Compared by value. What the brush means is the app's choice: zoom to it with `viewport.fit`, or select what it holds with `pointsInBrush` |
+| `dragAction` | `"pan" \| "brush"` | `"pan"` | what a plain drag does. Shift with a drag does the other |
+| `touchAction` | `"none" \| "pan-x" \| "pan-y"` | `"none"` | the plot's `touch-action`: `"none"` keeps every touch for the chart, `"pan-y"` or `"pan-x"` leaves the page's scroll in that direction to the browser |
+
+Keyboard and announcements:
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `navigation` | `NavigationOptions`: `{ wrap?: boolean; remember?: boolean }` | both `false` | how the keyboard's focus moves in a model the root creates. `wrap`: a move past an end goes around instead of stopping. `remember`: drilling in goes back to the series and the point that were left, instead of the first ones. Compared by value. A `model` of the app's has its own (`createChartModel` takes `navigation`) |
+| `keymap` | `(defaults: readonly KeymapEntry<T>[], direction: Direction) => readonly KeymapEntry<T>[]` | the default keymap | the plot's keys, remapped: called with the default keymap of the reading direction, it returns the keymap the plot follows, which `engine.get("keymap")` gives. Drop, replace or add entries; an entry for Tab is never followed. Pass a stable function: a new one makes a new engine. See [Keyboard](/docs/guides/keyboard) |
+| `announce` | `AnnounceFormatter<T>` | none | your sentence for each announcement record. With it the root renders a `Chart.LiveRegion` of its own, visually hidden, after its children. Leave it out when the chart has its own `Chart.LiveRegion` |
+| `announceData` | `number \| false` | `5000` | a stream's data announcement: at most one per this many milliseconds, or `false` for none. Read when the engine is created |
+
+Controlled and uncontrolled state. Each controlled value is applied through commands when it
+differs from the model's, and each callback is called on every commit that changes its value, with
+the `CommandEvent` that did it:
+
+| prop | type | description |
+| --- | --- | --- |
+| `viewport` / `defaultViewport` / `onViewportChange` | `Viewport`, `Viewport`, `(viewport: Viewport, event: CommandEvent<T>) => void` | the zoom: a domain per zoomed axis id (`{}` is the whole range). Controlled, it runs `viewport.zoom` for each axis that differs and `viewport.reset` for each it leaves out. The callback is also called on a gesture's steps (`event.transient`) |
+| `hiddenSeries` / `defaultHiddenSeries` / `onHiddenSeriesChange` | `readonly T["seriesId"][]`, the same, `(hiddenSeries: readonly T["seriesId"][], event: CommandEvent<T>) => void` | the ids of the hidden series. Controlled, it runs `series.hide` and `series.show` |
+| `selection` / `defaultSelection` / `onSelectionChange` | `readonly PointRef<T>[]`, the same, `(selection: readonly PointRef<T>[], event: CommandEvent<T>) => void` | the selected points (`{ seriesId, index }`). Controlled, it runs `selection.set` |
+| `brush` / `defaultBrush` / `onBrushChange` | `Brush<T> \| null`, `Brush<T>`, `(brush: Brush<T> \| null, event: CommandEvent<T>) => void` | the brush: a range per brushed axis, or `null` for none. Controlled, it runs `brush.set`, or `brush.clear` for `null`. The callback is also called on a brush drag's steps |
+| `focusedPoint` / `onFocusedPointChange` | `PointRef<T> \| null`, `(point: PointRef<T> \| null, event: CommandEvent<T>) => void` | the keyboard's focused point. Controlled, it runs `point.focus`, or `point.blur` for `null` |
+| `onFocusChange` | `(focus: ChartFocus<T>, event: CommandEvent<T>) => void` | every commit that moves the keyboard's focus, at any level: the chart, a series, a point |
+| `onCommit` | `(event: CommandEvent<T>) => void` | every commit of the model |
+
+The rest:
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `chartRef` | `ChartRef<T> \| Ref<ChartContextValue<T>>` | none | the chart, for the components outside this root: the handle of [`useChartRef`](/docs/api/hooks#usechartref), or a React ref. It holds the model, the engine and the data while the root is mounted |
+| `host` | `ChartHost` | the element's window | frames, timers and size. Read when the engine is created. A test gives a fake one |
+| `layout` | `ChartLayout` | none: the cartesian chart | a layout that places the chart's marks, drawn by [`Chart.Marks`](/docs/api/marks#chartmarks). One layout per chart: a layout keeps its chart's keyboard and hit state, so two roots never share one. Another layout is followed. See [Layouts and marks](/docs/api/layouts-and-marks) |
+| `children` | `ReactNode` | none | the chart's parts: a `Chart.Plot`, canvases and layers under it, a `Chart.Tooltip`, a `Chart.Legend`, and anything else |
+
+### How the root follows its props
+
+The root keeps one model and one engine across renders, and makes them again only when what they
+are made from changes.
+
+- **`document`** is compared by content, once per object. The same object changes nothing. Another
+  object with the same content (an inline literal on a re-render) changes nothing either, and is
+  remembered so it is not compared again. Another object with other content is a **new chart**: a
+  new model and a new engine, so the zoom, the selection, the hidden series and the hover are the
+  new document's. To change one thing of a chart, run a command (`series.set`, `axis.set`)
+  instead of passing another document.
+- **`model`**, **`data`** and **`layout`** are followed by identity: another object is a new
+  chart. Keep them in state or at module level, never in the body of a component.
+- **`rows`**, `columns` and `table` are followed by content. Other values of the same series
+  update the chart in place: the zoom, the hidden series and the selection stay. Other series are a
+  new chart. An array with the same content as the last one changes nothing, but it is read to
+  know: keep large data in state or at module level.
+- **`zoomAxisId`**, **`brushAxisIds`**, **`dragAction`**, **`touchAction`** and **`keymap`** make a
+  new engine over the same model. The state, the measured size and the hovered point are kept.
+- **`insets`** and **`dir`** are applied to the engine in place.
+- **`navigation`** is compared by value; a change makes a new model when the root created it.
+- **`host`** and **`announceData`** are read when an engine is created.
+- **`default*`** props seed only a model the root creates, once, before anything listens. A
+  `model` of the app's is left as it is.
+- The callbacks (`onCommit`, `onViewportChange`, …) may be new functions on every render: the
+  latest one is called.
+
+A controlled value is semi-controlled: a gesture commits to the model first and calls your
+callback, and the value you pass on the next render wins.
+
+```tsx title="controlled-chart.tsx"
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type Viewport,
+} from "@fragiola/charts-react";
+import { useState } from "react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const drawLine = () => <Chart.Line className="line" />;
+
+export function ControlledChart() {
+    const [viewport, setViewport] = useState<Viewport>({});
+    const [hidden, setHidden] = useState<readonly string[]>([]);
+    return (
+        <>
+            <button type="button" onClick={() => setViewport({})}>
+                Show the whole range
+            </button>
+            <Chart.Root
+                document={document}
+                data={data}
+                viewport={viewport}
+                onViewportChange={setViewport}
+                hiddenSeries={hidden}
+                onHiddenSeriesChange={setHidden}
+                className="chart"
+            >
+                <Chart.Plot aria-label="Daily output">
+                    <Chart.Series>{drawLine}</Chart.Series>
+                </Chart.Plot>
+            </Chart.Root>
+        </>
+    );
+}
+```
+
+### State
+
+`ChartRootState`, passed to the root's `render`, `className` and `style` functions.
+
+| field | type | description |
+| --- | --- | --- |
+| `zoomed` | `boolean` | an axis is zoomed or panned away from its full extent |
+| `panning` | `boolean` | a pan drag is under way |
+| `brushing` | `boolean` | a brush drag is under way |
+| `zooming` | `boolean` | a wheel or pinch zoom is under way |
+| `invalid` | `boolean` | the `rows`, `columns` or `table` cannot draw the `series` asked for; `onIssues` says why |
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"root"` |
+| `data-zoomed` | present while an axis is zoomed or panned away from its full extent |
+| `data-panning` | present during a pan drag |
+| `data-brushing` | present during a brush drag |
+| `data-zooming` | present during a wheel or pinch zoom |
+| `data-invalid` | present while the rows cannot draw the series |
+| `dir` | the `dir` prop, when given |
+
+The root has no role and no name: the chart's accessible name goes on
+[`Chart.Plot`](/docs/api/plot#chartplot). See
+[Accessible names](/docs/getting-started/accessible-names).
+
+### Structural style
+
+`position: relative`, so the plot, the canvases and the tooltip are positioned in it; and, only
+when you give them as props, `aspect-ratio` (`aspect`), `width` and `height`. These keys win over
+your `style`. Everything else, colours and spacing included, is yours.
+
+### Behaviour
+
+- Provides the context the parts and the hooks read: [`useChart`](/docs/api/hooks#usechart) gives
+  the model, the engine and the data store.
+- Subscribes to the model once, and calls your callbacks from its commits.
+- With `announce`, renders one visually hidden `Chart.LiveRegion` after its children.
+- With rows that cannot draw the series, renders an empty chart with `data-invalid`. With no rows
+  at all it is an empty chart with no issue: [`Chart.Empty`](/docs/api/empty) shows your message.
+
+## Common props
+
+Every part that renders an element takes these on top of its own props, as `PartProps<State, E>`,
+and forwards any other attribute of its element (`aria-*`, `data-*`, `id`, event handlers). The
+parts that render no element of their own (`Chart.Bars`, `Chart.Points`, `Chart.AxisTicks`) take
+only their own props.
+
+| prop | type | description |
+| --- | --- | --- |
+| `render` | `RenderProp<State, E>`: `ReactElement \| ((props: RenderedProps<E>, state: State) => ReactElement)` | replaces the element the part renders: an element whose props are merged with the part's, or a function of the props and the part's state. There is no `asChild` |
+| `className` | `string \| ((state: State) => string \| undefined)` | a class name, or a function of the part's state returning one |
+| `style` | `CSSProperties \| ((state: State) => CSSProperties \| undefined)` | a style, or a function of the part's state returning one. The structural keys the part sets (position, size, `pointer-events`) always win |
+| `ref` | `Ref<E>` | merged with the part's own ref |
+
+`State` is the part's state type (`ChartRootState`, `ChartPlotState`, …), documented in each
+part's section, and `E` is its element (`HTMLDivElement`, `SVGPathElement`, …).
+
+Your event handlers are composed with the part's: the part's own runs first, then yours. A plain
+attribute you pass wins over the part's default (`role`, `tabIndex`, `fill`), except the geometry a
+part owns (`d`, `x`, `cx`, `transform`), which its props type leaves out.
+
+`RenderProp<State, E>` is what `render` accepts. With an element, the part's props are merged into
+it: class names are joined, and the styles are merged with the part's winning.
+
+`RenderedProps<E>` is what a `render` function receives: the element's attributes, the part's
+`data-*` attributes, the resolved `className` and `style`, and a `ref`. Spread them onto the
+element you return. The `ref` is a callback ref, so it fits any element's `ref`.
+
+```tsx title="common-props.tsx"
+import { Chart, type ChartPlotState } from "@fragiola/charts-react";
+
+const plotClass = (state: ChartPlotState) =>
+    state.panning ? "plot plot-panning" : "plot";
+
+const drawLine = () => (
+    <Chart.Line
+        className="line"
+        render={(props, state) => (
+            <path {...props} strokeDasharray={state.selected ? undefined : "4 2"} />
+        )}
+    />
+);
+
+export function Parts() {
+    return (
+        <Chart.Root render={<section aria-label="Output" />} className="chart">
+            <Chart.Plot aria-label="Daily output" className={plotClass}>
+                <Chart.Series>{drawLine}</Chart.Series>
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+Styling from the state does not need a function: every part writes its state as `data-*`
+attributes, listed in its section, so a selector such as `[data-panning]` or a Tailwind variant
+reads it. See [State and part attributes](/docs/concepts/state-attributes) and
+[The primitive contract](/docs/concepts/primitive-contract).

@@ -1,0 +1,117 @@
+---
+title: Chart.Empty
+description: The part that shows your message over the plot area while the chart has no data, and renders nothing as soon as a series has a point.
+---
+
+A chart with no data is not an error: the axes have nothing to scale, the series draw nothing, and
+the plot is blank. `Chart.Empty` is where you say so. It renders your children in a `div` over the
+plot area while the chart has no data, and nothing at all while it has some. The message, its
+actions and its look are yours: the part has no text, no role and no name of its own.
+
+<Example id="empty-state" />
+
+## Chart.Empty
+
+Put it inside [`Chart.Root`](/docs/api/root#chartroot), as a sibling of `Chart.Plot`, after it so
+it is drawn over the plot.
+
+```tsx title="tickets-chart.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+interface Day {
+    day: string;
+    tickets: number;
+}
+
+const series = [{ kind: "bar", x: "day", y: "tickets" }] as const;
+const format = chartFormat({ locale: "en" });
+
+export function TicketsChart(props: { rows: readonly Day[]; onReload: () => void }) {
+    return (
+        <Chart.Root rows={props.rows} series={series} format={format} aspect={2}>
+            <Chart.Plot
+                aria-label="Support tickets opened per day this week"
+                aria-roledescription="bar chart"
+            >
+                <Chart.Gridlines axisId="y" />
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+            <Chart.Empty className="empty">
+                <p>No tickets to show yet</p>
+                <button type="button" onClick={props.onReload}>
+                    Load again
+                </button>
+            </Chart.Empty>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+```css title="tickets-chart.css"
+.empty {
+    display: grid;
+    place-content: center;
+    gap: 8px;
+    text-align: center;
+    color: GrayText;
+}
+```
+
+**What empty means.** The chart is empty when no series of its document has a point in the data
+store. A hidden series' points count: hiding every series is not an empty chart. A document with
+no series is empty, and so is a chart made from an empty `rows` array.
+
+**It follows the data.** When the first values arrive (`data.set`, `data.append`, or rows that
+come in), the part renders nothing and the same root draws them; when the last ones go, it is
+back. Nothing is remounted. It subscribes to the emptiness alone: appending to a chart that has
+data, or replacing its data, never renders it.
+
+**Empty is not invalid.** Rows that cannot draw the series asked for (a field no row has) also
+leave the chart with no data, so `Chart.Empty` shows; the root then carries `data-invalid` and
+calls `onIssues`, which is where you tell the two apart. See
+[`Chart.Root`](/docs/api/root#chartroot).
+
+**Accessibility.** The content is ordinary DOM: a screen reader reads it where it is in the
+document. To have it announced when it appears, give the element a `role="status"` yourself. A
+loading state is yours as well: render your own element in place of the message while a request
+is under way.
+
+For an empty state outside the plot area, or to switch something else on the same condition,
+[`useChartEmpty`](/docs/api/hooks#usechartempty) gives the boolean this part reads.
+
+### Props
+
+`ChartEmptyProps` extends the [common props](/docs/api/root#common-props) and the attributes of a
+`div`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` | none | what the chart shows while it has no data: your message and actions |
+
+### State
+
+`ChartEmptyState`, passed to the part's `render`, `className` and `style` functions.
+
+| field | type | description |
+| --- | --- | --- |
+| `plot` | `PlotRect`: `{ x, y, width, height }` | the plot area it covers, in the root's pixels |
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"empty"` |
+
+The element exists only while the chart is empty, so there is no state attribute to select on:
+style the element itself.
+
+### Structural style
+
+`position: absolute`, with `left`, `top`, `width` and `height` set to the plot area: the part
+covers the plot and leaves the axes' room around it free. These keys win over your `style`;
+everything inside the box (alignment, spacing, colours) is yours. Unlike a canvas or a layer it
+takes pointer input, so a button in it works.
