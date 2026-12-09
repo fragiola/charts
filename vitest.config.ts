@@ -1,4 +1,6 @@
+import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vitest/config";
+import { withSourceCondition } from "./scripts/source-condition.ts";
 
 // The repository's own tests (scripts, CI guards, the playground manifest) run as the "repo"
 // project; every workspace that has tests brings its own vitest config, picked up by the globs
@@ -7,6 +9,18 @@ export default defineConfig({
     test: {
         projects: [
             {
+                // the packages from their sources, for the tests that load the playground's
+                // scenarios (tests/playground-documents.test.ts): nothing is built first
+                resolve: {
+                    conditions: withSourceCondition(defaultClientConditions),
+                },
+                ssr: {
+                    resolve: {
+                        conditions: withSourceCondition(
+                            defaultServerConditions,
+                        ),
+                    },
+                },
                 test: {
                     name: "repo",
                     include: ["tests/**/*.test.ts"],

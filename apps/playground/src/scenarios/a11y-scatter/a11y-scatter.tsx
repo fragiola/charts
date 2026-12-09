@@ -91,6 +91,9 @@ const selectedPoint = (point: ChartPointDatum) => (
     />
 );
 
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT];
+
 export default function A11yScatter() {
     const data = dataset.scatter();
     const summaryId = useId();

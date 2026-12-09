@@ -215,6 +215,9 @@ function DirectCanvas() {
     );
 }
 
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT];
+
 export default function PipelineShapes() {
     const painter = useRef<{
         stats(): { paints: number; paintMs: number; pending?: boolean };

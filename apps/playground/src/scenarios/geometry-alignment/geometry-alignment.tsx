@@ -244,6 +244,11 @@ const drawSeries = (series: SeriesView) =>
         </>
     );
 
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = Object.values(CASES).map(
+    (build) => build(null).document,
+);
+
 export default function GeometryAlignment() {
     const [shown, setShown] = useState<Shown>("both");
     const [{ id, shape }] = useState(() => {

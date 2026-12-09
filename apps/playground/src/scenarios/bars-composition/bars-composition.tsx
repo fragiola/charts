@@ -149,6 +149,11 @@ function BarChart(props: { mode: "grouped" | "stacked" }) {
     );
 }
 
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = (
+    ["grouped", "stacked"] as const
+).map((mode) => barsDocument(dataset.months().categories, mode));
+
 export default function BarsComposition() {
     return (
         <div className="grid gap-6 xl:grid-cols-2">

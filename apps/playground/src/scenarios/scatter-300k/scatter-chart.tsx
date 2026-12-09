@@ -46,7 +46,8 @@ const formatAnnouncement = announce.formatter({
 
 const INSETS = { top: 40, bottom: 28, start: 48, end: 16 };
 
-const DOCUMENT: ChartDocument = {
+/** The document of the clusters, whatever their number of points. */
+export const DOCUMENT: ChartDocument = {
     version: 1,
     axes: [
         { id: "x", dimension: "x", scale: "linear", nice: true },

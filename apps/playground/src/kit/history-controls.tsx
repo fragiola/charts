@@ -1,9 +1,12 @@
 // Undo, redo and (optionally) the URL for the chart around it, from the app kit (kit/undo,
 // kit/url-state): the viewport, the brush and the selection are model state, so the kit rewinds
 // and shares them. Ctrl+Z and Ctrl+Shift+Z while the chart has the focus.
-import { type CommandError, useChart } from "@fragiola/charts-react";
+import {
+    type CommandError,
+    restoreCommands,
+    useChart,
+} from "@fragiola/charts-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { interaction } from "./interaction/interaction.ts";
 import { createUndo } from "./undo/undo.ts";
 import { urlState } from "./url-state/url-state.ts";
 
@@ -19,12 +22,16 @@ export function HistoryControls(props: { url?: boolean }) {
     useEffect(() => {
         if (!url) return;
         const restore = () => {
-            const envelope = interaction.batchTo(
+            const commands = restoreCommands(
                 model.get("chart-state"),
                 urlState.decode(window.location.search),
             );
-            if (!envelope) return setRefusal(null);
-            const result = model.dispatch(envelope, { meta: URL_META });
+            if (commands.length === 0) return setRefusal(null);
+            // the URL is untrusted: `dispatch` validates what it asks for
+            const result = model.dispatch(
+                { command: "batch", payload: { commands } },
+                { meta: URL_META },
+            );
             setRefusal(result.ok ? null : result.error);
         };
         restore();

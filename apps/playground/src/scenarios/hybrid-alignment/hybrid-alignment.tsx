@@ -47,6 +47,9 @@ const drawLine = () => (
     <Chart.Line className="fill-none stroke-[#0000ff] stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" />
 );
 
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT];
+
 export default function HybridAlignment() {
     const [shown, setShown] = useState<Shown>("both");
     const painter = useRef<ProbedPainter | null>(null);

@@ -2,9 +2,12 @@
 // &select=<series>.<index>,...`. Written on each finished commit, read back on load and on
 // back/forward. The URL is untrusted input: it is parsed loosely, and the model's `dispatch`
 // validates what reaches it.
-import type { ChartState, PointRef, Viewport } from "@fragiola/charts-react";
-import type { Interaction } from "../interaction/interaction.ts";
-import { interaction } from "../interaction/interaction.ts";
+import type {
+    ChartInteraction,
+    ChartState,
+    PointRef,
+    Viewport,
+} from "@fragiola/charts-react";
 
 function encode(state: ChartState): string {
     const params = new URLSearchParams();
@@ -12,7 +15,9 @@ function encode(state: ChartState): string {
         .map(([axisId, [start, end]]) => `${axisId}:${start}~${end}`)
         .join(",");
     if (view) params.set("view", view);
-    const hidden = interaction.hiddenOf(state);
+    const hidden = state.series
+        .filter((series) => series.hidden)
+        .map((series) => series.id);
     if (hidden.length > 0) params.set("hidden", hidden.join(","));
     if (state.selection.length > 0) {
         params.set(
@@ -26,7 +31,7 @@ function encode(state: ChartState): string {
     return search ? `?${search}` : "";
 }
 
-function decode(search: string): Interaction {
+function decode(search: string): ChartInteraction {
     const params = new URLSearchParams(search);
     const viewport: Record<string, [number, number]> = {};
     for (const entry of (params.get("view") ?? "").split(",")) {

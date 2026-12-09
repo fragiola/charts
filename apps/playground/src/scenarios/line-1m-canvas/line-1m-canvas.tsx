@@ -129,6 +129,9 @@ const legendItem = (series: SeriesDescriptor) => (
     </Chart.LegendItem>
 );
 
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT];
+
 export default function Line1mCanvas() {
     const data = dataset.walks();
     const painter = useRef<CanvasPainter | null>(null);

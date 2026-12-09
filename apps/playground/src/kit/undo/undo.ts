@@ -3,10 +3,21 @@
 //
 // It listens to the model's commits: a whole gesture (its transient steps, then its last commit)
 // is one step, and a commit that moves none of the three (a hover, a focus, a hidden series) is
-// none. Each step keeps the state it goes back to; undo and redo restore it with one `batch`
-// through `dispatch`, tagged so it is not recorded again.
-import type { ChartModel, ChartState } from "@fragiola/charts-react";
-import { type Interaction, interaction } from "../interaction/interaction.ts";
+// none. Each step keeps the state it goes back to; undo and redo restore it with one `batch` of
+// the library's `restoreCommands`, tagged so it is not recorded again.
+import {
+    type ChartInteraction,
+    type ChartModel,
+    type ChartState,
+    restoreCommands,
+} from "@fragiola/charts-react";
+
+/** What a step rewinds: the viewport, the brush and the selection. */
+const stepOf = (state: ChartState): ChartInteraction => ({
+    viewport: state.viewport,
+    brush: state.brush,
+    selection: state.selection,
+});
 
 /** The meta of the commands undo and redo run. */
 const UNDO_META = { source: "undo" } as const;
@@ -32,8 +43,8 @@ const moved = (a: ChartState, b: ChartState) =>
     a.selection !== b.selection;
 
 export function createUndo(model: ChartModel, limit = 100): Undo {
-    const past: Interaction[] = [];
-    const future: Interaction[] = [];
+    const past: ChartInteraction[] = [];
+    const future: ChartInteraction[] = [];
     const listeners = new Set<() => void>();
     /** the state before the gesture under way */
     let gestureStart: ChartState | null = null;
@@ -57,20 +68,22 @@ export function createUndo(model: ChartModel, limit = 100): Undo {
         const before = gestureStart ?? event.before;
         gestureStart = null;
         if (!moved(before, event.after)) return;
-        past.push(interaction.of(before));
+        past.push(stepOf(before));
         if (past.length > limit) past.shift();
         future.length = 0;
         changed();
     });
 
     /** Moves the model to `target`, keeping where it was on `other`. */
-    const travel = (from: Interaction[], to: Interaction[]) => {
+    const travel = (from: ChartInteraction[], to: ChartInteraction[]) => {
         const target = from.pop();
         if (!target) return false;
         const state = model.get("chart-state");
-        to.push(interaction.of(state));
-        const envelope = interaction.batchTo(state, target);
-        if (envelope) model.dispatch(envelope, { meta: UNDO_META });
+        to.push(stepOf(state));
+        const commands = restoreCommands(state, target);
+        if (commands.length > 0) {
+            model.run("batch", { commands }, { meta: UNDO_META });
+        }
         changed();
         return true;
     };

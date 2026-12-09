@@ -157,6 +157,9 @@ function Wiring(props: {
     );
 }
 
+/** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
+export const DOCUMENTS: readonly ChartDocument[] = IDS.map(documentOf);
+
 export default function SyncedCharts() {
     const data = dataset.walks();
     const [models] = useState(() =>
