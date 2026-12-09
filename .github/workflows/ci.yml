@@ -1,0 +1,232 @@
+# CI: the Fragiola project jobs. From Pivot Table (fragiola/pivot-table,
+# .github/workflows/ci.yml), same author and licence (itself from Query Builder's, Calendar's,
+# Tree's and Dockable's), reduced to what this repository has; the rules of the guidelines
+# (repository.md#ci). It runs on every pull request and on a manual run; a push to main runs
+# nothing (main is what its pull request tested). There is no release workflow and no www trigger
+# yet: the packages are not published and fragiola.com does not list Charts (the launch Epic).
+#
+#   Checks            Biome and the source layout (`pnpm check`), TypeScript, the unit tests, the
+#                     build (with the .d.ts check). The size report (`pnpm size`) and the benches
+#                     (`pnpm bench`) stay local: they rewrite the reports under docs/reports/data
+#                     and bundle the comparison libraries, which is not a cheap CI step. No size
+#                     or time gates anything, here or anywhere.
+#   Package           `pnpm check:package`: builds and packs every package with pnpm, and lints
+#                     the tarballs (dist-only exports, publint, attw).
+#   Changesets        on a pull request, `pnpm changeset status` fails when the PR changes what a
+#                     package ships (`changedFilePatterns` in .changeset/config.json) without
+#                     adding a changeset. Skipped for the Version Packages PR (changeset-release/*),
+#                     which consumes them.
+#   Changes           the E2E suites the pull request can affect (scripts/e2e-suites.ts, a `git
+#                     diff --no-renames` against the base): none for docs only (site/docs, *.md,
+#                     AGENTS.md); packages/react or examples/react: the playground and examples
+#                     react; anything else (the core, the datasets, examples/shared, the
+#                     playground, the perf harness, the lockfile, root configs, .github, scripts,
+#                     site) and a manual run: every suite. A renamed file counts under both its
+#                     paths.
+#   E2E               the playground's suite and each examples app's (a matrix over every
+#                     examples/<framework> with a playwright.config.ts: examples/react), in
+#                     Playwright's image (no browser install), when Changes selects them. The
+#                     performance harness (apps/perf) is not a suite: CI never runs it.
+#   Site export       fragiola.com will build /charts from `pnpm site:export` (contract v1.10,
+#                     fragiola/www CONTRACT.md): the job writes the export and validates it the
+#                     way www's deploy runs it.
+
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Reads the pnpm version from `packageManager` in package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm check
+
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
+      - run: pnpm build
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # builds the packages first, then packs and lints the tarballs
+      - run: pnpm check:package
+
+  changesets:
+    name: Changesets
+    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'changeset-release/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # `--since` diffs from the merge base with the base branch: the full history is needed
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # the root's tools only (@changesets/cli): the check reads the packages' manifests and git
+      - run: pnpm install --frozen-lockfile --filter "{.}"
+
+      - name: A changeset for every package change
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: pnpm changeset status --since="origin/$BASE_REF"
+
+  # The E2E suites the pull request can affect (scripts/e2e-suites.ts): the E2E jobs run only what
+  # it selects. It also lists the frameworks with an examples app (every examples/<framework> with
+  # a playwright.config.ts).
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      playground: ${{ steps.suites.outputs.playground }}
+      examples: ${{ steps.suites.outputs.examples }}
+    steps:
+      # a pull request checks out its merge commit: its first parent is the base it merges into
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - id: suites
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            node scripts/e2e-suites.ts --diff HEAD^1
+          else
+            node scripts/e2e-suites.ts --all
+          fi
+
+  # The E2E jobs run in Playwright's image, whose browsers and system libraries match
+  # @playwright/test's version (site/tests/ci-workflow.test.ts ties the tag to it): the
+  # browsers are never installed. The user 1001 is the image's, so the checkout and pnpm's store are
+  # writable.
+  e2e-playground:
+    name: E2E (playground)
+    needs: changes
+    if: needs.changes.outputs.playground == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run Playwright
+        run: pnpm --filter playground run e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-playground
+          path: apps/playground/playwright-report/
+          retention-days: 14
+
+  e2e-examples:
+    name: E2E (examples ${{ matrix.framework }})
+    needs: changes
+    if: needs.changes.outputs.examples != '[]' && needs.changes.outputs.examples != ''
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1001
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: ${{ fromJson(needs.changes.outputs.examples) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The examples suite builds the embed against the packages' dist.
+      - name: Build the packages
+        run: pnpm --filter "./packages/*" build
+
+      - name: Run Playwright
+        run: pnpm --filter examples-${{ matrix.framework }} run e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-examples-${{ matrix.framework }}
+          path: examples/${{ matrix.framework }}/playwright-report/
+          retention-days: 14
+
+  site-export:
+    name: Site export
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # builds the packages and the embed, writes the export, validates it against the contract
+      - run: pnpm site:export --base /charts --out "$RUNNER_TEMP/site-export"
