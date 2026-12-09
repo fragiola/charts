@@ -245,6 +245,44 @@ describe("an append during a gesture", () => {
         expect(nextStart).toBeGreaterThan(start);
         expect(nextEnd).toBeLessThan(end);
     });
+
+    it("keeps following through a wheel zoom the data grows under", () => {
+        // found in review: a wheel step after an append zoomed around the end the domain had,
+        // now short of the data's, and the axis stopped following for good
+        const { model, fake, element, append } = setup();
+        model.run("viewport.zoom", { axisId: "x", domain: [799_000, 999_000] });
+        const wheel = () => {
+            element.dispatchEvent(
+                input("wheel", { clientX: 400, clientY: 200, deltaY: -100 }),
+            );
+            fake.frame();
+        };
+        wheel();
+        append(10);
+        wheel();
+        append(10);
+        wheel();
+        // still around its end, and still not moved under the gesture
+        const during = model.get("viewport").x;
+        expect(during?.[1]).toBe(999_000);
+        fake.advance(200);
+        const ended = model.get("viewport").x;
+        expect(ended?.[1]).toBe(1_019_000);
+        expect((ended?.[1] ?? 0) - (ended?.[0] ?? 0)).toBeCloseTo(
+            (during?.[1] ?? 0) - (during?.[0] ?? 0),
+        );
+        expect(model.get("follow")).toEqual(["x"]);
+        append(10);
+        expect(model.get("viewport").x?.[1]).toBe(1_029_000);
+        // scrolled back, a wheel zoom the data grows under stays scrolled back
+        model.run("viewport.pan", { axisId: "x", by: -100_000 });
+        wheel();
+        append(10);
+        wheel();
+        fake.advance(200);
+        expect(model.get("follow")).toEqual([]);
+        expect(model.get("viewport").x?.[1]).toBeLessThan(1_000_000);
+    });
 });
 
 describe("an append older than the last point", () => {

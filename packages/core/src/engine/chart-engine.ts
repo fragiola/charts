@@ -226,6 +226,8 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
     let wheelX = 0;
     let wheelY = 0;
     let zooming = false;
+    /** the axis a wheel or pinch zoom found following its data's end, until the gesture ends */
+    let wheelFollows: string | undefined;
     let wheelTimer: number | undefined;
     /** the layout took this wheel gesture: its `wheelEnd` commits it, not the cartesian zoom */
     let layoutWheeled = false;
@@ -379,9 +381,14 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         if (axis && wheelDelta !== 0) {
             // an axis that follows its data's end zooms around that end, so a zoom keeps a live
             // chart live (a pan takes it away); else around the value under the pointer
-            const end = model.get("follow").includes(axis.axisId)
-                ? model.get("viewport")[axis.axisId]?.[1]
-                : undefined;
+            // (to the gesture's end: data appended under it leaves the domain short of the new
+            // end, which the gesture's end moves it to, `endWheel`)
+            const shown = model.get("viewport")[axis.axisId];
+            if (!shown) wheelFollows = undefined;
+            else if (model.get("follow").includes(axis.axisId)) {
+                wheelFollows = axis.axisId;
+            }
+            const end = wheelFollows === axis.axisId ? shown?.[1] : undefined;
             model.run(
                 "viewport.zoom",
                 {
@@ -471,6 +478,20 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         setGesture(() => {
             zooming = false;
         });
+        const followed = wheelFollows;
+        wheelFollows = undefined;
+        if (
+            followed !== undefined &&
+            model.get("viewport")[followed] &&
+            !model.get("follow").includes(followed)
+        ) {
+            // the data grew under a zoom around its end: the axis follows it again
+            model.run(
+                "viewport.follow",
+                { axisId: followed },
+                { meta: DATA_META },
+            );
+        }
         settleViewport();
         if (pointer) schedule();
     };
@@ -903,7 +924,10 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             wheelY = at.y;
             wheelDelta +=
                 event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-            if (!zooming) setHover(null);
+            if (!zooming) {
+                setHover(null);
+                wheelFollows = undefined;
+            }
             setGesture(() => {
                 zooming = true;
             });
@@ -924,6 +948,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     drag = null;
                     // no hit test while the zoom runs (decision 58), as for the wheel
                     setHover(null);
+                    if (!zooming) wheelFollows = undefined;
                     setGesture(() => {
                         zooming = true;
                     });
