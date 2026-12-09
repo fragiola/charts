@@ -520,6 +520,10 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         if (
             !stored ||
             known.lineage !== stored.lineage ||
+            // the slots it has are the store's own too, of the same kind (a series that was
+            // drawn through `connectGaps`, or as points, has other slots and no path index)
+            !known.geometry.direct ||
+            known.geometry.kind !== geometry.kind ||
             !geometry.direct ||
             geometry.base ||
             geometry.x !== stored.x ||

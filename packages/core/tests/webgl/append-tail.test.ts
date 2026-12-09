@@ -61,7 +61,7 @@ function setup(
         data.append("s", { x, y: x.map((value) => value % 5) });
         fake.frame();
     };
-    return { data, gl, painter, append, fake };
+    return { data, model, gl, painter, append, fake };
 }
 
 /** `[first slot, slots]` of each `bufferSubData`. */
@@ -162,5 +162,43 @@ describe("the WebGL painter and appended data", () => {
         fake.frame();
         expect(gl.named("bufferData")).toHaveLength(1);
         expect(gl.named("bufferData")[0]?.args[1]).toBe(3 * 16);
+    });
+
+    it("uploads again when the slots stop being the store's own: a series that grew, then changes how it is drawn", () => {
+        // `connectGaps` drops the missing vertices: its slots are not the store's. Turned off,
+        // the store's columns are the slots again, but the buffer still holds the others
+        const gaps = setup({ connectGaps: true });
+        gaps.data.set("s", {
+            x: Float64Array.from({ length: 100 }, (_, i) => i),
+            y: Float64Array.from({ length: 100 }, (_, i) =>
+                i % 10 === 5 ? Number.NaN : i % 7,
+            ),
+        });
+        gaps.fake.frame();
+        // (it grows: its buffer has room, which is what a tail needs)
+        gaps.append();
+        gaps.gl.clear();
+        expect(
+            gaps.model.run("series.set", { seriesId: "s", connectGaps: false }).ok,
+        ).toBe(true);
+        gaps.fake.frame();
+        expect(gaps.gl.named("bufferData").length).toBeGreaterThan(0);
+        expect(writes(gaps.gl)[0]).toEqual([0, 101]);
+        expect(gaps.painter.get("paint-stats").tailUploads).toBe(0);
+
+        // a scatter that becomes a line: the path's own index (its samples, its steps of x, its
+        // levels) is made at an upload, never by a tail
+        const kind = setup({ kind: "scatter" });
+        kind.append();
+        kind.append();
+        expect(kind.painter.get("paint-stats").tailUploads).toBe(1);
+        kind.gl.clear();
+        expect(kind.model.run("series.set", { seriesId: "s", kind: "line" }).ok).toBe(
+            true,
+        );
+        kind.fake.frame();
+        expect(kind.gl.named("bufferData").length).toBeGreaterThan(0);
+        expect(writes(kind.gl)[0]).toEqual([0, 102]);
+        expect(kind.painter.get("paint-stats").tailUploads).toBe(1);
     });
 });
