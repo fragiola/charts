@@ -330,6 +330,27 @@ describe("the bus", () => {
         });
     });
 
+    it("a middleware cannot answer for a command that failed, or that it never ran", () => {
+        const model = createChartModel(DOCUMENT);
+        const remove = model.use((_context, next) => {
+            next();
+            return { ok: true, value: null };
+        });
+        // the command's own refusal, not the middleware's answer
+        expect(model.run("series.hide", { seriesId: "zz" })).toMatchObject({
+            ok: false,
+            error: { code: "not_found", path: "/seriesId" },
+        });
+        remove();
+        model.use(() => ({ ok: true, value: null }));
+        const result = model.run("series.hide", { seriesId: "a" });
+        expect(!result.ok && result.error).toMatchObject({
+            code: "middleware_error",
+            message: 'A middleware answered "series.hide" without running it',
+        });
+        expect(model.is("series-hidden", { seriesId: "a" })).toBe(false);
+    });
+
     it("dry-runs `can` and `check` through the middleware, with no commit and no event", () => {
         const model = createChartModel(DOCUMENT);
         const events: CommandEvent[] = [];

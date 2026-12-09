@@ -345,7 +345,8 @@ remove();
 
 A middleware decides whether a command applies, never what it returns: the value of a successful
 run is always the command's own. One that returns `ok` without calling `next`, or that throws,
-makes the run fail with `middleware_error`.
+makes the run fail with `middleware_error`; one that returns `ok` after `next` failed changes
+nothing either: the answer is the command's own failure.
 
 ## Listening: `subscribe`
 

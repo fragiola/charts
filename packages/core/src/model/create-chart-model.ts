@@ -496,7 +496,11 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
         if (!result.ok) {
             return result;
         }
-        if (!outcome?.ok) {
+        if (outcome && !outcome.ok) {
+            // a middleware answered for a command that failed: the command's own answer
+            return outcome;
+        }
+        if (!outcome) {
             // a middleware answered without calling next
             return fail(
                 "middleware_error",
