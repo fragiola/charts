@@ -23,6 +23,7 @@ const TIME_FORMATS: Record<TimeInterval["unit"], Intl.DateTimeFormatOptions> = {
     minute: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
     hour: { month: "short", day: "numeric", hour: "2-digit", hourCycle: "h23" },
     day: { month: "short", day: "numeric" },
+    week: { month: "short", day: "numeric" },
     month: { year: "numeric", month: "short" },
     year: { year: "numeric" },
 };
