@@ -1523,11 +1523,20 @@ export function createCanvasPainter(
         return true;
     };
 
-    /** Whether a colour hides what is under it, per colour (a pixel read back at most once). */
-    const opaqueColors = new Map<string, boolean>();
-    const opaqueInk = (line: LineInk): boolean => {
+    /**
+     * Whether a colour hides what is under it, per colour of the last exact frame's ink (a pixel
+     * read back at most once a frame): a new frame starts over, so the colours a paint function
+     * or the themes went through are not kept.
+     */
+    let opaqueColors = new Map<string, boolean>();
+    let opaqueFrame: readonly LineInk[] | undefined;
+    const opaqueInk = (line: LineInk, frame: readonly LineInk[]): boolean => {
         const { color } = line;
         if (line.alpha < 1 || typeof color !== "string") return false;
+        if (opaqueFrame !== frame) {
+            opaqueFrame = frame;
+            opaqueColors = new Map();
+        }
         let opaque = opaqueColors.get(color);
         if (opaque === undefined) {
             const parsed = parseCanvasColor(color) ?? host.parseColor?.(color);
@@ -1569,7 +1578,7 @@ export function createCanvasPainter(
             for (const line of ink) {
                 context.fillStyle = line.color;
                 context.globalAlpha = line.alpha;
-                restampInk(context, line, transform, opaqueInk(line));
+                restampInk(context, line, transform, opaqueInk(line, ink));
             }
         } else {
             context.setTransform(

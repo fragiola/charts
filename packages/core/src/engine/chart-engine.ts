@@ -57,6 +57,7 @@ import type {
 import { hoverAt, pendingIndexes } from "./hover-at.ts";
 import { hoverPoints } from "./hover-points.ts";
 import { pointPixels } from "./point-pixels.ts";
+import { pointShiftsOf } from "./point-shifts.ts";
 import { runWhenIdle } from "./run-when-idle.ts";
 import {
     clearTouchAction,
@@ -77,14 +78,6 @@ const KEY_ZOOM = 0.8;
 const KEY_PAN = 0.1;
 /** At most one data announcement per this many milliseconds, unless the engine is told otherwise. */
 const ANNOUNCE_DATA_MS = 5000;
-/**
- * By model: how many points had left each series' head when its references were last moved
- * (`points.shift`). Several engines may show one model: the first to hear of a drop moves them.
- */
-const shifted = new WeakMap<
-    ChartModel,
-    Map<string, { readonly lineage: object; readonly first: number }>
->();
 /** Whether a pixel is inside the plot: never on a plot with no area (it shows nothing). */
 const inPlotRect = (plot: PlotRect, x: number, y: number) =>
     plot.width > 0 &&
@@ -931,11 +924,7 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
     const shiftPoints = (seriesId: string, dropped: number) => {
         const stored = data.get(seriesId);
         if (!stored) return;
-        let known = shifted.get(model);
-        if (!known) {
-            known = new Map();
-            shifted.set(model, known);
-        }
+        const known = pointShiftsOf(model);
         const last = known.get(seriesId);
         const sameSeries = last?.lineage === stored.lineage;
         if (sameSeries && last.first >= stored.first) return;
@@ -988,6 +977,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
     };
     const onDataChange = (seriesId: string, change: DataChange) => {
         if (change.dropped > 0) shiftPoints(seriesId, change.dropped);
+        // a deleted series keeps no record of its head (set again, it is a new one)
+        if (change.kind === "delete") pointShiftsOf(model).delete(seriesId);
         unsettled = true;
         settleViewport();
         if (

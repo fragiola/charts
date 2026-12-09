@@ -15,6 +15,7 @@ import {
     type ChartEngineOptions,
     createChartEngine,
 } from "../../src/engine/chart-engine.ts";
+import { pointShiftsOf } from "../../src/engine/point-shifts.ts";
 import { DATA_META } from "../../src/keyboard/announcement.ts";
 import type { ChartDocument } from "../../src/model/chart-types.ts";
 import {
@@ -351,6 +352,26 @@ describe("the points the app holds, when the head is dropped", () => {
             { seriesId: "a", index: 50 },
             { seriesId: "b", index: 600 },
         ]);
+    });
+
+    it("keeps no record of a deleted series' head", () => {
+        const { model, data } = setup(1000);
+        model.run("point.focus", { seriesId: "a", index: 500 });
+        data.append("a", { x: [1_000_000], y: [0] });
+        expect(pointShiftsOf(model).has("a")).toBe(true);
+        data.delete("a");
+        expect(pointShiftsOf(model).has("a")).toBe(false);
+        // set again and dropping its head, it is moved as a new series
+        data.set("a", {
+            x: new Float64Array(1000).map((_, i) => i),
+            y: new Float64Array(1000),
+        });
+        model.run("point.focus", { seriesId: "a", index: 500 });
+        data.append("a", { x: [2000, 2001], y: [0, 0] });
+        expect(model.get("focused-point")).toEqual({
+            seriesId: "a",
+            index: 498,
+        });
     });
 
     it("moves them once when two engines show one model", () => {
