@@ -202,7 +202,9 @@ export function refitAxis(
     const middle = (current[0] + current[1]) / 2;
     const requested: Range = following
         ? [extent[1] - span, extent[1]]
-        : [middle - span / 2, middle + span / 2];
+        : span > current[1] - current[0]
+          ? [middle - span / 2, middle + span / 2]
+          : current;
     const outcome = applyDomain(
         state,
         axisId,

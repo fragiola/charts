@@ -810,5 +810,10 @@ describe("axis.set holds the zoom to the axis' new rules at once", () => {
         const zoom = chart.get("viewport").x;
         chart.run("axis.set", { axisId: "x", nice: true, extent: [0, 120] });
         expect(chart.get("viewport").x).toBe(zoom);
+        // a domain whose middle floating point cannot hold stays as it is
+        chart.run("viewport.zoom", { axisId: "x", domain: [0.1, 0.3] });
+        const fraction = chart.get("viewport").x;
+        chart.run("axis.set", { axisId: "x", extent: [0, 110] });
+        expect(chart.get("viewport").x).toBe(fraction);
     });
 });
