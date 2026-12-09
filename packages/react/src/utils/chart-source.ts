@@ -92,10 +92,15 @@ export const chartSource = {
             return last;
         }
         // no rows yet is a chart with no data, not a mistake
-        const issues =
+        const found =
             input.table.length === 0
                 ? NO_ISSUES
                 : validateChartSpec(spec, input.table);
+        // the same issues as the last ones are the last ones: nothing to report again
+        const issues =
+            last && JSON.stringify(last.issues) === JSON.stringify(found)
+                ? last.issues
+                : found;
         const drawn = input.table.length > 0 && issues.length === 0;
         const document = drawn ? inferChart(spec, input.table) : EMPTY;
         const seriesJson = JSON.stringify(document.series);

@@ -380,6 +380,15 @@ describe("rows that draw nothing", () => {
         const [root] = part(container, "root");
         expect(root?.hasAttribute("data-invalid")).toBe(true);
         expect(part(container, "line")).toHaveLength(0);
+        // other rows with the same mistake: the issues did not change
+        rerender(
+            <Sales
+                series={[{ kind: "line", x: "month", y: "profit" }]}
+                rows={[...SALES, { month: "May", revenue: 90, cost: 70 }]}
+                onIssues={onIssues}
+            />,
+        );
+        expect(issues).toHaveLength(1);
         rerender(<Sales onIssues={onIssues} />);
         expect(issues[1]).toEqual([]);
         expect(root?.hasAttribute("data-invalid")).toBe(false);
