@@ -1038,10 +1038,13 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         if (!series || !stored) return;
         const domain = model.get("viewport")[series.xAxisId];
         if (!domain) return;
-        // a band axis counts in band places: the point's band's middle
+        // a band axis counts in band places: the point's band's middle (a bar's band is its
+        // index's, any other point's its category's)
         const x =
             model.get("axis-by", { id: series.xAxisId })?.scale === "band"
-                ? point.index + 0.5
+                ? (series.kind === "bar"
+                      ? point.index
+                      : (stored.x[point.index] as number)) + 0.5
                 : (stored.x[point.index] as number);
         const span = domain[1] - domain[0];
         const margin = span * KEY_PAN;

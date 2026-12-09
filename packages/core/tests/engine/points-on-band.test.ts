@@ -296,4 +296,20 @@ describe("a line, an area and a scatter on a band axis", () => {
         expect(to).toBeGreaterThan(3.5);
         expect(from).toBeGreaterThan(4 - to);
     });
+    it("the keyboard brings the focused point's category into view on a zoomed band axis", () => {
+        const { engine, model, data } = chart(["line"]);
+        // two points per category: a point's index is not its category's
+        data.set("s0", {
+            x: new Float64Array([0, 0, 1, 1, 2, 2, 3, 3]),
+            y: new Float64Array([1, 2, 3, 4, 5, 6, 7, 8]),
+        });
+        model.run("viewport.zoom", { axisId: "month", domain: [0, 1] });
+        model.run("point.focus", { seriesId: "s0", index: 3 });
+        engine.run("key", { key: "ArrowRight" });
+        expect(model.get("focused-point")).toMatchObject({ index: 4 });
+        // the fifth point is March's (band 2 to 3)
+        const [from, to] = model.get("viewport").month ?? [0, 0];
+        expect(from).toBeLessThanOrEqual(2.5);
+        expect(to).toBeGreaterThanOrEqual(2.5);
+    });
 });
