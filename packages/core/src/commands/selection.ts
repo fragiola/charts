@@ -94,7 +94,7 @@ export const selectionAdd = defineCommand({
 export const selectionRemove = defineCommand({
     name: "selection.remove",
     description:
-        "Remove points from the selection; a point that is not selected is left out. A series the chart does not have is refused.",
+        "Remove points from the selection; a point that is not selected is ignored, and a hidden series is accepted. A series the chart does not have is not_found.",
     payloadSchema,
     resultSchema,
     reduce: (state, payload) => {

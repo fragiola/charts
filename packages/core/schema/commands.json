@@ -56,7 +56,7 @@
                         "x",
                         "y"
                     ],
-                    "description": "x runs along the inline direction, y up"
+                    "description": "x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either"
                 },
                 "scale": {
                     "enum": [
@@ -175,7 +175,7 @@
                         "x",
                         "y"
                     ],
-                    "description": "x runs along the inline direction, y up"
+                    "description": "x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either"
                 },
                 "scale": {
                     "enum": [
@@ -522,7 +522,7 @@
                         "x",
                         "y"
                     ],
-                    "description": "x runs along the inline direction, y up"
+                    "description": "x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either"
                 },
                 "scale": {
                     "enum": [
@@ -1655,7 +1655,7 @@
     },
     {
         "name": "selection.remove",
-        "description": "Remove points from the selection; a point that is not selected is left out. A series the chart does not have is refused.",
+        "description": "Remove points from the selection; a point that is not selected is ignored, and a hidden series is accepted. A series the chart does not have is not_found.",
         "payloadSchema": {
             "type": "object",
             "properties": {
@@ -1826,7 +1826,7 @@
     },
     {
         "name": "series.focus",
-        "description": "Focus a series: the keyboard's focus goes to the series level, on that series (its summary is announced). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).",
+        "description": "Focus a series: the keyboard's focus goes to the series level, on that series (the engine emits a series announcement record). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).",
         "payloadSchema": {
             "type": "object",
             "properties": {

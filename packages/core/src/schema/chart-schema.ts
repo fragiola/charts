@@ -143,7 +143,7 @@ const axisIdSchema = { type: "string", minLength: 1 } as const;
 
 const axisDimensionSchema = {
     enum: ["x", "y"],
-    description: "x runs along the inline direction, y up",
+    description: "x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either",
 } as const;
 
 export const axisScaleSchema = {

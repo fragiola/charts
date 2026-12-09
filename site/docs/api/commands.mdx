@@ -67,7 +67,7 @@ Add an axis: its `dimension` ("x" or "y") and its `scale` ("linear", "time" for 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | no |  |
-| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction, y up |
+| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either |
 | `scale` | `"linear" \| "time" \| "band" \| "log"` | yes | how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm |
 | `extent` | `[number, number]` | no | the full domain [start, end]; absent: the extent of the data on this axis |
 | `minSpan` | `number` | no | the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band) |
@@ -89,7 +89,7 @@ Add an axis: its `dimension` ("x" or "y") and its `scale` ("linear", "time" for 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | yes |  |
-| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction, y up |
+| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either |
 | `scale` | `"linear" \| "time" \| "band" \| "log"` | yes | how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm |
 | `extent` | `[number, number]` | no | the full domain [start, end]; absent: the extent of the data on this axis |
 | `minSpan` | `number` | no | the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band) |
@@ -141,7 +141,7 @@ Change an axis: its scale or any of its options (extent, nice, reversed, tick co
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | yes |  |
-| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction, y up |
+| `dimension` | `"x" \| "y"` | yes | x runs along the inline direction (mirrored in right-to-left), y up for values and top-down for categories; `reversed` flips either |
 | `scale` | `"linear" \| "time" \| "band" \| "log"` | yes | how the axis maps its values: numbers, instants (epoch ms), categories or a logarithm |
 | `extent` | `[number, number]` | no | the full domain [start, end]; absent: the extent of the data on this axis |
 | `minSpan` | `number` | no | the smallest span a zoom may reach (default: a millionth of the extent; a band axis: one band) |
@@ -370,7 +370,7 @@ model.dispatch({"command":"series.toggle","payload":{"seriesId":"rain"}});
 
 ### `series.focus`
 
-Focus a series: the keyboard's focus goes to the series level, on that series (its summary is announced). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).
+Focus a series: the keyboard's focus goes to the series level, on that series (the engine emits a series announcement record). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).
 
 **Payload**
 
@@ -592,7 +592,7 @@ model.dispatch({"command":"selection.add","payload":{"points":[{"seriesId":"rain
 
 ### `selection.remove`
 
-Remove points from the selection; a point that is not selected is left out. A series the chart does not have is refused.
+Remove points from the selection; a point that is not selected is ignored, and a hidden series is accepted. A series the chart does not have is not_found.
 
 **Payload**
 
