@@ -26,7 +26,7 @@ export const styles = {
     focusIndicator:
         "fill-none stroke-palette-ring [stroke-width:var(--charts-focus-width)]",
     tooltip:
-        "palette-raised flex translate-x-3 -translate-y-full flex-col gap-0.5 whitespace-nowrap border border-palette-line bg-palette-base text-xs text-palette-contrast [border-radius:var(--charts-tooltip-radius)] [box-shadow:var(--charts-tooltip-shadow)] [padding:var(--charts-tooltip-py)_var(--charts-tooltip-px)]",
+        "palette-raised flex flex-col gap-0.5 whitespace-nowrap border border-palette-line bg-palette-base text-xs text-palette-contrast [border-radius:var(--charts-tooltip-radius)] [box-shadow:var(--charts-tooltip-shadow)] [padding:var(--charts-tooltip-py)_var(--charts-tooltip-px)]",
     tooltipSeries: (seriesId: string) => `font-medium ${colorOf(seriesId)}`,
     tooltipValue: "tabular-nums",
     legend: "absolute start-12 top-2 flex gap-1",

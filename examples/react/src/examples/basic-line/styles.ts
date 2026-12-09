@@ -4,7 +4,6 @@
 import type {
     ChartCrosshairState,
     ChartSeriesState,
-    ChartTooltipState,
 } from "@fragiola/charts-react";
 
 /** A series' colour, by its place in the document: the marks draw in `currentColor`. */
@@ -23,7 +22,7 @@ export const styles = {
     gridline:
         "[stroke-dasharray:var(--charts-grid-dash)] [stroke-width:var(--charts-grid-width)] [stroke:var(--charts-grid)]",
     series: (state: ChartSeriesState) => colorOf(state.seriesId),
-    line: "fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:var(--charts-line-width)]",
+    line: "stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:var(--charts-line-width)]",
     axisLine:
         "[stroke-width:var(--charts-axis-width)] [stroke:var(--charts-axis)]",
     tickMark:
@@ -35,12 +34,8 @@ export const styles = {
         `fill-palette-base stroke-current [r:var(--charts-point-radius)] [stroke-width:var(--charts-line-width)] ${colorOf(state.hover.target?.seriesId)}`,
     focusIndicator:
         "fill-none stroke-palette-ring [stroke-width:var(--charts-focus-width)]",
-    tooltip: (state: ChartTooltipState) =>
-        `palette-raised flex -translate-y-1/2 flex-col gap-0.5 whitespace-nowrap border border-palette-line bg-palette-base text-xs text-palette-contrast [border-radius:var(--charts-tooltip-radius)] [box-shadow:var(--charts-tooltip-shadow)] [padding:var(--charts-tooltip-py)_var(--charts-tooltip-px)] ${
-            state.side === "left"
-                ? "-translate-x-[calc(100%+12px)]"
-                : "translate-x-3"
-        }`,
+    tooltip:
+        "palette-raised flex flex-col gap-0.5 whitespace-nowrap border border-palette-line bg-palette-base text-xs text-palette-contrast [border-radius:var(--charts-tooltip-radius)] [box-shadow:var(--charts-tooltip-shadow)] [padding:var(--charts-tooltip-py)_var(--charts-tooltip-px)]",
     tooltipSeries: (seriesId: string) => `font-medium ${colorOf(seriesId)}`,
     tooltipDay: "text-palette-accent/85",
     tooltipValue: "tabular-nums",

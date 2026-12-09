@@ -56,9 +56,7 @@ const SERIES_COLORS = [
 const colorOf = (seriesId: string) =>
     SERIES_COLORS[paletteIndex(seriesId) - 1] ?? "";
 const seriesColor = (state: ChartSeriesState) => colorOf(state.seriesId);
-const drawLine = () => (
-    <Chart.Line className="fill-none stroke-current stroke-[1.25]" />
-);
+const drawLine = () => <Chart.Line className="stroke-current stroke-[1.25]" />;
 
 const timeTick = (tick: Tick, axis: ChartAxisState) => (
     <Chart.AxisTick tick={tick}>
@@ -148,8 +146,12 @@ export default function Line10m() {
                             {drawLine}
                         </Chart.Series>
                     ) : null}
-                    <Chart.Axis axisId="time">{timeTick}</Chart.Axis>
-                    <Chart.Axis axisId="value">{valueTick}</Chart.Axis>
+                    <Chart.Axis axisId="time">
+                        <Chart.AxisTicks>{timeTick}</Chart.AxisTicks>
+                    </Chart.Axis>
+                    <Chart.Axis axisId="value">
+                        <Chart.AxisTicks>{valueTick}</Chart.AxisTicks>
+                    </Chart.Axis>
                     <Chart.Crosshair>
                         <Chart.CrosshairLine className="stroke-muted [stroke-dasharray:3_3]" />
                         <Chart.CrosshairMarker className="fill-base stroke-contrast stroke-2" />
@@ -157,13 +159,8 @@ export default function Line10m() {
                 </Chart.Plot>
                 <Chart.Tooltip
                     data-testid="tooltip"
-                    className={(state) =>
-                        `flex min-w-36 flex-col gap-0.5 rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md ${
-                            state.side === "left"
-                                ? "-translate-x-[calc(100%+12px)]"
-                                : "translate-x-3"
-                        } -translate-y-1/2`
-                    }
+                    offset={12}
+                    className="flex min-w-36 flex-col gap-0.5 rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md"
                 >
                     {tooltipContent}
                 </Chart.Tooltip>

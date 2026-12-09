@@ -170,8 +170,12 @@ export default function CrossFilter() {
                         <Chart.Series itemClassName="text-series-1">
                             {drawBars}
                         </Chart.Series>
-                        <Chart.Axis axisId="month">{monthTick}</Chart.Axis>
-                        <Chart.Axis axisId="mean">{valueTick}</Chart.Axis>
+                        <Chart.Axis axisId="month">
+                            <Chart.AxisTicks>{monthTick}</Chart.AxisTicks>
+                        </Chart.Axis>
+                        <Chart.Axis axisId="mean">
+                            <Chart.AxisTicks>{valueTick}</Chart.AxisTicks>
+                        </Chart.Axis>
                     </Chart.Plot>
                 </Chart.Root>
             </div>

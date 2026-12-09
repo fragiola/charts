@@ -120,7 +120,11 @@ export default function BarsVolume() {
                     </Chart.Series>
                 ) : null}
             </Chart.Plot>
-            <Chart.Tooltip className="flex translate-x-3 -translate-y-full rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md">
+            <Chart.Tooltip
+                align="end"
+                offset={12}
+                className="flex rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md"
+            >
                 {tooltipContent}
             </Chart.Tooltip>
             <FrameProbe painter={painter} />

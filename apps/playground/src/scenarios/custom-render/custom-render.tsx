@@ -7,13 +7,13 @@ import {
     type ChartAxisState,
     type ChartDocument,
     type ChartSeriesState,
-    type ChartTooltipState,
     type HoverTarget,
     type RenderedProps,
     type Tick,
     useChartHover,
     useChartLegendItem,
 } from "@fragiola/charts-react";
+import * as React from "react";
 import { dataset } from "../../kit/dataset/dataset.ts";
 import { format } from "../../kit/format/format.ts";
 import { FrameProbe } from "../../kit/frame-probe.tsx";
@@ -97,12 +97,7 @@ const valueTick = (tick: Tick) => (
 );
 
 /** The tooltip's element replaced: an `aside` with the app's layout. */
-const tooltipElement = (props: RenderedProps, state: ChartTooltipState) => (
-    <aside
-        {...props}
-        className={`${props.className ?? ""} ${state.side === "left" ? "-translate-x-[calc(100%+16px)]" : "translate-x-4"}`}
-    />
-);
+const tooltipElement = (props: RenderedProps) => <aside {...props} />;
 const tooltipContent = (target: HoverTarget) => (
     <>
         <strong className={COLORS[target.seriesId]}>
@@ -148,10 +143,11 @@ function Readout() {
 export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT];
 
 export default function CustomRender() {
+    const [data] = React.useState(dataset.walks);
     return (
         <Chart.Root
             document={DOCUMENT}
-            data={dataset.walks()}
+            data={data}
             insets={INSETS}
             data-testid="chart"
             className="flex flex-col gap-3"
@@ -170,8 +166,12 @@ export default function CustomRender() {
                     <Chart.Series itemClassName={seriesColor}>
                         {drawLine}
                     </Chart.Series>
-                    <Chart.Axis axisId="time">{timeTick}</Chart.Axis>
-                    <Chart.Axis axisId="value">{valueTick}</Chart.Axis>
+                    <Chart.Axis axisId="time">
+                        <Chart.AxisTicks>{timeTick}</Chart.AxisTicks>
+                    </Chart.Axis>
+                    <Chart.Axis axisId="value">
+                        <Chart.AxisTicks>{valueTick}</Chart.AxisTicks>
+                    </Chart.Axis>
                     <Chart.Crosshair>
                         <Chart.CrosshairLine className="stroke-accent" />
                         <Chart.CrosshairLine
@@ -183,7 +183,8 @@ export default function CustomRender() {
                 </Chart.Plot>
                 <Chart.Tooltip
                     render={tooltipElement}
-                    className="flex -translate-y-1/2 items-baseline gap-2 rounded-full bg-contrast px-3 py-1 text-xs text-base"
+                    offset={16}
+                    className="flex items-baseline gap-2 rounded-full bg-contrast px-3 py-1 text-xs text-base"
                 >
                     {tooltipContent}
                 </Chart.Tooltip>

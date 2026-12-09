@@ -81,13 +81,11 @@ export function chartDocument(kind: "line" | "area"): ChartDocument {
 
 // Stable module-level functions: a collection part re-calls them only for what changed.
 const seriesColor = (state: ChartSeriesState) => COLORS[state.seriesId];
-const drawLine = () => (
-    <Chart.Line className="fill-none stroke-current stroke-[1.25]" />
-);
+const drawLine = () => <Chart.Line className="stroke-current stroke-[1.25]" />;
 const drawArea = () => (
     <>
         <Chart.Area className="fill-current [fill-opacity:0.12]" />
-        <Chart.Line className="fill-none stroke-current stroke-[1.25]" />
+        <Chart.Line className="stroke-current stroke-[1.25]" />
     </>
 );
 
@@ -189,8 +187,12 @@ export function LineChart1m(props: { kind: "line" | "area" }) {
                         </Chart.Series>
                     ) : null}
                     <Chart.Brush className="fill-accent/10 stroke-accent" />
-                    <Chart.Axis axisId="time">{timeTick}</Chart.Axis>
-                    <Chart.Axis axisId="value">{valueTick}</Chart.Axis>
+                    <Chart.Axis axisId="time">
+                        <Chart.AxisTicks>{timeTick}</Chart.AxisTicks>
+                    </Chart.Axis>
+                    <Chart.Axis axisId="value">
+                        <Chart.AxisTicks>{valueTick}</Chart.AxisTicks>
+                    </Chart.Axis>
                     <Chart.Crosshair>
                         <Chart.CrosshairLine className="stroke-muted [stroke-dasharray:3_3]" />
                         <Chart.CrosshairMarker className="fill-base stroke-contrast stroke-2" />
@@ -199,13 +201,8 @@ export function LineChart1m(props: { kind: "line" | "area" }) {
                 </Chart.Plot>
                 <Chart.Tooltip
                     data-testid="tooltip"
-                    className={(state) =>
-                        `flex min-w-36 flex-col gap-0.5 rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md ${
-                            state.side === "left"
-                                ? "-translate-x-[calc(100%+12px)]"
-                                : "translate-x-3"
-                        } -translate-y-1/2`
-                    }
+                    offset={12}
+                    className="flex min-w-36 flex-col gap-0.5 rounded-md border border-line bg-base px-2 py-1 text-xs shadow-md"
                 >
                     {tooltipContent}
                 </Chart.Tooltip>

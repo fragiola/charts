@@ -199,7 +199,7 @@ const REACT_SMOKE_MAIN = `import {
     useChartLegendItem,
 } from "@fragiola/charts-react";
 import { ChartCanvas } from "@fragiola/charts-react/canvas";
-import { formatNumberTicks } from "@fragiola/charts-react/format";
+import { ChartAxisTickLabels, formatNumberTicks } from "@fragiola/charts-react/format";
 import { ChartWebgl } from "@fragiola/charts-react/webgl";
 import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
 import { createRoot } from "react-dom/client";
@@ -243,7 +243,13 @@ function App() {
                 <Chart.Plot aria-label="Two series">
                     <Chart.Gridlines axisId="y" />
                     <Chart.Series>{line}</Chart.Series>
-                    <Chart.Axis axisId="x">{tick}</Chart.Axis>
+                    <Chart.Axis axisId="x">
+                        <Chart.AxisLine />
+                        <Chart.AxisTicks>{tick}</Chart.AxisTicks>
+                    </Chart.Axis>
+                    <Chart.Axis axisId="y">
+                        <ChartAxisTickLabels locale="en" />
+                    </Chart.Axis>
                     <Chart.Crosshair />
                     <Chart.FocusIndicator />
                 </Chart.Plot>

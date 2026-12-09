@@ -48,9 +48,7 @@ const VOICE = {
 const formatAnnouncement = announce.formatter(VOICE);
 
 const seriesColor = (state: { seriesId: string }) => COLORS[state.seriesId];
-const drawLine = () => (
-    <Chart.Line className="fill-none stroke-current stroke-[1.5]" />
-);
+const drawLine = () => <Chart.Line className="stroke-current stroke-[1.5]" />;
 
 const timeTick = (tick: Tick, axis: ChartAxisState) => (
     <Chart.AxisTick tick={tick}>
@@ -130,8 +128,12 @@ export default function A11yLine() {
                             {drawLine}
                         </Chart.Series>
                         <Chart.Brush className="fill-accent/10 stroke-accent" />
-                        <Chart.Axis axisId="time">{timeTick}</Chart.Axis>
-                        <Chart.Axis axisId="value">{valueTick}</Chart.Axis>
+                        <Chart.Axis axisId="time">
+                            <Chart.AxisTicks>{timeTick}</Chart.AxisTicks>
+                        </Chart.Axis>
+                        <Chart.Axis axisId="value">
+                            <Chart.AxisTicks>{valueTick}</Chart.AxisTicks>
+                        </Chart.Axis>
                         <Chart.SelectedPoints>
                             {selectedPoint}
                         </Chart.SelectedPoints>

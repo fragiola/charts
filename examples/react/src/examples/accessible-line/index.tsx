@@ -111,9 +111,11 @@ export default function AccessibleLine() {
                             {drawLine}
                         </Chart.Series>
                         <Chart.Brush className={styles.brush} />
-                        <Chart.Axis axisId="day">{dayTick}</Chart.Axis>
+                        <Chart.Axis axisId="day">
+                            <Chart.AxisTicks>{dayTick}</Chart.AxisTicks>
+                        </Chart.Axis>
                         <Chart.Axis axisId="temperature">
-                            {temperatureTick}
+                            <Chart.AxisTicks>{temperatureTick}</Chart.AxisTicks>
                         </Chart.Axis>
                         <Chart.SelectedPoints>
                             {selectedPoint}

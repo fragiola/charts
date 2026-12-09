@@ -101,9 +101,11 @@ export default function BasicLine() {
                     </Chart.Series>
                     <Chart.Axis axisId="day">
                         <Chart.AxisLine className={styles.axisLine} />
+                        <Chart.AxisTicks>{dayTick}</Chart.AxisTicks>
                     </Chart.Axis>
-                    <Chart.Axis axisId="day">{dayTick}</Chart.Axis>
-                    <Chart.Axis axisId="output">{outputTick}</Chart.Axis>
+                    <Chart.Axis axisId="output">
+                        <Chart.AxisTicks>{outputTick}</Chart.AxisTicks>
+                    </Chart.Axis>
                     <Chart.Crosshair>
                         <Chart.CrosshairLine className={styles.crosshairLine} />
                         <Chart.CrosshairMarker
@@ -115,7 +117,11 @@ export default function BasicLine() {
                         className={styles.focusIndicator}
                     />
                 </Chart.Plot>
-                <Chart.Tooltip data-testid="tooltip" className={styles.tooltip}>
+                <Chart.Tooltip
+                    data-testid="tooltip"
+                    offset={12}
+                    className={styles.tooltip}
+                >
                     {tooltipContent}
                 </Chart.Tooltip>
                 <Chart.Legend

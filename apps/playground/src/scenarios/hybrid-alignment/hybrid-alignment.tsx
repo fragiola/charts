@@ -51,7 +51,7 @@ const data = createData();
 type Shown = "both" | "canvas" | "svg";
 
 const drawLine = () => (
-    <Chart.Line className="fill-none stroke-[#0000ff] stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" />
+    <Chart.Line className="stroke-[#0000ff] stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" />
 );
 
 /** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */

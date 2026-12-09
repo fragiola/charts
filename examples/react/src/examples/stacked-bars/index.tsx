@@ -141,15 +141,22 @@ export default function StackedBars() {
                     </Chart.Series>
                     <Chart.Axis axisId="month">
                         <Chart.AxisLine className={styles.axisLine} />
+                        <Chart.AxisTicks>{monthTick}</Chart.AxisTicks>
                     </Chart.Axis>
-                    <Chart.Axis axisId="month">{monthTick}</Chart.Axis>
-                    <Chart.Axis axisId="revenue">{revenueTick}</Chart.Axis>
+                    <Chart.Axis axisId="revenue">
+                        <Chart.AxisTicks>{revenueTick}</Chart.AxisTicks>
+                    </Chart.Axis>
                     <Chart.FocusIndicator
                         r={6}
                         className={styles.focusIndicator}
                     />
                 </Chart.Plot>
-                <Chart.Tooltip data-testid="tooltip" className={styles.tooltip}>
+                <Chart.Tooltip
+                    data-testid="tooltip"
+                    align="end"
+                    offset={12}
+                    className={styles.tooltip}
+                >
                     {tooltipContent}
                 </Chart.Tooltip>
                 <Chart.Legend
