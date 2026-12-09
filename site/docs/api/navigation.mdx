@@ -43,10 +43,10 @@ carries the meta `KEYBOARD_META`, so its commit is announced.
 
 | action | default key | runs |
 | --- | --- | --- |
-| `"next"` | ArrowRight (ArrowLeft in a right-to-left page) | `focus.next`: the next sibling at the focused level |
-| `"previous"` | ArrowLeft (ArrowRight in a right-to-left page) | `focus.previous` |
-| `"across-next"` | ArrowDown | `focus.across` with `{ to: "next" }`: the next series, at the point nearest in x |
-| `"across-previous"` | ArrowUp | `focus.across` with `{ to: "previous" }` |
+| `"next"` | ArrowRight (ArrowLeft in a right-to-left page; horizontal bars: ArrowDown, ArrowUp on a reversed band axis) | `focus.next`: the next sibling at the focused level |
+| `"previous"` | ArrowLeft (ArrowRight in a right-to-left page; horizontal bars: ArrowUp, ArrowDown on a reversed band axis) | `focus.previous` |
+| `"across-next"` | ArrowDown (horizontal bars: ArrowRight, ArrowLeft in a right-to-left page) | `focus.across` with `{ to: "next" }`: the next series, at the point nearest in x |
+| `"across-previous"` | ArrowUp (horizontal bars: ArrowLeft, ArrowRight in a right-to-left page) | `focus.across` with `{ to: "previous" }` |
 | `"first"` | Home | `focus.first`: the first sibling in the zoomed view |
 | `"last"` | End | `focus.last` |
 | `"start"` | Ctrl+Home | `focus.first` with `{ scope: "all" }`: the first of the whole series, outside a zoomed view too |
@@ -72,8 +72,8 @@ uses Alt, Insert or CapsLock, the screen readers' modifiers. The commands are in
 
 | function | returns |
 | --- | --- |
-| `keymapFor(direction)` | the default keymap of a page direction (`"ltr"` or `"rtl"`): frozen entries, the same list on every call |
-| `keyBinding(keymap, press)` | the entry a `KeyPress` runs in a keymap (the first that matches), or `undefined`. Tab is never one |
+| `keymapFor(direction, walk?)` | the default keymap of a page direction (`"ltr"` or `"rtl"`): frozen entries, the same list on every call. `walk` (a `KeyWalk`) is how the arrows walk the points: `"inline"` (default), or `"down"` / `"up"` for horizontal bars, where Down and Up walk the categories and the inline arrows move across the series |
+| `keyBinding(keymap, press)` | the entry a `KeyPress` runs in a keymap (the first that matches), or `undefined`. Tab is never one, nor Enter, Space or Escape with Shift or Ctrl |
 | `keymapOf(direction, extra?, drop?)` | a family's keymap: the default one for a direction without the `drop`ped actions, with the `extra` entries first (an extra entry wins over a default entry for the same key). What a layout's own keymap is built with |
 
 An app remaps the plot's keys with the engine's `keymap` option

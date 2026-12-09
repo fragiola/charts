@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { COMMAND_DEFINITIONS } from "../../src/commands/catalogue.ts";
 import type { CommandName } from "../../src/commands/command-types.ts";
 import {
+    followedKeymap,
     type KeyAction,
     keyBinding,
     keymapFor,
@@ -156,5 +157,74 @@ describe("the keymap", () => {
         // the plain Home is another key
         expect(keyBinding(keymap, { key: "Home" })?.action).toBe("first");
         expect(keyBinding(keymap, { key: "?" })).toBeUndefined();
+    });
+
+    it("walks down or up the screen for horizontal bars: the inline arrows go across", () => {
+        for (const direction of ["ltr", "rtl"] as const) {
+            const forward = direction === "ltr" ? "ArrowRight" : "ArrowLeft";
+            const back = direction === "ltr" ? "ArrowLeft" : "ArrowRight";
+            const down = keymapFor(direction, "down");
+            const action = (key: string, shift = false) =>
+                keyBinding(down, { key, shift })?.action;
+            expect(action("ArrowDown")).toBe("next");
+            expect(action("ArrowUp")).toBe("previous");
+            expect(action(forward)).toBe("across-next");
+            expect(action(back)).toBe("across-previous");
+            // Shift and an inline arrow still pans the zoom axis
+            expect(action(forward, true)).toBe("pan-forward");
+            expect(action(back, true)).toBe("pan-back");
+            expect(action("Home")).toBe("first");
+            const up = keymapFor(direction, "up");
+            expect(keyBinding(up, { key: "ArrowUp" })?.action).toBe("next");
+            expect(keyBinding(up, { key: "ArrowDown" })?.action).toBe(
+                "previous",
+            );
+            // the same actions, each once a key
+            expect(down.map((entry) => entry.action).sort()).toEqual(
+                keymapFor(direction)
+                    .map((entry) => entry.action)
+                    .sort(),
+            );
+            expect(keymapFor(direction, "down")).toBe(down);
+            expect(Object.isFrozen(down)).toBe(true);
+        }
+    });
+
+    it("refuses Enter, Space and Escape with a modifier whatever the keymap says", () => {
+        const keymap = [
+            { key: "Enter", ctrl: true, action: "select" },
+            { key: " ", action: "add-to-selection" },
+        ] as const;
+        expect(
+            keyBinding(keymap, { key: "Enter", ctrl: true }),
+        ).toBeUndefined();
+        expect(keyBinding(keymap, { key: " ", shift: true })).toBeUndefined();
+        expect(keyBinding(keymap, { key: " " })?.action).toBe(
+            "add-to-selection",
+        );
+    });
+
+    it("lists only the entries a key can run from a remap", () => {
+        const defaults = keymapFor("ltr");
+        expect(followedKeymap(undefined, defaults)).toBe(defaults);
+        const followed = followedKeymap(
+            [
+                null,
+                { action: "next" },
+                { key: "Tab", action: "next" },
+                { key: "Enter", ctrl: true, action: "select" },
+                { key: "Escape", shift: true, action: "out" },
+                { key: " ", action: "add-to-selection" },
+                { key: "Enter", shift: false, action: "select" },
+                { key: "j", action: "next" },
+            ],
+            defaults,
+        );
+        expect(followed).toEqual([
+            { key: " ", shift: false, action: "add-to-selection" },
+            { key: "Enter", shift: false, action: "select" },
+            { key: "j", action: "next" },
+        ]);
+        expect(Object.isFrozen(followed)).toBe(true);
     });
 });

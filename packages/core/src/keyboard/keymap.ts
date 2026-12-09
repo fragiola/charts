@@ -70,16 +70,36 @@ export interface KeyPress {
     readonly ctrl?: boolean;
 }
 
-function entries(forward: string, back: string): readonly KeymapEntry[] {
+/**
+ * The way the arrows walk the points: along the reading direction (`"inline"`: a chart laid on an
+ * x axis), or down or up the screen (horizontal bars, whose categories are on a y axis that reads
+ * top-down, or bottom-up when it is reversed).
+ */
+export type KeyWalk = "inline" | "down" | "up";
+
+function entries(
+    forward: string,
+    back: string,
+    walk: KeyWalk,
+): readonly KeymapEntry[] {
+    // the arrows that walk the points, and the two others, which move across the series; Shift
+    // and the inline arrows always pan the zoom axis
+    const inline = walk === "inline";
+    const next = inline ? forward : walk === "down" ? "ArrowDown" : "ArrowUp";
+    const previous = inline ? back : walk === "down" ? "ArrowUp" : "ArrowDown";
+    const acrossNext = inline ? "ArrowDown" : forward;
+    const acrossPrevious = inline ? "ArrowUp" : back;
+    // an across key that is also a pan key (with Shift) is the across one without it
+    const acrossShift = inline ? {} : { shift: false };
     const all: KeymapEntry[] = [
         {
-            key: forward,
+            key: next,
             shift: false,
             action: "next",
             command: { command: "focus.next" },
         },
         {
-            key: back,
+            key: previous,
             shift: false,
             action: "previous",
             command: { command: "focus.previous" },
@@ -87,12 +107,14 @@ function entries(forward: string, back: string): readonly KeymapEntry[] {
         { key: forward, shift: true, action: "pan-forward" },
         { key: back, shift: true, action: "pan-back" },
         {
-            key: "ArrowDown",
+            key: acrossNext,
+            ...acrossShift,
             action: "across-next",
             command: { command: "focus.across", payload: { to: "next" } },
         },
         {
-            key: "ArrowUp",
+            key: acrossPrevious,
+            ...acrossShift,
             action: "across-previous",
             command: { command: "focus.across", payload: { to: "previous" } },
         },
@@ -152,12 +174,27 @@ function entries(forward: string, back: string): readonly KeymapEntry[] {
     );
 }
 
-const LTR = entries("ArrowRight", "ArrowLeft");
-const RTL = entries("ArrowLeft", "ArrowRight");
+const KEYMAPS = new Map<string, readonly KeymapEntry[]>();
 
-/** The keymap of a page direction. */
-export function keymapFor(direction: Direction): readonly KeymapEntry[] {
-    return direction === "rtl" ? RTL : LTR;
+/**
+ * The keymap of a page direction, for points walked along it (default) or down or up the screen
+ * (`walk`: horizontal bars, where Down and Up walk the categories and the inline arrows move
+ * across the series).
+ */
+export function keymapFor(
+    direction: Direction,
+    walk: KeyWalk = "inline",
+): readonly KeymapEntry[] {
+    const id = `${direction} ${walk}`;
+    let keymap = KEYMAPS.get(id);
+    if (!keymap) {
+        keymap =
+            direction === "rtl"
+                ? entries("ArrowLeft", "ArrowRight", walk)
+                : entries("ArrowRight", "ArrowLeft", walk);
+        KEYMAPS.set(id, keymap);
+    }
+    return keymap;
 }
 
 const matches = (entry: KeymapEntry, press: KeyPress) =>
@@ -165,16 +202,55 @@ const matches = (entry: KeymapEntry, press: KeyPress) =>
     (entry.shift === undefined || entry.shift === (press.shift ?? false)) &&
     (entry.ctrl ?? false) === (press.ctrl ?? false);
 
+/** Keys that take no modifier in a chart: Shift or Ctrl with them is the page's. */
+const PLAIN_KEYS: readonly string[] = ["Enter", " ", "Escape"];
+
 /**
  * The entry a key press runs in a keymap (the first that matches), or undefined. Tab is never
- * one: it is how the keyboard leaves the chart.
+ * one: it is how the keyboard leaves the chart; nor is Enter, Space or Escape with Shift or Ctrl.
  */
 export function keyBinding<T extends ChartTypes = ChartTypes>(
     keymap: readonly KeymapEntry<T>[],
     press: KeyPress,
 ): KeymapEntry<T> | undefined {
     if (press.key === "Tab") return undefined;
+    if (PLAIN_KEYS.includes(press.key) && (press.shift || press.ctrl)) {
+        return undefined;
+    }
     return keymap.find((entry) => matches(entry as KeymapEntry, press));
+}
+
+/**
+ * @internal The keymap an engine follows from what a remap returned (the app's function is not
+ * trusted to return entries): what is not a list is the `fallback`; what is not an entry (an
+ * object with a string key) is left out, and so are the entries no key press can run, so the
+ * keymap lists only what the keys do: Tab, and Enter, Space or Escape with Shift or Ctrl. An
+ * entry on Enter, Space or Escape that takes either Shift is listed as taking none.
+ */
+export function followedKeymap(
+    given: unknown,
+    fallback: readonly KeymapEntry[],
+): readonly KeymapEntry[] {
+    if (!Array.isArray(given)) return fallback;
+    const kept: KeymapEntry[] = [];
+    for (const entry of given as unknown[]) {
+        if (
+            typeof entry !== "object" ||
+            entry === null ||
+            typeof (entry as KeymapEntry).key !== "string"
+        ) {
+            continue;
+        }
+        const own = entry as KeymapEntry;
+        if (own.key === "Tab") continue;
+        if (PLAIN_KEYS.includes(own.key)) {
+            if (own.shift === true || own.ctrl === true) continue;
+            kept.push(own.shift === false ? own : { ...own, shift: false });
+            continue;
+        }
+        kept.push(own);
+    }
+    return Object.freeze(kept);
 }
 
 /**

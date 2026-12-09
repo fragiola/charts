@@ -71,7 +71,13 @@ The same key does the same kind of move at every level:
   Shift. See [Right-to-left](/docs/guides/rtl).
 - **A reversed x axis** (the zoom axis with `reversed: true`) mirrors the keys the same way, so an
   arrow moves the way it points; in a right-to-left page the two cancel out.
-- **Tab is never bound**, even after a remap: it is how the keyboard leaves the chart.
+- **Horizontal bars** (every shown series a horizontal bar) put their categories down the y axis,
+  so Down and Up walk them: Down is the next category, the one below (Up on a reversed band
+  axis, which reads bottom-up), and Right and Left (mirrored in a right-to-left page) move across
+  the series. Shift with Right or Left still pans the value axis.
+- **Tab is never bound**, even after a remap: it is how the keyboard leaves the chart. Nor is
+  Enter, Space or Escape with Shift or Ctrl: a remapped entry that asks for one is never followed
+  and is left out of `engine.get("keymap")`, which lists only what the keys do.
 - Command counts as Ctrl. No default entry uses Alt, Insert or Caps Lock, the modifiers of screen
   readers, and none puts a modifier on Enter, Space or Escape.
 - A move that cannot move (Right on the last point) does nothing. With the `wrap` navigation

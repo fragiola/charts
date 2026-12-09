@@ -18,8 +18,10 @@ import {
 } from "../keyboard/announcement.ts";
 import { type ChartSummary, chartSummary } from "../keyboard/chart-summary.ts";
 import {
+    followedKeymap,
     type KeymapEntry,
     type KeyPress,
+    type KeyWalk,
     keyBinding,
     keymapFor,
 } from "../keyboard/keymap.ts";
@@ -31,6 +33,7 @@ import type {
 } from "../marks/chart-layout.ts";
 import { isBufferView } from "../marks/create-buffer-view.ts";
 import type { Mark } from "../marks/mark.ts";
+import { barOrientation } from "../model/bar-orientation.ts";
 import type { ChartState, ChartTypes, PointRef } from "../model/chart-types.ts";
 import type { ChartModel, RunOptions } from "../model/create-chart-model.ts";
 import { bandMiddle } from "../scale/band-middle.ts";
@@ -267,11 +270,13 @@ export interface ChartEngineOptions<T extends ChartTypes = ChartTypes> {
     readonly layout?: ChartLayout;
     /**
      * The plot's keys, remapped: called with the default keymap of the keys' direction (the
-     * page's, mirrored again when the zoom axis is a reversed x axis; the family's, with a
-     * layout), it returns the keymap the engine follows and
-     * `engine.get("keymap")` gives. Drop, replace or add entries; an added one names a command
-     * of its own (`{ key: "h", action: "command", command: { command: "series.hide", payload } }`).
-     * An entry for Tab is never followed.
+     * page's, mirrored again when the zoom axis is a reversed x axis; Down and Up walk the
+     * categories when every shown series is a horizontal bar; the family's, with a layout), it
+     * returns the keymap the engine follows and `engine.get("keymap")` gives. Drop, replace or
+     * add entries; an added one names a command of its own
+     * (`{ key: "h", action: "command", command: { command: "series.hide", payload } }`). An entry
+     * for Tab, or for Enter, Space or Escape with Shift or Ctrl, is never followed and is left
+     * out of the keymap.
      */
     readonly keymap?: (
         defaults: readonly KeymapEntry<T>[],
@@ -1204,30 +1209,51 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         return layout.direction === "rtl" ? "ltr" : "rtl";
     };
 
+    /**
+     * How the arrows walk the points: down or up the screen when every shown series is a
+     * horizontal bar (its categories on a y band axis, top-down unless reversed), else inline.
+     */
+    const keyWalk = (): KeyWalk => {
+        const { series, axes } = model.get("chart-state");
+        let walk: KeyWalk | undefined;
+        for (const entry of series) {
+            if (entry.hidden) continue;
+            if (
+                entry.kind !== "bar" ||
+                barOrientation(entry, axes) !== "horizontal"
+            ) {
+                return "inline";
+            }
+            const reversed =
+                axes.find((axis) => axis.id === entry.yAxisId)?.reversed ===
+                true;
+            const own: KeyWalk = reversed ? "up" : "down";
+            if (walk !== undefined && walk !== own) return "inline";
+            walk = own;
+        }
+        return walk ?? "inline";
+    };
+
     /** The keymap the engine follows: the keys' direction's, as the app remapped it. */
     let keymapCache:
-        | { direction: Direction; keymap: readonly KeymapEntry[] }
+        | {
+              direction: Direction;
+              walk: KeyWalk;
+              keymap: readonly KeymapEntry[];
+          }
         | undefined;
     const keymap = (): readonly KeymapEntry[] => {
         const direction = keyDirection();
-        if (keymapCache?.direction !== direction) {
+        const walk = chartLayout?.keymap ? "inline" : keyWalk();
+        if (keymapCache?.direction !== direction || keymapCache.walk !== walk) {
             const defaults =
-                chartLayout?.keymap?.(direction) ?? keymapFor(direction);
+                chartLayout?.keymap?.(direction) ?? keymapFor(direction, walk);
             const remap = (options as unknown as ChartEngineOptions).keymap;
-            // the app's function is not trusted to return entries: what is not a list is the
-            // defaults, and what is not an entry (an object with a key) is left out
-            const remapped: unknown = remap?.(defaults, direction);
             keymapCache = {
                 direction,
-                keymap: Array.isArray(remapped)
-                    ? Object.freeze(
-                          remapped.filter(
-                              (entry): entry is KeymapEntry =>
-                                  typeof entry === "object" &&
-                                  entry !== null &&
-                                  typeof entry.key === "string",
-                          ),
-                      )
+                walk,
+                keymap: remap
+                    ? followedKeymap(remap(defaults, direction), defaults)
                     : defaults,
             };
         }

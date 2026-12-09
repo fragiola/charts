@@ -194,6 +194,7 @@ export {
     type KeyAction,
     type KeymapEntry,
     type KeyPress,
+    type KeyWalk,
     keyBinding,
     keymapFor,
     keymapOf,

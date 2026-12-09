@@ -1,12 +1,14 @@
 // The keyboard on the engine: keys on the attached plot run commands (with the keyboard's meta),
 // and every focus, selection and keyboard viewport change leaves an announcement record.
 import { describe, expect, it } from "vitest";
+import { createChartData } from "../../src/data/create-chart-data.ts";
 import { dataExtentOf } from "../../src/data/data-extent-of.ts";
 import {
     type ChartEngineOptions,
     createChartEngine,
 } from "../../src/engine/chart-engine.ts";
 import type { ChartAnnouncement } from "../../src/keyboard/announcement.ts";
+import type { ChartDocument } from "../../src/model/chart-types.ts";
 import {
     type ChartModelOptions,
     createChartModel,
@@ -443,6 +445,10 @@ describe("the engine's keyboard", () => {
             },
         });
         expect(engine.get("keymap")[0]?.key).toBe("j");
+        // what no key can run is not listed: the keymap is what the keys do
+        expect(engine.get("keymap").some((entry) => entry.key === "Tab")).toBe(
+            false,
+        );
         expect(engine.get("keymap")).toBe(engine.get("keymap"));
         expect(press("j").defaultPrevented).toBe(true);
         expect(model.get("focus")).toEqual({ level: "series", seriesId: "a" });
@@ -459,6 +465,127 @@ describe("the engine's keyboard", () => {
         engine.adapter.setLayout({ direction: "rtl" });
         engine.get("keymap");
         expect(directions).toEqual(["ltr", "rtl"]);
+    });
+
+    it("never follows a remap's modifier on Enter, Space or Escape, nor lists it", () => {
+        const { model, engine, press } = setup({
+            keymap: (defaults) => [
+                { key: "Enter", ctrl: true, action: "select" },
+                { key: "Escape", shift: true, action: "out" },
+                ...defaults,
+            ],
+        });
+        expect(
+            engine
+                .get("keymap")
+                .filter((entry) => ["Enter", " ", "Escape"].includes(entry.key))
+                .every((entry) => entry.shift === false && !entry.ctrl),
+        ).toBe(true);
+        press("ArrowRight");
+        press("Enter");
+        expect(model.get("focus")).toMatchObject({ level: "point" });
+        expect(press("Escape", { shift: true }).defaultPrevented).toBe(false);
+        expect(press("Enter", { ctrl: true }).defaultPrevented).toBe(false);
+        expect(model.get("focus")).toMatchObject({ level: "point" });
+        expect(model.get("selection")).toEqual([]);
+    });
+
+    it("walks horizontal bars down the screen with Down and Up, across with the inline arrows", () => {
+        const data = createChartData();
+        const y = Float64Array.of(0, 1, 2);
+        data.set(
+            "north",
+            { x: Float64Array.of(3, 5, 2), y },
+            { sorted: false },
+        );
+        data.set(
+            "south",
+            { x: Float64Array.of(1, 2, 4), y },
+            { sorted: false },
+        );
+        const document = (reversed?: boolean): ChartDocument => ({
+            version: 1,
+            axes: [
+                {
+                    id: "month",
+                    dimension: "y",
+                    scale: "band",
+                    categories: ["jan", "feb", "mar"],
+                    ...(reversed ? { reversed } : {}),
+                },
+                { id: "amount", dimension: "x", scale: "linear" },
+            ],
+            series: ["north", "south"].map((id) => ({
+                id,
+                kind: "bar" as const,
+                xAxisId: "amount",
+                yAxisId: "month",
+            })),
+        });
+        const keys = (reversed?: boolean) => {
+            const model = createChartModel(document(reversed), { data });
+            const engine = createChartEngine({
+                model,
+                data,
+                host: createFakeHost().host,
+            });
+            const element = fakeElement();
+            engine.adapter.attach(element);
+            const press = (key: string) =>
+                element.dispatchEvent(
+                    Object.assign(new Event("keydown", { cancelable: true }), {
+                        key,
+                        shiftKey: false,
+                        ctrlKey: false,
+                        metaKey: false,
+                        altKey: false,
+                    }),
+                );
+            return { model, engine, press };
+        };
+        const { model, engine, press } = keys();
+        press("ArrowDown");
+        expect(model.get("focus")).toEqual({
+            level: "series",
+            seriesId: "north",
+        });
+        press("Enter");
+        press("ArrowDown");
+        // the next category is the one below: the band axis reads top-down
+        expect(model.get("focused-point")).toEqual({
+            seriesId: "north",
+            index: 1,
+        });
+        press("ArrowRight");
+        expect(model.get("focused-point")).toEqual({
+            seriesId: "south",
+            index: 1,
+        });
+        press("ArrowUp");
+        expect(model.get("focused-point")).toEqual({
+            seriesId: "south",
+            index: 0,
+        });
+        expect(
+            engine.get("keymap").find((entry) => entry.action === "next")?.key,
+        ).toBe("ArrowDown");
+        // a reversed band axis reads bottom-up: Up is the next category
+        const up = keys(true);
+        expect(
+            up.engine.get("keymap").find((entry) => entry.action === "next")
+                ?.key,
+        ).toBe("ArrowUp");
+        // a chart with a series of another kind walks inline
+        data.set("line", { x: Float64Array.of(1), y: Float64Array.of(0) });
+        model.run("series.add", {
+            id: "line",
+            kind: "scatter",
+            xAxisId: "amount",
+            yAxisId: "month",
+        });
+        expect(
+            engine.get("keymap").find((entry) => entry.action === "next")?.key,
+        ).toBe("ArrowRight");
     });
 
     it("leaves a key alone while an input method composes with it", () => {
