@@ -416,6 +416,11 @@ A point counts when its place (where it is drawn: a stacked series where its lay
 inside every range the brush has on its series' axes. A missing value is never inside, and hidden
 series are left out.
 
+In React, read the brush with `useChartSelector` and run `selection.set` in an effect when it
+changes, after the render rather than inside a model listener:
+
+<Example id="brush-select" />
+
 ## Selection
 
 The selection is a list of point references in the model (`model.get("selection")`), set by a
