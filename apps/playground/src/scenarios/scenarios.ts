@@ -33,6 +33,12 @@ export const SCENARIOS: readonly Scenario[] = [
         load: () => import("./bars-composition/bars-composition.tsx"),
     },
     {
+        id: "great-defaults",
+        title: "Line, bars and scatter from rows, nothing configured",
+        question: "Q6",
+        load: () => import("./great-defaults/great-defaults.tsx"),
+    },
+    {
         id: "custom-render",
         title: "A re-composed line chart",
         question: "Q6",
