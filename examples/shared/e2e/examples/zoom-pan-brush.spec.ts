@@ -91,3 +91,39 @@ test("the brush's handles are sliders the keyboard moves, in the app's words", a
     await expect(first).not.toHaveAttribute("aria-valuenow", before ?? "");
     await expect(stage.getByTestId("period")).toHaveText(/^Brushed: /);
 });
+
+test("the brushed period drags to move it, and its keys move it too", async ({
+    page,
+}) => {
+    const stage = await openExample(page, "zoom-pan-brush");
+    const plot = stage.locator(PLOT);
+    const period = stage.getByTestId("period");
+    await stage.getByText("Drag brushes").click();
+    await drag(
+        page,
+        await pointIn(plot, 0.3, 0.4),
+        await pointIn(plot, 0.5, 0.6),
+    );
+    const body = stage.getByRole("slider", { name: "Brushed period" });
+    await expect(body).toHaveAttribute(
+        "aria-valuetext",
+        /^[A-Z][a-z]{2} \d{1,2}, 2025 to [A-Z][a-z]{2} \d{1,2}, 2025$/,
+    );
+    const brushed = await period.textContent();
+    const widthOf = async () =>
+        Number(await part(stage, "brush").getAttribute("width"));
+    const width = await widthOf();
+    // a press inside the period moves it: no new brush is drawn there
+    await drag(page, await pointIn(body), await pointIn(plot, 0.6, 0.5));
+    await expect(period).not.toHaveText(brushed ?? "");
+    expect(await widthOf()).toBeCloseTo(width, 0);
+    const moved = await body.getAttribute("aria-valuenow");
+    await body.focus();
+    await page.keyboard.press("Home");
+    await expect(body).not.toHaveAttribute("aria-valuenow", moved ?? "");
+    await expect(body).toHaveAttribute(
+        "aria-valuenow",
+        (await body.getAttribute("aria-valuemin")) ?? "",
+    );
+    expect(await widthOf()).toBeCloseTo(width, 0);
+});

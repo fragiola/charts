@@ -1,7 +1,8 @@
 // How the chart, its brush and its controls look. Colours are Fragiola palette roles; the chart's
 // shapes are the theme's `--charts-*` tokens. The plot's cursor follows the gesture under way
 // (`data-panning`, `data-brushing`), and a brush handle shows only what a person needs: a grip
-// when it is hovered, a ring when it has the keyboard's focus.
+// when it is hovered, a ring when it has the keyboard's focus. The brushed period is grabbed to
+// move it, and rings when it has the focus.
 import type {
     ChartCrosshairState,
     ChartSeriesState,
@@ -28,7 +29,7 @@ export const styles = {
     tickMark:
         "[stroke-width:var(--charts-axis-width)] [stroke:var(--charts-axis)]",
     tickLabel: "[fill:var(--charts-label)] [font-size:var(--charts-size)]",
-    brush: "fill-palette-accent/10 stroke-palette-accent",
+    brush: "cursor-grab fill-palette-accent/10 stroke-palette-accent outline-none focus-visible:stroke-palette-ring focus-visible:[stroke-width:2] data-brushing:cursor-grabbing",
     brushHandle:
         "cursor-ew-resize fill-transparent outline-none hover:fill-palette-accent/40 focus-visible:fill-palette-ring",
     crosshairLine:
