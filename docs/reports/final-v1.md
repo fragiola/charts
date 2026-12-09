@@ -276,7 +276,7 @@ Summarised from the maintainer's local list by theme. None of it is promised her
   does not carry `follow`.
 - **Accessibility.** What the screen reader pass decides (below); the series-level focus
   indicator is the series' extent, not its outline; brush handle keys against the whole extent;
-  bars and areas have no cue beside colour (lines have a dash, points a shape).
+  bars have no cue beside colour (a line and an area's edge have a dash, points a shape).
 - **Performance, as open causes.** Hover over a canvas drops frames in a two-mode pattern with no
   known cause; the React first render is slower than uPlot's; every WebGL number is from a
   software GPU.
