@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { chartFormat } from "../src/format.ts";
 import {
     Chart,
+    type ChartContextValue,
     type ChartData,
     type ChartDataTableRow,
     type ChartDocument,
@@ -153,6 +154,52 @@ describe("Chart.DataTable: several series in one table", () => {
         expect(
             container.querySelector("table")?.getAttribute("aria-rowcount"),
         ).toBe("5");
+    });
+
+    it("extends its rows as a stream appends, and joins again on any other change", () => {
+        const data = joinData();
+        const { container } = render(
+            <Chart.Root document={LINES} data={data} host={fakeHost()}>
+                <Chart.DataTable rowHeight={20} overscan={20}>
+                    {cells}
+                </Chart.DataTable>
+            </Chart.Root>,
+        );
+        act(() => {
+            data.append("a", { x: [5, 6], y: [50, 60] });
+        });
+        act(() => {
+            data.append("b", { x: [6, 7], y: [-6, -7] });
+        });
+        // an append at a key the table has already (b's 6, then a's 7) joins into its row
+        act(() => {
+            data.append("a", { x: [7], y: [70] });
+        });
+        expect(grid(container)).toEqual([
+            ["1", "10", "none"],
+            ["2", "20", "-2"],
+            ["2", "21", "none"],
+            ["3", "none", "NaN"],
+            ["4", "40", "-4"],
+            ["5", "50", "none"],
+            ["6", "60", "-6"],
+            ["7", "70", "-7"],
+        ]);
+        // the last point moved: the table follows its new place
+        act(() => {
+            data.update("a", { x: 8, y: 80 });
+        });
+        expect(grid(container).slice(-2)).toEqual([
+            ["7", "none", "-7"],
+            ["8", "80", "none"],
+        ]);
+        act(() => {
+            data.append("b", { x: [9], y: [-9] });
+        });
+        expect(grid(container).at(-1)).toEqual(["9", "none", "-9"]);
+        expect(
+            container.querySelector("table")?.getAttribute("aria-rowcount"),
+        ).toBe("11");
     });
 
     it("reads a store beside the chart through `data`, and throws with neither", () => {
@@ -435,6 +482,36 @@ describe("Chart.DataTable: sorting", () => {
         expect(grid(controlled.container)[0]?.[0]).toBe("4");
     });
 
+    it("ignores a sort by a series that is not a column: by x in its direction, and says so", () => {
+        const changes: ChartTableSort[] = [];
+        const states: ChartTableSort[] = [];
+        const { container } = render(
+            <Chart.Root document={LINES} data={joinData()} host={fakeHost()}>
+                <Chart.DataTable
+                    rowHeight={20}
+                    seriesIds={["a"]}
+                    sort={{ seriesId: "b", direction: "descending" }}
+                    onSortChange={(sort) => changes.push(sort)}
+                    className={(state) => {
+                        states.push(state.sort);
+                        return undefined;
+                    }}
+                >
+                    {cells}
+                </Chart.DataTable>
+            </Chart.Root>,
+        );
+        expect(sorts(container)).toEqual(["descending", null]);
+        expect(grid(container).map((row) => row[0])).toEqual([
+            "4",
+            "2",
+            "2",
+            "1",
+        ]);
+        expect(states.at(-1)).toEqual({ direction: "descending" });
+        expect(changes).toEqual([]);
+    });
+
     it("a header or a sort button outside its table is a wiring mistake", () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
         expect(() => render(<Chart.DataTableHeader />)).toThrow(
@@ -478,6 +555,48 @@ describe("Chart.DataTable: virtualised rows", () => {
         expect(
             spacers.map((spacer) => spacer.getAttribute("aria-hidden")),
         ).toEqual(["true", "true"]);
+    });
+
+    it("leaves no blank strip under a header that scrolls away, with no overscan", () => {
+        // a caption and a header 40 px tall above the rows, scrolling with them (not sticky)
+        const scrolled = { top: 0 };
+        vi.spyOn(
+            HTMLElement.prototype,
+            "getBoundingClientRect",
+        ).mockImplementation(function (this: HTMLElement) {
+            const spacer =
+                this.getAttribute("data-charts-part") === "data-table-spacer" &&
+                this.previousElementSibling === null;
+            const top = spacer ? 40 - scrolled.top : 0;
+            return { top, left: 0, width: 0, height: 0 } as DOMRect;
+        });
+        const { container } = render(
+            <Chart.Root document={LINES} data={createData()} host={fakeHost()}>
+                <Chart.DataTable
+                    seriesIds={["a"]}
+                    rowHeight={20}
+                    overscan={0}
+                    header={<th>x</th>}
+                >
+                    {cells}
+                </Chart.DataTable>
+            </Chart.Root>,
+        );
+        const scroller = all(container, "data-table")[0] as HTMLDivElement;
+        scrolled.top = 100;
+        scrollTo(scroller, 100, 100);
+        // the view shows content 100 to 200: rows start at 40, so rows 3 to 7 are in it
+        const rows = all(container, "data-table-row");
+        expect(rows.map((row) => row.getAttribute("data-row"))).toEqual([
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+        ]);
+        expect(all(container, "data-table-spacer")[0]?.style.height).toBe(
+            "60px",
+        );
     });
 
     it("a million rows of three series: a few dozen in the DOM, each with its real index", () => {
@@ -641,6 +760,54 @@ describe("Chart.DataTable: caption, default structure and the contract", () => {
             "month",
             "revenue",
         ]);
+    });
+
+    it("from a document, the default x header is the axis id the app gave, never a made-up one", () => {
+        // a series must name its axes, so an axis with no id is reached only by a series added
+        // later with the id the model made up for it
+        const unnamed: ChartDocument = {
+            version: 1,
+            axes: [
+                { dimension: "x", scale: "time" },
+                { id: "y", dimension: "y", scale: "linear" },
+            ],
+            series: [],
+        };
+        const chart = React.createRef<ChartContextValue>();
+        const { container, rerender } = render(
+            <Chart.Root
+                document={unnamed}
+                data={joinData()}
+                host={fakeHost()}
+                chartRef={chart}
+            >
+                <Chart.DataTable rowHeight={20} />
+            </Chart.Root>,
+        );
+        const model = chart.current?.model;
+        const made = model?.get("chart-state").axes[0]?.id as string;
+        act(() => {
+            model?.run("series.add", {
+                id: "a",
+                kind: "line",
+                xAxisId: made,
+                yAxisId: "y",
+            });
+        });
+        // the model named the axis: no word of the app's, so the x header names nothing
+        expect(texts(container, "data-table-sort")).toEqual(["a"]);
+        const corner = all(container, "data-table-header")[0];
+        expect(corner?.tagName).toBe("TD");
+        expect(corner?.textContent).toBe("");
+        expect(corner?.hasAttribute("aria-sort")).toBe(false);
+        expect(corner?.getAttribute("data-sorted")).toBe("ascending");
+        expect(corner?.getAttribute("data-axis-id")).toBe(made);
+        rerender(
+            <Chart.Root document={LINES} data={joinData()} host={fakeHost()}>
+                <Chart.DataTable rowHeight={20} />
+            </Chart.Root>,
+        );
+        expect(texts(container, "data-table-sort")).toEqual(["x", "a", "b"]);
     });
 
     it("writes its values with the root's `format`: Intl values, gaps and missing points empty", () => {
