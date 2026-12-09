@@ -15,7 +15,7 @@ describe("a series' named fields", () => {
         expect(data.get("c")?.fields?.open).toBe(open);
     });
 
-    it("must be Float64Arrays of x's length", () => {
+    it("must be arrays of numbers of x's length", () => {
         const data = createChartData();
         const x = Float64Array.of(0, 1);
         expect(
@@ -25,7 +25,7 @@ describe("a series' named fields", () => {
             data.set("c", {
                 x,
                 y: x,
-                fields: { open: [1, 2] as unknown as Float64Array },
+                fields: { open: ["1", "2"] as unknown as Float64Array },
             }),
         ).toMatchObject({ ok: false, error: { path: "/fields/open" } });
     });

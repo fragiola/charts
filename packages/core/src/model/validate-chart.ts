@@ -1,6 +1,7 @@
 import { chartSchema } from "../schema/chart-schema.ts";
 import type { ValidationIssue } from "../schema/json-schema.ts";
 import { validateSchema } from "../schema/validate-schema.ts";
+import { isTimeZone } from "../time-zone/is-time-zone.ts";
 import type { SeriesKind } from "./chart-types.ts";
 import { isCartesianKind } from "./series-kinds.ts";
 
@@ -23,8 +24,8 @@ export class ChartValidationError extends Error {
 /**
  * Every issue of a chart document: its schema first, then the references (unique ids, series
  * axes that exist and have the right dimension, a viewport and a brush on known axes, points of
- * known series) and the domains (an ascending extent, never across zero on a log axis). Empty:
- * valid. Never throws.
+ * known series), the domains (an ascending extent, never across zero on a log axis) and the
+ * time zones (names the runtime knows). Empty: valid. Never throws.
  */
 export function validateChart(json: unknown): ValidationIssue[] {
     const issues = validateSchema(chartSchema, json);
@@ -32,7 +33,9 @@ export function validateChart(json: unknown): ValidationIssue[] {
         return issues;
     }
     const input = json as {
+        timeZone?: string;
         axes: {
+            timeZone?: string;
             id?: string;
             dimension: string;
             scale: string;
@@ -50,6 +53,9 @@ export function validateChart(json: unknown): ValidationIssue[] {
         focusedPoint?: { seriesId: string } | null;
     };
     const axes = new Map<string, { dimension: string; scale: string }>();
+    if (input.timeZone !== undefined && !isTimeZone(input.timeZone)) {
+        issues.push({ path: "/timeZone", message: "names no time zone" });
+    }
     input.axes.forEach((axis, index) => {
         if (axis.id === undefined) return;
         if (axes.has(axis.id)) {
@@ -61,6 +67,12 @@ export function validateChart(json: unknown): ValidationIssue[] {
         axes.set(axis.id, axis);
     });
     input.axes.forEach((axis, index) => {
+        if (axis.timeZone !== undefined && !isTimeZone(axis.timeZone)) {
+            issues.push({
+                path: `/axes/${index}/timeZone`,
+                message: "names no time zone",
+            });
+        }
         if (!axis.extent) return;
         const [start, end] = axis.extent as [number, number];
         if (!(start < end)) {

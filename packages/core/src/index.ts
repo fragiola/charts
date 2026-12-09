@@ -50,11 +50,31 @@ export { CURVES, type Curve } from "./curve/curve.ts";
 export {
     type ChartData,
     createChartData,
+    type SeriesInput,
     type SetOptions,
     type StoredSeries,
 } from "./data/create-chart-data.ts";
+export {
+    type Cell,
+    type ColumnType,
+    createDataTable,
+    type DataColumn,
+    type DataTable,
+    type DataTableOptions,
+    type FieldAccessor,
+} from "./data/create-data-table.ts";
 export { dataExtentOf } from "./data/data-extent-of.ts";
+export { type ColumnInput, floatColumn } from "./data/float-column.ts";
 export type { SeriesData } from "./data/series-data.ts";
+export type {
+    AxisSpec,
+    ChartSpec,
+    SeriesSpec,
+    SpecSeriesKind,
+} from "./defaults/chart-spec.ts";
+export { fillChartData } from "./defaults/fill-chart-data.ts";
+export { inferChart } from "./defaults/infer-chart.ts";
+export { validateChartSpec } from "./defaults/validate-chart-spec.ts";
 export {
     type DensityGrid,
     type DensityRegion,
@@ -308,6 +328,7 @@ export {
     timeTickInterval,
     timeTicks,
 } from "./tick/time-ticks.ts";
+export { isTimeZone } from "./time-zone/is-time-zone.ts";
 export { LOCAL_TIME_ZONE } from "./time-zone/resolve-time-zone.ts";
 export {
     type BinOptions,

@@ -49,6 +49,28 @@ describe("readChartTokens", () => {
         expect(tokens.unselectedOpacity).toBe(1);
     });
 
+    it("reads a series' tokens by its index (from 1) when it has none by its id", () => {
+        const tokens = readChartTokens(
+            fakeStyle({
+                "--charts-color": "gray",
+                "--charts-series-1-color": "red",
+                "--charts-series-2-color": "green",
+                "--charts-series-2-line-width": "3",
+                "--charts-series-north-color": "blue",
+            }),
+            // the document's series in order: the index counts hidden ones too
+            ["south", "north", "east"],
+        );
+        expect(tokens.series.south?.color).toBe("red");
+        // its own token wins over its index's, token by token
+        expect(tokens.series.north).toMatchObject({
+            color: "blue",
+            lineWidth: 3,
+        });
+        // no token by id or by index: the chart's
+        expect(tokens.series.east?.color).toBe("gray");
+    });
+
     it("names a series' property after its id, with characters a name cannot hold as _", () => {
         expect(TOKEN_NAMES.series("walk-1", "color")).toBe(
             "--charts-series-walk-1-color",

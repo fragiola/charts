@@ -38,6 +38,8 @@ export interface ChartGetMap {
         payload: undefined;
         value: readonly SeriesDescriptor[];
     };
+    /** the chart's time zone as a name `Intl` takes: the document's, else the host's */
+    "time-zone": { payload: undefined; value: string };
     viewport: { payload: undefined; value: Viewport };
     brush: { payload: undefined; value: Brush | null };
     selection: { payload: undefined; value: readonly PointRef[] };

@@ -89,6 +89,42 @@ describe("dataExtentOf on a log axis", () => {
     });
 });
 
+describe("dataExtentOf: the zero rule", () => {
+    const chart = (
+        kind: "line" | "area" | "scatter",
+        scale: "linear" | "log" = "linear",
+    ): ChartDocument => ({
+        version: 1,
+        axes: [
+            { id: "x", dimension: "x", scale: "linear" },
+            { id: "y", dimension: "y", scale },
+        ],
+        series: [{ id: "a", kind, xAxisId: "x", yAxisId: "y" }],
+    });
+    const values = { x: column(5, 6, 7), y: column(20, 30, 25) };
+
+    it("an area reaches zero on its value axis, from either side; a line and a scatter do not", () => {
+        for (const kind of ["line", "scatter"] as const) {
+            const { data, extentOf } = setup(chart(kind));
+            data.set("a", values);
+            expect(extentOf("y")).toEqual([20, 30]);
+        }
+        const { data, extentOf } = setup(chart("area"));
+        data.set("a", values);
+        expect(extentOf("y")).toEqual([0, 30]);
+        // only what it measures: x keeps the data's ends
+        expect(extentOf("x")).toEqual([5, 7]);
+        data.set("a", { x: values.x, y: column(-20, -30, -25) });
+        expect(extentOf("y")).toEqual([-30, 0]);
+    });
+
+    it("a log axis has no zero for an area to reach", () => {
+        const { data, extentOf } = setup(chart("area", "log"));
+        data.set("a", values);
+        expect(extentOf("y")).toEqual([20, 30]);
+    });
+});
+
 describe("dataExtentOf with bars", () => {
     const BARS = (barMode: "grouped" | "stacked"): ChartDocument => ({
         version: 1,

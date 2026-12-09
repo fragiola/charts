@@ -81,8 +81,16 @@ export interface AxisDescriptor {
     readonly minSpan?: number;
     /** widen the unzoomed domain to tick steps */
     readonly nice?: boolean;
-    /** a time axis' zone: `"UTC"` (default), an IANA name, or `"local"` */
+    /**
+     * a time axis' own zone, when it is not the chart's (`ChartState.timeZone`): `"UTC"`, an
+     * IANA name, or `"local"` (the host's zone)
+     */
     readonly timeZone?: string;
+    /**
+     * about how many ticks the axis shows; default: from the plot's pixels (one per 80 px along
+     * x, per 40 px along y, never under two). A band axis ticks every category
+     */
+    readonly tickCount?: number;
     /** a band axis' categories */
     readonly categories?: readonly string[];
     /** a band axis' bars: side by side (default) or stacked */
@@ -142,6 +150,12 @@ export interface Camera {
 /** The model's state: plain, frozen, JSON-shaped. */
 export interface ChartState {
     readonly version: 1;
+    /**
+     * the chart's time zone: where its time axes put midnight, and what `@fragiola/charts/format`
+     * writes dates in. An IANA name, `"UTC"` or `"local"`; absent: the host's zone
+     * (`get("time-zone")` resolves it)
+     */
+    readonly timeZone?: string;
     readonly axes: readonly AxisDescriptor[];
     readonly series: readonly SeriesDescriptor[];
     readonly viewport: Viewport;
@@ -161,6 +175,8 @@ export interface ChartState {
 /** The document a model loads (`version: 1`); every field but the axes and series is optional. */
 export interface ChartDocument {
     readonly version: 1;
+    /** the chart's time zone (an IANA name, `"UTC"` or `"local"`); absent: the host's zone */
+    readonly timeZone?: string;
     readonly axes: readonly (Omit<AxisDescriptor, "id"> & {
         readonly id?: string;
     })[];

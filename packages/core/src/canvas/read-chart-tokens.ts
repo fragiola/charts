@@ -27,9 +27,11 @@ export interface ChartTokens {
 }
 
 /**
- * A series' tokens are `--charts-series-<id>-<token>`, falling back to the chart-wide
- * `--charts-<token>`: `color`, `line-width`, `point-size`, `point-shape`, `area-opacity`. A series id
- * is used as it is in the property name; characters a custom property name cannot hold become `_`.
+ * A series' tokens are `--charts-series-<id>-<token>`, then `--charts-series-<n>-<token>` (`n`
+ * its place among the document's series, from 1: what a theme sets once for every chart), then
+ * the chart-wide `--charts-<token>`: `color`, `line-width`, `point-size`, `point-shape`,
+ * `area-opacity`. A series id is used as it is in the property name; characters a custom
+ * property name cannot hold become `_`.
  */
 export const TOKEN_NAMES = {
     series: (seriesId: string, token: string) =>
@@ -42,7 +44,10 @@ function numberOr(value: string, fallback: number): number {
     return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-/** Reads the tokens of these series from a computed style (the canvas element's). */
+/**
+ * Reads the tokens of these series from a computed style (the canvas element's). `seriesIds` are
+ * the document's series in order: a series' index is its place in them, from 1.
+ */
 export function readChartTokens(
     style: TokenSource,
     seriesIds: readonly string[],
@@ -57,9 +62,11 @@ export function readChartTokens(
         areaOpacity: numberOr(chart("area-opacity"), 0.15),
     };
     const series: Record<string, SeriesTokens> = {};
-    for (const seriesId of seriesIds) {
+    seriesIds.forEach((seriesId, index) => {
+        // the series' own token (by id) first, then its index's
         const own = (token: string) =>
-            read(TOKEN_NAMES.series(seriesId, token));
+            read(TOKEN_NAMES.series(seriesId, token)) ||
+            read(TOKEN_NAMES.series(String(index + 1), token));
         const shape = own("point-shape") || defaults.pointShape;
         series[seriesId] = Object.freeze({
             color: own("color") || defaults.color,
@@ -68,7 +75,7 @@ export function readChartTokens(
             pointShape: shape === "circle" ? "circle" : "square",
             areaOpacity: numberOr(own("area-opacity"), defaults.areaOpacity),
         });
-    }
+    });
     return Object.freeze({
         series: Object.freeze(series),
         unselectedOpacity: Math.min(

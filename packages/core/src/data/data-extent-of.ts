@@ -45,9 +45,10 @@ function positiveExtent(
  *
  * - a band axis: its categories, `[0, count]`;
  * - a value axis: its stacks count by their layers (the sums, or 0 to 1 when expanded), and its
- *   bars reach zero;
+ *   bars and areas reach zero (what they are measured from), while lines and scatters keep the
+ *   data's own ends;
  * - a log axis: only the values above zero count (a zero or a negative value has no place on
- *   it), and bars do not reach zero;
+ *   it), and bars and areas do not reach zero;
  * - data with one value (flat, all-zero, a single point) gets a domain around it
  *   (`widenDomain`); no data at all: undefined.
  */
@@ -87,7 +88,12 @@ export function dataExtentOf(
                     ? positiveExtent(stored, axis.dimension)
                     : stored.extent?.[axis.dimension],
             );
-            if (measured && series.kind === "bar" && !log && stored.extent) {
+            if (
+                measured &&
+                (series.kind === "bar" || series.kind === "area") &&
+                !log &&
+                stored.extent
+            ) {
                 add([0, 0]);
             }
         }

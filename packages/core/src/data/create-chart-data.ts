@@ -3,7 +3,20 @@
 // geometry only when its revision (or the view) changed.
 import type { CommandResult } from "../commands/command-types.ts";
 import type { Range } from "../scale/range.ts";
+import { type ColumnInput, floatColumn } from "./float-column.ts";
 import type { SeriesData } from "./series-data.ts";
+
+/**
+ * A series' values as `set` takes them: `Float64Array`s are stored as they are (no copy); other
+ * typed arrays and plain arrays of numbers and `Date`s are copied once into `Float64Array`s (a
+ * `Date` as its epoch milliseconds, `null` and `undefined` as gaps). Rows of objects and strings
+ * go through `createDataTable`.
+ */
+export interface SeriesInput {
+    readonly x: ColumnInput;
+    readonly y: ColumnInput;
+    readonly fields?: { readonly [name: string]: ColumnInput };
+}
 
 /** A series as stored: its arrays, revision and extents (computed once, when it is set). */
 export interface StoredSeries extends SeriesData {
@@ -24,7 +37,7 @@ export interface ChartData {
     /** stores a series' values; refused (never thrown) when they are not valid */
     set(
         seriesId: string,
-        values: SeriesData,
+        values: SeriesInput,
         options?: SetOptions,
     ): CommandResult<{ readonly seriesId: string; readonly revision: number }>;
     get(seriesId: string): StoredSeries | undefined;
@@ -63,14 +76,15 @@ export function createChartData(): ChartData {
 
     return {
         set(seriesId, values, options = {}) {
-            const { x, y } = values;
-            if (!(x instanceof Float64Array) || !(y instanceof Float64Array)) {
+            const x = floatColumn(values.x);
+            const y = floatColumn(values.y);
+            if (!x || !y) {
                 return {
                     ok: false,
                     error: {
                         code: "invalid_payload",
-                        message: "x and y must be Float64Arrays",
-                        path: "/x",
+                        message: "x and y must be arrays of numbers or dates",
+                        path: x ? "/y" : "/x",
                     },
                 };
             }
@@ -84,17 +98,20 @@ export function createChartData(): ChartData {
                     },
                 };
             }
-            for (const [name, field] of Object.entries(values.fields ?? {})) {
-                if (!(field instanceof Float64Array)) {
+            const fields: Record<string, Float64Array> = {};
+            for (const [name, input] of Object.entries(values.fields ?? {})) {
+                const field = floatColumn(input);
+                if (!field) {
                     return {
                         ok: false,
                         error: {
                             code: "invalid_payload",
-                            message: `field "${name}" must be a Float64Array`,
+                            message: `field "${name}" must be an array of numbers or dates`,
                             path: `/fields/${name}`,
                         },
                     };
                 }
+                fields[name] = field;
                 if (field.length !== x.length) {
                     return {
                         ok: false,
@@ -129,9 +146,7 @@ export function createChartData(): ChartData {
             series.set(seriesId, {
                 x,
                 y,
-                ...(values.fields
-                    ? { fields: Object.freeze({ ...values.fields }) }
-                    : {}),
+                ...(values.fields ? { fields: Object.freeze(fields) } : {}),
                 length: x.length,
                 revision,
                 sorted,

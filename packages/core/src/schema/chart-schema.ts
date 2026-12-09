@@ -47,6 +47,7 @@ export const axisSchema = {
         minSpan: { type: "number", exclusiveMinimum: 0 },
         nice: { type: "boolean" },
         timeZone: { type: "string", minLength: 1 },
+        tickCount: { type: "integer", minimum: 1 },
         categories: { type: "array", items: { type: "string" } },
         barMode: { enum: ["grouped", "stacked"] },
         bandPadding: { type: "number", minimum: 0, maximum: 1 },
@@ -167,6 +168,12 @@ export const chartSchema = {
     type: "object",
     properties: {
         version: { const: 1 },
+        timeZone: {
+            type: "string",
+            minLength: 1,
+            description:
+                'an IANA time zone name, "UTC" or "local"; absent: the host\'s zone',
+        },
         axes: { type: "array", items: axisSchema },
         series: { type: "array", items: seriesSchema },
         viewport: viewportSchema,

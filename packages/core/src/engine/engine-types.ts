@@ -54,6 +54,11 @@ export interface AxisView {
 /** A visible series as drawn now: its downsampled geometry, for any renderer. */
 export interface SeriesView {
     readonly seriesId: string;
+    /**
+     * its place among the document's series, from 1 (hidden ones count, so hiding a series
+     * moves no colour): the `<n>` of its tokens `--charts-series-<n>-*` and of `data-series-index`
+     */
+    readonly index: number;
     readonly kind: SeriesKind;
     readonly xAxisId: string;
     readonly yAxisId: string;

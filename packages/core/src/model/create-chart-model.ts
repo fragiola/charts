@@ -20,6 +20,10 @@ import {
 } from "../commands/define-command.ts";
 import type { Range } from "../scale/range.ts";
 import { validateSchema } from "../schema/validate-schema.ts";
+import {
+    LOCAL_TIME_ZONE,
+    resolveTimeZone,
+} from "../time-zone/resolve-time-zone.ts";
 import type {
     ChartGetKey,
     ChartGetMap,
@@ -81,7 +85,10 @@ export interface CommandEvent {
 export interface ChartModelOptions {
     /** ids for axes and series the document leaves without one */
     readonly createId?: (kind: "axis" | "series") => string;
-    /** the clock (no rule reads it yet; injectable as every Fragiola model's) */
+    /**
+     * the clock (injectable as every Fragiola model's). No rule of the model reads the current
+     * time: ticks, domains and formats come from the data and the viewport
+     */
     readonly now?: () => number;
     /**
      * An axis' full domain when its descriptor has no `extent`: the data's extent
@@ -217,6 +224,8 @@ export function createChartModel(
                 }
                 return visible;
             }
+            case "time-zone":
+                return resolveTimeZone(current.timeZone ?? LOCAL_TIME_ZONE);
             case "viewport":
                 return current.viewport;
             case "brush":

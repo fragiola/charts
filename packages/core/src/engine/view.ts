@@ -50,6 +50,10 @@ import { seriesStacks, stackNameOf } from "../stack/series-stacks.ts";
 import type { StackedColumn } from "../stack/stack-series.ts";
 import { linearTicks } from "../tick/linear-ticks.ts";
 import { timeTicks } from "../tick/time-ticks.ts";
+import {
+    LOCAL_TIME_ZONE,
+    resolveTimeZone,
+} from "../time-zone/resolve-time-zone.ts";
 import type {
     AxisView,
     ChartView,
@@ -68,7 +72,7 @@ export interface ViewLayout {
 }
 
 /** Pixels per tick, by dimension: about one tick per 90 px across, per 50 px down. */
-const TICK_SPACING = { x: 90, y: 50 } as const;
+const TICK_SPACING = { x: 80, y: 40 } as const;
 
 const EMPTY_BARS: readonly BarRect[] = Object.freeze([]);
 const EMPTY_POINTS = new Float32Array();
@@ -139,11 +143,13 @@ function buildAxis(
     zoomed: boolean,
     range: Range,
     length: number,
+    /** the chart's zone, for a time axis with none of its own */
+    timeZone: string,
 ): AxisView {
-    const count = Math.max(
-        2,
-        Math.round(length / TICK_SPACING[axis.dimension]),
-    );
+    // the tick density follows the plot's pixels, unless the axis says how many
+    const count =
+        axis.tickCount ??
+        Math.max(2, Math.round(length / TICK_SPACING[axis.dimension]));
     if (axis.scale === "band") {
         const categories = axis.categories ?? [];
         const scale = createBandScale({
@@ -199,7 +205,7 @@ function buildAxis(
         let scale = createTimeScale({
             domain,
             range,
-            timeZone: axis.timeZone ?? "UTC",
+            timeZone: resolveTimeZone(axis.timeZone ?? timeZone),
         });
         if (axis.nice && !zoomed) scale = scale.nice(count);
         const { values, interval } = timeTicks(
@@ -283,6 +289,8 @@ function stackedSourceOf(
 /** The geometry of one series. */
 function buildSeries(
     descriptor: SeriesDescriptor,
+    /** its place among the document's series, from 1 */
+    index: number,
     stored: StoredSeries | undefined,
     xAxis: AxisView,
     yAxis: AxisView,
@@ -299,6 +307,7 @@ function buildSeries(
     const connectGaps = descriptor.connectGaps ?? false;
     const base = {
         seriesId: descriptor.id,
+        index,
         kind: descriptor.kind,
         xAxisId: descriptor.xAxisId,
         yAxisId: descriptor.yAxisId,
@@ -600,6 +609,7 @@ export function createViewComputer(
         const xRange = inlineRange(plot.x, plot.x + plot.width, direction);
         const yRange: Range = [plot.y + plot.height, plot.y];
 
+        const timeZone = chart.timeZone ?? LOCAL_TIME_ZONE;
         const nextAxes = new Map<string, AxisEntry>();
         /** the axes' domains when not zoomed (a log axis' bars start at its lowest value) */
         const fullDomains = new Map<string, Range>();
@@ -622,6 +632,7 @@ export function createViewComputer(
                 range[0],
                 range[1],
                 zoomedDomain !== undefined,
+                timeZone,
             ];
             const previous = axisCache.get(axis.id);
             const entry =
@@ -635,6 +646,7 @@ export function createViewComputer(
                               zoomedDomain !== undefined,
                               range,
                               axis.dimension === "x" ? plot.width : plot.height,
+                              timeZone,
                           ),
                       };
             nextAxes.set(axis.id, entry);
@@ -729,8 +741,10 @@ export function createViewComputer(
             if (!xAxis || !yAxis) continue;
             const bars = barCache.bars.get(descriptor.id) ?? NO_BARS;
             const stack = stacks.get(descriptor.id);
+            const index = chart.series.indexOf(descriptor) + 1;
             const key = [
                 descriptor,
+                index,
                 data.revision(descriptor.id),
                 xAxis,
                 yAxis,
@@ -745,6 +759,7 @@ export function createViewComputer(
                     key,
                     view: buildSeries(
                         descriptor,
+                        index,
                         data.get(descriptor.id),
                         xAxis,
                         yAxis,

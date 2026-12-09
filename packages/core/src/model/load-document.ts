@@ -57,6 +57,8 @@ export function loadDocument(
     }));
     return deepFreeze({
         version: 1,
+        // absent means the host's zone, and stays absent: a round trip writes nothing new
+        ...(input.timeZone !== undefined ? { timeZone: input.timeZone } : {}),
         axes,
         series,
         viewport: input.viewport ?? {},
