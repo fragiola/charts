@@ -361,8 +361,10 @@ along a band axis, and along the value axis of bars, areas and stacks).
 `hoverPoints(view, data, hover): HoverTarget[]` is the function behind `"hover-points"`: every
 visible series' point at the hover's place, in the view's series order. The place is the hovered
 point's own value on each series' category or x axis (the pointer's while no point is hovered); a
-bar series answers with the bar of the band there, a horizontal one along y. Scatter series are
-left out but for the hovered point itself: their points share no x.
+bar series answers with the bar of the band there, a horizontal one along y. A series on a
+continuous axis whose points do not reach the place (it starts after it or ends before it) has no
+point there. Scatter series are left out but for the hovered point itself: their points share no
+x.
 
 ### ViewStats
 

@@ -422,8 +422,8 @@ functions take a sorted series (`{ x, y }`, two `Float64Array`s of the same leng
 | `from` | `number` | required | the start of the visible x-range |
 | `to` | `number` | required | its end |
 | `buckets` | `number` | required | min-max: the buckets across the range, one per pixel column; LTTB: the points to keep |
-| `margin` | `number` | `1` | min-max: the points kept past each end of the range, so the segment entering the plot is drawn. Use 2 for a `"monotone"` curve, whose shape there depends on one point more |
-| `connectGaps` | `boolean` | `false` | min-max: the line runs over its missing points, so a gap past an end does not count as the point kept there |
+| `margin` | `number` | `1` | the points kept past each end of the range, so the segment entering the plot is drawn. Use 2 for a `"monotone"` curve, whose shape there depends on one point more |
+| `connectGaps` | `boolean` | `false` | the line runs over its missing points, so a gap past an end does not count as the point kept there |
 
 `Downsampled`:
 

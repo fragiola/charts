@@ -292,4 +292,27 @@ describe("downsampleLttb", () => {
             false,
         );
     });
+
+    it("keeps the margin past each end, and with connectGaps reaches past the gaps there", () => {
+        const x = new Float64Array(20).map((_, i) => i);
+        const y = new Float64Array(20).map((_, i) => i % 3);
+        y[4] = Number.NaN;
+        y[15] = Number.NaN;
+        const options = { from: 5, to: 14, buckets: 100 };
+        expect(downsampleLttb({ x, y }, options)).toMatchObject({
+            start: 4,
+            end: 16,
+        });
+        expect(
+            downsampleLttb({ x, y }, { ...options, margin: 2 }),
+        ).toMatchObject({ start: 3, end: 17 });
+        // the line comes from the points beyond the gaps
+        expect(
+            downsampleLttb({ x, y }, { ...options, connectGaps: true }),
+        ).toMatchObject({ start: 3, end: 17 });
+        // and min-max reads the same range
+        expect(
+            downsampleMinMax({ x, y }, { ...options, connectGaps: true }),
+        ).toMatchObject({ start: 3, end: 17 });
+    });
 });

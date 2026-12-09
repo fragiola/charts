@@ -490,7 +490,7 @@ own.
 | `affineTransform(kx, tx, ky, ty)` | `x · kx + tx`, `y · ky + ty` |
 | `scaleTransform(x, y)` | the transform of two scales, for marks placed by their edges: on a band scale, band `i` starts at `i` and is a step wide (a bar's rectangle) |
 | `pointTransform(x, y)` | the transform of two scales for points: on a band scale, the middle of each band (a line's, an area's or a scatter's point) |
-| `cartesianTransform(axisBy, xAxisId, yAxisId)` | the transform of the data space of two axes to the pixels they are drawn at now; the identity when either axis is missing or is a band axis |
+| `cartesianTransform(axisBy, xAxisId, yAxisId)` | the transform of the data space of two axes to the pixels they are drawn at now (on a band axis a value is a category's index, at its band's middle, where the series' points are); the identity when either axis is missing |
 | `relativeTransform(from, to)` | the straight transform that takes the pixels of `from` to the pixels of `to`; `undefined` when either is curved or degenerate |
 | `sameTransform(a, b)` | whether two transforms map every point the same |
 | `isStraight(transform)` | whether both dimensions are straight: a painter can fold the transform into one matrix |
@@ -506,9 +506,10 @@ marks through scales.
 | `project(a, b)` | the pixel of `(a, b)`, as `[x, y]` |
 | `invert(x, y)` | the values at a pixel, or `null` where the system maps nothing |
 
-`createCartesian(x, y)` returns the frozen cartesian system over two linear, time or band
+`createCartesian(x, y)` returns the frozen cartesian system over two linear, time, log or band
 scales. On a band scale a value is a category's index: it projects to the middle of its band, and
-a pixel in the padding or outside the bands inverts to `null`.
+a pixel in the padding or outside the bands inverts to `null`. On a log scale a value at or below
+zero has no place: it projects to `NaN`.
 
 ## Density grids
 

@@ -13,7 +13,13 @@ export function downsampleLttb(
     options: DownsampleOptions,
 ): Downsampled {
     const { x, y } = data;
-    const [start, end] = visibleRange(x, options.from, options.to);
+    const [start, end] = visibleRange(
+        x,
+        options.from,
+        options.to,
+        options.margin,
+        options.connectGaps ? y : undefined,
+    );
     const count = end - start;
     const threshold = Math.max(3, Math.floor(options.buckets));
     if (count <= threshold) {

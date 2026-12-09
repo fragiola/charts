@@ -1,7 +1,13 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Chart, type ChartContextValue } from "../src/index.ts";
-import { Capture, createData, fakeHost, LINES } from "./fixtures/chart.tsx";
+import {
+    BARS,
+    Capture,
+    createData,
+    fakeHost,
+    LINES,
+} from "./fixtures/chart.tsx";
 
 afterEach(cleanup);
 
@@ -87,6 +93,39 @@ describe("Chart.Brush", () => {
             model.run("brush.clear", {});
         });
         expect(brush()).toBeNull();
+    });
+
+    it("draws a range on a band axis, in band places", () => {
+        const into: { current: ChartContextValue | null } = { current: null };
+        const { container } = render(
+            <Chart.Root
+                document={BARS}
+                data={createData()}
+                host={fakeHost()}
+                insets={{ start: 40, bottom: 20 }}
+            >
+                <Chart.Plot>
+                    <Chart.Brush />
+                </Chart.Plot>
+                <Capture into={into} />
+            </Chart.Root>,
+        );
+        const model = into.current?.model;
+        const engine = into.current?.engine;
+        if (!model || !engine) throw new Error("no chart");
+        act(() => {
+            model.run("brush.set", {
+                ranges: [{ axisId: "x", range: [1, 2] }],
+            });
+        });
+        const brush = container.querySelector('[data-charts-part="brush"]');
+        expect(brush?.getAttribute("data-axis-id")).toBe("x");
+        const scale = engine.get("view").axisBy.x?.scale;
+        if (scale?.kind !== "band") throw new Error("no band axis");
+        // the second band's step: from its start to the third band's start
+        expect(number(brush, "x")).toBeCloseTo(scale.position(1), 6);
+        expect(number(brush, "width")).toBeCloseTo(scale.step, 6);
+        expect(number(brush, "width")).toBeGreaterThan(0);
     });
 
     it("a drag draws a rectangle when the root brushes an x and a y axis", () => {

@@ -103,6 +103,24 @@ describe("hover-points", () => {
         ).toEqual(["a", "b"]);
     });
 
+    it("leaves out a series whose points do not reach the place", () => {
+        const { data, engine } = lines();
+        // `c` covers only the first tenth of x now: past it, it has no point
+        data.set("c", {
+            x: new Float64Array(100).map((_, i) => i * 1000),
+            y: new Float64Array(100).fill(5),
+        });
+        engine.run("hover-at", { x: 520, y: 190 });
+        expect(
+            engine.get("hover-points").map((point) => point.seriesId),
+        ).toEqual(["a", "b"]);
+        // inside its extent it answers again
+        engine.run("hover-at", { x: 80, y: 190 });
+        expect(
+            engine.get("hover-points").map((point) => point.seriesId),
+        ).toEqual(["a", "b", "c"]);
+    });
+
     it("gives the bars of the hovered band, and none for a category without a value", () => {
         const { engine } = bars();
         const view = engine.get("view");
@@ -147,5 +165,29 @@ describe("hover-points", () => {
             ["q", 2],
         ]);
         expect(points[0]?.py).not.toBe(points[1]?.py);
+    });
+
+    it("hovers horizontal stacked bars on every edge: between bars, and between the layers of one", () => {
+        const { model, engine } = bars("horizontal");
+        model.run("axis.set", { axisId: "month", barMode: "stacked" });
+        const view = engine.get("view");
+        for (const series of view.series) {
+            for (const bar of series.bars) {
+                const edges = [
+                    [bar.x, bar.y],
+                    [bar.x + bar.width, bar.y + bar.height],
+                    [bar.x + bar.width / 2, bar.y],
+                    [bar.x + bar.width / 2, bar.y + bar.height],
+                    [bar.x + bar.width, bar.y + bar.height / 2],
+                ] as const;
+                for (const [x, y] of edges) {
+                    engine.run("hover-at", { x, y });
+                    expect(engine.get("hover")?.target?.index).toBe(bar.index);
+                    expect(
+                        engine.get("hover-points").map((point) => point.index),
+                    ).toContain(bar.index);
+                }
+            }
+        }
     });
 });

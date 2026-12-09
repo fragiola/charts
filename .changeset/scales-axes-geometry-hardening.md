@@ -9,3 +9,6 @@ Scales, axes and geometry are right in every combination v1 supports (Issue #34)
 - `pointsInBrush` tests a point where it is drawn: a stacked series where its layer ends (it was the series' own value), and a point on a band axis at the middle of its band as drawn (`i + (1 - bandPadding) / 2`; it was `i + 0.5`). Keyboard zoom around a focused band and the keyboard's "in view" test use the same middle.
 - A band brought into view by the keyboard shows whole, at the edge it came in from (it could stay partly clipped).
 - `FocusTarget.inPlot` is false on a plot with no area.
+- `cartesianTransform` places a value on a band axis at its band's middle, as the series' points are (it was the identity for a band axis); `createCartesian` takes a `LogScale`.
+- `scope="axis"` (`engine.get("hover-points")`) leaves out a series on a continuous axis whose points do not reach the place (it gave its nearest point, however far).
+- `downsampleLttb` follows `margin` and `connectGaps`, as `downsampleMinMax` does.
