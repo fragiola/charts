@@ -71,8 +71,9 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
     }
     input.axes.forEach((axis, index) => {
         if (axis.id === undefined) return;
-        if (axis.id === "__proto__") {
-            // axis ids are the keys of the viewport, a plain JSON object
+        if (axis.id in Object.prototype) {
+            // axis ids are the keys of the viewport, a plain JSON object: a name every object
+            // has (`__proto__`, `constructor`, `toString`) would read as a zoom that is not there
             issues.push({
                 path: `/axes/${index}/id`,
                 message: "cannot be an axis id",

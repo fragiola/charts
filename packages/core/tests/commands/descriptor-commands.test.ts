@@ -202,6 +202,36 @@ describe("axis commands", () => {
         ).toMatchObject({ ok: false, error: { path: "/timeZone" } });
     });
 
+    it("an axis id cannot be a name every object has: the viewport is keyed by axis id", () => {
+        // `viewport["constructor"]` is a function on any plain object: such an axis would read as
+        // zoomed to no domain, in the commands and in the view
+        for (const id of ["constructor", "toString", "__proto__"]) {
+            const model = createChartModel({
+                version: 1,
+                axes: [],
+                series: [],
+            });
+            const added = model.dispatch({
+                command: "axis.add",
+                payload: { id, dimension: "x", scale: "linear" },
+            });
+            expect(!added.ok && added.error).toMatchObject({
+                code: "refused",
+                path: "/id",
+            });
+            expect(model.get("chart-state").axes).toEqual([]);
+            expect(
+                validateChart({
+                    version: 1,
+                    axes: [{ id, dimension: "x", scale: "linear" }],
+                    series: [],
+                }),
+            ).toEqual([
+                { path: "/axes/0/id", message: "cannot be an axis id" },
+            ]);
+        }
+    });
+
     it("axis.set patches, removes with null, and leaves the rest", () => {
         const model = createChartModel({
             ...DOCUMENT,
