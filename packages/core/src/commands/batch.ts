@@ -37,7 +37,7 @@ export const batch = defineCommand({
             const entry = payload.commands[
                 i
             ] as (typeof payload.commands)[number];
-            if (entry.command === "batch") {
+            if ((entry.command as string) === "batch") {
                 return fail(
                     "refused",
                     "A batch cannot hold a batch",
@@ -46,7 +46,7 @@ export const batch = defineCommand({
             }
             const outcome = context.runInBatch(
                 entry.command,
-                entry.payload ?? {},
+                entry.payload === undefined ? {} : entry.payload,
                 `/commands/${i}`,
                 working,
             );

@@ -20,12 +20,12 @@ describe("the axes that follow their extent's end", () => {
         expect(model.get("follow")).toEqual([]);
         model.run("viewport.zoom", { axisId: "x", domain: [100_000, 300_000] });
         expect(model.get("follow")).toEqual([]);
-        expect(model.is("viewport-following", { axisId: "x" })).toBe(false);
+        expect(model.is("axis-following", { axisId: "x" })).toBe(false);
         // a pan stopped by the extent's end
         model.run("viewport.pan", { axisId: "x", by: 5_000_000 });
         expect(model.get("viewport").x).toEqual([799_000, 999_000]);
         expect(model.get("follow")).toEqual(["x"]);
-        expect(model.is("viewport-following", { axisId: "x" })).toBe(true);
+        expect(model.is("axis-following", { axisId: "x" })).toBe(true);
         // a pan that moves nothing keeps it
         model.run("viewport.pan", { axisId: "x", by: 0 });
         expect(model.get("follow")).toEqual(["x"]);
@@ -75,12 +75,12 @@ describe("the axes that follow their extent's end", () => {
 
     it("an axis that is not zoomed shows everything: it follows without being listed", () => {
         const { model } = createFixture();
-        expect(model.is("viewport-following", { axisId: "x" })).toBe(true);
+        expect(model.is("axis-following", { axisId: "x" })).toBe(true);
         model.run("viewport.zoom", { axisId: "x", domain: [500_000, 999_000] });
         model.run("viewport.zoom", { axisId: "y", domain: [0, 5] });
         model.run("viewport.reset", { axisId: "x" });
         expect(model.get("follow")).toEqual([]);
-        expect(model.is("viewport-following", { axisId: "x" })).toBe(true);
+        expect(model.is("axis-following", { axisId: "x" })).toBe(true);
         model.run("viewport.zoom", { axisId: "x", domain: [500_000, 999_000] });
         model.run("viewport.reset", {});
         expect(model.get("follow")).toEqual([]);
@@ -105,7 +105,7 @@ describe("the axes that follow their extent's end", () => {
             },
         });
         expect(model.get("follow")).toEqual([]);
-        expect(model.is("viewport-following", { axisId: "x" })).toBe(false);
+        expect(model.is("axis-following", { axisId: "x" })).toBe(false);
         // an axis that is not zoomed has nothing to move
         expect(model.run("viewport.follow", { axisId: "y" })).toEqual({
             ok: true,

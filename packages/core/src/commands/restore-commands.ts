@@ -1,0 +1,100 @@
+import type {
+    Brush,
+    ChartState,
+    ChartTypes,
+    PointRef,
+    Viewport,
+} from "../model/chart-types.ts";
+import type { Range } from "../scale/range.ts";
+import type { BatchEntry } from "./command-types.ts";
+
+/**
+ * The interaction state an app saves, shares or rewinds: what an undo step, a URL or a stored
+ * view holds. A field left out is left as it is. A `ChartState` is one (without `hidden`).
+ */
+export interface ChartInteraction<T extends ChartTypes = ChartTypes> {
+    readonly viewport?: Viewport;
+    readonly brush?: Brush<T> | null;
+    readonly selection?: readonly PointRef<T>[];
+    /** the ids of the hidden series; every other series is shown */
+    readonly hidden?: readonly T["seriesId"][];
+}
+
+const sameRange = (a: Range | undefined, b: Range | undefined) =>
+    a !== undefined && b !== undefined && a[0] === b[0] && a[1] === b[1];
+
+const sameBrush = (a: Brush | null, b: Brush | null) =>
+    a === b ||
+    (a !== null &&
+        b !== null &&
+        a.ranges.length === b.ranges.length &&
+        a.ranges.every(
+            (range, i) =>
+                range.axisId === b.ranges[i]?.axisId &&
+                sameRange(range.range, b.ranges[i]?.range),
+        ));
+
+const samePoints = (a: readonly PointRef[], b: readonly PointRef[]) =>
+    a.length === b.length &&
+    a.every(
+        (point, i) =>
+            point.seriesId === b[i]?.seriesId && point.index === b[i]?.index,
+    );
+
+/**
+ * The commands that take `state` to `target`, in an order that applies (series are shown before
+ * their points are selected, and hidden after); empty when it is there already. The app runs
+ * them as one step (`model.run("batch", { commands })`) or sends them as JSON (`dispatch`): an
+ * undo stack and a URL restore through commands, so middleware and listeners see them. What
+ * counts as a step, and where it is kept, stays the app's.
+ */
+export function restoreCommands<T extends ChartTypes = ChartTypes>(
+    state: ChartState<T>,
+    target: ChartInteraction<T>,
+): BatchEntry<T>[] {
+    const from = state as ChartState;
+    const to = target as ChartInteraction;
+    const commands: BatchEntry[] = [];
+    const hide: BatchEntry[] = [];
+    if (to.hidden) {
+        for (const series of from.series) {
+            const hidden = to.hidden.includes(series.id);
+            if (hidden === series.hidden) continue;
+            const payload = { seriesId: series.id };
+            if (hidden) hide.push({ command: "series.hide", payload });
+            else commands.push({ command: "series.show", payload });
+        }
+    }
+    if (to.viewport) {
+        for (const [axisId, domain] of Object.entries(to.viewport)) {
+            if (!sameRange(from.viewport[axisId], domain)) {
+                commands.push({
+                    command: "viewport.zoom",
+                    payload: { axisId, domain },
+                });
+            }
+        }
+        for (const axisId of Object.keys(from.viewport)) {
+            if (!(axisId in to.viewport)) {
+                commands.push({
+                    command: "viewport.reset",
+                    payload: { axisId },
+                });
+            }
+        }
+    }
+    if (to.brush !== undefined && !sameBrush(from.brush, to.brush)) {
+        commands.push(
+            to.brush
+                ? { command: "brush.set", payload: to.brush }
+                : { command: "brush.clear" },
+        );
+    }
+    if (to.selection && !samePoints(from.selection, to.selection)) {
+        commands.push({
+            command: "selection.set",
+            payload: { points: to.selection },
+        });
+    }
+    return [...commands, ...hide] as BatchEntry<T>[];
+}

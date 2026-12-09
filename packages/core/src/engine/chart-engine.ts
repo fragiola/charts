@@ -4,7 +4,7 @@
 // only by running commands. Gesture and host injection after Flow's and Calendar's engines
 // (fragiola/flow and fragiola/calendar, packages/core/src/engine/), written fresh.
 
-import type { CommandResult } from "../commands/command-types.ts";
+import type { CommandError, CommandResult } from "../commands/command-types.ts";
 import type { ChartData, DataChange } from "../data/create-chart-data.ts";
 import { dataExtentOf } from "../data/data-extent-of.ts";
 import type { Direction } from "../geometry/inline-range.ts";
@@ -34,8 +34,10 @@ import type {
 } from "../marks/chart-layout.ts";
 import { isBufferView } from "../marks/create-buffer-view.ts";
 import type { Mark } from "../marks/mark.ts";
-import type { ChartState, PointRef } from "../model/chart-types.ts";
+import type { ChartState, ChartTypes, PointRef } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
+import type { JsonSchema } from "../schema/json-schema.ts";
+import { validateSchema } from "../schema/validate-schema.ts";
 import { type ChartHost, hostOf, type Size } from "./chart-host.ts";
 import type {
     AxisView,
@@ -82,17 +84,17 @@ const NO_INSETS: Insets = Object.freeze({
 });
 
 /** Every `engine.get` key and its value. */
-export interface EngineGetMap {
-    view: ChartView;
-    hover: Hover | null;
+export interface EngineGetMap<T extends ChartTypes = ChartTypes> {
+    view: ChartView<T>;
+    hover: Hover<T> | null;
     "plot-rect": PlotRect;
     "view-stats": ViewStats;
     /** the keys the plot answers, for the page's direction (the app documents them) */
     keymap: readonly KeymapEntry[];
     /** the point with the keyboard focus, on a visible series, with its pixels */
-    "focused-point": FocusTarget | null;
+    "focused-point": FocusTarget<T> | null;
     /** the last announcement (a record: the app's formatter turns it into text) */
-    announcement: ChartAnnouncement | null;
+    announcement: ChartAnnouncement<T> | null;
 }
 
 /**
@@ -135,21 +137,37 @@ export interface EngineAdapter {
     destroy(): void;
 }
 
-export interface ChartEngine {
+/** An engine verb's arguments: an action and its payload (none for an action that takes none). */
+type ActionArgs<A extends keyof EngineActionMap> =
+    EngineActionMap[A] extends undefined
+        ? [action: A, payload?: undefined]
+        : [action: A, payload: EngineActionMap[A]];
+
+/**
+ * The chart on screen: the same verbs as the model (`run`, `can`, `check`, `get`, `is`) for what
+ * depends on pixels, plus `subscribe`; what only an adapter calls is under `adapter`. `T` types
+ * the series and axis ids of what it returns.
+ */
+export interface ChartEngine<T extends ChartTypes = ChartTypes> {
+    /** performs a screen action; it changes the model only by running commands */
     run<A extends keyof EngineActionMap>(
-        ...args: EngineActionMap[A] extends undefined
-            ? [action: A, payload?: undefined]
-            : [action: A, payload: EngineActionMap[A]]
+        ...args: ActionArgs<A>
     ): CommandResult<null>;
-    get<K extends keyof EngineGetMap>(key: K): EngineGetMap[K];
+    /** whether `run` would act */
+    can<A extends keyof EngineActionMap>(...args: ActionArgs<A>): boolean;
+    /** what `run` would return, with the reason when it would not act; nothing is done */
+    check<A extends keyof EngineActionMap>(
+        ...args: ActionArgs<A>
+    ): CommandResult<null>;
+    get<K extends keyof EngineGetMap>(key: K): EngineGetMap<T>[K];
     is(key: EngineIsKey): boolean;
     subscribe(listener: (change: EngineChange) => void): () => void;
     readonly adapter: EngineAdapter;
 }
 
-export interface ChartEngineOptions {
-    readonly model: ChartModel;
-    readonly data: ChartData;
+export interface ChartEngineOptions<T extends ChartTypes = ChartTypes> {
+    readonly model: ChartModel<T>;
+    readonly data: ChartData<T>;
     /** frames, timers, clock and size; default: the attached element's window */
     readonly host?: ChartHost;
     /**
@@ -157,7 +175,7 @@ export interface ChartEngineOptions {
      * the first x axis (a band axis zooms and pans over its bands). A y axis follows the
      * pointer's y
      */
-    readonly zoomAxisId?: string;
+    readonly zoomAxisId?: T["axisId"];
     /**
      * The family's layout (polar, hierarchy, ...): it places the marks and answers hover, keys
      * and gestures for them. Without one, the chart is cartesian.
@@ -191,8 +209,37 @@ interface Drag {
 }
 
 /** Creates the engine of one chart. */
-export function createChartEngine(options: ChartEngineOptions): ChartEngine {
-    const { model, data } = options;
+/** The payload of each engine action, as a schema: bad input is answered, never thrown. */
+const ACTION_SCHEMAS: { readonly [action: string]: JsonSchema | null } = {
+    measure: {
+        type: "object",
+        properties: {
+            width: { type: "number", minimum: 0 },
+            height: { type: "number", minimum: 0 },
+        },
+        required: ["width", "height"],
+    },
+    "hover-at": {
+        type: "object",
+        properties: { x: { type: "number" }, y: { type: "number" } },
+        required: ["x", "y"],
+    },
+    "clear-hover": null,
+    key: {
+        type: "object",
+        properties: {
+            key: { type: "string", minLength: 1 },
+            shift: { type: "boolean" },
+        },
+        required: ["key"],
+    },
+};
+
+export function createChartEngine<T extends ChartTypes = ChartTypes>(
+    options: ChartEngineOptions<T>,
+): ChartEngine<T> {
+    // inside, ids are strings: the registry types only what the app sees
+    const { model, data } = options as unknown as ChartEngineOptions;
     const chartLayout = options.layout;
     let host = options.host;
     const listeners = new Set<(change: EngineChange) => void>();
@@ -422,10 +469,14 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 model.run(
                     "brush.set",
                     {
-                        axisId: current.axisId,
-                        range: [
-                            drag.startValue,
-                            valueAt(current, drag.x, drag.y),
+                        ranges: [
+                            {
+                                axisId: current.axisId,
+                                range: [
+                                    drag.startValue,
+                                    valueAt(current, drag.x, drag.y),
+                                ],
+                            },
                         ],
                     },
                     { transient: true },
@@ -1057,10 +1108,14 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     });
                 } else {
                     model.run("brush.set", {
-                        axisId: axis.axisId,
-                        range: [
-                            current.startValue,
-                            valueAt(axis, current.x, current.y),
+                        ranges: [
+                            {
+                                axisId: axis.axisId,
+                                range: [
+                                    current.startValue,
+                                    valueAt(axis, current.x, current.y),
+                                ],
+                            },
                         ],
                     });
                 }
@@ -1196,8 +1251,50 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         };
     };
 
+    /** Why an action would not run: unknown, a payload that is not its shape, or a key not in the keymap. */
+    const refusalOf = (
+        action: string,
+        payload: unknown,
+    ): CommandError | null => {
+        if (!Object.hasOwn(ACTION_SCHEMAS, action)) {
+            return {
+                code: "unknown_command",
+                message: `No engine action "${action}"`,
+            };
+        }
+        const schema = ACTION_SCHEMAS[action];
+        const [issue] = schema ? validateSchema(schema, payload) : [];
+        if (issue) {
+            return {
+                code: "invalid_payload",
+                message: `${issue.path} ${issue.message}`,
+                ...(issue.path === "/" ? {} : { path: issue.path }),
+            };
+        }
+        if (action === "key") {
+            const press = payload as { key: string; shift?: boolean };
+            if (!actionFor(keymap(), press.key, press.shift ?? false)) {
+                return {
+                    code: "not_found",
+                    message: `No key "${press.key}" in the keymap`,
+                    path: "/key",
+                };
+            }
+        }
+        return null;
+    };
+    const check = (action: string, payload?: unknown): CommandResult<null> => {
+        const error = refusalOf(action, payload);
+        return error ? { ok: false, error } : { ok: true, value: null };
+    };
+
     const engine: ChartEngine = {
+        check: check as ChartEngine["check"],
+        can: ((action: string, payload?: unknown) =>
+            refusalOf(action, payload) === null) as ChartEngine["can"],
         run: ((action: string, payload?: unknown): CommandResult<null> => {
+            const error = refusalOf(action, payload);
+            if (error) return { ok: false, error };
             switch (action) {
                 case "measure": {
                     const size = payload as Size;
@@ -1235,27 +1332,11 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                         press.key,
                         press.shift ?? false,
                     );
-                    if (!action) {
-                        return {
-                            ok: false,
-                            error: {
-                                code: "not_found",
-                                message: `No key "${press.key}" in the keymap`,
-                                path: "/key",
-                            },
-                        };
-                    }
-                    runKey(action);
+                    if (action) runKey(action);
                     return { ok: true, value: null };
                 }
                 default:
-                    return {
-                        ok: false,
-                        error: {
-                            code: "unknown_command",
-                            message: `No engine action "${action}"`,
-                        },
-                    };
+                    return { ok: true, value: null };
             }
         }) as ChartEngine["run"],
         get: ((key: keyof EngineGetMap) => {
@@ -1341,5 +1422,5 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             },
         },
     };
-    return engine;
+    return Object.freeze(engine) as unknown as ChartEngine<T>;
 }

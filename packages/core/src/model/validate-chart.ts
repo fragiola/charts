@@ -21,6 +21,32 @@ export class ChartValidationError extends Error {
     }
 }
 
+/** A document, or a model's state, as the reference checks read it. */
+interface ChartLike {
+    readonly timeZone?: string;
+    readonly axes: readonly {
+        readonly timeZone?: string;
+        readonly id?: string;
+        readonly dimension: string;
+        readonly scale: string;
+        readonly extent?: readonly number[];
+    }[];
+    readonly series: readonly {
+        readonly id?: string;
+        readonly kind: SeriesKind;
+        readonly xAxisId?: string;
+        readonly stack?: string;
+        readonly yAxisId?: string;
+    }[];
+    readonly viewport?: { readonly [axisId: string]: readonly number[] };
+    readonly follow?: readonly string[];
+    readonly brush?: {
+        readonly ranges: readonly { readonly axisId: string }[];
+    } | null;
+    readonly selection?: readonly { readonly seriesId: string }[];
+    readonly focusedPoint?: { readonly seriesId: string } | null;
+}
+
 /**
  * Every issue of a chart document: its schema first, then the references (unique ids, series
  * axes that exist and have the right dimension, a viewport and a brush on known axes, points of
@@ -29,37 +55,29 @@ export class ChartValidationError extends Error {
  */
 export function validateChart(json: unknown): ValidationIssue[] {
     const issues = validateSchema(chartSchema, json);
-    if (issues.length > 0) {
-        return issues;
-    }
-    const input = json as {
-        timeZone?: string;
-        axes: {
-            timeZone?: string;
-            id?: string;
-            dimension: string;
-            scale: string;
-            extent?: number[];
-        }[];
-        series: {
-            id?: string;
-            kind: SeriesKind;
-            xAxisId?: string;
-            stack?: string;
-            yAxisId?: string;
-        }[];
-        viewport?: Record<string, number[]>;
-        follow?: string[];
-        brush?: { axisId: string; range: number[] } | null;
-        selection?: { seriesId: string }[];
-        focusedPoint?: { seriesId: string } | null;
-    };
+    return issues.length > 0 ? issues : chartIssues(json as ChartLike);
+}
+
+/**
+ * What a schema cannot say about a document that matches it: the references, the domains and
+ * the time zones. Also run on the state a descriptor command would leave (`series.set`,
+ * `axis.set`, ...), where a layout's series has empty axis ids.
+ */
+export function chartIssues(input: ChartLike): ValidationIssue[] {
+    const issues: ValidationIssue[] = [];
     const axes = new Map<string, { dimension: string; scale: string }>();
     if (input.timeZone !== undefined && !isTimeZone(input.timeZone)) {
         issues.push({ path: "/timeZone", message: "names no time zone" });
     }
     input.axes.forEach((axis, index) => {
         if (axis.id === undefined) return;
+        if (axis.id === "__proto__") {
+            // axis ids are the keys of the viewport, a plain JSON object
+            issues.push({
+                path: `/axes/${index}/id`,
+                message: "cannot be an axis id",
+            });
+        }
         if (axes.has(axis.id)) {
             issues.push({
                 path: `/axes/${index}/id`,
@@ -76,7 +94,7 @@ export function validateChart(json: unknown): ValidationIssue[] {
             });
         }
         if (!axis.extent) return;
-        const [start, end] = axis.extent as [number, number];
+        const [start, end] = axis.extent as readonly [number, number];
         if (!(start < end)) {
             issues.push({
                 path: `/axes/${index}/extent`,
@@ -106,7 +124,7 @@ export function validateChart(json: unknown): ValidationIssue[] {
             ["yAxisId", "y"],
         ] as const) {
             const axisId = entry[field];
-            if (axisId === undefined) {
+            if (axisId === undefined || axisId === "") {
                 if (isCartesianKind(entry.kind)) {
                     issues.push({
                         path: `/series/${index}/${field}`,
@@ -167,9 +185,21 @@ export function validateChart(json: unknown): ValidationIssue[] {
             issues.push({ path: `/follow/${index}`, message: "names no axis" });
         }
     });
-    if (input.brush && !axes.has(input.brush.axisId)) {
-        issues.push({ path: "/brush/axisId", message: "names no axis" });
-    }
+    const brushed = new Set<string>();
+    input.brush?.ranges.forEach((range, index) => {
+        if (!axes.has(range.axisId)) {
+            issues.push({
+                path: `/brush/ranges/${index}/axisId`,
+                message: "names no axis",
+            });
+        } else if (brushed.has(range.axisId)) {
+            issues.push({
+                path: `/brush/ranges/${index}/axisId`,
+                message: "repeats an axis of the brush",
+            });
+        }
+        brushed.add(range.axisId);
+    });
     input.selection?.forEach((point, index) => {
         if (!series.has(point.seriesId)) {
             issues.push({

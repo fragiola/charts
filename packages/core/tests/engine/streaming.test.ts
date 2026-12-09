@@ -75,7 +75,7 @@ describe("an append at the pinned edge", () => {
     it("moves a zoomed domain that ends at the data's end with it, keeping its span", () => {
         const { model, engine, append, events } = setup();
         model.run("viewport.zoom", { axisId: "x", domain: [799_000, 999_000] });
-        expect(model.is("viewport-following", { axisId: "x" })).toBe(true);
+        expect(model.is("axis-following", { axisId: "x" })).toBe(true);
         events.length = 0;
         append(10);
         expect(model.get("viewport").x).toEqual([809_000, 1_009_000]);

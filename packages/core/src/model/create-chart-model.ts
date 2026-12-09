@@ -13,6 +13,7 @@ import type {
 } from "../commands/command-types.ts";
 import {
     type Applied,
+    type CommandDefinition,
     type Failure,
     fail,
     type ReduceContext,
@@ -33,8 +34,10 @@ import type {
 import type {
     ChartDocument,
     ChartState,
+    ChartTypes,
     SeriesDescriptor,
 } from "./chart-types.ts";
+import { freeId } from "./free-id.ts";
 import { loadDocument } from "./load-document.ts";
 
 export interface RunOptions {
@@ -44,43 +47,65 @@ export interface RunOptions {
     readonly meta?: Readonly<Record<string, unknown>>;
 }
 
-/** What a middleware sees, and may change (`payload`, re-validated after the chain). */
-export interface CommandContext {
-    readonly command: string;
-    payload: unknown;
+/** What a middleware sees of every command. */
+export interface CommandContextBase<T extends ChartTypes = ChartTypes> {
     /** the state the command applies to (inside a batch: the batch's working state) */
-    readonly state: ChartState;
-    readonly get: ChartModel["get"];
+    readonly state: ChartState<T>;
+    readonly get: ChartModel<T>["get"];
     readonly meta: Readonly<Record<string, unknown>>;
     readonly transient: boolean;
     /** `can` / `check`: no side effects */
     readonly dryRun: boolean;
 }
 
-export type Middleware = (
-    context: CommandContext,
+/**
+ * What a middleware sees, and may change (`payload`, validated again after the chain). Checking
+ * `command` narrows `payload`.
+ */
+export type CommandContext<T extends ChartTypes = ChartTypes> = {
+    [C in CommandName]: CommandContextBase<T> & {
+        readonly command: C;
+        payload: PayloadOf<C, T>;
+    };
+}[CommandName];
+
+export type Middleware<T extends ChartTypes = ChartTypes> = (
+    context: CommandContext<T>,
     next: () => CommandResult,
 ) => CommandResult;
 
-/** One commit, as listeners get it. */
-export interface CommandEvent {
+/** One command of a batch, as its event reports it. */
+export interface BatchStep {
     readonly command: string;
     readonly payload: unknown;
-    readonly result: CommandResult;
-    readonly before: ChartState;
-    readonly after: ChartState;
+    readonly result: unknown;
+}
+
+/** What listeners get of every commit. */
+export interface CommandEventBase<T extends ChartTypes = ChartTypes> {
+    readonly before: ChartState<T>;
+    readonly after: ChartState<T>;
     readonly transient: boolean;
     readonly meta: Readonly<Record<string, unknown>>;
     /** a batch's commands, in order */
-    readonly commands?: readonly {
-        readonly command: string;
-        readonly payload: unknown;
-        readonly result: unknown;
-    }[];
+    readonly commands?: readonly BatchStep[];
 }
 
+/** One commit, as listeners get it. Checking `command` narrows `payload` and `result`. */
+export type CommandEvent<T extends ChartTypes = ChartTypes> = {
+    [C in CommandName]: CommandEventBase<T> & {
+        readonly command: C;
+        readonly payload: PayloadOf<C, T>;
+        readonly result: CommandResult<ResultOf<C, T>>;
+    };
+}[CommandName];
+
 export interface ChartModelOptions {
-    /** ids for axes and series the document leaves without one */
+    /**
+     * ids for the axes and series a document or a command (`axis.add`, `series.add`) leaves
+     * without one; default: the first free `axis-<n>` / `series-<n>`. An id already taken is
+     * asked for again
+     */
     readonly createId?: (kind: "axis" | "series") => string;
     /**
      * the clock (injectable as every Fragiola model's). No rule of the model reads the current
@@ -97,33 +122,41 @@ export interface ChartModelOptions {
     ) => Range | undefined;
 }
 
-export interface ChartModel {
+/**
+ * The chart's model: the five verbs (`run`, `can`, `check`, `get`, `is`) plus `dispatch`, `use`
+ * and `subscribe`, all bound (`const { run } = model` works). `T` types its series and axis ids.
+ */
+export interface ChartModel<T extends ChartTypes = ChartTypes> {
+    /** runs a command: the only way the state changes. Never throws on bad input */
     run<C extends CommandName>(
         command: C,
-        payload: PayloadOf<C>,
+        payload: PayloadOf<C, T>,
         options?: RunOptions,
-    ): CommandResult<ResultOf<C>>;
-    can<C extends CommandName>(command: C, payload: PayloadOf<C>): boolean;
+    ): CommandResult<ResultOf<C, T>>;
+    /** whether `run` would apply (the same rules and middleware, nothing changed) */
+    can<C extends CommandName>(command: C, payload: PayloadOf<C, T>): boolean;
+    /** what `run` would return, with the reason when it would not apply: a dry run */
     check<C extends CommandName>(
         command: C,
-        payload: PayloadOf<C>,
-    ): CommandResult<ResultOf<C>>;
+        payload: PayloadOf<C, T>,
+    ): CommandResult<ResultOf<C, T>>;
     get<K extends ChartGetKey>(
-        ...args: ChartGetMap[K]["payload"] extends undefined
+        ...args: ChartGetMap<T>[K]["payload"] extends undefined
             ? [key: K, payload?: undefined]
-            : [key: K, payload: ChartGetMap[K]["payload"]]
-    ): ChartGetMap[K]["value"];
+            : [key: K, payload: ChartGetMap<T>[K]["payload"]]
+    ): ChartGetMap<T>[K]["value"];
     is<K extends ChartIsKey>(
-        ...args: undefined extends ChartIsMap[K]
-            ? [key: K, payload?: ChartIsMap[K]]
-            : [key: K, payload: ChartIsMap[K]]
+        ...args: undefined extends ChartIsMap<T>[K]
+            ? [key: K, payload?: ChartIsMap<T>[K]]
+            : [key: K, payload: ChartIsMap<T>[K]]
     ): boolean;
     /** runs untrusted JSON (`{ command, payload }`): the envelope and the payload are validated */
     dispatch(envelope: unknown, options?: RunOptions): CommandResult;
-    use(middleware: Middleware): () => void;
-    subscribe(listener: (event: CommandEvent) => void): () => void;
+    use(middleware: Middleware<T>): () => void;
+    subscribe(listener: (event: CommandEvent<T>) => void): () => void;
 }
 
+/** What `dispatch` takes: a command's name, its payload, and whether it is a gesture's step. */
 const envelopeSchema = {
     type: "object",
     properties: {
@@ -149,19 +182,16 @@ function documentOf(state: ChartState): ChartDocument {
     return copy as unknown as ChartDocument;
 }
 
-/** A counter-based id source: `axis-1`, `series-1`, ... */
-function counterIds(): (kind: "axis" | "series") => string {
-    const counts = { axis: 0, series: 0 };
-    return (kind) => `${kind}-${++counts[kind]}`;
-}
-
-/** Creates a chart model from a document (`version: 1`); throws `ChartValidationError` if invalid. */
-export function createChartModel(
+/**
+ * Creates a chart model from a document (`version: 1`); throws `ChartValidationError` if it is
+ * not valid (`validateChart` returns the issues instead). `T` types the series and axis ids.
+ */
+export function createChartModel<T extends ChartTypes = ChartTypes>(
     json: unknown,
     options: ChartModelOptions = {},
-): ChartModel {
-    let state = loadDocument(json, options.createId ?? counterIds());
-    const commands = COMMANDS;
+): ChartModel<T> {
+    let state = loadDocument(json, options.createId);
+    const commands: ReadonlyMap<string, CommandDefinition> = COMMANDS;
     const middlewares: Middleware[] = [];
     const listeners = new Set<(event: CommandEvent) => void>();
     const extentOf = (axisId: string, current: ChartState): Range | undefined =>
@@ -237,13 +267,18 @@ export function createChartModel(
                         point.seriesId === input.seriesId &&
                         point.index === input.index,
                 );
-            case "viewport-zoomed":
-                return input.axisId === undefined
-                    ? Object.keys(current.viewport).length > 0
-                    : (input.axisId as string) in current.viewport;
-            case "viewport-following":
+            case "point-focused":
                 return (
-                    !((input.axisId as string) in current.viewport) ||
+                    current.focusedPoint?.seriesId === input.seriesId &&
+                    current.focusedPoint?.index === input.index
+                );
+            case "viewport-zoomed":
+                return Object.keys(current.viewport).length > 0;
+            case "axis-zoomed":
+                return Object.hasOwn(current.viewport, input.axisId as string);
+            case "axis-following":
+                return (
+                    !Object.hasOwn(current.viewport, input.axisId as string) ||
                     (current.follow ?? EMPTY_IDS).includes(
                         input.axisId as string,
                     )
@@ -264,16 +299,15 @@ export function createChartModel(
         base: ChartState,
         runOptions: RunOptions,
         dryRun: boolean,
-        batchLog:
-            | { command: string; payload: unknown; result: unknown }[]
-            | undefined,
+        batchLog: BatchStep[] | undefined,
     ): Applied<unknown> | Failure {
         const definition = commands.get(command);
         if (!definition) {
             return fail("unknown_command", `No command "${command}"`);
         }
         let outcome: Applied<unknown> | Failure | undefined;
-        const context: CommandContext = {
+        // the command is known and its payload is validated after the chain: the union holds
+        const context = {
             command,
             payload,
             state: base,
@@ -281,9 +315,19 @@ export function createChartModel(
             meta: runOptions.meta ?? {},
             transient: runOptions.transient ?? false,
             dryRun,
-        };
+        } as CommandContext;
         const reduceContext: ReduceContext = {
             extentOf,
+            createId: (kind, current) =>
+                freeId(
+                    kind,
+                    new Set(
+                        (kind === "axis" ? current.axes : current.series).map(
+                            (entry) => entry.id,
+                        ),
+                    ),
+                    options.createId,
+                ),
             runInBatch: (inner, innerPayload, innerPath, working) => {
                 const result = execute(
                     inner,
@@ -368,11 +412,7 @@ export function createChartModel(
         runOptions: RunOptions,
     ): CommandResult {
         const before = state;
-        const batchLog: {
-            command: string;
-            payload: unknown;
-            result: unknown;
-        }[] = [];
+        const batchLog: BatchStep[] = [];
         const outcome = execute(
             command,
             payload,
@@ -386,7 +426,7 @@ export function createChartModel(
         }
         const result: CommandResult = { ok: true, value: outcome.value };
         state = outcome.state;
-        const event: CommandEvent = {
+        const event = {
             command,
             payload,
             result,
@@ -395,7 +435,7 @@ export function createChartModel(
             transient: runOptions.transient ?? false,
             meta: runOptions.meta ?? {},
             ...(command === "batch" ? { commands: batchLog } : {}),
-        };
+        } as CommandEvent;
         for (const listener of [...listeners]) {
             listener(event);
         }
@@ -441,7 +481,8 @@ export function createChartModel(
                 envelope as CommandEnvelope & {
                     transient?: boolean;
                 };
-            return commit(command, payload ?? {}, {
+            // no payload is an empty one; `null` is not a payload
+            return commit(command, payload === undefined ? {} : payload, {
                 ...runOptions,
                 ...(transient !== undefined ? { transient } : {}),
             });
@@ -460,7 +501,7 @@ export function createChartModel(
             };
         },
     };
-    return model;
+    return Object.freeze(model) as unknown as ChartModel<T>;
 }
 
 /** A middleware's refusal: return it instead of calling `next`. */

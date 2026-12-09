@@ -1,4 +1,5 @@
 import type { ChartState } from "../model/chart-types.ts";
+import { chartIssues } from "../model/validate-chart.ts";
 import type { Range } from "../scale/range.ts";
 import type { JsonSchema, ValidationIssue } from "../schema/json-schema.ts";
 import type {
@@ -23,6 +24,8 @@ export interface Applied<R> {
 export interface ReduceContext {
     /** an axis' full domain: its `extent`, else the data's (the model's `extentOf` option) */
     extentOf(axisId: string, state: ChartState): Range | undefined;
+    /** an id no axis or series of `state` has; `undefined` when the app's `createId` gives none */
+    createId(kind: "axis" | "series", state: ChartState): string | undefined;
     /** runs one command of a batch on the working state, through the middleware chain */
     runInBatch(
         command: string,
@@ -90,4 +93,23 @@ export function defineCommand<
     readonly resultSchema: R;
 } {
     return definition;
+}
+
+/**
+ * A descriptor edit's outcome: applied when the document it leaves is still valid, else refused
+ * with the document's issues. An issue under `prefix` (the edited entry's path in the document)
+ * names the payload field at fault.
+ */
+export function appliedIfValid<R>(
+    value: R,
+    state: ChartState,
+    prefix: string,
+): Applied<R> | Failure {
+    const issues = chartIssues(state);
+    const [first] = issues;
+    if (!first) return applied(value, state);
+    const field = first.path.startsWith(`${prefix}/`)
+        ? first.path.slice(prefix.length)
+        : undefined;
+    return fail("refused", `${first.path} ${first.message}`, field, issues);
 }

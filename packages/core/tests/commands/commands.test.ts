@@ -64,7 +64,7 @@ describe("viewport commands", () => {
             domain: [-1, 2_000_000],
         });
         expect(whole.ok && whole.value.domain).toBeNull();
-        expect(model.is("viewport-zoomed", { axisId: "x" })).toBe(false);
+        expect(model.is("axis-zoomed", { axisId: "x" })).toBe(false);
         // zooming out by a factor from the whole extent stays reset
         const out = model.run("viewport.zoom", {
             axisId: "x",
@@ -151,18 +151,23 @@ describe("viewport commands", () => {
 describe("brush, selection and point commands", () => {
     it("sets the brush ascending and clears it", () => {
         const model = createChartModel(DOCUMENT);
+        const brush = { ranges: [{ axisId: "x", range: [10, 30] }] };
         expect(
-            model.run("brush.set", { axisId: "x", range: [30, 10] }),
-        ).toEqual({
-            ok: true,
-            value: { axisId: "x", range: [10, 30] },
-        });
-        expect(model.get("brush")).toEqual({ axisId: "x", range: [10, 30] });
+            model.run("brush.set", {
+                ranges: [{ axisId: "x", range: [30, 10] }],
+            }),
+        ).toEqual({ ok: true, value: brush });
+        expect(model.get("brush")).toEqual(brush);
         model.run("brush.clear", {});
         expect(model.get("brush")).toBeNull();
-        expect(model.run("brush.set", { axisId: "q", range: [0, 1] }).ok).toBe(
-            false,
-        );
+        expect(
+            model.check("brush.set", {
+                ranges: [{ axisId: "q", range: [0, 1] }],
+            }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "not_found", path: "/ranges/0/axisId" },
+        });
     });
 
     it("sets, adds (without repeats) and clears the selection", () => {
@@ -296,7 +301,7 @@ describe("the bus", () => {
                 context.payload = { seriesId: "b" };
             }
             if (context.command === "series.show") {
-                context.payload = { seriesId: 42 };
+                context.payload = { seriesId: 42 } as never;
             }
             return next();
         });
@@ -403,7 +408,9 @@ describe("the bus", () => {
         expect(!refused.ok && refused.error.code).toBe("refused");
         expect(model.is("series-hidden", { seriesId: "b" })).toBe(false);
         const nested = model.run("batch", {
-            commands: [{ command: "batch", payload: { commands: [] } }],
+            commands: [
+                { command: "batch", payload: { commands: [] } } as never,
+            ],
         });
         expect(!nested.ok && nested.error.code).toBe("refused");
     });

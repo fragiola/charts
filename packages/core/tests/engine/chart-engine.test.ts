@@ -340,8 +340,10 @@ describe("gestures to commands", () => {
         const brush = model.get("brush");
         const scale = engine.get("view").axisBy.x?.scale;
         if (!scale || scale.kind === "band") throw new Error();
-        expect(brush?.range[0]).toBeCloseTo(scale.invert(200), 6);
-        expect(brush?.range[1]).toBeCloseTo(scale.invert(400), 6);
+        expect(brush?.ranges).toHaveLength(1);
+        expect(brush?.ranges[0]?.axisId).toBe("x");
+        expect(brush?.ranges[0]?.range[0]).toBeCloseTo(scale.invert(200), 6);
+        expect(brush?.ranges[0]?.range[1]).toBeCloseTo(scale.invert(400), 6);
     });
 
     it("click selects the hovered point; a modifier adds; empty space clears", () => {
@@ -410,6 +412,92 @@ describe("gestures to commands", () => {
         const { engine } = setup();
         const run = engine.run as (action: string) => { ok: boolean };
         expect(run("explode").ok).toBe(false);
+    });
+});
+
+describe("the engine's surface", () => {
+    it("is exactly the verbs, subscribe and the adapter, frozen", () => {
+        const { engine } = setup();
+        expect(Object.keys(engine).sort()).toEqual(
+            ["adapter", "can", "check", "get", "is", "run", "subscribe"].sort(),
+        );
+        expect(Object.isFrozen(engine)).toBe(true);
+        // what only an adapter calls is under `adapter`
+        expect(Object.keys(engine.adapter).sort()).toEqual(
+            ["attach", "destroy", "setLayout"].sort(),
+        );
+    });
+
+    it("can and check answer what run would, and do nothing", () => {
+        const { engine } = setup();
+        const changes: string[] = [];
+        engine.subscribe((change) => changes.push(change));
+        expect(engine.can("hover-at", { x: 500, y: 200 })).toBe(true);
+        expect(engine.check("key", { key: "ArrowRight" })).toEqual({
+            ok: true,
+            value: null,
+        });
+        expect(engine.check("key", { key: "F13" })).toEqual({
+            ok: false,
+            error: {
+                code: "not_found",
+                message: 'No key "F13" in the keymap',
+                path: "/key",
+            },
+        });
+        expect(engine.can("key", { key: "F13" })).toBe(false);
+        expect(engine.run("key", { key: "F13" })).toEqual(
+            engine.check("key", { key: "F13" }),
+        );
+        expect(engine.get("hover")).toBeNull();
+        expect(changes).toEqual([]);
+    });
+
+    it("answers a payload that is not an action's shape, never a throw", () => {
+        const { engine } = setup();
+        const loose = engine as unknown as {
+            run(action: string, payload?: unknown): unknown;
+            check(action: string, payload?: unknown): unknown;
+            can(action: string, payload?: unknown): boolean;
+        };
+        const bad: [string, unknown][] = [
+            ["hover-at", undefined],
+            ["hover-at", null],
+            ["hover-at", { x: "1", y: 2 }],
+            ["hover-at", { x: Number.NaN, y: 2 }],
+            ["measure", { width: -1, height: 10 }],
+            ["measure", { width: 10 }],
+            ["key", {}],
+            ["key", { key: 13 }],
+            ["key", "Enter"],
+        ];
+        const view = engine.get("view");
+        for (const [action, payload] of bad) {
+            expect(loose.run(action, payload), action).toMatchObject({
+                ok: false,
+                error: { code: "invalid_payload" },
+            });
+            expect(loose.can(action, payload)).toBe(false);
+        }
+        expect(loose.check("popout")).toMatchObject({
+            ok: false,
+            error: { code: "unknown_command" },
+        });
+        expect(loose.check("toString")).toMatchObject({
+            ok: false,
+            error: { code: "unknown_command" },
+        });
+        expect(engine.get("view")).toBe(view);
+    });
+
+    it("binds its verbs", () => {
+        const { engine } = setup();
+        const { run, can, check, get, is } = engine;
+        expect(run("hover-at", { x: 500, y: 200 }).ok).toBe(true);
+        expect(can("clear-hover")).toBe(true);
+        expect(check("clear-hover").ok).toBe(true);
+        expect(get("hover")).not.toBeNull();
+        expect(is("hovering")).toBe(true);
     });
 });
 

@@ -1,27 +1,47 @@
+import { axisAdd, axisRemove, axisSet } from "./axis.ts";
 import { batch } from "./batch.ts";
 import { brushClear, brushSet } from "./brush.ts";
+import { chartSet } from "./chart.ts";
 import type { CommandName } from "./command-types.ts";
 import type { CommandDefinition } from "./define-command.ts";
 import { pointBlur, pointFocus } from "./point.ts";
 import { pointsShift } from "./points.ts";
 import { selectionAdd, selectionClear, selectionSet } from "./selection.ts";
-import { seriesHide, seriesShow, seriesToggle } from "./series.ts";
 import {
+    seriesAdd,
+    seriesHide,
+    seriesMove,
+    seriesRemove,
+    seriesSet,
+    seriesShow,
+    seriesToggle,
+} from "./series.ts";
+import {
+    viewportFit,
     viewportFollow,
     viewportPan,
     viewportReset,
     viewportZoom,
 } from "./viewport.ts";
 
-/** Every command, by name. */
-export const COMMANDS: ReadonlyMap<string, CommandDefinition> = new Map(
+/** Every command, by name, in the order `get("commands")` lists them. */
+export const COMMANDS: ReadonlyMap<CommandName, CommandDefinition> = new Map(
     (
         [
+            chartSet,
+            axisAdd,
+            axisSet,
+            axisRemove,
+            seriesAdd,
+            seriesSet,
+            seriesMove,
+            seriesRemove,
             seriesHide,
             seriesShow,
             seriesToggle,
             viewportZoom,
             viewportPan,
+            viewportFit,
             viewportReset,
             viewportFollow,
             brushSet,
@@ -34,5 +54,5 @@ export const COMMANDS: ReadonlyMap<string, CommandDefinition> = new Map(
             pointsShift,
             batch,
         ] as unknown as CommandDefinition[]
-    ).map((definition) => [definition.name as CommandName, definition]),
+    ).map((definition) => [definition.name, definition]),
 );

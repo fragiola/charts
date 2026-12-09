@@ -75,7 +75,7 @@ export function validateSchema(
     if (schema.type && !matchesType(schema.type, value)) {
         issues.push({
             path: at,
-            message: `must be ${schema.type === "integer" ? "an integer" : `a ${schema.type}`}`,
+            message: `must be ${/^[aeio]/.test(schema.type) ? "an" : "a"} ${schema.type}`,
         });
         return issues;
     }
@@ -140,7 +140,7 @@ export function validateSchema(
     if (typeOf(value) === "object") {
         const record = value as Record<string, unknown>;
         for (const key of schema.required ?? []) {
-            if (!(key in record) || record[key] === undefined) {
+            if (!Object.hasOwn(record, key) || record[key] === undefined) {
                 issues.push({
                     path: `${path}/${escapeKey(key)}`,
                     message: "is required",
@@ -149,7 +149,11 @@ export function validateSchema(
         }
         for (const [key, item] of Object.entries(record)) {
             if (item === undefined) continue;
-            const property = schema.properties?.[key];
+            // own keys only: a payload's `__proto__` or `constructor` key names no property
+            const property =
+                schema.properties && Object.hasOwn(schema.properties, key)
+                    ? schema.properties[key]
+                    : undefined;
             if (property) {
                 issues.push(
                     ...validateSchema(

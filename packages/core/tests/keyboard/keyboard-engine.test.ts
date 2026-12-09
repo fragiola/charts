@@ -120,7 +120,9 @@ describe("the engine's keyboard", () => {
         engine.run("key", { key: "ArrowRight" });
         engine.run("key", { key: " ", shift: true });
         expect(model.get("selection")).toHaveLength(2);
-        model.run("brush.set", { axisId: "x", range: [0, 1000] });
+        model.run("brush.set", {
+            ranges: [{ axisId: "x", range: [0, 1000] }],
+        });
         engine.run("key", { key: "Escape" });
         expect(model.get("brush")).toBeNull();
         expect(announcements.at(-1)).toEqual({

@@ -5,7 +5,7 @@ import type { Direction } from "../geometry/inline-range.ts";
 import type { BufferView } from "../marks/create-buffer-view.ts";
 import type { MarkBuffers } from "../marks/mark-buffers.ts";
 import type { BarOrientation } from "../model/bar-orientation.ts";
-import type { SeriesKind } from "../model/chart-types.ts";
+import type { ChartTypes, SeriesKind } from "../model/chart-types.ts";
 import type { BandScale } from "../scale/create-band-scale.ts";
 import type { LinearScale } from "../scale/create-linear-scale.ts";
 import type { LogScale } from "../scale/create-log-scale.ts";
@@ -39,8 +39,8 @@ export interface Tick {
 export type AxisScale = LinearScale | TimeScale | BandScale | LogScale;
 
 /** An axis as drawn now. */
-export interface AxisView {
-    readonly axisId: string;
+export interface AxisView<T extends ChartTypes = ChartTypes> {
+    readonly axisId: T["axisId"];
     readonly dimension: "x" | "y";
     readonly scale: AxisScale;
     /** the shown domain (a band axis: the band places shown, `[0, categories]` when not zoomed) */
@@ -52,16 +52,16 @@ export interface AxisView {
 }
 
 /** A visible series as drawn now: its downsampled geometry, for any renderer. */
-export interface SeriesView {
-    readonly seriesId: string;
+export interface SeriesView<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
     /**
      * its place among the document's series, from 1 (hidden ones count, so hiding a series
      * moves no colour): the `<n>` of its tokens `--charts-series-<n>-*` and of `data-series-index`
      */
     readonly index: number;
     readonly kind: SeriesKind;
-    readonly xAxisId: string;
-    readonly yAxisId: string;
+    readonly xAxisId: T["axisId"];
+    readonly yAxisId: T["axisId"];
     /** the drawn points' pixels, interleaved `[x0, y0, ...]` (a canvas draws these) */
     readonly points: Float32Array;
     readonly length: number;
@@ -104,21 +104,22 @@ export interface SeriesView {
 }
 
 /** Everything a renderer needs, computed by the engine: no pixel is decided by a renderer. */
-export interface ChartView {
+export interface ChartView<T extends ChartTypes = ChartTypes> {
     readonly width: number;
     readonly height: number;
     readonly plot: PlotRect;
     readonly direction: Direction;
-    readonly axes: readonly AxisView[];
-    readonly axisBy: { readonly [axisId: string]: AxisView };
-    readonly series: readonly SeriesView[];
+    readonly axes: readonly AxisView<T>[];
+    /** the axes by id: read it with a typed id (`axisBy[axisId]`) */
+    readonly axisBy: { readonly [axisId: string]: AxisView<T> };
+    readonly series: readonly SeriesView<T>[];
     /** the marks of the engine's layout (polar, hierarchy, ...), when it has one */
     readonly layout?: BufferView;
 }
 
 /** The point under the pointer. */
-export interface HoverTarget {
-    readonly seriesId: string;
+export interface HoverTarget<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
     readonly index: number;
     /** its values */
     readonly x: number;
@@ -129,10 +130,10 @@ export interface HoverTarget {
 }
 
 /** The pointer over the plot (engine view state, not a command): position and target. */
-export interface Hover {
+export interface Hover<T extends ChartTypes = ChartTypes> {
     readonly x: number;
     readonly y: number;
-    readonly target: HoverTarget | null;
+    readonly target: HoverTarget<T> | null;
 }
 
 /** What the last view computation cost (a report for the perf harness, never a gate). */
@@ -150,8 +151,8 @@ export interface ViewStats {
 }
 
 /** The point with the keyboard focus, with its values and pixels. */
-export interface FocusTarget {
-    readonly seriesId: string;
+export interface FocusTarget<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
     readonly index: number;
     readonly x: number;
     readonly y: number;

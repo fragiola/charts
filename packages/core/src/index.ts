@@ -1,9 +1,13 @@
 // @fragiola/charts: the renderer-agnostic, framework-free chart core (AGENTS.md rules 1 and 2).
 
+export { axisAdd, axisRemove, axisSet } from "./commands/axis.ts";
 export { batch } from "./commands/batch.ts";
 export { brushClear, brushSet } from "./commands/brush.ts";
 export { COMMANDS } from "./commands/catalogue.ts";
+export { chartSet } from "./commands/chart.ts";
 export type {
+    AxisPatch,
+    BatchEntry,
     CommandEnvelope,
     CommandError,
     CommandErrorCode,
@@ -15,6 +19,7 @@ export type {
     ResultOf,
     SelectionPayload,
     SelectionResult,
+    SeriesPatch,
     ViewportResult,
     ViewportZoomPayload,
 } from "./commands/command-types.ts";
@@ -22,12 +27,25 @@ export type { CommandDefinition } from "./commands/define-command.ts";
 export { pointBlur, pointFocus } from "./commands/point.ts";
 export { pointsShift } from "./commands/points.ts";
 export {
+    type ChartInteraction,
+    restoreCommands,
+} from "./commands/restore-commands.ts";
+export {
     selectionAdd,
     selectionClear,
     selectionSet,
 } from "./commands/selection.ts";
-export { seriesHide, seriesShow, seriesToggle } from "./commands/series.ts";
 export {
+    seriesAdd,
+    seriesHide,
+    seriesMove,
+    seriesRemove,
+    seriesSet,
+    seriesShow,
+    seriesToggle,
+} from "./commands/series.ts";
+export {
+    viewportFit,
     viewportFollow,
     viewportPan,
     viewportReset,
@@ -246,21 +264,28 @@ export type {
 } from "./model/chart-queries.ts";
 export type {
     AxisDescriptor,
+    AxisJson,
+    AxisRange,
     Brush,
     CartesianSeriesKind,
     ChartDocument,
     ChartState,
+    ChartTypes,
     PointRef,
     ScaleKind,
     SeriesDescriptor,
+    SeriesJson,
     SeriesKind,
     Viewport,
 } from "./model/chart-types.ts";
 export {
+    type BatchStep,
     type ChartModel,
     type ChartModelOptions,
     type CommandContext,
+    type CommandContextBase,
     type CommandEvent,
+    type CommandEventBase,
     createChartModel,
     type Middleware,
     type RunOptions,
@@ -300,12 +325,15 @@ export {
 export type { Range } from "./scale/range.ts";
 export { widenDomain } from "./scale/widen-domain.ts";
 export {
+    axisDescriptorSchema,
+    axisRangeSchema,
     axisSchema,
     brushSchema,
     chartSchema,
     followSchema,
     pointRefSchema,
     rangeSchema,
+    seriesDescriptorSchema,
     seriesSchema,
     viewportSchema,
 } from "./schema/chart-schema.ts";
