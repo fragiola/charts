@@ -11,6 +11,11 @@ reviews left were fixed with tests (decisions 191 to 194), every docs page was r
 code, two examples were added, and a push to `main` now refreshes fragiola.com. What changed is in
 [The hardening](#the-hardening-epic-38); the lists below are current with it.
 
+**Updated after Epic #43** (the Vue adapter, Issues #40 to #42): `@fragiola/charts-vue` renders
+every part of the React package with the same contract, the 33 examples run in Vue under the same
+e2e, and every docs page shows Vue beside React. What it adds is in
+[The Vue adapter](#the-vue-adapter-epic-43).
+
 [`final.md`](final.md) is the proof of concept's report (the questions Q1 to Q8). This page is
 about the library built from it. Every number here is a report from one machine (Intel
 i7-10700F, headless Chromium on a software GPU): it compares only with the numbers beside it, and
@@ -35,12 +40,17 @@ nothing in the repository asserts a time or a size.
   and its handles, selected points, focus indicator, live region, data table, empty state), the
   part hooks, `typedChart`, the few-lines path (`rows` and `series` on the root) and the painter
   components at `/canvas`, `/webgl` and `/worker`. It re-exports the core.
-- **The documentation** exported for fragiola.com (`pnpm site:export`): 62 pages (getting
-  started, concepts, guides, the API reference), whose code blocks are compiled and run, and
-  whose React modules are rendered once on the server, by `site/tests/snippets.test.ts`, and whose reference tables are checked against the source by
+- **`@fragiola/charts-vue`**, the Vue adapter (Epic #43): the same parts, painter components,
+  entries and data table in the Vue idiom (`as` and the `#render` slot, scoped slots, `v-model`,
+  events), the composables with the hooks' names, and `typedChart`. It re-exports the core.
+- **The documentation** exported for fragiola.com (`pnpm site:export`, React and Vue): 62 pages
+  (getting started, concepts, guides, the API reference), each adapter's code in its own
+  `<Framework>`, whose code blocks are compiled (React's and the core's by `tsc`, Vue's by
+  `vue-tsc`) and run, and whose React and Vue modules are rendered once on the server, by
+  `site/tests/snippets.test.ts`, and whose reference tables are checked against the source by
   `site/tests/docs-reference.test.ts`.
-- **The examples gallery**: 33 examples in six levels, each in five themes, with no colour from
-  the library.
+- **The examples gallery**: 33 examples in six levels, in React and in Vue, each in five themes,
+  with no colour from the library.
 
   | level | examples |
   | --- | --- |
@@ -249,6 +259,7 @@ bump of both, from `0.0.0` to `0.1.0`:
 | Accessibility | `structured-navigation`, `data-table-cues-summary` |
 | The API cleanup | `v1-api-cleanup` |
 | The hardening (Epic #38) | `model-api-hardening`, `scales-axes-geometry-hardening`, `interaction-edges-hardening`, `painters-hardening`, `command-descriptions` |
+| The Vue adapter (Epic #43) | `adapter-rules-in-core`, `vue-adapter-svg-layer`, `data-table-rules-in-core`, `vue-adapter-entries` |
 
 Twenty-five are `minor` and six `patch`; five name one package only (`core-parts-support`,
 `core-math-webgl-unsupported` and `model-engine-review-fixes` the core, `react-parts-v1` and
@@ -274,6 +285,29 @@ investigations stayed in the maintainer's list.
 CI runs on pull requests and manual runs as before; a push to `main` runs only `Trigger www build`,
 a `repository_dispatch` `project-updated` (slug `charts`) to fragiola/www with the
 `WWW_DISPATCH_TOKEN` secret, skipped without it (`site/tests/ci-workflow.test.ts` holds both).
+
+## The Vue adapter (Epic #43)
+
+The second adapter, written after the hardening and before the first release. The React adapter
+defines the behaviour; the rules both need moved into the core (decisions 197 and 198: the root,
+the part geometry, the data table's columns, sort and rows), React refactored onto them with its
+behaviour unchanged, and the Vue package renders and wires only.
+
+| guarantee | tests |
+| --- | --- |
+| Every part, composable and entry of React's, with the same `data-*`, ARIA, keys and state | `vue/parts.test.ts`, `vue/root.test.ts`, `vue/composables.test.ts`, `vue/entries.test.ts`, `vue/data-table.test.ts`, `vue/format.test.ts`, `vue/a11y.test.ts`; `site/tests/docs-reference.test.ts` (every React part and hook has its Vue counterpart, named on the Vue page) |
+| The primitive contract: unstyled, no text, no colour | `vue/contract.test.ts`; `examples/vue/tests/examples.test.ts` and `themes.test.ts` (no class in a `.vue`, React's `styles.ts`, no fixed colour) |
+| Fine-grained renders: a hover or a zoom renders only what changed | `vue/render-counts.test.ts` |
+| Canvas, WebGL and the worker under the Vue bundler, agreeing with SVG | `vue/painters.test.ts`; `pnpm check:package` (the Vue smoke app draws from every entry and starts its worker); `examples/examples/scatter-canvas.spec.ts`, `scatter-webgl.spec.ts`, `scatter-worker.spec.ts`, `scatter-1m.spec.ts`, `line-1m.spec.ts` run against the Vue embed |
+| The typed ids under `vue-tsc` | `vue/types/chart.vue`; `examples/vue/src/examples/typed-ids/typos.ts` |
+| A server render | `vue/server.test.ts`; every prop-less Vue module of the docs, rendered by `site/tests/snippets.test.ts` |
+| The 33 examples, the shared e2e in five themes, axe clean, in an iframe and in forced colours | `examples/shared/e2e` run by `examples/vue/playwright.config.ts` (Vue is in `COMPLETE_FRAMEWORKS`: a missing example fails) |
+| The look | 72 golden screenshots in `examples/shared/e2e/screenshots/vue/`, made in CI's Playwright image (`pnpm --filter examples-vue visual`): pixel-identical to React's |
+| The site export lists Vue | `site/tests/contract.test.ts` (the export in memory, both manifests), `pnpm site:export` and www's own validator |
+
+CI runs the Vue examples as a second job of the examples matrix; a change under `packages/vue`
+or `examples/vue` runs only it (`scripts/e2e-suites.ts`). What stays open for Vue is what stays
+open for React below; Angular and Svelte reuse the multi-framework docs and CI set here.
 
 ## What stays open
 
@@ -302,10 +336,10 @@ Summarised from the maintainer's local list by theme. None of it is promised her
 - **Performance, as open causes.** Hover over a canvas drops frames in a two-mode pattern with no
   known cause; the React first render is slower than uPlot's; every WebGL number is from a
   software GPU.
-- **Adapters and reach.** A second adapter (Vue or Svelte), sonification, Fragiola UI registry
-  blocks for charts.
+- **Adapters and reach.** The Angular and Svelte adapters (Vue is done, Epic #43),
+  sonification, Fragiola UI registry blocks for charts.
 - **Docs.** Every page was read line by line against the code by agents in Epic #38 and is
-  verified by tests (compiled, run, React modules rendered, reference tables checked against the
+  verified by tests (compiled, run, React and Vue modules rendered, reference tables checked against the
   source); the human read is left for the maintainer.
 
 ## Waiting for a person
