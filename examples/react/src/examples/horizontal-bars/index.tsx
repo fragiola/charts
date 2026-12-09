@@ -6,8 +6,9 @@ import { styles } from "./styles";
 
 // Horizontal bars: the string field is the series' `y`, so the bands run down the chart and the
 // bars grow along x. A band y axis reads top-down: the first row (Brazil) is the top bar, as in
-// the rows and in the data table (`reversed: true` on the axis would turn it bottom-up). Nothing
-// else changes: the same parts, the gridlines on the value axis.
+// the rows and in the data table (`reversed: true` on the axis would turn it bottom-up). The keys
+// follow: Down and Up walk the countries, Right and Left move across series. Nothing else
+// changes: the same parts, the gridlines on the value axis.
 
 const visits = [
     { country: "Brazil", visits: 4210 },

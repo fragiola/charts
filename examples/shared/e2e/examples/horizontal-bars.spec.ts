@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openExample, part, pointIn } from "../helpers";
+import { openExample, PLOT, part, pointIn } from "../helpers";
 
 // horizontal-bars: the category field on y, the bars along x.
 
@@ -43,4 +43,23 @@ test("a bar's tooltip reads its country and its visits", async ({ page }) => {
     const tooltip = stage.getByTestId("tooltip");
     await expect(tooltip).toContainText(/Brazil|Kenya/);
     await expect(part(tooltip, "tooltip-value")).toHaveText(/^[\d,]+$/);
+});
+
+test("Down and Up walk the countries the way they run, down the chart", async ({
+    page,
+}) => {
+    const stage = await openExample(page, "horizontal-bars");
+    const plot = stage.locator(PLOT);
+    await plot.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(plot).toHaveAttribute("data-focus-level", "series");
+    await page.keyboard.press("Enter");
+    await expect(plot).toHaveAttribute("data-focus-level", "point");
+    const indicator = part(stage, "focus-indicator");
+    const top = async () => (await indicator.boundingBox())?.y ?? 0;
+    const brazil = await top();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(top).toBeGreaterThan(brazil);
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(top).toBe(brazil);
 });
