@@ -18,7 +18,9 @@
         swatch (--charts-legend-radius, --charts-swatch-radius), the focus ring's width
         (--charts-focus-width) and motion (--charts-motion);
      2. the series colours by index (--charts-series-1-color … --charts-series-6-color), the
-        same on every palette: an example gives one to each of its series;
+        same on every palette: an example gives one to each of its series; and the cues beside
+        colour, by the same index: a line's dash (--charts-series-1-dash …, `none` here) and,
+        under forced colours, a point's shape (--charts-series-1-point-shape …);
      3. the Fragiola palettes the examples use, each with all SIX roles (base, soft, line,
         contrast, accent, ring). A palette that omitted one would inherit it from the page and
         leak across the theme boundary;
@@ -63,6 +65,12 @@
     --charts-series-4-color: oklch(0.55 0.2 300);
     --charts-series-5-color: oklch(0.58 0.2 25);
     --charts-series-6-color: oklch(0.55 0.11 200);
+    --charts-series-1-dash: none;
+    --charts-series-2-dash: none;
+    --charts-series-3-dash: none;
+    --charts-series-4-dash: none;
+    --charts-series-5-dash: none;
+    --charts-series-6-dash: none;
 }
 
 :root [data-example-theme="light"] .palette-surface,
@@ -146,8 +154,10 @@
 /* Forced colours (Windows contrast themes): the browser repaints text, borders and backgrounds
    itself, but not what a chart draws. The tokens are mapped to system colours here, in the app's
    CSS (the library ships no colour); the SVG parts and the canvas painter both read them, and the
-   painter repaints when the mode changes. A contrast theme has few colours: series are then told
-   apart by more than colour (legend, tooltip, table). */
+   painter repaints when the mode changes. A contrast theme has four or five colours, so the
+   series are told apart by more than colour: each gets a dash for its line and a shape for its
+   points (and a size the shape can be read at), which the canvas painter reads from these tokens
+   and the SVG parts' classes read by `data-series-index`. */
 @media (forced-colors: active) {
     [data-example-theme="light"] {
         --charts-series-1-color: CanvasText;
@@ -156,6 +166,19 @@
         --charts-series-4-color: VisitedText;
         --charts-series-5-color: ActiveText;
         --charts-series-6-color: ButtonText;
+        --charts-series-1-dash: none;
+        --charts-series-2-dash: 6 3;
+        --charts-series-3-dash: 2 3;
+        --charts-series-4-dash: 10 3 2 3;
+        --charts-series-5-dash: 1 4;
+        --charts-series-6-dash: 12 4;
+        --charts-series-1-point-shape: circle;
+        --charts-series-2-point-shape: square;
+        --charts-series-3-point-shape: diamond;
+        --charts-series-4-point-shape: triangle;
+        --charts-series-5-point-shape: cross;
+        --charts-series-6-point-shape: circle;
+        --charts-point-size: 7;
     }
 
     :root [data-example-theme="light"] [class*="palette-"],

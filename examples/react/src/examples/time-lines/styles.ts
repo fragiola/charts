@@ -8,13 +8,17 @@ export const styles = {
     root: [
         "palette-raised relative w-full select-none border border-palette-line bg-palette-base text-palette-contrast [border-radius:var(--charts-radius)] h-80",
         "[&_[data-series-index='1']]:[--series:var(--charts-series-1-color)]",
+        "[&_[data-series-index='1']]:[--series-dash:var(--charts-series-1-dash)]",
         "[&_[data-series-index='2']]:[--series:var(--charts-series-2-color)]",
+        "[&_[data-series-index='2']]:[--series-dash:var(--charts-series-2-dash)]",
     ].join(" "),
     plot: "outline-none [border-radius:var(--charts-radius)] data-focus-visible:outline-solid data-focus-visible:outline-palette-ring data-focus-visible:[outline-width:var(--charts-focus-width)] data-focus-visible:-outline-offset-2 cursor-crosshair",
     gridline:
         "[stroke-dasharray:var(--charts-grid-dash)] [stroke-width:var(--charts-grid-width)] [stroke:var(--charts-grid)]",
     series: [
         "[&_[data-charts-part=line]]:[stroke:var(--series)]",
+        // the cue beside colour: the theme dashes each series' line under forced colours
+        "[&_[data-charts-part=line]]:[stroke-dasharray:var(--series-dash)]",
         "[&_[data-charts-part=line]]:[stroke-width:var(--charts-line-width)]",
         "[&_[data-charts-part=line]]:[stroke-linecap:round]",
         "[&_[data-charts-part=line]]:[stroke-linejoin:round]",

@@ -15,6 +15,9 @@ const DIR = join(import.meta.dirname, "../src/themes");
 const ROLES = ["base", "soft", "line", "contrast", "accent", "ring"] as const;
 /** The series colours a theme gives, by index. */
 const SERIES = [1, 2, 3, 4, 5, 6].map((index) => `series-${index}-color`);
+/** The cues beside colour a theme gives its series, by index. */
+const DASHES = [1, 2, 3, 4, 5, 6].map((index) => `series-${index}-dash`);
+const SHAPES = [1, 2, 3, 4, 5, 6].map((index) => `series-${index}-point-shape`);
 const TOKENS = [
     "font",
     "size",
@@ -42,6 +45,10 @@ const TOKENS = [
     "motion",
     // the series colours by index, a colour per theme on every palette
     ...SERIES,
+    // the series' cue beside colour: a dash per index (`none` outside forced colours)
+    ...DASHES,
+    // a shape per index, set under forced colours only (the chart's `point-shape` otherwise)
+    ...SHAPES,
     // per palette: they read the palette the element sits in
     "grid",
     "axis",
@@ -240,11 +247,47 @@ describe("the five themes", () => {
     it("map every colour a chart draws to a system colour under forced colours", () => {
         for (const theme of THEMES) {
             const mapped = forced(theme.name);
+            const colours = [...SERIES, "grid", "axis", "label", "crosshair"];
             expect([...mapped.keys()].sort(), theme.name).toEqual(
-                [...SERIES, "grid", "axis", "label", "crosshair"].sort(),
+                [...colours, ...DASHES, ...SHAPES, "point-size"].sort(),
             );
-            for (const [token, value] of mapped) {
-                expect(SYSTEM, `${theme.name}: ${token}`).toContain(value);
+            for (const token of colours) {
+                expect(SYSTEM, `${theme.name}: ${token}`).toContain(
+                    mapped.get(token),
+                );
+            }
+        }
+    });
+
+    // A contrast theme has four or five colours: six series cannot all differ by colour, so
+    // under forced colours each gets a dash for its line and a shape for its points.
+    it("give every series a cue beside colour under forced colours: its own dash, a known shape", () => {
+        // the shapes the painters and `Chart.Point` draw (`POINT_SHAPES` of the core)
+        const shapes = ["square", "circle", "diamond", "triangle", "cross"];
+        for (const theme of THEMES) {
+            const mapped = forced(theme.name);
+            const dashes = DASHES.map((token) => mapped.get(token));
+            expect(new Set(dashes).size, theme.name).toBe(DASHES.length);
+            for (const dash of dashes) {
+                expect(dash, theme.name).toMatch(/^(none|\d+( \d+)+)$/);
+            }
+            const cues = SHAPES.map((token, index) => {
+                expect(shapes, `${theme.name}: ${token}`).toContain(
+                    mapped.get(token),
+                );
+                return `${dashes[index]}|${mapped.get(token)}`;
+            });
+            expect(new Set(cues).size, theme.name).toBe(SHAPES.length);
+            // at least as many shapes as a contrast theme has colours
+            expect(new Set(SHAPES.map((token) => mapped.get(token))).size).toBe(
+                shapes.length,
+            );
+            // a shape is read at a size: the points grow
+            expect(Number(mapped.get("point-size"))).toBeGreaterThanOrEqual(6);
+            // outside forced colours every line is solid: the cue is the contrast theme's
+            const own = values(theme.name);
+            for (const token of DASHES) {
+                expect(own.get(token), `${theme.name}: ${token}`).toBe("none");
             }
         }
     });

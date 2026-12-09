@@ -63,6 +63,12 @@
     --charts-series-4-color: oklch(0.73 0.13 300);
     --charts-series-5-color: oklch(0.71 0.16 20);
     --charts-series-6-color: oklch(0.77 0.1 200);
+    --charts-series-1-dash: none;
+    --charts-series-2-dash: none;
+    --charts-series-3-dash: none;
+    --charts-series-4-dash: none;
+    --charts-series-5-dash: none;
+    --charts-series-6-dash: none;
 }
 
 :root [data-example-theme="ide"] .palette-surface,
@@ -146,8 +152,10 @@
 /* Forced colours (Windows contrast themes): the browser repaints text, borders and backgrounds
    itself, but not what a chart draws. The tokens are mapped to system colours here, in the app's
    CSS (the library ships no colour); the SVG parts and the canvas painter both read them, and the
-   painter repaints when the mode changes. A contrast theme has few colours: series are then told
-   apart by more than colour (legend, tooltip, table). */
+   painter repaints when the mode changes. A contrast theme has four or five colours, so the
+   series are told apart by more than colour: each gets a dash for its line and a shape for its
+   points (and a size the shape can be read at), which the canvas painter reads from these tokens
+   and the SVG parts' classes read by `data-series-index`. */
 @media (forced-colors: active) {
     [data-example-theme="ide"] {
         --charts-series-1-color: CanvasText;
@@ -156,6 +164,19 @@
         --charts-series-4-color: VisitedText;
         --charts-series-5-color: ActiveText;
         --charts-series-6-color: ButtonText;
+        --charts-series-1-dash: none;
+        --charts-series-2-dash: 6 3;
+        --charts-series-3-dash: 2 3;
+        --charts-series-4-dash: 10 3 2 3;
+        --charts-series-5-dash: 1 4;
+        --charts-series-6-dash: 12 4;
+        --charts-series-1-point-shape: circle;
+        --charts-series-2-point-shape: square;
+        --charts-series-3-point-shape: diamond;
+        --charts-series-4-point-shape: triangle;
+        --charts-series-5-point-shape: cross;
+        --charts-series-6-point-shape: circle;
+        --charts-point-size: 7;
     }
 
     :root [data-example-theme="ide"] [class*="palette-"],

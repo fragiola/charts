@@ -18,8 +18,14 @@ test("stacks the three series on each month, and groups them side by side", asyn
         part(stage, "series", { "data-series-id": seriesId })
             .locator('[data-charts-part="bar"]')
             .first();
-    // stacked: January's three bars share their x
-    expect(await xOf(first("cloud"))).toBe(await xOf(first("core")));
+    // stacked: January's three bars share their x (polled: the bars are laid out a frame after
+    // the chart is measured)
+    await expect
+        .poll(
+            async () =>
+                (await xOf(first("cloud"))) - (await xOf(first("core"))),
+        )
+        .toBe(0);
     const labels = await part(stage, "axis", { "data-axis-id": "month" })
         .locator("text")
         .allTextContents();
@@ -32,7 +38,13 @@ test("stacks the three series on each month, and groups them side by side", asyn
         "grouped",
     );
     await expect(part(stage, "bar")).toHaveCount(36);
-    expect(await xOf(first("cloud"))).toBeGreaterThan(await xOf(first("core")));
+    // polled: the attribute says the mode before the bars of the new layout are committed
+    await expect
+        .poll(
+            async () =>
+                (await xOf(first("cloud"))) - (await xOf(first("core"))),
+        )
+        .toBeGreaterThan(0);
 });
 
 test("a bar takes hover and selection as state, and the tooltip names it", async ({
