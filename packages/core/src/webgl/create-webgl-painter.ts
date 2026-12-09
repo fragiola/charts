@@ -5,7 +5,8 @@
 // points or downsampled lines (the view computes them lazily). Every v1 mark has a program
 // (`webgl-programs.ts`): scatter points are sprites, a line is a capsule per segment (round joins
 // and ends), an area is a strip to its base under its line, a bar is a rectangle snapped to device
-// pixels. Colours, sizes, widths, opacities, radii and the selection's fade come from the same CSS
+// pixels. A dense line is drawn from its min-max levels, made at upload (`line-levels.ts`): a
+// frame picks the level by the attributes' offset and still uploads nothing. Colours, sizes, widths, opacities, radii and the selection's fade come from the same CSS
 // custom properties as the canvas (token mode), read on a theme change only, and reach the
 // programs as uniforms. Hover, selection and focus stay DOM marks over it (decision 19), and
 // picking stays in the core's index, so accessibility never depends on the renderer. The context
@@ -35,6 +36,12 @@ import {
 import type { MarkBuffers } from "../marks/mark-buffers.ts";
 import type { SeriesKind } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
+import {
+    createLineLevels,
+    extendLineLevels,
+    type LineLevels,
+    lineLevelAt,
+} from "./line-levels.ts";
 import { type SeriesGeometry, seriesGeometry } from "./series-geometry.ts";
 import { type WebglCanvas, type WebglHost, webglHostOf } from "./webgl-host.ts";
 import {
@@ -96,6 +103,12 @@ export interface WebglPaintStats {
     readonly tailSlots: number;
     /** points the last paint drew (fewer than the data while a big series is still uploading) */
     readonly points: number;
+    /**
+     * line segments the last paint drew: fewer than the points in sight where a dense line was
+     * drawn from one of its levels (blocks of at most half a device pixel, their lowest and
+     * highest values)
+     */
+    readonly segments: number;
     /** a big series is still uploading: the frames that follow draw more of it (Epic E) */
     readonly pending: boolean;
     readonly tokenMs: number;
@@ -154,6 +167,11 @@ interface Upload {
     readonly samples: number[];
     /** the widest step of x between two slots, per `SAMPLE` slots */
     readonly gaps: number[];
+    /** the `SAMPLE` blocks with a missing value: a line that breaks there */
+    readonly holes: boolean[];
+    /** a path's levels of detail and their buffer (`line-levels.ts`) */
+    readonly levels?: LineLevels;
+    readonly levelBuffer?: WebGLBuffer;
     /** the stored series the slots follow (`data`), and the point slot 0 is */
     readonly lineage?: object;
     readonly base: number;
@@ -185,6 +203,12 @@ function originOf(values: ArrayLike<number>, length: number): number {
 const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
     a.length === b.length &&
     a.every((value, index) => Object.is(value, b[index]));
+
+/** A segment's attributes: its two ends' values, and what a path keeps beside them. */
+const FROM = ["a_fromHi", "a_fromLo"] as const;
+const TO = ["a_toHi", "a_toLo"] as const;
+const FROM_EXTRA = ["a_fromBase", "a_fromSlope"] as const;
+const TO_EXTRA = ["a_toBase", "a_toSlope"] as const;
 
 /** The steps of a capsule's half disc: within a tenth of a device pixel of round. */
 function arcSteps(radius: number): number {
@@ -244,6 +268,12 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
     /** the series the last paint drew: only their chunks are worth uploading (and waiting for) */
     let drawnIds = new Set<string>();
     const end = (upload: Upload) => upload.first + upload.geometry.length;
+    /** Frees a series' buffers. */
+    const release = (context: WebGL2RenderingContext, upload: Upload) => {
+        context.deleteBuffer(upload.buffer);
+        if (upload.extra) context.deleteBuffer(upload.extra);
+        if (upload.levelBuffer) context.deleteBuffer(upload.levelBuffer);
+    };
     /** the drawn series' uploads still arriving */
     const arriving = (): Upload[] => {
         const sources = new Map(
@@ -280,10 +310,13 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         contextLosses: 0,
         supported: true,
         points: 0,
+        segments: 0,
         pending: false,
     };
     /** the reused staging buffer of one chunk */
     let staging: Float32Array | undefined;
+    /** the line segments of the paint under way */
+    let drawnSegments = 0;
 
     const setUp = (): boolean => {
         // no WebGL2, or programs the driver cannot build: not tried again on every view
@@ -351,6 +384,48 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         return color ?? undefined;
     };
 
+    /**
+     * A path's levels of detail after its slots `[from, to)` arrived: the blocks they are in,
+     * picked again and written to the levels' buffer (a chunk: an eighth of its slots; an
+     * append: its tail's blocks and one block a level above).
+     */
+    const uploadLevels = (
+        context: WebGL2RenderingContext,
+        upload: Upload,
+        from: number,
+        to: number,
+    ) => {
+        const { levels, levelBuffer, geometry, first } = upload;
+        // (the blocks of a path that turns back are no stretch of x: never drawn)
+        if (!levels || !levelBuffer || !upload.sorted) return;
+        staging ??= new Float32Array(UPLOAD_CHUNK * 4);
+        const into = staging;
+        const changed = extendLineLevels(levels, geometry.y, first, from, to);
+        context.bindBuffer(context.ARRAY_BUFFER, levelBuffer);
+        changed.forEach(([b0, b1], level) => {
+            const picks = levels.picks[level] as Uint32Array;
+            const count = (b1 - b0) * 2;
+            for (let i = 0; i < count; i++) {
+                const slot = (picks[b0 * 2 + i] as number) - first;
+                const dx = (geometry.x[slot] as number) - upload.originX;
+                const dy = (geometry.y[slot] as number) - upload.originY;
+                const hx = Math.fround(dx);
+                const hy = Math.fround(dy);
+                into[i * 4] = hx;
+                into[i * 4 + 1] = hy;
+                into[i * 4 + 2] = dx - hx;
+                into[i * 4 + 3] = dy - hy;
+            }
+            context.bufferSubData(
+                context.ARRAY_BUFFER,
+                ((levels.offsets[level] as number) + b0 * 2) * STRIDE,
+                into,
+                0,
+                count * 4,
+            );
+        });
+    };
+
     /** Uploads the next chunk of a series: the slots after those it has. */
     const uploadChunk = (context: WebGL2RenderingContext, upload: Upload) => {
         const from = upload.uploaded;
@@ -396,9 +471,15 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         }
         if (geometry.kind === "path") {
             // the painter's own index of the path's x: a step never reads the values for it
-            const { x } = geometry;
+            const { x, y } = geometry;
             for (let slot = from; slot < from + count; slot++) {
                 const value = x[slot - upload.first] as number;
+                if (
+                    !Number.isFinite(value) ||
+                    !Number.isFinite(y[slot - upload.first] as number)
+                ) {
+                    upload.holes[Math.floor(slot / SAMPLE)] = true;
+                }
                 if (value < upload.lastX) upload.sorted = false;
                 else if (value >= upload.lastX) {
                     // the step from the slot before: a step of both their blocks
@@ -418,6 +499,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                     upload.samples[slot / SAMPLE] = upload.lastX;
                 }
             }
+            uploadLevels(context, upload, from, from + count);
         }
         upload.uploaded = from + count;
     };
@@ -491,16 +573,16 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         // a series that grew has room for as much again: its next appends are tails
         const grew =
             known?.lineage !== undefined && known.lineage === stored?.lineage;
-        if (known) {
-            context.deleteBuffer(known.buffer);
-            if (known.extra) context.deleteBuffer(known.extra);
-        }
+        if (known) release(context, known);
         const buffer = context.createBuffer();
         const extra =
             geometry.base || geometry.slope ? context.createBuffer() : null;
         if (!buffer) return undefined;
         const { length } = geometry;
         const capacity = grew ? length * 2 : length;
+        const levels =
+            geometry.kind === "path" ? createLineLevels(capacity) : undefined;
+        const levelBuffer = levels ? context.createBuffer() : null;
         const upload: Upload = {
             source: series.buffers,
             placeKey,
@@ -516,16 +598,22 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             lastX: Number.NEGATIVE_INFINITY,
             samples: [],
             gaps: [],
+            holes: [],
+            ...(levels && levelBuffer ? { levels, levelBuffer } : {}),
             ...(stored ? { lineage: stored.lineage } : {}),
             base: stored?.first ?? 0,
         };
         // the whole buffers now, their values a chunk at a time
-        for (const target of [buffer, extra]) {
+        for (const [target, slots] of [
+            [buffer, capacity],
+            [extra, capacity],
+            [upload.levelBuffer, levels?.slots ?? 0],
+        ] as const) {
             if (!target) continue;
             context.bindBuffer(context.ARRAY_BUFFER, target);
             context.bufferData(
                 context.ARRAY_BUFFER,
-                capacity * STRIDE,
+                slots * STRIDE,
                 grew ? context.DYNAMIC_DRAW : context.STATIC_DRAW,
             );
         }
@@ -743,43 +831,29 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             const { buffer, extra } = upload;
             const span = stride * STRIDE;
             const next = from + stride;
-            bind(
-                context,
-                program,
-                buffer,
-                ["a_fromHi", "a_fromLo"],
-                from,
-                pieces,
-                span,
-            );
-            bind(
-                context,
-                program,
-                buffer,
-                ["a_toHi", "a_toLo"],
-                next,
-                pieces,
-                span,
-            );
-            bind(
-                context,
-                program,
-                extra,
-                ["a_fromBase", "a_fromSlope"],
-                from,
-                pieces,
-                span,
-            );
-            bind(
-                context,
-                program,
-                extra,
-                ["a_toBase", "a_toSlope"],
-                next,
-                pieces,
-                span,
-            );
+            bind(context, program, buffer, FROM, from, pieces, span);
+            bind(context, program, buffer, TO, next, pieces, span);
+            bind(context, program, extra, FROM_EXTRA, from, pieces, span);
+            bind(context, program, extra, TO_EXTRA, next, pieces, span);
         };
+        // the widest step of x between two slots in sight, in device pixels (the painter's own
+        // index: no value is read), and whether the line breaks there
+        let slotPixels = Number.POSITIVE_INFINITY;
+        let broken = false;
+        if (upload.sorted) {
+            let widest = 0;
+            const last = Math.floor((to - 1) / SAMPLE);
+            for (
+                let block = Math.floor(from / SAMPLE);
+                block <= last;
+                block++
+            ) {
+                const gap = upload.gaps[block] ?? 0;
+                if (gap > widest) widest = gap;
+                if (upload.holes[block]) broken = true;
+            }
+            slotPixels = widest * Math.abs(axes.x.k) * deviceScale;
+        }
         if (series.kind === "area") {
             // Vertices closer than a device pixel: the fill takes one vertex in `stride` (the
             // attributes' stride, no upload), as many as the widest step of x in sight keeps
@@ -787,21 +861,10 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             // once, not once per vertex. Its upper edge then runs inside the band the line
             // covers in every pixel column; and, like every renderer's downsampled series, it
             // is straight between the vertices it takes.
-            let stride = 1;
-            if (upload.sorted) {
-                let widest = 0;
-                const last = Math.floor((to - 1) / SAMPLE);
-                for (
-                    let block = Math.floor(from / SAMPLE);
-                    block <= last;
-                    block++
-                ) {
-                    const gap = upload.gaps[block] ?? 0;
-                    if (gap > widest) widest = gap;
-                }
-                const pixels = widest * Math.abs(axes.x.k) * deviceScale;
-                if (pixels > 0) stride = Math.max(1, Math.floor(1 / pixels));
-            }
+            const stride =
+                slotPixels > 0 && slotPixels < 1
+                    ? Math.max(1, Math.floor(1 / slotPixels))
+                    : 1;
             const program = list.fills;
             set(program, stride);
             context.uniform1i(
@@ -822,6 +885,34 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         }
         const program = list.segments;
         set(program);
+        // A dense line: the coarsest level whose blocks are at most half a device pixel wide
+        // stands for its segments (each block's lowest and highest value, a polyline of its
+        // own in the levels' buffer), straight between its vertices as every renderer's
+        // downsampled series. A line that breaks in sight, or whose x turns back, is drawn
+        // whole: a level has no gaps.
+        const { levels, levelBuffer } = upload;
+        const level =
+            levels && levelBuffer && !broken
+                ? lineLevelAt(levels, slotPixels)
+                : -1;
+        let instances = segments * subs;
+        if (levels && levelBuffer && level >= 0) {
+            const size = levels.sizes[level] as number;
+            // (the block the stream's head left a part of is not drawn)
+            const b0 = Math.ceil(
+                Math.max(from - size + 1, upload.first) / size,
+            );
+            const b1 = Math.ceil(to / size);
+            const at = (levels.offsets[level] as number) + b0 * 2;
+            instances = (b1 - b0) * 2 - 1;
+            context.uniform1i(program.uniform("u_curve"), 0);
+            context.uniform1i(program.uniform("u_subs"), 1);
+            bind(context, program, levelBuffer, FROM, at, 1);
+            bind(context, program, levelBuffer, TO, at + 1, 1);
+            bind(context, program, undefined, FROM_EXTRA, 0, 1);
+            bind(context, program, undefined, TO_EXTRA, 0, 1);
+        }
+        if (instances < 1) return 0;
         const arc = arcSteps((own.lineWidth / 2) * host.pixelRatio());
         context.uniform1f(program.uniform("u_halfWidth"), own.lineWidth / 2);
         context.uniform1i(program.uniform("u_arc"), arc);
@@ -831,9 +922,10 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 context.TRIANGLE_FAN,
                 0,
                 2 * (arc + 1),
-                segments * subs,
+                instances,
             ),
         );
+        drawnSegments += instances;
         return to - from;
     };
 
@@ -1036,6 +1128,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         const selecting = selection.length > 0;
         const selected = new Set(selection.map((point) => point.seriesId));
         drawnIds = new Set(series.map((entry) => entry.seriesId));
+        drawnSegments = 0;
         const drawn = draw(
             context,
             { ...all, series },
@@ -1052,6 +1145,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             paintMs: host.now() - started,
             paints: stats.paints + 1,
             points: drawn,
+            segments: drawnSegments,
             pending: arriving().length > 0,
         };
     };
@@ -1141,10 +1235,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             if (uploadFrame !== undefined) host.cancelFrame(uploadFrame);
             uploadFrame = undefined;
             if (gl && !lost) {
-                for (const upload of uploads.values()) {
-                    gl.deleteBuffer(upload.buffer);
-                    if (upload.extra) gl.deleteBuffer(upload.extra);
-                }
+                for (const upload of uploads.values()) release(gl, upload);
                 for (const array of arrays.values())
                     gl.deleteVertexArray(array);
                 if (programs) {
