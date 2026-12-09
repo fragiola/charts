@@ -264,7 +264,11 @@ function pushWindow(slot: Slot, from: number, to: number) {
         const vy = yOf(slot, i);
         if (Number.isNaN(vy)) continue;
         sliding.y.push(slot.first + i, vy);
-        sliding.x?.push(slot.first + i, xOf(slot, i));
+        if (sliding.x) {
+            // a point with no x has a y and no place: out of the x extent, as a scan leaves it
+            const vx = xOf(slot, i);
+            if (!Number.isNaN(vx)) sliding.x.push(slot.first + i, vx);
+        }
     }
     streamWork.read += (to - from) * (sliding.x ? 2 : 1);
 }
@@ -278,11 +282,10 @@ function windowExtent(slot: Slot) {
     slot.y0 = counted ? Math.min(sliding.y.low(), lastY) : sliding.y.low();
     slot.y1 = counted ? Math.max(sliding.y.high(), lastY) : sliding.y.high();
     if (sliding.x) {
-        const lastX = xOf(slot, last);
-        slot.x0 = counted ? Math.min(sliding.x.low(), lastX) : sliding.x.low();
-        slot.x1 = counted
-            ? Math.max(sliding.x.high(), lastX)
-            : sliding.x.high();
+        const lastX = last >= 0 ? xOf(slot, last) : Number.NaN;
+        const placed = counted && !Number.isNaN(lastX);
+        slot.x0 = placed ? Math.min(sliding.x.low(), lastX) : sliding.x.low();
+        slot.x1 = placed ? Math.max(sliding.x.high(), lastX) : sliding.x.high();
         streamWork.read += 2;
         return;
     }
@@ -386,7 +389,12 @@ export function createChartData(options: ChartDataOptions = {}): ChartData {
                 }
             }
         }
-        const maxLength = setOptions.maxLength ?? options.maxLength;
+        // a count: whole and never negative; one that is not finite is no limit
+        const limit = setOptions.maxLength ?? options.maxLength;
+        const maxLength =
+            limit !== undefined && Number.isFinite(limit)
+                ? Math.max(0, Math.floor(limit))
+                : undefined;
         const given = columns.x.length;
         // more points than the series keeps: its last ones
         const offset =

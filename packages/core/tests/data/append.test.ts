@@ -263,6 +263,48 @@ describe("a series with a maxLength", () => {
             }
         }
     });
+
+    it("leaves a point with no x out of an unsorted series' extent, as set does, once the series lost a point", () => {
+        // found in review: the sliding window took a missing x as a value and lost the extent
+        const data = createChartData();
+        const values = { x: [1, null, 3, 5], y: [1, 2, 3, 4] };
+        data.set("a", values, { sorted: false });
+        const whole = { x: [1, 5], y: [1, 4] };
+        expect(data.get("a")?.extent).toEqual(whole);
+        // an update starts the window: the same points, the same extent
+        data.update("a", { y: 4 });
+        expect(data.get("a")?.extent).toEqual(whole);
+        // the last point loses its x: the others still have theirs
+        data.update("a", { x: Number.NaN });
+        expect(data.get("a")?.extent).toEqual({ x: [1, 3], y: [1, 4] });
+        // a window that drops the first point keeps the missing x at its head
+        data.set("b", values, { sorted: false, maxLength: 4 });
+        data.append("b", { x: [7], y: [0] });
+        expect([...(data.get("b")?.x ?? [])]).toEqual([Number.NaN, 3, 5, 7]);
+        expect(data.get("b")?.extent).toEqual({ x: [3, 7], y: [0, 4] });
+    });
+
+    it("takes a maxLength that is not a count as one: whole, never negative, and no limit when it is not finite", () => {
+        // found in review: 2.5 gave a series 2.5 points long, -1 and Infinity made append throw
+        const points = { x: [0, 1, 2], y: [0, 1, 2] };
+        const more = { x: [3, 4], y: [3, 4] };
+        const kept = (maxLength: number) => {
+            const data = createChartData({ maxLength });
+            expect(data.set("a", points).ok).toBe(true);
+            expect(data.append("a", more).ok).toBe(true);
+            return [...(data.get("a")?.x ?? [])];
+        };
+        expect(kept(2.5)).toEqual([3, 4]);
+        expect(kept(-1)).toEqual([]);
+        expect(kept(Number.POSITIVE_INFINITY)).toEqual([0, 1, 2, 3, 4]);
+        expect(kept(Number.NaN)).toEqual([0, 1, 2, 3, 4]);
+        const data = createChartData();
+        data.set("a", points, { maxLength: 3.9 });
+        expect(data.append("a", more)).toMatchObject({
+            ok: true,
+            value: { dropped: 2, length: 3 },
+        });
+    });
 });
 
 describe("data.update", () => {
