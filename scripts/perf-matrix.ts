@@ -5,7 +5,9 @@
 // load; worse means the Fragiola runs' best is worse than the baseline runs' worst. When both
 // medians are at the display's rate (57 fps or more), the dropped frames decide (more than 5
 // more is worse): at 60 Hz a frame or two of 300 is noise. A report
-// only: it never fails (AGENTS.md rule 12). `node scripts/perf-matrix.ts [file.json ...]`.
+// only: it never fails (AGENTS.md rule 12). `node scripts/perf-matrix.ts [--all] [file.json ...]`;
+// `--all` takes the best of every other library's page as the baseline (uPlot and
+// lightweight-charts too), not ECharts' alone.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -21,8 +23,11 @@ interface Run {
 }
 
 const DATA = join(import.meta.dirname, "..", "docs", "reports", "data");
-const files = process.argv.slice(2).length
-    ? process.argv.slice(2)
+const named = process.argv.slice(2).filter((arg) => arg !== "--all");
+/** the baseline is every other library's page, not ECharts' alone */
+const everyBaseline = process.argv.includes("--all");
+const files = named.length
+    ? named
     : readdirSync(DATA)
           .filter((name) => /^[a-z0-9-]+\.json$/.test(name))
           .map((name) => join(DATA, name));
@@ -110,9 +115,12 @@ for (const file of files) {
     }
     for (const [label, cpu, measure, runs] of sections) {
         const mine = best(runs.filter(ours), measure);
-        // the Epic's bar is ECharts (or ECharts GL); uPlot's runs stay in the JSONs
+        // Epic H's bar is ECharts (or ECharts GL), uPlot's runs staying in the JSONs; `--all`
+        // takes every other library's
         const theirs = best(
-            runs.filter((run) => run.renderer.startsWith("echarts")),
+            runs.filter((run) =>
+                everyBaseline ? !ours(run) : run.renderer.startsWith("echarts"),
+            ),
             measure,
         );
         if (!mine) continue;
