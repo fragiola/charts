@@ -21,7 +21,7 @@ points on a hardware GPU is still to be measured
 ```sh
 pnpm install
 pnpm perf:gpu                      # every scenario, 1× and 4× CPU
-pnpm perf:gpu -- scatter-5m scatter-10m   # or only the ones that decide the WebGL guidance
+pnpm perf:gpu scatter-5m scatter-10m      # or only the ones that decide the WebGL guidance
 ```
 
 A probe runs first and stops the run on a software renderer (llvmpipe, SwiftShader);
