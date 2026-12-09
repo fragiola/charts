@@ -1,4 +1,8 @@
-import type { ChartTypes } from "@fragiola/charts";
+import {
+    type ChartTypes,
+    type PointShape,
+    pointShapePath,
+} from "@fragiola/charts";
 import type * as React from "react";
 import {
     useEngineValue,
@@ -32,20 +36,33 @@ export interface ChartPointState<T extends ChartTypes = ChartTypes> {
 
 export type ChartPointProps<T extends ChartTypes = ChartTypes> = SvgPartProps<
     ChartPointState<T>,
-    SVGCircleElement,
-    "cx" | "cy"
+    SVGCircleElement | SVGPathElement,
+    "cx" | "cy" | "d"
 > & {
     point: ChartPointDatum<T>;
+    /**
+     * the point's shape (default `"circle"`): the cue beside colour that tells one series'
+     * points from another's, the same shapes the canvas and WebGL painters draw from the
+     * `--charts-series-<n>-point-shape` token. Another shape is a `path` as wide as `2 × r`,
+     * and carries `data-shape`
+     */
+    shape?: PointShape;
 };
 
 /**
  * `Chart.Point`: a point's `circle` at its pixels. Its radius is the `r` attribute, 3 until the
  * app gives its own: as a prop (`r={5}`) or in CSS (`r: 5px`, which wins over the attribute).
+ * With a `shape` that is not a circle it is a `path` of that shape instead, sized by the `r`
+ * prop alone.
  */
 export function ChartPoint<T extends ChartTypes = ChartTypes>(
     props: ChartPointProps<T>,
 ): React.ReactElement {
-    const { point, ...rest } = props as unknown as ChartPointProps;
+    const {
+        point,
+        shape = "circle",
+        ...rest
+    } = props as unknown as ChartPointProps;
     const series = useSeriesOf(point.seriesId);
     const selected = useModelValue((state) =>
         state.selection.some(
@@ -60,20 +77,39 @@ export function ChartPoint<T extends ChartTypes = ChartTypes>(
             target?.seriesId === point.seriesId && target.index === point.index
         );
     });
-    return useRenderElement("circle", rest, {
-        state: { point, seriesIndex: series?.index ?? 0, selected, hovered },
-        props: {
-            ...dataAttributes({
-                "charts-part": "point",
-                "series-id": point.seriesId,
-                "series-index": series?.index,
-                index: point.index,
-                selected,
-                hovered,
-            }),
-            cx: point.px,
-            cy: point.py,
-            r: 3,
-        },
+    const state = {
+        point,
+        seriesIndex: series?.index ?? 0,
+        selected,
+        hovered,
+    };
+    const attributes = dataAttributes({
+        "charts-part": "point",
+        "series-id": point.seriesId,
+        "series-index": series?.index,
+        index: point.index,
+        shape: shape === "circle" ? undefined : shape,
+        selected,
+        hovered,
     });
+    const { r, ...shaped } = rest;
+    const radius = Number(r ?? 3);
+    const d = pointShapePath(
+        shape,
+        point.px,
+        point.py,
+        (Number.isFinite(radius) ? radius : 3) * 2,
+    );
+    // (one hook call whatever the shape: the element's tag is its argument)
+    return useRenderElement(
+        shape === "circle" ? "circle" : "path",
+        shape === "circle" ? rest : shaped,
+        {
+            state,
+            props:
+                shape === "circle"
+                    ? { ...attributes, cx: point.px, cy: point.py, r: 3 }
+                    : { ...attributes, d },
+        },
+    );
 }

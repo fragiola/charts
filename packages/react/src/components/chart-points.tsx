@@ -1,4 +1,4 @@
-import type { ChartTypes, SeriesView } from "@fragiola/charts";
+import type { ChartTypes, PointShape, SeriesView } from "@fragiola/charts";
 import * as React from "react";
 import { useChartContext, useSeriesView } from "../hooks/internal.ts";
 import { MemoCall } from "../utils/memo-call.tsx";
@@ -12,6 +12,8 @@ export interface ChartPointsProps<T extends ChartTypes = ChartTypes> {
      * at module level, or `useCallback`)
      */
     children?: (point: ChartPointDatum<T>) => React.ReactNode;
+    /** the default points' shape (`Chart.Point`'s `shape`; default a circle) */
+    shape?: PointShape;
 }
 
 /** The most points drawn as elements. */
@@ -30,7 +32,17 @@ export function ChartPoints<T extends ChartTypes = ChartTypes>(
 ): React.ReactElement | null {
     const view = useSeriesView(props.series as SeriesView | undefined);
     const { data } = useChartContext();
-    const render = (props.children ?? defaultPoint) as (
+    const { shape } = props;
+    const shaped = React.useMemo(
+        () =>
+            shape === undefined
+                ? defaultPoint
+                : (point: ChartPointDatum) => (
+                      <ChartPoint point={point} shape={shape} />
+                  ),
+        [shape],
+    );
+    const render = (props.children ?? shaped) as (
         point: ChartPointDatum,
     ) => React.ReactNode;
     const points = React.useMemo(() => {

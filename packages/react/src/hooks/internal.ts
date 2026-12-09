@@ -25,6 +25,39 @@ export const ChartContext = React.createContext<ChartContextValue | null>(null);
 /** The series a part inside `Chart.Series` draws. */
 export const SeriesContext = React.createContext<SeriesView | null>(null);
 
+/** @internal A column of a data table: what the table needs of its series' descriptor. */
+export interface DataTableColumn {
+    readonly seriesId: string;
+    /** the series' place among the chart's series, from 1; undefined beside a chart */
+    readonly seriesIndex: number | undefined;
+    /** a bar: joined on its points' indexes (its categories) */
+    readonly byIndex: boolean;
+    /** a horizontal bar's values are its `x` */
+    readonly values: "x" | "y";
+    /** the axes its join values and its values are on, when the chart is known */
+    readonly alongAxisId: string | undefined;
+    readonly valueAxisId: string | undefined;
+}
+
+/** @internal What the parts of a data table read. */
+export interface DataTableContextValue {
+    readonly sort: {
+        readonly seriesId?: string;
+        readonly direction: "ascending" | "descending";
+    };
+    readonly setSort: (sort: DataTableContextValue["sort"]) => void;
+    readonly columns: readonly DataTableColumn[];
+}
+
+/** The data table a header or a sort button is in. */
+export const DataTableContext =
+    React.createContext<DataTableContextValue | null>(null);
+
+/** The series a `Chart.DataTableHeader` heads: `undefined` for the x column. */
+export const DataTableHeaderContext = React.createContext<{
+    readonly seriesId: string | undefined;
+} | null>(null);
+
 /** The chart context; throws outside `Chart.Root` (a wiring mistake, not bad input). */
 export function useChartContext<
     T extends ChartTypes = ChartTypes,

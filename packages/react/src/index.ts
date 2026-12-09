@@ -35,10 +35,20 @@ export type {
     ChartCrosshairState,
 } from "./components/chart-crosshair.tsx";
 export type {
-    ChartDataRow,
+    ChartDataTableCell,
     ChartDataTableProps,
+    ChartDataTableRow,
     ChartDataTableState,
+    ChartTableSort,
 } from "./components/chart-data-table.tsx";
+export type {
+    ChartDataTableHeaderProps,
+    ChartDataTableHeaderState,
+} from "./components/chart-data-table-header.tsx";
+export type {
+    ChartDataTableSortProps,
+    ChartDataTableSortState,
+} from "./components/chart-data-table-sort.tsx";
 export type {
     ChartEmptyProps,
     ChartEmptyState,

@@ -16,6 +16,8 @@ export {
     ChartCrosshairMarker as CrosshairMarker,
 } from "./components/chart-crosshair.tsx";
 export { ChartDataTable as DataTable } from "./components/chart-data-table.tsx";
+export { ChartDataTableHeader as DataTableHeader } from "./components/chart-data-table-header.tsx";
+export { ChartDataTableSort as DataTableSort } from "./components/chart-data-table-sort.tsx";
 export { ChartEmpty as Empty } from "./components/chart-empty.tsx";
 export { ChartFocusIndicator as FocusIndicator } from "./components/chart-focus-indicator.tsx";
 export { ChartGridlines as Gridlines } from "./components/chart-gridlines.tsx";

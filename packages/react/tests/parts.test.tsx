@@ -915,6 +915,71 @@ describe("bars: grouped, stacked, horizontal", () => {
     });
 });
 
+describe("a point's shape: the cue beside colour", () => {
+    const SCATTER: ChartDocument = {
+        ...LINES,
+        series: [{ id: "s", kind: "scatter", xAxisId: "x", yAxisId: "y" }],
+    };
+    const scatter = () => {
+        const data = createChartData();
+        data.set("s", {
+            x: new Float64Array([0, 1000]),
+            y: new Float64Array([1, 2]),
+        });
+        return data;
+    };
+
+    it("is a circle by default; another shape is a path of the same place and size, with data-shape", () => {
+        const { container } = render(
+            <Chart.Root document={SCATTER} data={scatter()} host={fakeHost()}>
+                <Chart.Plot>
+                    <Chart.Series>{() => <Chart.Points />}</Chart.Series>
+                    <Chart.Series>
+                        {() => <Chart.Points shape="diamond" />}
+                    </Chart.Series>
+                    <Chart.Series>
+                        {() => (
+                            <Chart.Points>
+                                {(point) => (
+                                    <Chart.Point
+                                        point={point}
+                                        shape="triangle"
+                                        r={5}
+                                    />
+                                )}
+                            </Chart.Points>
+                        )}
+                    </Chart.Series>
+                </Chart.Plot>
+            </Chart.Root>,
+        );
+        const points = part(container, "point");
+        expect(points.map((point) => point.tagName)).toEqual([
+            "circle",
+            "circle",
+            "path",
+            "path",
+            "path",
+            "path",
+        ]);
+        expect(points.map((point) => point.getAttribute("data-shape"))).toEqual(
+            [null, null, "diamond", "diamond", "triangle", "triangle"],
+        );
+        const cx = Number(points[0]?.getAttribute("cx"));
+        const cy = Number(points[0]?.getAttribute("cy"));
+        // a diamond of radius 3 around the same pixel
+        expect(points[2]?.getAttribute("d")).toBe(
+            `M${cx},${cy - 3}L${cx + 3},${cy}L${cx},${cy + 3}L${cx - 3},${cy}Z`,
+        );
+        // the radius is the `r` prop: a path takes no `r` attribute
+        expect(points[4]?.getAttribute("d")).toBe(
+            `M${cx},${cy - 5}L${cx + 5},${cy + 5}L${cx - 5},${cy + 5}Z`,
+        );
+        expect(points[4]?.hasAttribute("r")).toBe(false);
+        expect(points[2]?.getAttribute("data-series-index")).toBe("1");
+    });
+});
+
 describe("the legend", () => {
     const item = (series: { id: string }) => (
         <Chart.LegendItem seriesId={series.id} />
