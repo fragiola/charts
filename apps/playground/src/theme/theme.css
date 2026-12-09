@@ -112,6 +112,29 @@
     --palette-seq-9: #dbeafe;
 }
 
+/*
+ * Forced colours (Windows contrast themes): the browser repaints text, borders and backgrounds, not
+ * what a chart draws. The series colours are mapped to system colours here, in the app (the library
+ * ships no colour): the SVG parts and the canvas painter read them, and the painter repaints when
+ * the mode changes. The three selectors tie with every rule above, and win by coming later.
+ */
+@media (forced-colors: active) {
+    :root:not([data-theme]),
+    :root[data-theme] {
+        --palette-line: GrayText;
+        --palette-contrast: CanvasText;
+        --palette-muted: CanvasText;
+        --palette-accent: LinkText;
+        --palette-ring: Highlight;
+        --palette-series-1: CanvasText;
+        --palette-series-2: LinkText;
+        --palette-series-3: Highlight;
+        --palette-series-4: VisitedText;
+        --palette-series-5: ActiveText;
+        --palette-series-6: ButtonText;
+    }
+}
+
 body {
     @apply bg-base text-contrast antialiased;
 }

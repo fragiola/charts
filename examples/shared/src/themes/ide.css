@@ -142,3 +142,27 @@
     --charts-label: oklch(from var(--palette-accent) l c h / 0.85);
     --charts-crosshair: var(--palette-accent);
 }
+
+/* Forced colours (Windows contrast themes): the browser repaints text, borders and backgrounds
+   itself, but not what a chart draws. The tokens are mapped to system colours here, in the app's
+   CSS (the library ships no colour); the SVG parts and the canvas painter both read them, and the
+   painter repaints when the mode changes. A contrast theme has few colours: series are then told
+   apart by more than colour (legend, tooltip, table). */
+@media (forced-colors: active) {
+    [data-example-theme="ide"] {
+        --charts-series-1-color: CanvasText;
+        --charts-series-2-color: LinkText;
+        --charts-series-3-color: Highlight;
+        --charts-series-4-color: VisitedText;
+        --charts-series-5-color: ActiveText;
+        --charts-series-6-color: ButtonText;
+    }
+
+    :root [data-example-theme="ide"] [class*="palette-"],
+    :root [data-example-theme="ide"][class*="palette-"] {
+        --charts-grid: GrayText;
+        --charts-axis: CanvasText;
+        --charts-label: CanvasText;
+        --charts-crosshair: Highlight;
+    }
+}

@@ -80,10 +80,11 @@ function parse(name: string): { palettes: Palettes; tokens: Set<string> } {
 
 /** Every rule of a theme file: its selectors and the properties it declares. */
 function rules(name: string): { selectors: string[]; properties: string[] }[] {
-    const css = readFileSync(join(DIR, `${name}.css`), "utf-8").replace(
-        /\/\*[\s\S]*?\*\//g,
-        "",
-    );
+    const css = readFileSync(join(DIR, `${name}.css`), "utf-8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        // the forced-colours block holds rules like the others: its wrapper is not a rule
+        .replace(/@media \(forced-colors: active\) \{/, "")
+        .replace(/\}\s*$/, "");
     return [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, head, body]) => ({
         selectors: (head ?? "")
             .split(",")
@@ -213,7 +214,41 @@ function values(name: string): Map<string, string> {
     );
 }
 
+/** The values a theme sets under forced colours, by token. */
+function forced(name: string): Map<string, string> {
+    const css = readFileSync(join(DIR, `${name}.css`), "utf-8");
+    const body = css.split("@media (forced-colors: active) {")[1] ?? "";
+    return new Map(
+        [...body.matchAll(/--charts-([a-z0-9-]+):\s*([^;]+);/g)].map(
+            ([, token, value]) => [token ?? "", (value ?? "").trim()],
+        ),
+    );
+}
+
+/** CSS system colours: the ones a contrast theme sets. */
+const SYSTEM = [
+    "CanvasText",
+    "LinkText",
+    "VisitedText",
+    "ActiveText",
+    "Highlight",
+    "ButtonText",
+    "GrayText",
+];
+
 describe("the five themes", () => {
+    it("map every colour a chart draws to a system colour under forced colours", () => {
+        for (const theme of THEMES) {
+            const mapped = forced(theme.name);
+            expect([...mapped.keys()].sort(), theme.name).toEqual(
+                [...SERIES, "grid", "axis", "label", "crosshair"].sort(),
+            );
+            for (const [token, value] of mapped) {
+                expect(SYSTEM, `${theme.name}: ${token}`).toContain(value);
+            }
+        }
+    });
+
     it("are light, dark, ide, paper and terminal, in Dockable's order", () => {
         expect(THEMES.map((theme) => theme.name)).toEqual([
             "light",
