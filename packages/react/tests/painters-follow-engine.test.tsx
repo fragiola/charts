@@ -42,18 +42,26 @@ interface Painter {
 
 const PARTS: Record<
     string,
-    (ref: React.Ref<Painter | null>) => React.ReactElement
+    (ref: (painter: Painter | null) => void) => React.ReactElement
 > = {
     ChartCanvas: (ref) => <ChartCanvas host={canvasHost} painterRef={ref} />,
     ChartCrosshairCanvas: (ref) => (
         <ChartCrosshairCanvas host={canvasHost} painterRef={ref} />
     ),
     ChartMarksCanvas: (ref) => (
-        <ChartMarksCanvas host={canvasHost} painterRef={ref} />
+        <ChartMarksCanvas
+            host={canvasHost}
+            painterRef={ref}
+            markStyle={() => null}
+        />
     ),
     ChartWebgl: (ref) => <ChartWebgl host={webglHost} painterRef={ref} />,
     ChartMarksWebgl: (ref) => (
-        <ChartMarksWebgl host={webglHost} painterRef={ref} />
+        <ChartMarksWebgl
+            host={webglHost}
+            painterRef={ref}
+            markStyle={() => null}
+        />
     ),
 };
 

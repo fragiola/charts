@@ -59,12 +59,17 @@ function Gridline(props: {
     );
 }
 
-/** `Chart.Gridlines`: a `line` across the plot at each tick of an axis. */
+/**
+ * `Chart.Gridlines`: a `line` across the plot at each tick of an axis. The `g` carries
+ * `data-axis-id`, `data-dimension` and, while the axis is zoomed, `data-zoomed`.
+ */
 export function ChartGridlines<T extends ChartTypes = ChartTypes>(
     props: ChartGridlinesProps<T>,
 ): React.ReactElement {
     const { axisId, lineClassName, ...rest } = props;
-    const { state, props: own } = useChartAxis<T>(axisId);
+    const { state, props: axisProps } = useChartAxis<T>(axisId);
+    // the axis' attributes but its edge: gridlines cross the plot, they are on no edge
+    const { "data-edge": _edge, ...own } = axisProps;
     return useRenderElement("g", rest, {
         state,
         props: {

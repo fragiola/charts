@@ -100,6 +100,8 @@ describe("Chart.Plot with the keyboard", () => {
         expect(box?.getAttribute("data-series-id")).toBe("a");
         expect(box?.getAttribute("data-series-index")).toBe("1");
         expect(box?.hasAttribute("data-index")).toBe(false);
+        // rendered only while something is focused: an attribute that is always there says nothing
+        expect(box?.hasAttribute("data-focused")).toBe(false);
         expect(Number(box?.getAttribute("width"))).toBeGreaterThan(0);
         expect(Number(box?.getAttribute("height"))).toBeGreaterThan(0);
         expect(box?.getAttribute("class")).toBe("ring");

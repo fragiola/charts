@@ -24,3 +24,7 @@ The API cleanup before v1: what writing the documentation showed. Nothing was pu
 - Where nothing can measure (no `ResizeObserver` and a 0 × 0 box, as in jsdom), the chart keeps `initialSize` or its pixel `width` / `height`; `hostOf(element).observeSize` no longer reports that 0 × 0 measure.
 - The painters ship no colour: a mark no token colours takes the canvas' computed `color`, and where a style gives none, `currentColor` (it was a literal `#000`).
 - The painters read their tokens again when the `class` or `data-theme` of the canvas or of one of its ancestors changes, not only the root element's: a theme scoped to a section of the page is followed with no `refresh-tokens` call.
+
+**Parts**
+
+- `Chart.FocusIndicator` no longer writes `data-focused` (it was always there while the indicator is rendered), and `Chart.Gridlines` no longer writes `data-edge` (gridlines are on no edge).

@@ -234,6 +234,13 @@ describe("the attributes the parts write", () => {
                 </Chart.Legend>
             </Lines>,
         );
+        // gridlines cross the plot: they are on no edge
+        const gridlines = container.querySelector(
+            '[data-charts-part="gridlines"]',
+        );
+        expect(gridlines?.getAttribute("data-axis-id")).toBe("y");
+        expect(gridlines?.getAttribute("data-dimension")).toBe("y");
+        expect(gridlines?.hasAttribute("data-edge")).toBe(false);
         act(() => {
             into.current?.model.run("brush.set", {
                 ranges: [{ axisId: "x", range: [200_000, 400_000] }],
