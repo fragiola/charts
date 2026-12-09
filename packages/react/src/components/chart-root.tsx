@@ -49,16 +49,15 @@ import { ChartLiveRegion } from "./chart-live-region.tsx";
 
 /**
  * The root's own live region (`announce`) is in the page for assistive technology only: a
- * one-pixel box that clips its text. Structure, not look: an app that wants to show the
- * sentences renders its own `Chart.LiveRegion`.
+ * one-pixel box that clips its text, with the structural properties every part may write and
+ * no other. An app that wants to show the sentences, or to hide them its own way, renders its
+ * own `Chart.LiveRegion`.
  */
 const HIDDEN_REGION: React.CSSProperties = {
     position: "absolute",
     width: 1,
     height: 1,
     overflow: "hidden",
-    clipPath: "inset(50%)",
-    whiteSpace: "nowrap",
 };
 
 /** The root's state. */
