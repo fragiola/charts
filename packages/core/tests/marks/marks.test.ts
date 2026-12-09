@@ -180,27 +180,27 @@ describe("navigateGroups", () => {
     ];
 
     it("starts at the first point, walks a group and stops at its ends", () => {
-        expect(navigateGroups(groups, "next-point", null)).toEqual({
+        expect(navigateGroups(groups, "next", null)).toEqual({
             seriesId: "a",
             index: 0,
         });
         expect(
-            navigateGroups(groups, "next-point", { seriesId: "a", index: 0 }),
+            navigateGroups(groups, "next", { seriesId: "a", index: 0 }),
         ).toEqual({ seriesId: "a", index: 1 });
         expect(
-            navigateGroups(groups, "next-point", { seriesId: "a", index: 3 }),
+            navigateGroups(groups, "next", { seriesId: "a", index: 3 }),
         ).toBeNull();
         expect(
-            navigateGroups(groups, "last-point", { seriesId: "a", index: 0 }),
+            navigateGroups(groups, "last", { seriesId: "a", index: 0 }),
         ).toEqual({ seriesId: "a", index: 3 });
     });
 
     it("moves between groups at the same place, clamped", () => {
         expect(
-            navigateGroups(groups, "next-series", { seriesId: "a", index: 3 }),
+            navigateGroups(groups, "across-next", { seriesId: "a", index: 3 }),
         ).toEqual({ seriesId: "b", index: 1 });
         expect(
-            navigateGroups(groups, "previous-series", {
+            navigateGroups(groups, "across-previous", {
                 seriesId: "a",
                 index: 0,
             }),

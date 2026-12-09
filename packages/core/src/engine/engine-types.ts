@@ -163,6 +163,20 @@ export interface FocusTarget<T extends ChartTypes = ChartTypes> {
 }
 
 /**
+ * The series with the keyboard focus (the focus at the series level), with the box its data
+ * takes in the plot, in the plot element's pixels: the span of its x values and of its y values
+ * through its axes, kept inside the plot (the plot's whole span along a band axis, and along
+ * the value axis of bars, areas and stacks, which do not end at their values).
+ */
+export interface SeriesFocusTarget<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+/**
  * What changed in the engine: the view, the hover, a gesture starting or ending, the plot's DOM
  * focus, or a new announcement.
  */

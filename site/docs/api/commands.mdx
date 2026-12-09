@@ -31,6 +31,10 @@ A series' values are never part of a command: they live in the data store
 (`createChartData`), under the series' id. In the examples below a time is in epoch
 milliseconds.
 
+The commands that move the keyboard's focus (`focus.next`, `focus.in`, ...) walk the
+series' points, so the model reads the store: give it to the model
+(`createChartModel(document, { data })`; `Chart.Root` does). Without it they are refused.
+
 ## The chart, its axes and its series
 
 ### `chart.set`
@@ -275,7 +279,7 @@ model.dispatch({"command":"series.move","payload":{"seriesId":"rain","index":0}}
 
 ### `series.remove`
 
-Remove a series from the chart, with its selected points and its focused point. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.
+Remove a series from the chart, with its selected points and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.
 
 **Payload**
 
@@ -296,7 +300,7 @@ model.dispatch({"command":"series.remove","payload":{"seriesId":"rain"}});
 
 ### `series.hide`
 
-Hide a series: it is no longer drawn, hit-tested or focusable (its data and its selection are kept). Blurs its focused point.
+Hide a series: it is no longer drawn, hit-tested or focusable (its data and its selection are kept). A focus on it or on one of its points goes back to the chart.
 
 **Payload**
 
@@ -358,6 +362,27 @@ Hide a visible series or show a hidden one (a legend item's action).
 ```ts
 model.run("series.toggle", {"seriesId":"rain"});
 model.dispatch({"command":"series.toggle","payload":{"seriesId":"rain"}});
+```
+
+### `series.focus`
+
+Focus a series: the keyboard's focus goes to the series level, on that series (its summary is announced). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `seriesId` | `string` | yes |  |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `seriesId` | `string` | yes |  |
+
+```ts
+model.run("series.focus", {"seriesId":"rain"});
+model.dispatch({"command":"series.focus","payload":{"seriesId":"rain"}});
 ```
 
 ## Viewport
@@ -583,7 +608,7 @@ model.dispatch({"command":"selection.clear","payload":{}});
 
 ### `point.focus`
 
-Focus a point (series id and index): the keyboard's current point. A point of a hidden series cannot be focused.
+Focus a point (series id and index): the keyboard's focus goes to the point level, on that point. A point of a hidden series cannot be focused. To move from the focused point, use the focus.* commands.
 
 **Payload**
 
@@ -606,7 +631,7 @@ model.dispatch({"command":"point.focus","payload":{"seriesId":"temperature","ind
 
 ### `point.blur`
 
-Focus no point.
+Focus nothing inside the chart: the keyboard's focus goes back to the chart level, from a point or from a series.
 
 **Payload**
 
@@ -623,7 +648,7 @@ model.dispatch({"command":"point.blur","payload":{}});
 
 ### `points.shift`
 
-Move every reference to a series' points (the focused point, the selection) by a number of indexes, after the series' data moved under them: `by: -100` when its 100 oldest points were dropped. A reference that falls before the first point is let go (the focus is cleared, the point leaves the selection). The engine runs it when a data store drops a series' head; an app that replaces a series' data itself runs it with what it knows.
+Move every reference to a series' points (the focused point, the selection, the point the focus returns to) by a number of indexes, after the series' data moved under them: `by: -100` when its 100 oldest points were dropped. A reference that falls before the first point is let go (the focus is cleared, the point leaves the selection). The engine runs it when a data store drops a series' head; an app that replaces a series' data itself runs it with what it knows.
 
 **Payload**
 
@@ -643,6 +668,208 @@ Move every reference to a series' points (the focused point, the selection) by a
 ```ts
 model.run("points.shift", {"seriesId":"temperature","by":-24});
 model.dispatch({"command":"points.shift","payload":{"seriesId":"temperature","by":-24}});
+```
+
+## Navigation
+
+### `focus.next`
+
+Move the focus to the next sibling: the next visible series (document order), or the next point of the focused series in x order (points with no value are skipped; a zoomed axis pans to show it). From the chart, it enters the first series. Refused at the last one unless the model wraps. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+
+**Payload**
+
+No fields.
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `level` | `"chart"` | yes (form 1) |  |
+| `level` | `"series"` | yes (form 2) |  |
+| `seriesId` | `string` | yes (form 2) |  |
+| `level` | `"point"` | yes (form 3) |  |
+| `seriesId` | `string` | yes (form 3) |  |
+| `index` | `integer` | yes (form 3) |  |
+
+```ts
+model.run("focus.next", {});
+model.dispatch({"command":"focus.next","payload":{}});
+```
+
+### `focus.previous`
+
+Move the focus to the previous sibling: the previous visible series, or the previous point of the focused series in x order. From the chart, it enters the last series. Refused at the first one unless the model wraps. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+
+**Payload**
+
+No fields.
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `level` | `"chart"` | yes (form 1) |  |
+| `level` | `"series"` | yes (form 2) |  |
+| `seriesId` | `string` | yes (form 2) |  |
+| `level` | `"point"` | yes (form 3) |  |
+| `seriesId` | `string` | yes (form 3) |  |
+| `index` | `integer` | yes (form 3) |  |
+
+```ts
+model.run("focus.previous", {});
+model.dispatch({"command":"focus.previous","payload":{}});
+```
+
+### `focus.first`
+
+Move the focus to the first sibling: the first visible series, or the focused series' first point (in the zoomed view by default, of the whole series with scope "all"). The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `scope` | `"view" \| "all"` | no | among points: "view" (default) stays in the zoomed view, "all" is the whole series |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `level` | `"chart"` | yes (form 1) |  |
+| `level` | `"series"` | yes (form 2) |  |
+| `seriesId` | `string` | yes (form 2) |  |
+| `level` | `"point"` | yes (form 3) |  |
+| `seriesId` | `string` | yes (form 3) |  |
+| `index` | `integer` | yes (form 3) |  |
+
+```ts
+model.run("focus.first", {});
+model.dispatch({"command":"focus.first","payload":{}});
+```
+
+### `focus.last`
+
+Move the focus to the last sibling: the last visible series, or the focused series' last point (in the zoomed view by default, of the whole series with scope "all"). The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `scope` | `"view" \| "all"` | no | among points: "view" (default) stays in the zoomed view, "all" is the whole series |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `level` | `"chart"` | yes (form 1) |  |
+| `level` | `"series"` | yes (form 2) |  |
+| `seriesId` | `string` | yes (form 2) |  |
+| `level` | `"point"` | yes (form 3) |  |
+| `seriesId` | `string` | yes (form 3) |  |
+| `index` | `integer` | yes (form 3) |  |
+
+```ts
+model.run("focus.last", {"scope":"all"});
+model.dispatch({"command":"focus.last","payload":{"scope":"all"}});
+```
+
+### `focus.page`
+
+Jump the focus a tenth of the points in view forward ("next") or back ("previous") in the focused series, stopping at its ends; among series, one series. Use it to cross a long series quickly. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `to` | `"next" \| "previous"` | yes |  |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `level` | `"chart"` | yes (form 1) |  |
+| `level` | `"series"` | yes (form 2) |  |
+| `seriesId` | `string` | yes (form 2) |  |
+| `level` | `"point"` | yes (form 3) |  |
+| `seriesId` | `string` | yes (form 3) |  |
+| `index` | `integer` | yes (form 3) |  |
+
+```ts
+model.run("focus.page", {"to":"next"});
+model.dispatch({"command":"focus.page","payload":{"to":"next"}});
+```
+
+### `focus.across`
+
+Move the focus to the next or previous visible series, staying at the same x: from a point, the point of the other series nearest in x; from a series, that series. Use it to compare series at one x. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `to` | `"next" \| "previous"` | yes |  |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `level` | `"chart"` | yes (form 1) |  |
+| `level` | `"series"` | yes (form 2) |  |
+| `seriesId` | `string` | yes (form 2) |  |
+| `level` | `"point"` | yes (form 3) |  |
+| `seriesId` | `string` | yes (form 3) |  |
+| `index` | `integer` | yes (form 3) |  |
+
+```ts
+model.run("focus.across", {"to":"next"});
+model.dispatch({"command":"focus.across","payload":{"to":"next"}});
+```
+
+### `focus.in`
+
+Drill the focus in one level: from the chart to its first visible series, from a series to its first point in view (a model that remembers goes back to where focus.out left). Refused on a point. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+
+**Payload**
+
+No fields.
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `level` | `"chart"` | yes (form 1) |  |
+| `level` | `"series"` | yes (form 2) |  |
+| `seriesId` | `string` | yes (form 2) |  |
+| `level` | `"point"` | yes (form 3) |  |
+| `seriesId` | `string` | yes (form 3) |  |
+| `index` | `integer` | yes (form 3) |  |
+
+```ts
+model.run("focus.in", {});
+model.dispatch({"command":"focus.in","payload":{}});
+```
+
+### `focus.out`
+
+Drill the focus out one level: from a point to its series, from a series to the chart (nothing inside it is focused). Refused on the chart. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+
+**Payload**
+
+No fields.
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `level` | `"chart"` | yes (form 1) |  |
+| `level` | `"series"` | yes (form 2) |  |
+| `seriesId` | `string` | yes (form 2) |  |
+| `level` | `"point"` | yes (form 3) |  |
+| `seriesId` | `string` | yes (form 3) |  |
+| `index` | `integer` | yes (form 3) |  |
+
+```ts
+model.run("focus.out", {});
+model.dispatch({"command":"focus.out","payload":{}});
 ```
 
 ## Batches

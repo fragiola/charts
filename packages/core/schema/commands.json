@@ -960,7 +960,7 @@
     },
     {
         "name": "series.remove",
-        "description": "Remove a series from the chart, with its selected points and its focused point. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.",
+        "description": "Remove a series from the chart, with its selected points and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.",
         "payloadSchema": {
             "type": "object",
             "properties": {
@@ -989,7 +989,7 @@
     },
     {
         "name": "series.hide",
-        "description": "Hide a series: it is no longer drawn, hit-tested or focusable (its data and its selection are kept). Blurs its focused point.",
+        "description": "Hide a series: it is no longer drawn, hit-tested or focusable (its data and its selection are kept). A focus on it or on one of its points goes back to the chart.",
         "payloadSchema": {
             "type": "object",
             "properties": {
@@ -1701,8 +1701,37 @@
         }
     },
     {
+        "name": "series.focus",
+        "description": "Focus a series: the keyboard's focus goes to the series level, on that series (its summary is announced). A hidden series cannot be focused. To move from it, use the focus.* commands (focus.in for its points).",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": [
+                "seriesId"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "seriesId": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "seriesId"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
         "name": "point.focus",
-        "description": "Focus a point (series id and index): the keyboard's current point. A point of a hidden series cannot be focused.",
+        "description": "Focus a point (series id and index): the keyboard's focus goes to the point level, on that point. A point of a hidden series cannot be focused. To move from the focused point, use the focus.* commands.",
         "payloadSchema": {
             "type": "object",
             "description": "a point of a series: its index in the series' data",
@@ -1744,7 +1773,7 @@
     },
     {
         "name": "point.blur",
-        "description": "Focus no point.",
+        "description": "Focus nothing inside the chart: the keyboard's focus goes back to the chart level, from a point or from a series.",
         "payloadSchema": {
             "type": "object",
             "additionalProperties": false
@@ -1754,8 +1783,552 @@
         }
     },
     {
+        "name": "focus.next",
+        "description": "Move the focus to the next sibling: the next visible series (document order), or the next point of the focused series in x order (points with no value are skipped; a zoomed axis pans to show it). From the chart, it enters the first series. Refused at the last one unless the model wraps. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.",
+        "payloadSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "chart"
+                        }
+                    },
+                    "required": [
+                        "level"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "series"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "point"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId",
+                        "index"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    },
+    {
+        "name": "focus.previous",
+        "description": "Move the focus to the previous sibling: the previous visible series, or the previous point of the focused series in x order. From the chart, it enters the last series. Refused at the first one unless the model wraps. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.",
+        "payloadSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "chart"
+                        }
+                    },
+                    "required": [
+                        "level"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "series"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "point"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId",
+                        "index"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    },
+    {
+        "name": "focus.first",
+        "description": "Move the focus to the first sibling: the first visible series, or the focused series' first point (in the zoomed view by default, of the whole series with scope \"all\"). The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "scope": {
+                    "enum": [
+                        "view",
+                        "all"
+                    ],
+                    "description": "among points: \"view\" (default) stays in the zoomed view, \"all\" is the whole series"
+                }
+            },
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "chart"
+                        }
+                    },
+                    "required": [
+                        "level"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "series"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "point"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId",
+                        "index"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    },
+    {
+        "name": "focus.last",
+        "description": "Move the focus to the last sibling: the last visible series, or the focused series' last point (in the zoomed view by default, of the whole series with scope \"all\"). The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "scope": {
+                    "enum": [
+                        "view",
+                        "all"
+                    ],
+                    "description": "among points: \"view\" (default) stays in the zoomed view, \"all\" is the whole series"
+                }
+            },
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "chart"
+                        }
+                    },
+                    "required": [
+                        "level"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "series"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "point"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId",
+                        "index"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    },
+    {
+        "name": "focus.page",
+        "description": "Jump the focus a tenth of the points in view forward (\"next\") or back (\"previous\") in the focused series, stopping at its ends; among series, one series. Use it to cross a long series quickly. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "to": {
+                    "enum": [
+                        "next",
+                        "previous"
+                    ]
+                }
+            },
+            "required": [
+                "to"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "chart"
+                        }
+                    },
+                    "required": [
+                        "level"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "series"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "point"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId",
+                        "index"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    },
+    {
+        "name": "focus.across",
+        "description": "Move the focus to the next or previous visible series, staying at the same x: from a point, the point of the other series nearest in x; from a series, that series. Use it to compare series at one x. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "to": {
+                    "enum": [
+                        "next",
+                        "previous"
+                    ]
+                }
+            },
+            "required": [
+                "to"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "chart"
+                        }
+                    },
+                    "required": [
+                        "level"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "series"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "point"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId",
+                        "index"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    },
+    {
+        "name": "focus.in",
+        "description": "Drill the focus in one level: from the chart to its first visible series, from a series to its first point in view (a model that remembers goes back to where focus.out left). Refused on a point. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.",
+        "payloadSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "chart"
+                        }
+                    },
+                    "required": [
+                        "level"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "series"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "point"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId",
+                        "index"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    },
+    {
+        "name": "focus.out",
+        "description": "Drill the focus out one level: from a point to its series, from a series to the chart (nothing inside it is focused). Refused on the chart. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.",
+        "payloadSchema": {
+            "type": "object",
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "chart"
+                        }
+                    },
+                    "required": [
+                        "level"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "series"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "level": {
+                            "const": "point"
+                        },
+                        "seriesId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "level",
+                        "seriesId",
+                        "index"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    },
+    {
         "name": "points.shift",
-        "description": "Move every reference to a series' points (the focused point, the selection) by a number of indexes, after the series' data moved under them: `by: -100` when its 100 oldest points were dropped. A reference that falls before the first point is let go (the focus is cleared, the point leaves the selection). The engine runs it when a data store drops a series' head; an app that replaces a series' data itself runs it with what it knows.",
+        "description": "Move every reference to a series' points (the focused point, the selection, the point the focus returns to) by a number of indexes, after the series' data moved under them: `by: -100` when its 100 oldest points were dropped. A reference that falls before the first point is let go (the focus is cleared, the point leaves the selection). The engine runs it when a data store drops a series' head; an app that replaces a series' data itself runs it with what it knows.",
         "payloadSchema": {
             "type": "object",
             "properties": {

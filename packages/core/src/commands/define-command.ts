@@ -1,5 +1,7 @@
+import type { ChartData } from "../data/create-chart-data.ts";
 import type { ChartState } from "../model/chart-types.ts";
 import { chartIssues } from "../model/validate-chart.ts";
+import type { NavigationOptions } from "../navigation/navigate.ts";
 import type { Range } from "../scale/range.ts";
 import type { JsonSchema, ValidationIssue } from "../schema/json-schema.ts";
 import type {
@@ -24,6 +26,10 @@ export interface Applied<R> {
 export interface ReduceContext {
     /** an axis' full domain: its `extent`, else the data's (the model's `extentOf` option) */
     extentOf(axisId: string, state: ChartState): Range | undefined;
+    /** the chart's data store, when the model was given one: what the `focus.*` commands walk */
+    readonly data: ChartData | undefined;
+    /** how the model navigates (`ChartModelOptions.navigation`) */
+    readonly navigation: NavigationOptions;
     /** an id no axis or series of `state` has; `undefined` when the app's `createId` gives none */
     createId(kind: "axis" | "series", state: ChartState): string | undefined;
     /** runs one command of a batch on the working state, through the middleware chain */

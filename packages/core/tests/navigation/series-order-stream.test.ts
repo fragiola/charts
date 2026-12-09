@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createChartData } from "../../src/data/create-chart-data.ts";
 import { streamWork } from "../../src/data/stream-work.ts";
-import { seriesOrder } from "../../src/keyboard/series-order.ts";
+import { seriesOrder } from "../../src/navigation/series-order.ts";
 
 /** The order's indexes by rank, and what sorting the series from scratch gives. */
 function ranks(data: ReturnType<typeof createChartData>, id: string) {

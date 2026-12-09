@@ -108,6 +108,32 @@ export interface PointRef<T extends ChartTypes = ChartTypes> {
     readonly index: number;
 }
 
+/** How deep the keyboard's focus is: on the chart, on one of its series, or on a point. */
+export type FocusLevel = "chart" | "series" | "point";
+
+/**
+ * Where the keyboard's focus is (`get("focus")`, and the result of every `focus.*` command): on
+ * the chart (nothing inside it is focused), on a series, or on a point of a series. No element
+ * holds it: it is model state, and the focus indicator and the announcements show it.
+ */
+export type ChartFocus<T extends ChartTypes = ChartTypes> =
+    | { readonly level: "chart" }
+    | { readonly level: "series"; readonly seriesId: T["seriesId"] }
+    | {
+          readonly level: "point";
+          readonly seriesId: T["seriesId"];
+          readonly index: number;
+      };
+
+/**
+ * Where `focus.in` goes back to when the model remembers (`navigation.remember`): the series
+ * the focus left, and the point it left in it.
+ */
+export interface FocusReturn<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
+    readonly index?: number;
+}
+
 /**
  * The zoomed domains, by axis id; an axis that is not zoomed is absent. Its keys are not typed
  * by the registry: read it with a typed id (`viewport[axisId]`).
@@ -151,7 +177,12 @@ export interface ChartState<T extends ChartTypes = ChartTypes> {
     readonly follow?: readonly T["axisId"][];
     readonly brush: Brush<T> | null;
     readonly selection: readonly PointRef<T>[];
+    /** the focused point: the focus at the point level */
     readonly focusedPoint: PointRef<T> | null;
+    /** the focused series: the focus at the series level (absent at the other levels) */
+    readonly focusedSeriesId?: T["seriesId"];
+    /** where `focus.in` returns to; kept only by a model that remembers (`navigation.remember`) */
+    readonly focusReturn?: FocusReturn<T>;
 }
 
 /** An axis as a document writes it: its id may be left to the model. */
@@ -187,4 +218,7 @@ export interface ChartDocument<T extends ChartTypes = ChartTypes> {
     readonly brush?: Brush<T> | null;
     readonly selection?: readonly PointRef<T>[];
     readonly focusedPoint?: PointRef<T> | null;
+    /** the focused series (`ChartState.focusedSeriesId`); a focused point wins over it */
+    readonly focusedSeriesId?: T["seriesId"];
+    readonly focusReturn?: FocusReturn<T>;
 }

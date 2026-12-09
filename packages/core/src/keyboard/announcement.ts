@@ -1,11 +1,16 @@
-// Announcements as data: each focus, selection or keyboard viewport change, and the data a
-// stream appended, becomes a record the app turns into a sentence with its own formatter (Intl
-// for numbers and dates). The library writes no text (AGENTS.md rule 4).
+// Announcements as data: each move of the focus (onto a series: its summary; onto a point: its
+// values and its place; back to the chart), each selection or keyboard viewport change, the
+// keymap when it is asked for, and the data a stream appended, becomes a record the app turns
+// into a sentence with its own formatter (Intl for numbers and dates). The library writes no
+// text (AGENTS.md rule 4).
 import type { ChartData } from "../data/create-chart-data.ts";
-import type { ChartTypes, PointRef } from "../model/chart-types.ts";
+import type { ChartTypes, FocusLevel, PointRef } from "../model/chart-types.ts";
 import type { CommandEvent } from "../model/create-chart-model.ts";
+import { focusOf, sameFocus } from "../navigation/chart-focus.ts";
+import { navigableSeries } from "../navigation/navigate.ts";
+import { seriesOrder } from "../navigation/series-order.ts";
 import type { Range } from "../scale/range.ts";
-import { seriesOrder } from "./series-order.ts";
+import type { KeymapEntry } from "./keymap.ts";
 
 /** What changed, for the app to say. */
 export type ChartAnnouncement<T extends ChartTypes = ChartTypes> =
@@ -16,6 +21,24 @@ export type ChartAnnouncement<T extends ChartTypes = ChartTypes> =
 
 /** The change itself, by kind. */
 export type AnnouncedChange<T extends ChartTypes = ChartTypes> =
+    | {
+          /** a series got the keyboard focus: its summary */
+          readonly kind: "series";
+          readonly seriesId: T["seriesId"];
+          /** its place among the series the focus can be on (shown, with data): 1 to `count` */
+          readonly position: number;
+          readonly count: number;
+          /** how many points it has */
+          readonly points: number;
+          /** the extents of its x and y values, gaps left out; null: it has no value */
+          readonly x: Range | null;
+          readonly y: Range | null;
+          /**
+           * the level the focus came from: `"chart"` (the series was entered), `"series"`
+           * (from another series) or `"point"` (drilled out of its points)
+           */
+          readonly from: FocusLevel;
+      }
     | {
           /** a point got the keyboard focus */
           readonly kind: "focus";
@@ -28,6 +51,11 @@ export type AnnouncedChange<T extends ChartTypes = ChartTypes> =
           readonly position: number;
           readonly count: number;
           readonly selected: boolean;
+          /**
+           * the level the focus came from: `"series"` (drilled into the series), `"point"`
+           * (from another point) or `"chart"` (focused directly)
+           */
+          readonly from: FocusLevel;
           /** a layout's mark's other values (`{ share }`, `{ open, high, low, close }`) */
           readonly fields?: { readonly [name: string]: number };
       }
@@ -60,9 +88,17 @@ export type AnnouncedChange<T extends ChartTypes = ChartTypes> =
           readonly series: readonly AnnouncedSeriesData<T>[];
       }
     | {
-          /** the keyboard cleared something: the brush, or the focus */
+          /**
+           * something was cleared: the brush (by the keyboard), or the focus (it went back to
+           * the chart: by the keyboard, or by `focus.out` whoever ran it)
+           */
           readonly kind: "clear";
           readonly what: "brush" | "focus";
+      }
+    | {
+          /** the keymap was asked for (the `help` key): the keys, for the app to say or show */
+          readonly kind: "keymap";
+          readonly keymap: readonly KeymapEntry<T>[];
       };
 
 /** What a stream did to one series since the last data announcement. */
@@ -125,27 +161,47 @@ function changeOf(
     // the references moved with the data: the same points, nothing to say
     if (event.transient || event.command === "points.shift") return null;
     const keyboard = event.meta.source === KEYBOARD_META.source;
-    if (!samePoint(before.focusedPoint, after.focusedPoint)) {
-        const point = after.focusedPoint;
-        if (point) {
-            const stored = data.get(point.seriesId);
-            if (stored && point.index < stored.length) {
-                const fields = fieldsOf?.(point);
+    const from = focusOf(before);
+    const focus = focusOf(after);
+    if (!sameFocus(from, focus)) {
+        const stored =
+            focus.level === "chart" ? undefined : data.get(focus.seriesId);
+        if (focus.level === "point") {
+            if (stored && focus.index < stored.length) {
+                const fields = fieldsOf?.(focus);
                 return {
                     ...(fields ? { fields } : {}),
                     kind: "focus",
-                    seriesId: point.seriesId,
-                    index: point.index,
-                    x: stored.x[point.index] as number,
-                    y: stored.y[point.index] as number,
-                    position: seriesOrder(stored).rankOf(point.index) + 1,
+                    seriesId: focus.seriesId,
+                    index: focus.index,
+                    x: stored.x[focus.index] as number,
+                    y: stored.y[focus.index] as number,
+                    position: seriesOrder(stored).rankOf(focus.index) + 1,
                     count: stored.length,
                     selected: after.selection.some((entry) =>
-                        samePoint(entry, point),
+                        samePoint(entry, focus),
                     ),
+                    from: from.level,
                 };
             }
-        } else if (keyboard) {
+        } else if (focus.level === "series") {
+            if (stored) {
+                const series = navigableSeries(after, data);
+                return {
+                    kind: "series",
+                    seriesId: focus.seriesId,
+                    position:
+                        series.findIndex(
+                            (entry) => entry.id === focus.seriesId,
+                        ) + 1,
+                    count: series.length,
+                    points: stored.length,
+                    x: stored.extent?.x ?? null,
+                    y: stored.extent?.y ?? null,
+                    from: from.level,
+                };
+            }
+        } else if (keyboard || event.command === "focus.out") {
             return { kind: "clear", what: "focus" };
         }
     }

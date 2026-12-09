@@ -5,6 +5,7 @@ import type { BatchEntry } from "../../src/commands/command-types.ts";
 import { restoreCommands } from "../../src/commands/restore-commands.ts";
 import { createChartData } from "../../src/data/create-chart-data.ts";
 import { createChartEngine } from "../../src/engine/chart-engine.ts";
+import type { KeymapEntry } from "../../src/keyboard/keymap.ts";
 import type { ChartDocument, PointRef } from "../../src/model/chart-types.ts";
 import {
     type ChartModel,
@@ -55,6 +56,37 @@ export function commands(model: ChartModel<Types>): void {
     model.can("point.focus", { seriesId: "costs", index: 3 });
     // @ts-expect-error: an index is a number
     model.check("point.focus", { seriesId: "cost", index: "3" });
+
+    // the focus: its commands, its key, and the ids in what they return
+    model.run("series.focus", { seriesId: "cost" });
+    // @ts-expect-error: a typo in a series id
+    model.run("series.focus", { seriesId: "costs" });
+    model.run("focus.next", {});
+    model.run("focus.first", { scope: "all" });
+    // @ts-expect-error: a scope is "view" or "all"
+    model.run("focus.first", { scope: "page" });
+    model.run("focus.across", { to: "previous" });
+    // @ts-expect-error: `to` is required
+    model.run("focus.across", {});
+    // @ts-expect-error: `to` is "next" or "previous"
+    model.run("focus.page", { to: "forward" });
+    const moved = model.run("focus.in", {});
+    if (moved.ok && moved.value.level !== "chart") {
+        const id: "revenue" | "cost" = moved.value.seriesId;
+        use(id);
+        // @ts-expect-error: a series has no index
+        use(moved.value.level === "series" && moved.value.index);
+    }
+    const focus = model.get("focus");
+    if (focus.level === "point") {
+        const index: number = focus.index;
+        // @ts-expect-error: the focus' series is one of the registry's
+        const other: "profit" = focus.seriesId;
+        use(index, other);
+    }
+    model.is("series-focused", { seriesId: "revenue" });
+    // @ts-expect-error: a typo in a series id
+    model.is("series-focused", { seriesId: "revenu" });
 
     model.run("brush.set", {
         ranges: [
@@ -214,6 +246,37 @@ export function storeAndEngine(model: ChartModel<Types>): void {
         const id: "revenue" | "cost" = focused.seriesId;
         use(id);
     }
+    const box = engine.get("focused-series");
+    if (box) {
+        const id: "revenue" | "cost" = box.seriesId;
+        use(id);
+    }
+    // a remapped keymap binds keys to the chart's own commands and ids
+    createChartEngine({
+        model,
+        data,
+        keymap: (defaults) => [
+            ...defaults,
+            {
+                key: "h",
+                action: "command",
+                command: {
+                    command: "series.hide",
+                    payload: { seriesId: "cost" },
+                },
+            },
+        ],
+    });
+    const wrongId: KeymapEntry<Types> = {
+        key: "h",
+        action: "command",
+        // @ts-expect-error: a typo in a series id
+        command: { command: "series.hide", payload: { seriesId: "x" } },
+    };
+    // @ts-expect-error: no such action
+    const wrongAction: KeymapEntry<Types> = { key: "j", action: "jump" };
+    use(wrongId, wrongAction);
+    engine.run("key", { key: "Home", ctrl: true });
     // @ts-expect-error: a typo in the zoom axis
     createChartEngine({ model, data, zoomAxisId: "tmie" });
     engine.run("hover-at", { x: 1, y: 2 });

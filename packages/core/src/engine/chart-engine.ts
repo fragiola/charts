@@ -16,14 +16,9 @@ import {
     KEYBOARD_META,
 } from "../keyboard/announcement.ts";
 import {
-    type KeyTargetContext,
-    keyTarget,
-    type NavigationAction,
-} from "../keyboard/key-target.ts";
-import {
-    actionFor,
-    type KeyAction,
     type KeymapEntry,
+    type KeyPress,
+    keyBinding,
     keymapFor,
 } from "../keyboard/keymap.ts";
 import type {
@@ -36,6 +31,7 @@ import { isBufferView } from "../marks/create-buffer-view.ts";
 import type { Mark } from "../marks/mark.ts";
 import type { ChartState, ChartTypes, PointRef } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
+import type { Range } from "../scale/range.ts";
 import type { JsonSchema } from "../schema/json-schema.ts";
 import { validateSchema } from "../schema/validate-schema.ts";
 import { axisPixel } from "./axis-pixel.ts";
@@ -49,6 +45,7 @@ import type {
     HoverTarget,
     Insets,
     PlotRect,
+    SeriesFocusTarget,
     ViewStats,
 } from "./engine-types.ts";
 import { hoverAt, pendingIndexes } from "./hover-at.ts";
@@ -95,10 +92,15 @@ export interface EngineGetMap<T extends ChartTypes = ChartTypes> {
     hover: Hover<T> | null;
     "plot-rect": PlotRect;
     "view-stats": ViewStats;
-    /** the keys the plot answers, for the page's direction (the app documents them) */
-    keymap: readonly KeymapEntry[];
+    /**
+     * the keys the plot answers, for the page's direction and as the app remapped them: what
+     * the app's key help is written from
+     */
+    keymap: readonly KeymapEntry<T>[];
     /** the point with the keyboard focus, on a visible series, with its pixels */
     "focused-point": FocusTarget<T> | null;
+    /** the series with the keyboard focus (the series level), with the box its data takes in the plot */
+    "focused-series": SeriesFocusTarget<T> | null;
     /** the last announcement (a record: the app's formatter turns it into text) */
     announcement: ChartAnnouncement<T> | null;
     /**
@@ -150,7 +152,7 @@ export interface EngineActionMap {
     "hover-at-value": { readonly values: HoverValues };
     "clear-hover": undefined;
     /** a key press on the plot, as the keyboard would send it (`KeyboardEvent.key`) */
-    key: { readonly key: string; readonly shift?: boolean };
+    key: KeyPress;
 }
 
 /** What only an adapter calls. */
@@ -245,6 +247,17 @@ export interface ChartEngineOptions<T extends ChartTypes = ChartTypes> {
      */
     readonly layout?: ChartLayout;
     /**
+     * The plot's keys, remapped: called with the default keymap of the page's direction (the
+     * family's, with a layout), it returns the keymap the engine follows and
+     * `engine.get("keymap")` gives. Drop, replace or add entries; an added one names a command
+     * of its own (`{ key: "h", action: "command", command: { command: "series.hide", payload } }`).
+     * An entry for Tab is never followed.
+     */
+    readonly keymap?: (
+        defaults: readonly KeymapEntry<T>[],
+        direction: Direction,
+    ) => readonly KeymapEntry<T>[];
+    /**
      * Appended and updated data is announced (a record of kind `"data"`) at most once per this
      * many milliseconds: the first change at once, then the newest state when the interval
      * ends. Default 5000; `false`: never.
@@ -307,6 +320,7 @@ const ACTION_SCHEMAS: { readonly [action: string]: JsonSchema | null } = {
         properties: {
             key: { type: "string", minLength: 1 },
             shift: { type: "boolean" },
+            ctrl: { type: "boolean" },
         },
         required: ["key"],
     },
@@ -1031,40 +1045,92 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         return target;
     };
 
-    /** Pans the focused point's x axis, when it is zoomed, to bring the point into view. */
-    const bringIntoView = (point: PointRef) => {
-        const series = model.get("series-by", { id: point.seriesId });
-        const stored = data.get(point.seriesId);
-        if (!series || !stored) return;
-        const domain = model.get("viewport")[series.xAxisId];
-        if (!domain) return;
-        // a band axis counts in band places: the point's band's middle (a bar's band is its
-        // index's, any other point's its category's)
-        const x =
-            model.get("axis-by", { id: series.xAxisId })?.scale === "band"
-                ? (series.kind === "bar"
-                      ? point.index
-                      : (stored.x[point.index] as number)) + 0.5
-                : (stored.x[point.index] as number);
-        const span = domain[1] - domain[0];
-        const margin = span * KEY_PAN;
-        let by = 0;
-        if (x < domain[0]) by = x - domain[0] - margin;
-        else if (x > domain[1]) by = x - domain[1] + margin;
-        if (by !== 0) {
-            model.run(
-                "viewport.pan",
-                { axisId: series.xAxisId, by },
-                { meta: KEYBOARD_META },
-            );
+    /** The focused series' box: its data's extents through its axes, inside the plot. */
+    let seriesFocusCache:
+        | { view: ChartView; seriesId: string; target: SeriesFocusTarget }
+        | undefined;
+    const seriesFocusTarget = (): SeriesFocusTarget | null => {
+        const focus = model.get("focus");
+        if (focus.level !== "series") return null;
+        const series = model.get("series-by", { id: focus.seriesId });
+        const stored = data.get(focus.seriesId);
+        if (!series || series.hidden || !stored) return null;
+        const current = view();
+        if (
+            seriesFocusCache?.view === current &&
+            seriesFocusCache.seriesId === series.id
+        ) {
+            return seriesFocusCache.target;
         }
+        const { plot } = current;
+        /** the pixels of the data's extent along one dimension, kept inside the plot */
+        const span = (
+            axisId: string,
+            extent: Range | undefined,
+            from: number,
+            size: number,
+        ): readonly [number, number] => {
+            const axis = current.axisBy[axisId];
+            // a band axis, a stack or bars: the values are not where the marks end
+            const plain =
+                axis !== undefined &&
+                axis.scale.kind !== "band" &&
+                series.kind !== "bar" &&
+                series.kind !== "area" &&
+                series.stack === undefined;
+            if (!axis || !extent || !plain) return [from, from + size];
+            const a = axisPixel(axis, extent[0]);
+            const b = axisPixel(axis, extent[1]);
+            const low = Math.max(from, Math.min(a, b));
+            const high = Math.min(from + size, Math.max(a, b));
+            return high >= low ? [low, high] : [from, from + size];
+        };
+        const [x0, x1] = span(
+            series.xAxisId,
+            stored.extent?.x,
+            plot.x,
+            plot.width,
+        );
+        const [y0, y1] = span(
+            series.yAxisId,
+            stored.extent?.y,
+            plot.y,
+            plot.height,
+        );
+        const target: SeriesFocusTarget = Object.freeze({
+            seriesId: series.id,
+            x: x0,
+            y: y0,
+            width: x1 - x0,
+            height: y1 - y0,
+        });
+        seriesFocusCache = { view: current, seriesId: series.id, target };
+        return target;
     };
 
-    /** Runs a key's action through the model (keyboard commands carry `KEYBOARD_META`). */
-    const keymap = () =>
-        chartLayout?.keymap?.(layout.direction) ?? keymapFor(layout.direction);
+    /** The keymap the engine follows: the direction's (the layout's), as the app remapped it. */
+    let keymapCache:
+        | { direction: Direction; keymap: readonly KeymapEntry[] }
+        | undefined;
+    const keymap = (): readonly KeymapEntry[] => {
+        if (keymapCache?.direction !== layout.direction) {
+            const defaults =
+                chartLayout?.keymap?.(layout.direction) ??
+                keymapFor(layout.direction);
+            const remap = (options as unknown as ChartEngineOptions).keymap;
+            keymapCache = {
+                direction: layout.direction,
+                keymap: remap
+                    ? Object.freeze([...remap(defaults, layout.direction)])
+                    : defaults,
+            };
+        }
+        return keymapCache.keymap;
+    };
 
-    const runKey = (action: KeyAction) => {
+    /** Runs a key's entry through the model (keyboard commands carry `KEYBOARD_META`). */
+    const runKey = (entry: KeymapEntry) => {
+        const { action } = entry;
         const options = { meta: KEYBOARD_META };
         const point = focusedPoint();
         const current = chartLayout?.key ? view() : undefined;
@@ -1137,40 +1203,45 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             }
             case "select":
             case "add-to-selection":
-                if (!point) return;
+                // above the points the key drills in; on a point it selects it
+                if (!point) {
+                    model.run("focus.in", {}, options);
+                    return;
+                }
                 model.run(
                     action === "select" ? "selection.set" : "selection.add",
                     { points: [point] },
                     options,
                 );
                 return;
-            case "clear":
+            case "out":
                 if (model.get("brush")) {
                     model.run("brush.clear", {}, options);
-                } else if (model.get("focused-point")) {
-                    model.run("point.blur", {}, options);
+                } else {
+                    model.run("focus.out", {}, options);
                 }
                 return;
-            default: {
-                const current = view();
-                const context: KeyTargetContext = {
-                    data,
-                    series: model.get("visible-series"),
-                    domainOf: (series) => {
-                        const axis = current.axisBy[series.xAxisId];
-                        return axis && axis.scale.kind !== "band"
-                            ? axis.domain
-                            : undefined;
-                    },
-                    focused: point,
+            case "help":
+                announcement = {
+                    kind: "keymap",
+                    keymap: keymap(),
+                    meta: KEYBOARD_META,
                 };
-                const target = keyTarget(action as NavigationAction, context);
-                if (!target) return;
-                const result = model.run("point.focus", target, options);
-                if (result.ok) bringIntoView(target);
-            }
+                emit("announcement");
+                return;
+            default:
+                if (entry.command) {
+                    model.run(
+                        entry.command.command as never,
+                        (entry.command.payload ?? {}) as never,
+                        options,
+                    );
+                }
         }
     };
+
+    /** The entry of a key press; Command stands for Ctrl, and Alt is never the chart's. */
+    const bindingOf = (press: KeyPress) => keyBinding(keymap(), press);
 
     const local = (
         element: Element,
@@ -1452,16 +1523,21 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             model.run("viewport.reset", {});
         };
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.ctrlKey || event.metaKey || event.altKey) return;
-            const action = actionFor(keymap(), event.key, event.shiftKey);
-            if (!action) return;
+            // Alt belongs to the browser and to screen readers
+            if (event.altKey) return;
+            const entry = bindingOf({
+                key: event.key,
+                shift: event.shiftKey,
+                ctrl: event.ctrlKey || event.metaKey,
+            });
+            if (!entry) return;
             event.preventDefault();
             if (focused && !focusVisible) {
                 // a key after a click: the focus is the keyboard's now
                 focusVisible = true;
                 emit("focus");
             }
-            runKey(action);
+            runKey(entry);
         };
         const onFocus = () => {
             focused = true;
@@ -1791,8 +1867,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             }
         }
         if (action === "key") {
-            const press = payload as { key: string; shift?: boolean };
-            if (!actionFor(keymap(), press.key, press.shift ?? false)) {
+            const press = payload as KeyPress;
+            if (!bindingOf(press)) {
                 return {
                     code: "not_found",
                     message: `No key "${press.key}" in the keymap`,
@@ -1853,13 +1929,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                     setHover(null);
                     return { ok: true, value: null };
                 case "key": {
-                    const press = payload as { key: string; shift?: boolean };
-                    const action = actionFor(
-                        keymap(),
-                        press.key,
-                        press.shift ?? false,
-                    );
-                    if (action) runKey(action);
+                    const entry = bindingOf(payload as KeyPress);
+                    if (entry) runKey(entry);
                     return { ok: true, value: null };
                 }
                 default:
@@ -1880,6 +1951,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                     return keymap();
                 case "focused-point":
                     return focusTarget();
+                case "focused-series":
+                    return seriesFocusTarget();
                 case "announcement":
                     return announcement;
                 case "hover-values":

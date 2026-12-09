@@ -1,16 +1,18 @@
 // Keyboard navigation over a layout's points given as groups (a pie's slices, a radar's series,
 // a heatmap's rows): the arrows walk a group, Down/Up move to the same place in the next or
-// previous group, Home/End go to a group's ends, PageDown/PageUp jump a tenth of it.
+// previous group, Home/End go to a group's ends (with Ctrl too), PageDown/PageUp jump a tenth of it.
 import type { PointRef } from "../model/chart-types.ts";
 import type { KeyAction } from "./keymap.ts";
 
 const NAVIGATION = new Set<KeyAction>([
-    "next-point",
-    "previous-point",
-    "next-series",
-    "previous-series",
-    "first-point",
-    "last-point",
+    "next",
+    "previous",
+    "across-next",
+    "across-previous",
+    "first",
+    "last",
+    "start",
+    "end",
     "page-forward",
     "page-back",
 ]);
@@ -47,7 +49,7 @@ export function navigateGroups(
     }
     if (groupIndex < 0) {
         const first = filled[0] as readonly PointRef[];
-        return action === "last-point"
+        return action === "last" || action === "end"
             ? (first[first.length - 1] ?? null)
             : (first[0] ?? null);
     }
@@ -56,13 +58,15 @@ export function navigateGroups(
     const at = (next: number) =>
         next >= 0 && next < group.length ? (group[next] ?? null) : null;
     switch (action) {
-        case "next-point":
+        case "next":
             return at(rank + 1);
-        case "previous-point":
+        case "previous":
             return at(rank - 1);
-        case "first-point":
+        case "first":
+        case "start":
             return at(0);
-        case "last-point":
+        case "last":
+        case "end":
             return at(group.length - 1);
         case "page-forward":
             return at(Math.min(group.length - 1, rank + page));
@@ -70,7 +74,7 @@ export function navigateGroups(
             return at(Math.max(0, rank - page));
         default: {
             const other =
-                filled[groupIndex + (action === "next-series" ? 1 : -1)];
+                filled[groupIndex + (action === "across-next" ? 1 : -1)];
             if (!other) return null;
             return other[Math.min(rank, other.length - 1)] ?? null;
         }

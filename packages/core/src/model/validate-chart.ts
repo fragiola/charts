@@ -45,6 +45,8 @@ interface ChartLike {
     } | null;
     readonly selection?: readonly { readonly seriesId: string }[];
     readonly focusedPoint?: { readonly seriesId: string } | null;
+    readonly focusedSeriesId?: string;
+    readonly focusReturn?: { readonly seriesId: string };
 }
 
 /**
@@ -212,6 +214,18 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
     if (input.focusedPoint && !series.has(input.focusedPoint.seriesId)) {
         issues.push({
             path: "/focusedPoint/seriesId",
+            message: "names no series",
+        });
+    }
+    if (
+        input.focusedSeriesId !== undefined &&
+        !series.has(input.focusedSeriesId)
+    ) {
+        issues.push({ path: "/focusedSeriesId", message: "names no series" });
+    }
+    if (input.focusReturn && !series.has(input.focusReturn.seriesId)) {
+        issues.push({
+            path: "/focusReturn/seriesId",
             message: "names no series",
         });
     }

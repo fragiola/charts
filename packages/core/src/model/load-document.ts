@@ -106,5 +106,10 @@ export function loadDocument(
         brush: input.brush ?? null,
         selection: input.selection ?? [],
         focusedPoint: input.focusedPoint ?? null,
+        // one focus: a focused point is the focus, whatever series the document also names
+        ...(input.focusedSeriesId !== undefined && !input.focusedPoint
+            ? { focusedSeriesId: input.focusedSeriesId }
+            : {}),
+        ...(input.focusReturn ? { focusReturn: input.focusReturn } : {}),
     });
 }

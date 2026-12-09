@@ -24,6 +24,16 @@ export type {
     ViewportZoomPayload,
 } from "./commands/command-types.ts";
 export type { CommandDefinition } from "./commands/define-command.ts";
+export {
+    focusAcross,
+    focusFirst,
+    focusIn,
+    focusLast,
+    focusNext,
+    focusOut,
+    focusPage,
+    focusPrevious,
+} from "./commands/focus.ts";
 export { pointBlur, pointFocus } from "./commands/point.ts";
 export { pointsShift } from "./commands/points.ts";
 export {
@@ -37,6 +47,7 @@ export {
 } from "./commands/selection.ts";
 export {
     seriesAdd,
+    seriesFocus,
     seriesHide,
     seriesMove,
     seriesRemove,
@@ -144,6 +155,7 @@ export type {
     HoverTarget,
     Insets,
     PlotRect,
+    SeriesFocusTarget,
     SeriesView,
     Tick,
     ViewStats,
@@ -202,9 +214,10 @@ export {
     KEYBOARD_META,
 } from "./keyboard/announcement.ts";
 export {
-    actionFor,
     type KeyAction,
     type KeymapEntry,
+    type KeyPress,
+    keyBinding,
     keymapFor,
     keymapOf,
 } from "./keyboard/keymap.ts";
@@ -288,8 +301,11 @@ export type {
     Brush,
     CartesianSeriesKind,
     ChartDocument,
+    ChartFocus,
     ChartState,
     ChartTypes,
+    FocusLevel,
+    FocusReturn,
     PointRef,
     ScaleKind,
     SeriesDescriptor,
@@ -315,6 +331,7 @@ export {
     isCartesianKind,
 } from "./model/series-kinds.ts";
 export { ChartValidationError, validateChart } from "./model/validate-chart.ts";
+export type { NavigationOptions } from "./navigation/navigate.ts";
 export {
     type BandScale,
     type BandScaleOptions,
@@ -349,7 +366,9 @@ export {
     axisRangeSchema,
     axisSchema,
     brushSchema,
+    chartFocusSchema,
     chartSchema,
+    focusReturnSchema,
     followSchema,
     pointRefSchema,
     rangeSchema,
