@@ -41,7 +41,8 @@ core (`@fragiola/charts`), which the React package re-exports, so an app install
   content, legend names, the plot's `aria-label` and every announced sentence are yours, formatted
   with `Intl` in your locale. An announcement reaches you as a typed record, and your formatter
   returns the sentence.
-- **The layout around the plot.** The root is a `div` you size; `insets` says how much room your
+- **The layout around the plot.** The root is a `div` that fills its container's width and takes
+  the height you give it (an `aspect`, a `height`, or your CSS); `insets` says how much room your
   axis labels take. The layers stack in document order: what you write later draws on top.
 - **App policy.** Undo, persistence, URL state and translations are app code over the model's
   commands and its JSON document.
@@ -56,6 +57,12 @@ to the chart, press an arrow key to reach a series, then Enter for its points.
 ## Where to go next
 
 <Cards>
-<Card title="Installation" href="/docs/getting-started/installation" description="One package for React 19, and an entry for each opt-in painter." />
-<Card title="Your first chart" href="/docs/getting-started/first-chart" description="A document, a data store, and the parts of a line chart with your labels." />
+<Card title="Installation" href="/docs/getting-started/installation" description="One package for React 19, an entry for each opt-in painter and one for the Intl formats." />
+<Card title="Your first chart" href="/docs/getting-started/first-chart" description="A line chart from rows in a few lines, then each part replaced with your own." />
+<Card title="Sizing the chart" href="/docs/getting-started/sizing" description="The container's width, an aspect or a height, the insets, and the size a server renders." />
+<Card title="Accessible names" href="/docs/getting-started/accessible-names" description="Which part needs which name, and where each announced sentence comes from." />
+<Card title="Core and view" href="/docs/concepts/core-and-view" description="The model, the data store, the engine and the view every renderer draws." />
+<Card title="The model and commands" href="/docs/concepts/model-and-commands" description="Five verbs, results that never throw, middleware and events." />
+<Card title="Data outside the model" href="/docs/concepts/data-outside-the-model" description="Typed arrays keyed by series id: set, append, update, and a sliding window." />
+<Card title="Scales and defaults" href="/docs/concepts/scales-and-defaults" description="What is inferred from rows, the zero rule, ticks and time zones." />
 </Cards>

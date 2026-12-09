@@ -1,0 +1,247 @@
+---
+title: Sizing the chart
+description: The root fills its container's width and takes the height you give it. An aspect, a pixel size, the insets around the plot, and what a server renders.
+---
+
+`Chart.Root` is a `div` with `position: relative`, and the plot is an `svg` that fills it. The
+library measures that element and draws for the pixels it has; it follows every resize and every
+change of the device pixel ratio by itself. What stays yours is the box: a chart has no height of
+its own, so you say how tall it is, with a prop or with your CSS.
+
+## The width is the container's
+
+The root is a block element, so it takes the width of whatever holds it. Nothing else is needed
+for the width: put the chart in a column, a card or a grid cell, and it is as wide as that.
+
+## An aspect
+
+`aspect` is the chart's width over its height. The root keeps its container's width and takes
+that share of it as its height, at every width.
+
+```tsx title="aspect.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+const visits = [
+    { day: "Mon", visits: 310 },
+    { day: "Tue", visits: 420 },
+    { day: "Wed", visits: 380 },
+];
+const series = [{ kind: "bar", x: "day", y: "visits" }] as const;
+const format = chartFormat({ locale: "en" });
+
+export function Visits() {
+    return (
+        <Chart.Root rows={visits} series={series} format={format} aspect={16 / 9}>
+            <Chart.Plot aria-label="Visits per day" aria-roledescription="bar chart">
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+It is the CSS `aspect-ratio` property, written on the root's `style`, and it behaves as CSS does.
+In a flex row an item with no width shrinks to its content, and the root's content is an
+absolutely placed `svg`, so the chart collapses to 0 by 0. Give the root a width there:
+`width="100%"`, or `flex: 1` and `min-width: 0` on its class.
+
+## A width and a height
+
+`width` and `height` take pixels as a number, or any CSS length as a string. Use them for a chart
+with a fixed size, or give only `height` and leave the width to the container.
+
+```tsx title="fixed.tsx"
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+export function Sparkline() {
+    return (
+        <Chart.Root document={document} data={data} width={160} height={40}>
+            <Chart.Plot aria-label="Requests in the last hour">
+                <Chart.Series />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+
+export function Panel() {
+    return (
+        <Chart.Root document={document} data={data} height="20rem">
+            <Chart.Plot aria-label="Requests per minute today">
+                <Chart.Series />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+The three props are structural style, like the root's position. With none of them the root
+writes no size at all, and the height comes from your stylesheet:
+
+```css
+.chart {
+    height: 320px;
+}
+```
+
+A container query, a grid track or a `resize: both` box all work the same way: the chart draws for
+whatever box it ends up with.
+
+## Insets
+
+`insets` is the room kept around the plot area for what you draw there: tick labels, an axis
+title, a legend over the plot. It is in pixels, with logical sides (`top`, `bottom`, `start`,
+`end`), so `start` is on the right in a right-to-left page.
+
+```tsx title="insets.tsx"
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const format = chartFormat({ locale: "en" });
+// 56 px at the start for labels such as "1,250,000"
+const insets = { top: 16, bottom: 32, start: 56, end: 16 };
+
+export function Totals() {
+    return (
+        <Chart.Root
+            document={document}
+            data={data}
+            format={format}
+            insets={insets}
+            aspect={2}
+        >
+            <Chart.Plot aria-label="Total per month">
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+| Chart given as | Default insets |
+| --- | --- |
+| `rows`, `columns` or `table` | top 8, end 16, bottom 28, start 48: room for one line of tick labels under the plot and a value axis at its start |
+| `document` or `model` | none: the plot area is the whole element |
+
+What you pass is merged over the defaults, side by side: `insets={{ end: 44 }}` on a chart from
+rows keeps the other three. The library does not measure your labels: when they are wider, give
+more room. Keep the object at module level or in state.
+
+## Server rendering
+
+On a server there is no element to measure, so the chart needs to be told a size to draw for.
+`initialSize` is that size: the server renders the whole structure at it (the ticks, the series'
+paths, the legend), the first client render draws the same picture, and the measured size replaces
+it once the element is observed.
+
+```tsx title="server-chart.tsx"
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const format = chartFormat({ locale: "en-GB", timeZone: "Europe/London" });
+const initialSize = { width: 640, height: 320 };
+const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+
+export function Orders() {
+    return (
+        <Chart.Root
+            document={document}
+            data={data}
+            format={format}
+            insets={insets}
+            aspect={2}
+            initialSize={initialSize}
+        >
+            <Chart.Plot aria-label="Orders per day">
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+A size in pixels is also what a server renders: a numeric `width` with a numeric `height`, or a
+numeric `width` with an `aspect`, is the initial size when `initialSize` is not given. Without any
+of them the server renders the parts with nothing drawn, and the chart appears when the browser
+has measured it.
+
+A canvas painter renders its `canvas` element on the server and paints in the browser.
+
+<Callout type="warn">
+A server and a browser do not share a default locale or a host time zone. A chart rendered on a
+server names both, or its text differs when the page hydrates: pass `locale` to `chartFormat`
+(and to your own `Intl` formatters), and give the chart a time zone when it has dates.
+</Callout>
+
+The time zone decides where a time axis puts its ticks (midnight, the first of the month) and
+what the dates say, so it belongs to the chart: `timeZone` on the root for a chart made from rows,
+the `timeZone` field of a document otherwise.
+
+```tsx title="server-rows.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+const signups = [
+    { day: new Date("2025-03-01T00:00:00Z"), signups: 31 },
+    { day: new Date("2025-03-02T00:00:00Z"), signups: 44 },
+    { day: new Date("2025-03-03T00:00:00Z"), signups: 39 },
+];
+const series = [{ kind: "line", x: "day", y: "signups" }] as const;
+const format = chartFormat({ locale: "pt-PT" });
+
+export function Signups() {
+    return (
+        <Chart.Root
+            rows={signups}
+            series={series}
+            format={format}
+            timeZone="Europe/Lisbon"
+            width={640}
+            height={320}
+        >
+            <Chart.Plot aria-label="Registos por dia" aria-roledescription="gráfico de linhas">
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+`chartFormat` writes dates in the axis' own zone, so naming the zone on the chart is enough for
+both the ticks and the text.
+
+## Resize and pixel ratio
+
+The engine observes the plot with the `ResizeObserver` of the element's own window, so a chart in
+an iframe or a popout window measures there. A resize computes one new view; the same size again
+computes none. While the element has no area (a hidden tab, a collapsed panel) nothing is drawn
+and the plot has no hover; commands still run, and the view is right when the size comes back.
+
+The painters size their backing store from the device pixel ratio and repaint when it changes: a
+window dragged to another screen, or a browser zoom, stays sharp with no code of yours. The SVG
+parts are vectors and need nothing.
+
+## Where to go next
+
+<Cards>
+<Card title="Accessible names" href="/docs/getting-started/accessible-names" description="Which part needs which name, with a chart that has them all." />
+<Card title="Scales and defaults" href="/docs/concepts/scales-and-defaults" description="Tick density per pixel, time zones and what is inferred from rows." />
+<Card title="Chart.Root" href="/docs/api/root" description="Every prop of the root, with its state and attributes." />
+</Cards>
