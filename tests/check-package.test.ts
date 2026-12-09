@@ -126,6 +126,11 @@ describe("the package check", () => {
         expect(
             builtWorkerProblems([worker(`${serving}import"react";`)]),
         ).toHaveLength(1);
+        // a Vue app's worker: no Vue in it
+        expect(builtWorkerProblems([worker(serving)], "vue")).toEqual([]);
+        expect(
+            builtWorkerProblems([worker(`${serving}import"vue";`)], "vue"),
+        ).toHaveLength(1);
     });
 
     it("reads the core's schema files by their package paths", () => {

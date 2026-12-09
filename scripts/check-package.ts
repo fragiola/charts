@@ -13,9 +13,10 @@
 //   that installs the adapter's tarball only (the core tarball comes as its dependency),
 //   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
 //   React package's own devDependencies; `vueSmoke`: a Vite + Vue app of render functions, its
-//   pins the Vue package's). The React app draws a chart from every entry (`/canvas`,
-//   `/webgl`, `/worker`, with labels from `/format`) and starts its own worker script, which
-//   serves the worker painter: the build must emit that worker as a chunk of its own. The core's
+//   pins the Vue package's). Each app draws a chart from every entry (`/canvas`, `/webgl`,
+//   `/worker`, with labels from `/format`) and starts its own worker script, which serves the
+//   worker painter: the build must emit that worker as a chunk of its own, with no framework in
+//   it. The core's
 //   schema files (`@fragiola/charts/schema/chart.json`, `/commands.json`) are read from the
 //   install too, by their package paths.
 //
@@ -444,10 +445,11 @@ async function loadThroughDevServer(
 /**
  * What is wrong with the app's built worker: the build emits the worker script as a chunk of its
  * own (`new Worker(new URL(...))` resolved by the bundler), which serves the painter and carries
- * no React (the adapter's worker entry re-exports the core's, tree-shaken to it).
+ * no framework (the adapter's worker entry re-exports the core's, tree-shaken to it).
  */
 export function builtWorkerProblems(
     assets: readonly { readonly name: string; readonly code: string }[],
+    framework: Framework = "react",
 ): string[] {
     const workers = assets.filter((asset) =>
         /^paint-worker-.*\.js$/.test(asset.name),
@@ -462,8 +464,8 @@ export function builtWorkerProblems(
         ...(worker.code.includes("addEventListener")
             ? []
             : [`${worker.name}: the worker listens to no message`]),
-        ...(/react/i.test(worker.code)
-            ? [`${worker.name}: the worker chunk carries React`]
+        ...(new RegExp(framework, "i").test(worker.code)
+            ? [`${worker.name}: the worker chunk carries ${framework}`]
             : []),
     ];
 }
@@ -517,6 +519,22 @@ export function schemaExportProblems(
     return problems;
 }
 
+/** Fails when the app's build has not emitted its worker as a chunk of its own (`builtWorkerProblems`). */
+function checkBuiltWorker(app: string, framework: Framework): void {
+    const assets = join(app, "dist", "assets");
+    const problems = builtWorkerProblems(
+        readdirSync(assets).map((name) => ({
+            name,
+            code: name.endsWith(".js")
+                ? readFileSync(join(assets, name), "utf8")
+                : "",
+        })),
+        framework,
+    );
+    if (problems.length > 0) throw new Error(problems.join("\n"));
+    console.log("check-package: the build emits the worker as its own chunk");
+}
+
 /**
  * The React smoke test: the scratch Vite + React app installs the React tarball, typechecks,
  * builds (its worker a chunk of its own) and loads its dev server.
@@ -529,17 +547,7 @@ async function reactSmoke(
     run("pnpm", ["install", "--no-frozen-lockfile"], app);
     run("pnpm", ["exec", "tsc", "--noEmit"], app);
     run("pnpm", ["exec", "vite", "build"], app);
-    const assets = join(app, "dist", "assets");
-    const problems = builtWorkerProblems(
-        readdirSync(assets).map((name) => ({
-            name,
-            code: name.endsWith(".js")
-                ? readFileSync(join(assets, name), "utf8")
-                : "",
-        })),
-    );
-    if (problems.length > 0) throw new Error(problems.join("\n"));
-    console.log("check-package: the build emits the worker as its own chunk");
+    checkBuiltWorker(app, "react");
     // the core is the adapter's dependency: its schema files are read from there
     // (its real path: pnpm links the package from its store, where its dependencies are)
     const fromAdapter = createRequire(
@@ -556,14 +564,15 @@ async function reactSmoke(
 }
 
 // Everything from the Vue package, the core included: a Vue app installs that one only. A line
-// chart in SVG with its axes, tooltip, legend and keyboard parts, its labels from the root's
-// `format`, a composable's control, and a control outside the root through a chart ref. Render
-// functions: the app needs no SFC compiler (the `/canvas`, `/webgl`, `/worker` and `/format`
-// entries are Issue #41's).
+// chart in SVG with its axes, tooltip, legend, keyboard parts and data table, a composable's
+// control, and a control outside the root through a chart ref; the same data on a canvas (with its
+// crosshair), with WebGL and in a worker, from the three opt-in painter entries, with tick labels
+// and the root's format from the format entry. The worker is the app's own script
+// (src/paint-worker.ts), started the way a bundler understands. Render functions: the app needs no
+// SFC compiler.
 const VUE_SMOKE_MAIN = `import {
     Chart,
     type ChartDocument,
-    type ChartFormat,
     createChartData,
     createChartModel,
     type SeriesDescriptor,
@@ -572,6 +581,10 @@ const VUE_SMOKE_MAIN = `import {
     useChartLegendItem,
     useChartRef,
 } from "@fragiola/charts-vue";
+import { type CanvasPainter, ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-vue/canvas";
+import { ChartAxisTickLabels, chartFormat, formatNumberTicks } from "@fragiola/charts-vue/format";
+import { ChartWebgl } from "@fragiola/charts-vue/webgl";
+import { ChartWorkerCanvas } from "@fragiola/charts-vue/worker";
 import { createApp, defineComponent, h } from "vue";
 
 const DOCUMENT: ChartDocument = {
@@ -590,11 +603,10 @@ const x = Float64Array.from({ length: 200 }, (_, index) => index);
 data.set("a", { x, y: x.map((value) => Math.sin(value / 10)) });
 data.set("b", { x, y: x.map((value) => Math.cos(value / 10)) }, { sorted: false });
 const model = createChartModel(DOCUMENT);
-const number = new Intl.NumberFormat("en");
-const format: ChartFormat = {
-    ticks: (axis) => axis.ticks.map((tick) => ({ lines: [number.format(tick.value)] })),
-    value: (_axis, value) => number.format(value),
-};
+const format = chartFormat({ locale: "en" });
+const startWorker = () =>
+    new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
+let painter: CanvasPainter | null = null;
 
 const LegendItem = defineComponent({
     props: { seriesId: { type: String, required: true } },
@@ -621,6 +633,7 @@ const App = defineComponent({
                 Chart.Root,
                 { model, data, format, chartRef: chart, insets: { start: 40, bottom: 24 }, style: { height: "240px" } },
                 () => [
+                    h(ChartCanvas, { kind: "scatter", painterRef: (made: CanvasPainter | null) => (painter = made) }),
                     h(Chart.Plot, { "aria-label": "Two series" }, () => [
                         h(Chart.Gridlines, { axisId: "y" }),
                         h(Chart.Series),
@@ -628,27 +641,47 @@ const App = defineComponent({
                             h(Chart.AxisLine),
                             h(Chart.AxisTicks, null, {
                                 default: ({ tick }: { tick: Tick }) => [
-                                    h(Chart.AxisTick, { tick }, () => [h("text", String(tick.value))]),
+                                    h(Chart.AxisTick, { tick }, () => [h("text", formatNumberTicks([tick.value])[0])]),
                                 ],
                             }),
                         ]),
-                        h(Chart.Axis, { axisId: "y" }),
+                        h(Chart.Axis, { axisId: "y" }, () => [h(ChartAxisTickLabels, { locale: "en" })]),
                         h(Chart.Crosshair),
                         h(Chart.FocusIndicator),
                     ]),
+                    h(ChartCrosshairCanvas, { lines: "both" }),
                     h(Chart.Tooltip),
                     h(Chart.Legend, null, {
                         default: ({ series }: { series: SeriesDescriptor }) => [h(LegendItem, { seriesId: series.id })],
                     }),
                     h(Chart.LiveRegion, { format: (announcement: { kind: string }) => announcement.kind }),
+                    h(Chart.DataTable, { rowHeight: 24, caption: "Two series", style: { height: "120px" } }),
                     h(Readout),
                 ],
             ),
+            h(Chart.Root, { document: DOCUMENT, data, style: { height: "240px" } }, () => [
+                h(ChartWebgl),
+                h(Chart.Plot, { "aria-label": "WebGL" }),
+            ]),
+            h(Chart.Root, { document: DOCUMENT, data, style: { height: "240px" } }, () => [
+                h(ChartWorkerCanvas, { worker: startWorker }),
+                h(Chart.Plot, { "aria-label": "Worker" }),
+            ]),
             h("button", { type: "button", onClick: () => chart.value?.model.run("viewport.reset", {}) }, "Reset"),
+            h("button", { type: "button", onClick: () => painter?.run("refresh-tokens") }, "Refresh"),
         ];
     },
 });
 createApp(App).mount("#root");
+`;
+
+// The app's worker script: the worker side of the worker painter, from the one package the app
+// installs. In a build it is a chunk of its own, with no Vue in it.
+const VUE_SMOKE_WORKER = `import { serveWorkerPainter } from "@fragiola/charts-vue/worker";
+
+serveWorkerPainter(self, {
+    now: () => performance.now(),
+});
 `;
 
 /**
@@ -702,11 +735,13 @@ function writeVueSmokeApp(dir: string, core: string, vue: string): void {
     );
     mkdirSync(join(dir, "src"));
     writeFileSync(join(dir, "src/main.ts"), VUE_SMOKE_MAIN);
+    writeFileSync(join(dir, "src/paint-worker.ts"), VUE_SMOKE_WORKER);
 }
 
 /**
- * The Vue smoke test: the scratch Vite + Vue app installs the Vue tarball, typechecks, builds and
- * loads its dev server; the core's schema files are read from the adapter's install.
+ * The Vue smoke test: the scratch Vite + Vue app installs the Vue tarball, typechecks, builds (its
+ * worker a chunk of its own) and loads its dev server; the core's schema files are read from the
+ * adapter's install.
  */
 async function vueSmoke(
     app: string,
@@ -716,6 +751,7 @@ async function vueSmoke(
     run("pnpm", ["install", "--no-frozen-lockfile"], app);
     run("pnpm", ["exec", "tsc", "--noEmit"], app);
     run("pnpm", ["exec", "vite", "build"], app);
+    checkBuiltWorker(app, "vue");
     const fromAdapter = createRequire(
         realpathSync(
             join(app, "node_modules/@fragiola/charts-vue/package.json"),
