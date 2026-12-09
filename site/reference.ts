@@ -121,7 +121,9 @@ function parse(lines: string[], start: number, file: string): Declaration {
     const fields: string[] = [];
     let outside = "";
     let braces = 0;
+    // parentheses opened inside a body (a method's parameters) and around one (`A & (B | C)`)
     let parens = 0;
+    let outerParens = 0;
     let comment = false;
     let opened = false;
     for (let index = start; index < lines.length; index++) {
@@ -139,31 +141,48 @@ function parse(lines: string[], start: number, file: string): Declaration {
                 );
             const fieldName = field?.[1] ?? field?.[2];
             if (fieldName) fields.push(fieldName);
+        } else if (braces === 0 && /^[|&]\s*\{/.test(trimmed)) {
+            // a member of a union or an intersection written on one line: `| { level: …; … }`
+            for (const [, inline = ""] of trimmed.matchAll(
+                /[{;]\s*(?:readonly\s+)?([A-Za-z_]\w*)\??\s*:/g,
+            )) {
+                fields.push(inline);
+            }
         }
         const code = line.replace(/"(?:[^"\\]|\\.)*"/g, (text) =>
             braces === 0 ? text : '""',
         );
         for (const char of code) {
-            if (braces === 0 && parens === 0 && char !== "{") outside += char;
+            if (
+                braces === 0 &&
+                parens === 0 &&
+                outerParens === 0 &&
+                char !== "{"
+            )
+                outside += char;
             if (char === "{") braces++;
             else if (char === "}") braces--;
+            else if (char === "(" && braces === 0) outerParens++;
+            else if (char === ")" && braces === 0) outerParens--;
             else if (char === "(") parens++;
             else if (char === ")") parens--;
         }
         outside += "\n";
         if (line.includes("{")) opened = true;
-        if (braces !== 0 || parens !== 0) continue;
+        if (braces !== 0 || parens !== 0 || outerParens !== 0) continue;
         if (kind === "interface" ? opened : trimmed.endsWith(";")) break;
     }
     // `Omit<Base, …>` and its kind are made of their first argument
-    const made = withoutTypeArguments(
-        outside
-            .replace(/^(?:export )?(?:interface|type) \w+/, "")
-            .replace(
-                /\b(?:Omit|Pick|Partial|Required|Readonly)<\s*(\w+)/g,
-                "$1 & Unwrapped<",
-            ),
-    );
+    // (nested: `Readonly<Omit<Base, …>>` is made of `Base`)
+    let unwrapped = outside.replace(/^(?:export )?(?:interface|type) \w+/, "");
+    for (let before = ""; before !== unwrapped; ) {
+        before = unwrapped;
+        unwrapped = unwrapped.replace(
+            /\b(?:Omit|Pick|Partial|Required|Readonly)<\s*(?!(?:Omit|Pick|Partial|Required|Readonly)<)(\w+)/g,
+            "$1 & Unwrapped<",
+        );
+    }
+    const made = withoutTypeArguments(unwrapped);
     const bases = [...made.matchAll(/\b([A-Z]\w*)\b/g)]
         .map(([, base]) => base ?? "")
         .filter((base) => base !== name);

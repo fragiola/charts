@@ -128,6 +128,19 @@ function named(pattern: RegExp): { path: string; name: string }[] {
     );
 }
 
+describe("the reference's reader", () => {
+    it("reads the fields of an intersection with a union, and of nested utility types", () => {
+        // `{ seriesIndex; plot } & ({ level; target } | { level; target })`
+        expect(new Set(fieldsOf("ChartFocusIndicatorState"))).toEqual(
+            new Set(["seriesIndex", "plot", "level", "target"]),
+        );
+        // `Partial<Omit<AxisDescriptor, …>>` is made of AxisDescriptor's fields
+        const spec = fieldsOf("AxisSpec");
+        expect(spec).toContain("scale");
+        expect(spec).toEqual(fieldsOf("AxisDescriptor"));
+    });
+});
+
 describe("the sources this test reads", () => {
     it("are found: the parts, the entries and the commands", () => {
         expect(PARTS.has("Root")).toBe(true);
