@@ -30,7 +30,7 @@ nothing in the repository asserts a time or a size.
   and its handles, selected points, focus indicator, live region, data table, empty state), the
   part hooks, `typedChart`, the few-lines path (`rows` and `series` on the root) and the painter
   components at `/canvas`, `/webgl` and `/worker`. It re-exports the core.
-- **The documentation** exported for fragiola.com (`pnpm site:export`): 61 pages (getting
+- **The documentation** exported for fragiola.com (`pnpm site:export`): 62 pages (getting
   started, concepts, guides, the API reference), whose code blocks are compiled and run by
   `site/tests/snippets.test.ts`, and whose reference tables are checked against the source by
   `site/tests/docs-reference.test.ts`.
@@ -154,15 +154,15 @@ Run locally on 9 December 2026, on this branch:
 | `pnpm build` | green, with the declarations check |
 | `pnpm check:package` | green: both tarballs pass `publint`, `attw` and the smoke app |
 | `pnpm e2e` | the playground: 317 tests; the examples: 332 passing, with the 72 visual tests skipped outside the image. See the note below |
-| `pnpm site:export --base /charts --out <dir>` | green: 61 pages, the embed with 31 examples |
+| `pnpm site:export --base /charts --out <dir>` | green: 62 pages, the embed with 31 examples |
 | the visual layer, in `mcr.microsoft.com/playwright:v1.65.1-noble` with `VISUAL=1` | 72 passing against the committed screenshots, three runs |
 
 One note on `pnpm e2e` as a single command on this machine: with the playground's four local
 workers, `apps/playground/e2e/src/alignment/webgl-alignment.test.ts` (a dense WebGL line zoomed in
 forty wheel steps, on the software GPU) ran out of its 30 s in one test, in four runs out of
 four, while other work loaded the machine. The file passes alone, and the whole playground suite
-passes with two workers, which is what CI uses (`pnpm --filter playground e2e --workers 2`: 317
-passing). Nothing this Issue changed is in that path; it is recorded as a local flake of a
+passes with two workers (`pnpm --filter playground e2e --workers 2`: 317 passing), which is what
+Playwright's default gives on CI's four-core runners, where the suite also has one retry. Nothing this Issue changed is in that path; it is recorded as a local flake of a
 software-WebGL test, not fixed here.
 
 ### Nothing comes from a reference
