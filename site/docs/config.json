@@ -14,15 +14,262 @@
                 {
                     "label": "Your first chart",
                     "path": "getting-started/first-chart"
+                },
+                {
+                    "label": "Sizing the chart",
+                    "path": "getting-started/sizing"
+                },
+                {
+                    "label": "Accessible names",
+                    "path": "getting-started/accessible-names"
                 }
             ]
         },
         {
-            "label": "API",
+            "label": "Concepts",
+            "collapsible": true,
             "pages": [
+                {
+                    "label": "Core and view",
+                    "path": "concepts/core-and-view"
+                },
+                {
+                    "label": "The model and commands",
+                    "path": "concepts/model-and-commands"
+                },
+                {
+                    "label": "Data outside the model",
+                    "path": "concepts/data-outside-the-model"
+                },
+                {
+                    "label": "Scales and defaults",
+                    "path": "concepts/scales-and-defaults"
+                },
+                {
+                    "label": "Renderers and layers",
+                    "path": "concepts/renderers-and-layers"
+                },
+                {
+                    "label": "Tokens for canvas and WebGL",
+                    "path": "concepts/tokens"
+                },
+                {
+                    "label": "Composition",
+                    "path": "concepts/composition"
+                },
+                {
+                    "label": "The primitive contract",
+                    "path": "concepts/primitive-contract"
+                },
+                {
+                    "label": "State and part attributes",
+                    "path": "concepts/state-attributes"
+                },
+                {
+                    "label": "Typed ids",
+                    "path": "concepts/typed-ids"
+                }
+            ]
+        },
+        {
+            "label": "Guides",
+            "collapsible": true,
+            "pages": [
+                {
+                    "label": "Styling with plain CSS",
+                    "path": "guides/styling-css"
+                },
+                {
+                    "label": "Styling with Tailwind",
+                    "path": "guides/styling-tailwind"
+                },
+                {
+                    "label": "Theming and the five themes",
+                    "path": "guides/theming"
+                },
+                {
+                    "label": "Bars, areas and stacking",
+                    "path": "guides/bars-and-stacking"
+                },
+                {
+                    "label": "Time series and streaming",
+                    "path": "guides/time-series-and-streaming"
+                },
+                {
+                    "label": "Large data: which renderer when",
+                    "path": "guides/large-data"
+                },
+                {
+                    "label": "Zoom, pan and brush",
+                    "path": "guides/zoom-pan-brush"
+                },
+                {
+                    "label": "Synced charts",
+                    "path": "guides/synced-charts"
+                },
+                {
+                    "label": "Tooltips and crosshairs",
+                    "path": "guides/tooltips-and-crosshairs"
+                },
+                {
+                    "label": "Legends",
+                    "path": "guides/legends"
+                },
+                {
+                    "label": "Keyboard and screen readers",
+                    "path": "guides/keyboard"
+                },
+                {
+                    "label": "The data table",
+                    "path": "guides/data-table"
+                },
+                {
+                    "label": "Forced colours and reduced motion",
+                    "path": "guides/forced-colors-and-reduced-motion"
+                },
+                {
+                    "label": "Persistence and URL state",
+                    "path": "guides/persistence"
+                },
+                {
+                    "label": "Undo and redo",
+                    "path": "guides/undo-redo"
+                },
+                {
+                    "label": "Testing your chart",
+                    "path": "guides/testing"
+                },
+                {
+                    "label": "AI and automation",
+                    "path": "guides/ai-and-automation"
+                },
+                {
+                    "label": "Right-to-left charts",
+                    "path": "guides/rtl"
+                }
+            ]
+        },
+        {
+            "label": "API: primitives (@fragiola/charts-react)",
+            "collapsible": true,
+            "pages": [
+                {
+                    "label": "Chart.Root",
+                    "path": "api/root"
+                },
+                {
+                    "label": "Chart.Plot and Chart.Layer",
+                    "path": "api/plot"
+                },
+                {
+                    "label": "Series, lines, areas, bars, points",
+                    "path": "api/series"
+                },
+                {
+                    "label": "Axes, ticks and gridlines",
+                    "path": "api/axis"
+                },
+                {
+                    "label": "Chart.Crosshair",
+                    "path": "api/crosshair"
+                },
+                {
+                    "label": "Chart.Tooltip",
+                    "path": "api/tooltip"
+                },
+                {
+                    "label": "Chart.Brush",
+                    "path": "api/brush"
+                },
+                {
+                    "label": "Chart.Legend",
+                    "path": "api/legend"
+                },
+                {
+                    "label": "Chart.Empty",
+                    "path": "api/empty"
+                },
+                {
+                    "label": "Focus indicator and live region",
+                    "path": "api/keyboard-parts"
+                },
+                {
+                    "label": "Chart.DataTable",
+                    "path": "api/data-table"
+                },
+                {
+                    "label": "Marks and guides",
+                    "path": "api/marks"
+                },
+                {
+                    "label": "Painter components",
+                    "path": "api/painter-components"
+                },
+                {
+                    "label": "Hooks",
+                    "path": "api/hooks"
+                }
+            ]
+        },
+        {
+            "label": "API: core (@fragiola/charts)",
+            "collapsible": true,
+            "pages": [
+                {
+                    "label": "Model",
+                    "path": "api/model"
+                },
+                {
+                    "label": "The command bus",
+                    "path": "api/command-bus"
+                },
                 {
                     "label": "Commands",
                     "path": "api/commands"
+                },
+                {
+                    "label": "Chart JSON",
+                    "path": "api/json-document"
+                },
+                {
+                    "label": "Data store",
+                    "path": "api/data-store"
+                },
+                {
+                    "label": "Tables and inference",
+                    "path": "api/tables-and-inference"
+                },
+                {
+                    "label": "Engine",
+                    "path": "api/engine"
+                },
+                {
+                    "label": "Navigation and announcements",
+                    "path": "api/navigation"
+                },
+                {
+                    "label": "Scales and ticks",
+                    "path": "api/scales-and-ticks"
+                },
+                {
+                    "label": "Geometry and hit-testing",
+                    "path": "api/geometry-and-hit"
+                },
+                {
+                    "label": "Layouts and mark buffers",
+                    "path": "api/layouts-and-marks"
+                },
+                {
+                    "label": "Formats",
+                    "path": "api/format"
+                },
+                {
+                    "label": "Painters",
+                    "path": "api/painters"
+                },
+                {
+                    "label": "Table functions",
+                    "path": "api/table"
                 }
             ]
         },
