@@ -124,17 +124,20 @@ const VALUE_PARTS = [
 ];
 /** The categories of the contract page's rows: the app's own strings. */
 const CATEGORIES = ["Jan", "Feb", "Mar", "Apr"];
+/** The field the contract page's rows chart gives its series as `x`: the app's own string. */
+const X_FIELD = "month";
 
 /**
  * Every text under `root` the default structure may not write, as `part: text`. Allowed, and
  * nothing else: in an id part, the id of the series the element belongs to (`data-series-id`
- * on it or around it), or of the axis a table's x column is joined on (`data-axis-id`); in a
- * value part, a category of the rows or a number exactly as `Intl`
- * writes it in the format's locale (en-US).
+ * on it or around it); in the sort button of a table's x column (the one header with no
+ * series), exactly `xField`, the x field the app's series name (a chart from rows); in a value
+ * part, a category of the rows or a number exactly as `Intl` writes it in the format's locale
+ * (en-US). The generated axis id (`"x"`) is the library's string: it is not allowed there.
  */
-function foreignTexts(root: Locator) {
+function foreignTexts(root: Locator, xField: string) {
     return root.evaluate(
-        (element, [idParts, valueParts, categories]) => {
+        (element, [idParts, valueParts, categories, field]) => {
             const number = new Intl.NumberFormat("en-US", {
                 maximumFractionDigits: 20,
             });
@@ -144,13 +147,15 @@ function foreignTexts(root: Locator) {
                 for (const child of node.childNodes) {
                     const text = child.textContent ?? "";
                     if (child.nodeType !== 3 || text === "") continue;
-                    // an id part belongs to a series, or (a table's x column) to an axis
-                    const owner = node.closest(
-                        "[data-series-id], [data-axis-id]",
-                    );
+                    // an id part belongs to a series; a table's x column to no series
                     const id =
-                        owner?.getAttribute("data-series-id") ??
-                        owner?.getAttribute("data-axis-id");
+                        node
+                            .closest("[data-series-id]")
+                            ?.getAttribute("data-series-id") ??
+                        (part === "data-table-sort" &&
+                        node.closest('[data-charts-part="data-table-header"]')
+                            ? field
+                            : undefined);
                     const allowed = idParts.includes(part)
                         ? text === id
                         : valueParts.includes(part) &&
@@ -163,7 +168,7 @@ function foreignTexts(root: Locator) {
             }
             return found;
         },
-        [ID_PARTS, VALUE_PARTS, CATEGORIES] as const,
+        [ID_PARTS, VALUE_PARTS, CATEGORIES, xField] as const,
     );
 }
 
@@ -513,7 +518,7 @@ test.describe("the primitive contract", () => {
             );
             expect(unmarked).toEqual([]);
             // the only text: the series' ids, and with a format the categories and values
-            expect(await foreignTexts(root)).toEqual([]);
+            expect(await foreignTexts(root, X_FIELD)).toEqual([]);
             expect(await writingParts(root)).toEqual([...parts].sort());
             await expect(
                 root.locator(

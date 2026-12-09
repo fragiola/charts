@@ -17,6 +17,7 @@ import {
     type DataTableColumn,
     DataTableContext,
     type DataTableContextValue,
+    SourceFieldsContext,
 } from "../hooks/internal.ts";
 import { useChartSelector } from "../hooks/use-chart-selector.ts";
 import {
@@ -93,7 +94,8 @@ export type ChartDataTableProps<T extends ChartTypes = ChartTypes> =
         /**
          * the header row's cells: a `Chart.DataTableHeader` per column (or the app's own `th`);
          * `null` for no header row. Default inside `Chart.Root`: a sortable header per column,
-         * labelled with ids (the x axis' and each series'), as the default legend is
+         * labelled with the app's own strings as the default legend is: each series' id, and
+         * for the x column the x field of a chart made from rows, else the x axis' id
          */
         header?: React.ReactNode;
         /**
@@ -139,6 +141,7 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
         ...rest
     } = props as unknown as ChartDataTableProps;
     const context = React.useContext(ChartContext);
+    const fields = React.useContext(SourceFieldsContext);
     const data = givenData ?? context?.data;
     if (!data) {
         throw new Error(
@@ -279,7 +282,8 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
             <>
                 <ChartDataTableHeader>
                     <ChartDataTableSort>
-                        {sources[0]?.alongAxisId}
+                        {(sources[0] && fields?.get(sources[0].seriesId)) ??
+                            sources[0]?.alongAxisId}
                     </ChartDataTableSort>
                 </ChartDataTableHeader>
                 {sources.map((source) => (

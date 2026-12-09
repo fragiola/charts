@@ -539,6 +539,50 @@ describe("Chart.DataTable: caption, default structure and the contract", () => {
         expect(container.querySelectorAll("[class]")).toHaveLength(0);
     });
 
+    it("from rows, the default x header is the app's x field, never the generated axis id", () => {
+        const rows = [
+            { month: "Jan", revenue: 12, cost: 8 },
+            { month: "Feb", revenue: 18, cost: 9 },
+        ];
+        const { container, rerender } = render(
+            <Chart.Root
+                rows={rows}
+                series={[
+                    { kind: "line", x: "month", y: "revenue" },
+                    { kind: "line", x: "month", y: "cost" },
+                ]}
+                host={fakeHost()}
+            >
+                <Chart.DataTable rowHeight={20} />
+            </Chart.Root>,
+        );
+        expect(texts(container, "data-table-sort")).toEqual([
+            "month",
+            "revenue",
+            "cost",
+        ]);
+        // the axis the column is joined on is still said as data
+        expect(
+            all(container, "data-table-header")[0]?.getAttribute(
+                "data-axis-id",
+            ),
+        ).toBe("x");
+        // horizontal bars sit on their y field's categories: that is the table's first column
+        rerender(
+            <Chart.Root
+                rows={rows}
+                series={[{ kind: "bar", x: "revenue", y: "month" }]}
+                host={fakeHost()}
+            >
+                <Chart.DataTable rowHeight={20} />
+            </Chart.Root>,
+        );
+        expect(texts(container, "data-table-sort")).toEqual([
+            "month",
+            "revenue",
+        ]);
+    });
+
     it("writes its values with the root's `format`: Intl values, gaps and missing points empty", () => {
         const data = createChartData();
         data.set("a", {

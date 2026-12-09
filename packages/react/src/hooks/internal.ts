@@ -49,6 +49,16 @@ export interface DataTableContextValue {
     readonly columns: readonly DataTableColumn[];
 }
 
+/**
+ * @internal The field each series of a chart made from rows is placed along (its `x`; a
+ * horizontal bar's `y`), by series id: the app's own name for a data table's first column.
+ * Null for a chart from a document.
+ */
+export const SourceFieldsContext = React.createContext<ReadonlyMap<
+    string,
+    string
+> | null>(null);
+
 /** The data table a header or a sort button is in. */
 export const DataTableContext =
     React.createContext<DataTableContextValue | null>(null);

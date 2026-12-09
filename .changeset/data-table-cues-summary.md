@@ -17,6 +17,6 @@ The data table joins every series, sorts and holds any number of rows; a series 
 Changed:
 
 - `Chart.DataTable`'s `seriesId` is `seriesIds`; its children take a `ChartDataTableRow` (`{ row, x, cells }`, a `ChartDataTableCell` per series) in place of `ChartDataRow`; a row carries `data-row` (its place in the table) where it carried `data-index`.
-- Inside a root with no `header`, the table renders sortable headers labelled with the x axis' and the series' ids; pass `header` for your words, or `header={null}`.
+- Inside a root with no `header`, the table renders sortable headers labelled with the app's own strings: each series' id, and for the x column the x field of a chart made from rows (`SeriesSpec.x`), else the x axis' id; pass `header` for your words, or `header={null}`.
 - The table's scroller has `tabIndex={0}`.
 - `SeriesTokens` has `dash`; `SeriesTokens.pointShape` is a `PointShape`.

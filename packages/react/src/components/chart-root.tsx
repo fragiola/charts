@@ -34,6 +34,7 @@ import * as React from "react";
 import {
     ChartContext,
     type ChartContextValue,
+    SourceFieldsContext,
     useModelValue,
 } from "../hooks/internal.ts";
 import { type ChartFormat, FormatContext } from "../hooks/use-chart-format.ts";
@@ -631,6 +632,20 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     React.useLayoutEffect(() => {
         if (source) chartSource.commit(source, model);
     }, [source, model]);
+    // the rows' own field names, for the parts that label a column with them (the data table)
+    const fields = React.useMemo(() => {
+        if (!source) return null;
+        const along = new Map<string, string>();
+        source.document.series.forEach((entry, index) => {
+            const spec = source.spec.series[index];
+            if (entry.id === undefined || !spec) return;
+            along.set(
+                entry.id,
+                entry.orientation === "horizontal" ? spec.y : spec.x,
+            );
+        });
+        return along;
+    }, [source]);
     const issues = source?.issues ?? NO_ISSUES;
     const reported = React.useRef(NO_ISSUES);
     const onIssuesRef = React.useRef(onIssues);
@@ -728,22 +743,24 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     return (
         <ChartContext.Provider value={context}>
             <FormatContext.Provider value={format}>
-                <RootElement
-                    {...rest}
-                    dir={dir}
-                    invalid={issues.length > 0}
-                    aspect={aspect}
-                    width={width}
-                    height={height}
-                >
-                    {children}
-                    {announce ? (
-                        <ChartLiveRegion
-                            format={announce as AnnounceFormatter}
-                            style={HIDDEN_REGION}
-                        />
-                    ) : null}
-                </RootElement>
+                <SourceFieldsContext.Provider value={fields}>
+                    <RootElement
+                        {...rest}
+                        dir={dir}
+                        invalid={issues.length > 0}
+                        aspect={aspect}
+                        width={width}
+                        height={height}
+                    >
+                        {children}
+                        {announce ? (
+                            <ChartLiveRegion
+                                format={announce as AnnounceFormatter}
+                                style={HIDDEN_REGION}
+                            />
+                        ) : null}
+                    </RootElement>
+                </SourceFieldsContext.Provider>
             </FormatContext.Provider>
         </ChartContext.Provider>
     );
