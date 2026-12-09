@@ -210,7 +210,11 @@ caches go under `~/.cache`. The machine is shared: stop only your own processes,
 manual run: Checks (`check`, `typecheck`, `test`, `build`),
 Package, Changesets, Changes (only the E2E suites a change can affect), E2E in
 `mcr.microsoft.com/playwright:v<version>-noble` (the exact pinned `@playwright/test`; no
-`playwright install`), Site export. The `size`, `bench` and perf scripts never run in CI (a guard test).
+`playwright install`), Site export. A push to `main` runs only **Trigger www build**: a
+`repository_dispatch` `project-updated` (slug `charts`) to fragiola/www, which rebuilds
+fragiola.com; it needs the `WWW_DISPATCH_TOKEN` secret and is skipped without it. Every other job
+skips a push (main is what its pull request tested). The `size`, `bench` and perf scripts never
+run in CI (a guard test). There is still no release workflow.
 
 ## What needs a person
 

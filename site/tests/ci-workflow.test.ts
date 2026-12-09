@@ -1,6 +1,6 @@
 // The CI workflow's rules (guidelines repository.md#ci), each one a test: the jobs and when they
-// run, the Playwright image tied to the apps' pin, no browser install, no performance harness, no
-// size or time gate; and the manifests' exact pins. The helpers from Pivot Table
+// run (a push to main runs only the www trigger), the Playwright image tied to the apps' pin, no
+// browser install, no performance harness, no size or time gate; and the manifests' exact pins. The helpers from Pivot Table
 // (fragiola/pivot-table, site/tests/ci-workflow.test.ts), same author and licence (itself from
 // Query Builder's, Calendar's and Flow's).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -84,6 +84,20 @@ function job(source: string, id: string): string {
     );
 }
 
+/** A job's own condition (its top-level `if`), when it has one. */
+function jobIf(body: string): string | undefined {
+    return /^ {4}if: (.+)$/m.exec(body)?.[1]?.trim();
+}
+
+/** The jobs a job needs. */
+function jobNeeds(body: string): string[] {
+    return (/^ {4}needs: (.+)$/m.exec(body)?.[1] ?? "")
+        .replace(/[[\]]/g, "")
+        .split(",")
+        .map((need) => need.trim())
+        .filter((need) => need !== "");
+}
+
 /** The workflow's job ids, in order. */
 function jobIds(source: string): string[] {
     const block = source.slice(source.search(/^jobs:\n/m));
@@ -115,7 +129,7 @@ function manifests(): string[] {
 // The E2E jobs run in Playwright's image instead of installing the browsers: its browsers are the
 // ones of its version, so the tag follows @playwright/test.
 describe("the CI workflow", () => {
-    it("has the project jobs, in order, and no release, www trigger or perf job", () => {
+    it("has the project jobs, in order, the www trigger last, and no release or perf job", () => {
         const workflow = read(WORKFLOW);
         expect(jobIds(workflow)).toEqual([
             "checks",
@@ -125,25 +139,80 @@ describe("the CI workflow", () => {
             "e2e-playground",
             "e2e-examples",
             "site-export",
+            "trigger-www-build",
         ]);
         expect(readdirSync(join(root, ".github/workflows"))).toEqual([
             "ci.yml",
         ]);
-        expect(workflow).not.toContain("repos/fragiola/www/dispatches");
         expect(workflow).not.toMatch(/run: .*\bperf\b/);
     });
 
-    it("runs on pull requests and manual runs: a push to main runs nothing", () => {
+    it("runs on pull requests, manual runs and pushes to main", () => {
         const workflow = read(WORKFLOW);
         expect(triggers(workflow)).toEqual([
             "pull_request",
+            "push",
             "workflow_dispatch",
         ]);
+        expect(workflow).toMatch(/^ {2}push:\n {4}branches: \[main\]\n/m);
         expect(
             triggers(
                 "on:\n  pull_request:\n  push:\n    branches: [main]\n\njobs:\n",
             ),
         ).toEqual(["pull_request", "push"]);
+    });
+
+    it("runs only the www trigger on a push to main: every other job skips it", () => {
+        const workflow = read(WORKFLOW);
+        const skips = (condition: string | undefined) =>
+            condition === "github.event_name != 'push'" ||
+            condition?.startsWith("github.event_name == 'pull_request' &&") ===
+                true;
+        const ids = jobIds(workflow);
+        for (const id of ids) {
+            const body = job(workflow, id);
+            const condition = jobIf(body);
+            if (id === "trigger-www-build") {
+                expect(condition).toBe(
+                    "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+                );
+                continue;
+            }
+            // skipped on a push itself, or needs a job that is (a skipped need skips it, as long
+            // as the job's own condition does not override it with always() and the like)
+            const needs = jobNeeds(body);
+            const skipsPush = skips(condition);
+            const needsOne = needs.some((need) =>
+                skips(jobIf(job(workflow, need))),
+            );
+            expect(skipsPush || needsOne, `${id} runs on a push`).toBe(true);
+            if (!skipsPush) {
+                expect(condition ?? "", id).not.toMatch(
+                    /always\(\)|cancelled\(\)|failure\(\)/,
+                );
+            }
+        }
+        // a job condition is one line: a block scalar would hide it from the check
+        expect(workflow).not.toMatch(/^ {4}if: [>|]/m);
+        expect(jobIf("    if: x\n    needs: [a, b]\n")).toBe("x");
+        expect(jobNeeds("    if: x\n    needs: [a, b]\n")).toEqual(["a", "b"]);
+        expect(jobNeeds("    needs: a\n")).toEqual(["a"]);
+    });
+
+    it("dispatches project-updated to www with the charts slug, skipped without the secret", () => {
+        const trigger = job(read(WORKFLOW), "trigger-www-build");
+        expect(trigger).toContain("name: Trigger www build");
+        expect(trigger).toContain("gh api repos/fragiola/www/dispatches");
+        expect(trigger).toContain("-f event_type=project-updated");
+        expect(trigger).toContain('-f "client_payload[slug]=charts"');
+        expect(trigger).toContain(
+            // biome-ignore lint/suspicious/noTemplateCurlyInString: the workflow's expression
+            "WWW_DISPATCH_TOKEN: ${{ secrets.WWW_DISPATCH_TOKEN }}",
+        );
+        expect(trigger).toContain("if: env.WWW_DISPATCH_TOKEN != ''");
+        // the token reaches only the dispatch step's gh, never a checkout or an install
+        expect(trigger).not.toContain("actions/checkout");
+        expect(trigger).not.toContain("pnpm");
     });
 
     it("runs the playground's and the examples' E2E jobs in Playwright's image, as user 1001", () => {

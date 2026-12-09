@@ -1,9 +1,10 @@
 # CI: the Fragiola project jobs. From Pivot Table (fragiola/pivot-table,
 # .github/workflows/ci.yml), same author and licence (itself from Query Builder's, Calendar's,
 # Tree's and Dockable's), reduced to what this repository has; the rules of the guidelines
-# (repository.md#ci). It runs on every pull request and on a manual run; a push to main runs
-# nothing (main is what its pull request tested). There is no release workflow and no www trigger
-# yet: the packages are not published and fragiola.com does not list Charts (the launch Epic).
+# (repository.md#ci). It runs on every pull request and on a manual run; a push to main runs no
+# tests (main is what its pull request tested), only the www trigger: every other job is
+# `if: github.event_name != 'push'` (Changesets: pull requests only), or needs one that is. There
+# is no release workflow: the packages are not published yet (docs/releasing.md).
 #
 #   Checks            Biome and the source layout (`pnpm check`), TypeScript, the unit tests, the
 #                     build (with the .d.ts check). The size report (`pnpm size`) and the benches
@@ -27,14 +28,21 @@
 #                     examples/<framework> with a playwright.config.ts: examples/react), in
 #                     Playwright's image (no browser install), when Changes selects them. The
 #                     performance harness (apps/perf) is not a suite: CI never runs it.
-#   Site export       fragiola.com will build /charts from `pnpm site:export` (contract v1.10,
+#   Site export       fragiola.com builds /charts from `pnpm site:export` (contract v1.10,
 #                     fragiola/www CONTRACT.md): the job writes the export and validates it the
 #                     way www's deploy runs it.
+#   Trigger www build on a push to main only, asks fragiola/www to rebuild fragiola.com (a
+#                     repository_dispatch of type "project-updated"). It needs the
+#                     WWW_DISPATCH_TOKEN secret: a fine-grained token with Contents: read & write
+#                     on fragiola/www. Without the secret the step is skipped, not failed.
 
 name: CI
 
 on:
   pull_request:
+  # only for the Trigger www build job: every other job skips a push
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -47,6 +55,7 @@ concurrency:
 jobs:
   checks:
     name: Checks
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -71,6 +80,7 @@ jobs:
 
   package:
     name: Package
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -117,6 +127,7 @@ jobs:
   # a playwright.config.ts).
   changes:
     name: Changes
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     outputs:
       playground: ${{ steps.suites.outputs.playground }}
@@ -215,6 +226,7 @@ jobs:
 
   site-export:
     name: Site export
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -230,3 +242,20 @@ jobs:
 
       # builds the packages and the embed, writes the export, validates it against the contract
       - run: pnpm site:export --base /charts --out "$RUNNER_TEMP/site-export"
+
+  trigger-www-build:
+    name: Trigger www build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      WWW_DISPATCH_TOKEN: ${{ secrets.WWW_DISPATCH_TOKEN }}
+    steps:
+      - name: Dispatch project-updated to fragiola/www
+        if: env.WWW_DISPATCH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ env.WWW_DISPATCH_TOKEN }}
+        run: |
+          gh api repos/fragiola/www/dispatches \
+            -f event_type=project-updated \
+            -f "client_payload[slug]=charts" \
+            -f "client_payload[sha]=$GITHUB_SHA"
