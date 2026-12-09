@@ -158,6 +158,114 @@ the line. What makes it hold:
   same view in the same frame, so during a zoom the crosshair, the axes and the marks never
   disagree by a frame.
 
+## Epic #16, Issue #13: bars, round points, any pixel ratio, forced colours
+
+What Issue #13 added to the canvas painter, and what was measured (9 December 2026; the numbers
+are reports, never gates).
+
+### Every v1 mark on the canvas against SVG, at DPR 1, 2 and 1.5
+
+`geometry-alignment` draws each mark twice, on the canvas and in SVG over it, and the e2e suite
+(`e2e/src/alignment/`) compares the two layers' ink in the page, at rest and after three wheel
+notches. **The comparison rule:** every solid pixel of one layer (alpha ≥ 0.5) has ink of the
+other (alpha ≥ 0.2) within **1 device pixel** (Chebyshev distance), both ways; and the two
+layers' ink centres per pixel column (per row for bars along x) are within 1 device pixel at the
+95th percentile. Where one picture holds several strokes or piled blocks (five curves, three
+lines, stacked bars) a column's centre is a mean over all of them and moves with each one's
+anti-aliasing, so those cases are held by the distance alone and each curve is compared again
+on its own.
+
+Largest ink distance / centre offset p95, device pixels:
+
+| case | DPR 1, rest | DPR 1, zoomed | DPR 2, rest | DPR 2, zoomed | DPR 1.5, rest | DPR 1.5, zoomed |
+| --- | --- | --- | --- | --- | --- | --- |
+| stacked areas | 0 / 0.17 | 0 / 0.20 | 0 / 0.20 | 0 / 0.19 | 0 / 0.18 | 0 / 0.16 |
+| expand areas | 0 / 0.12 | 0 / 0.17 | 0 / 0.18 | 1 / 0.20 | 0 / 0.15 | 0 / 0.14 |
+| curves, five together | 0 / — | 0 / — | 1 / — | 0 / — | 0 / — | 1 / — |
+| curve, monotone | 0 / 0.18 | 0 / 0.16 | 0 / 0.23 | 1 / 0.23 | 1 / 0.19 | 0 / 0.18 |
+| curve, step-before | 0 / 0.25 | 0 / 0.00 | 0 / 0.25 | 0 / 0.25 | 0 / 0.25 | 0 / 0.25 |
+| curve, step-after | 0 / 0.25 | 0 / 0.25 | 0 / 0.25 | 0 / 0.25 | 0 / 0.25 | 0 / 0.25 |
+| curve, step-middle | 0 / 0.25 | 0 / 0.25 | 0 / 0.25 | 0 / 0.25 | 0 / 0.25 | 0 / 0.25 |
+| curve, monotone over its gap | 0 / 0.21 | 0 / 0.24 | 1 / 0.19 | 0 / 0.19 | 0 / 0.16 | 0 / 0.15 |
+| lines, three together | 0 / — | 0 / — | 0 / — | 1 / — | 0 / — | 0 / — |
+| line, one (with a gap) | 0 / 0.20 | 0 / 0.14 | 0 / 0.31 | 0 / 0.25 | 0 / 0.28 | 0 / 0.20 |
+| scatter, squares | 1 / 0.48 | 0 / 0.48 | 1 / 0.48 | 1 / 0.48 | 1 / 0.46 | 1 / 0.46 |
+| scatter, circles | 1 / 0.50 | 1 / 0.50 | 1 / 0.51 | 1 / 0.50 | 1 / 0.50 | 1 / 0.50 |
+| grouped bars | 0 / 0.31 | 0 / 0.38 | 0 / 0.42 | 0 / 0.46 | 1 / 0.36 | 0 / 0.33 |
+| stacked bars | 0 / — | 0 / — | 0 / — | 0 / — | 0 / — | 0 / — |
+| expand bars | 0 / — | 0 / — | 0 / — | 0 / — | 1 / — | 0 / — |
+| horizontal bars | 0 / 0.33 | 0 / 0.39 | 0 / 0.45 | 0 / 0.23 | 1 / 0.19 | 1 / 0.39 |
+| horizontal stacked bars | 0 / — | 0 / — | 1 / — | 0 / — | 0 / — | 0 / — |
+| downsampled line (`hybrid-alignment`) | ≤ 1 / 0.44 | ≤ 1 / 0.15 | ≤ 1 / 0.60 | ≤ 1 / 0.63 | 1 / 0.51 | 0 / 0.23 |
+
+The scatter rows sit at half a pixel by construction: a canvas point is a whole number of
+device pixels on the pixel grid, the SVG one is drawn where the value falls.
+
+What makes it hold beyond Q3's list:
+
+- **Bars are snapped.** The painter traces a series' bars from its buffers through its transform
+  (`traceBars`) and puts every edge on a device pixel, so a bar's edge is one crisp pixel row or
+  column at any ratio and two bars that touch share that edge; SVG draws the same rectangles
+  unsnapped, at most half a pixel away.
+- **The backing store is the canvas' own box in device pixels**, where the browser gives it
+  (`ResizeObserver` with `device-pixel-content-box`, through `CanvasHost.observeDeviceSize`): at
+  a fractional ratio the CSS size times the ratio, rounded, can be one pixel off the box the
+  browser laid out, and the browser would then resample the whole canvas. The e2e checks the
+  store against the box, at four widths that are not whole in device pixels.
+- **A resize keeps the picture**: setting a canvas' size clears it, so the big-scatter path, which
+  fills the new store over several frames, draws the old picture over the new size first.
+
+**The fractional ratio is a real one.** Playwright's emulated `deviceScaleFactor: 1.5` scales a
+page laid out at ratio 1, so a canvas at an odd CSS pixel is resampled half a device pixel off
+(the downsampled line then measured a centre p95 of 2.0), and `devicePixelContentBox` reports the
+unscaled box. No screen does that, so the 1.5 suite starts its own browser with
+`--force-device-scale-factor=1.5` and a context with no emulated viewport.
+
+### Round and translucent points at volume
+
+The big-scatter path (level of detail, progressive frames, gesture steps) took opaque squares of
+one size only; round points, translucent ones and series of different sizes fell back to a path
+per point. They now go through it: beyond the plot's pixels the points are counted per cell
+(`rasterCounts`), and each pixel is blended once with the coverage the count gives (a cell with
+`n` points of opacity `a` shows `1 − (1 − a)ⁿ`), a series at a time in the series' order. A
+sampled gesture step scales its counts by the sample's rate, so a translucent cloud keeps its
+density while it moves. What it is not: the per-point order across series inside one cell (the
+last series is on top), and the round outline of a point where points pile up (below one point
+a cell, points are still drawn with their own shape). Not measured against the opaque path in
+this Issue (no scenario draws 300 k round points yet); the unit tests hold the counts and the
+blend.
+
+### Tokens: forced colours, other colour spaces, bars
+
+- The theme is read again on a class or `data-theme` change, `prefers-color-scheme`,
+  **`forced-colors`** and `prefers-contrast` (one list in the host), never per frame.
+- **The library ships no colour.** Under `forced-colors: active` the browser repaints text and
+  boxes, not what a chart draws, so the app maps its tokens to system colours
+  (`@media (forced-colors: active) { --charts-series-1-color: CanvasText; … }`): the five example
+  themes and the playground's theme do. The canvas resolves a system colour on its own context,
+  so it follows the forced palette and the element's `color-scheme`. E2E
+  (`behaviour/canvas.test.ts`): Playwright's `forcedColors: "active"` turns a point of the canvas
+  from the authored blue to the page's `CanvasText`, and back, with no reload. A contrast theme
+  has four or five colours: six series cannot all differ by colour there, which is what the
+  legend, the tooltip and the table are for.
+- **Any CSS colour reaches the raster paths.** The pixel paths need RGB. A colour canvas keeps in
+  its own space (`oklch(…)`, `color(display-p3 …)`) used to fall back to a path per point; it is
+  now read back once from a pixel off the page (`normalizeColor`, `CanvasHost.parseColor`), per
+  theme. **Gap:** canvas refuses `light-dark(…)` as a fill style, so a token written with it
+  paints the fallback colour; a theme sets the token per scheme instead.
+- Bars read `--charts-bar-opacity` and `--charts-bar-radius` (and `--charts-series-<id>-bar-…`),
+  as the SVG bars' classes do.
+- The crosshair painter's marker ring is no longer clipped to the plot (its lines are), like
+  `Chart.CrosshairMarker`.
+
+### The zoom preview's ink, and the open causes
+
+A zoom step over downsampled lines re-stamps the last frame's ink on device pixel columns
+instead of stretching the picture, and the exact frame of a gesture now waits for a rest as long
+as it takes to paint. The numbers for both, and the one look at each open cause (canvas pans in
+two modes at 4×, `line-10m` pan p95, `scatter-300k` zoom spikes), are in
+[performance.md](performance.md#epic-16-issue-13-three-open-causes-of-the-canvas-painter-each-looked-at-once).
+
 ## Carry-overs from Epic A
 
 - `Chart.Points` and bars are in the contract test (`contract-small`).

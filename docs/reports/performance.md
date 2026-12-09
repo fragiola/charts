@@ -15,6 +15,8 @@ Streaming (`data.append`) beside uPlot's `setData` and lightweight-charts' `upda
 [the streaming section](#streaming-dataappend-beside-uplot-lightweight-charts-and-echarts).
 Hover at 300 k and 1 M with the crosshair in SVG and painted on a canvas of its own (cause A):
 [the hover section](#hover-at-300-k-and-1-m-the-crosshair-in-svg-and-on-a-canvas-of-its-own-cause-a).
+The canvas pans in two modes at 4×, the `line-10m` pan's p95 and the `scatter-300k` zoom spikes, each looked at once:
+[Issue #13's section](#epic-16-issue-13-three-open-causes-of-the-canvas-painter-each-looked-at-once).
 
 - **Q7 — partly** (Epic C; Epic E turned its 11 worse cases at 5 M and 10 M to better or equal on
   the CPU paths, leaving A, D and E, and WebGL on a GPU open). Up to 1 M points Fragiola's best renderer is **better or equal** than the best
@@ -35,6 +37,104 @@ Hover at 300 k and 1 M with the crosshair in SVG and painted on a canvas of its 
   so every WebGL number here is SwiftShader, a software rasterizer: 0.4–17 fps for Fragiola's
   WebGL painter, 0.1–3.1 fps for ECharts GL. On a real GPU a WebGL frame costs the CPU next to
   nothing (it is uniforms), so the WebGL rows say nothing about WebGL on users' machines.
+
+## Epic #16, Issue #13: three open causes of the canvas painter, each looked at once
+
+The canvas pans at 4× CPU that came in two modes, the `line-10m` pan's p95 frame after the
+preview, and the `scatter-300k` zoom spikes. **Narrowed runs on the software GPU** (9 December
+2026, headless Chromium on SwiftShader, the canvas renderer only: `PERF_RENDERERS=fragiola-canvas
+PERF_INTERACTIONS=… pnpm perf <scenario>`; the full matrix was not rerun and `pnpm perf:gpu` was
+not run). Raw runs: [data/epic-16/](data/epic-16/) (`*-before` on `45082d5`, `*-after` on
+`16e16b3`). A report, never a gate: nothing asserts these numbers, and none of them is a
+threshold.
+
+**One cause was found, and it is the same for the first two.** The painter paints exactly once
+"the gesture rests", and a rest was one frame with no step. On a slow page a step comes a frame
+late, the painter takes it for a rest and paints exactly, and the exact frame (145 ms for 10 M
+points at 4×) holds the next steps back, which then look like another rest. `paint-stats` shows
+it: in a 5 s pan of `line-10m` at 4×, 130–154 paints of which only 84–111 were previews, and 27–30
+long tasks a run adding up to 3.95–4.39 s of the 5 s. A run falls into the loop or stays out of
+it, which is the two modes Epic G recorded and could not find in a profile (the profile is the
+same function by function: the same exact frame, run more often).
+
+The change (decision reported with this Issue): while the gesture is under way, the exact frame
+waits for a rest as long as the last exact frame took. Before and after, median (min–max):
+
+| scenario | case | runs | before, fps | before, dropped | after, fps | after, dropped |
+| --- | --- | --- | --- | --- | --- | --- |
+| `line-10m` | drag pan, 4× | 6 / 4 | 16.9 (13.9–19.1) | 223 (215–239) | 34.2 (34.2–34.2) | 128 (128–128) |
+| `line-10m` | drag pan, 1× | 6 / 4 | 50.7 (48.3–52.5) | 43 (35–55) | 48.6 (46.7–50.0) | 53 (47–61) |
+| `scatter-300k` | drag pan, 4× | 6 / 4 | 45.1 (44.7–45.5) | 70 (69–72) | 55.7 (55.3–55.7) | 16 (16–16) |
+| `scatter-300k` | drag pan, 1× | 6 / 4 | 57.8 (56.9–58.0) | 4 (2–7) | 56.0 (55.7–56.6) | 14 (10–16) |
+| `scatter-300k` | wheel zoom, 4× | 6 / 4 | 42.6 (42.2–44.1) | 85 (76–87) | 44.1 (42.8–45.2) | 77 (72–84) |
+| `scatter-300k` | wheel zoom, 1× | 6 / 4 | 55.4 (55.0–57.0) | 19 (10–22) | 54.5 (54.3–55.2) | 23 (19–25) |
+
+What the numbers say, plainly:
+
+- **Pans at 4× gained and stopped varying**: `line-10m` 16.9 → 34.2 fps with the four runs within
+  0.02 fps of each other, `scatter-300k` 45.1 → 55.7 with 16 dropped frames in all four runs. The
+  exact frames left in a pan are the ones the pan asks for (the preview no longer covers 85 % of
+  the plot): 16 a run on `line-10m`, every run.
+- **Unthrottled pans lost a little**: `scatter-300k` 4 → 14 dropped frames of about 300, frame p95
+  17.4–25.9 → 27.4–31.7 ms. The exact frame painted in a frame with no step used to come for
+  free there; it now comes with a step. `line-10m` unthrottled is within its spread. The rule
+  was kept for what it wins at 4×.
+- **`scatter-1m` pans at 4× did not show two modes in this look** (6 runs before the change:
+  55.1–57.7 fps, 9–23 dropped): its steps are drawn from its points (280–294 sampled steps a
+  run, Epic F), so no exact frame runs in a pan. The 38.7 and 58.4 fps of Epic G's two runs were
+  not reproduced.
+- **`line-10m` pan p95 after the preview: found, not removed.** The p95 frame is the exact frame
+  itself (145–148 ms at 4×, 65–71 ms unthrottled, of which the core's view is 36–39 ms and
+  22–24 ms), painted in one task each time the pan uncovers more than the preview covers. It
+  happens 16 times in a 5 s pan, which is more than 5 % of the frames, so the p95 is that frame.
+  Making it shorter is work on the exact line frame (in slices, or off the main thread), not on
+  the preview: the worker's lines are Issue #14.
+- **`scatter-300k` zoom spikes: found, not removed.** A zoom in takes an exact frame at every
+  step whose preview would enlarge the points (Epic F: no pixelation), so 60 % of a zoom's frames
+  are exact (the preview drew 111–123 of 282–300 paints). Their paint is 4.0–4.4 ms at p50 and
+  22–31 ms at p99 (35 ms at most) unthrottled, and a frame with one of the long ones misses
+  its deadline: frame p95 23.0–33.5 ms before the change, 33.4–33.7 after. Which exact frames are the long ones was not looked at
+  (one look): 300 k points are fewer than the plot's pixels, so the zoom has no sampled steps to
+  fall back on (`stepsReady` false).
+- **Does this explain the hover at 300 k that drops about 35 frames (cause A, below)? No.** The
+  same narrowed run swept the pointer over `scatter-300k` (4 runs a rate): 34–36 dropped
+  unthrottled and 35–37 at 4×, as before, with **one** paint of the series canvas in the whole
+  run (the painter skips a hover by its key) and 3.4–5.0 ms of script at p95. No exact frame
+  runs, so the pans' cause is not the hover's. What the look adds: the frame times are whole
+  frames with nothing in them (p95 50.0 ms and p99 83.3–83.7 ms in all eight runs, at both
+  rates), which points at the presentation of frames on this software GPU and not at the page's
+  work. Still open for a hardware GPU.
+
+### The zoom preview of downsampled lines: re-stamped ink against the stretched picture
+
+Issue #13 changed what a zoom step draws for downsampled lines: the last exact frame's ink (the
+envelope's `column, top, bottom` spans) stamped again on device pixel columns under the step's
+transform, where the picture used to be stretched. `line-1m-canvas`, wheel zoom, canvas only, 3
+runs each, the same hour ([stretch](data/epic-16/line-1m-canvas-stretch.json),
+[re-stamp](data/epic-16/line-1m-canvas-restamp.json)):
+
+| | stretch, fps | stretch, dropped | re-stamp, fps | re-stamp, dropped |
+| --- | --- | --- | --- | --- |
+| 1× | 46.6–50.7 | 44–65 | 48.4–49.5 | 50–54 |
+| 4× | 40.8–42.1 | 92–98 | 38.4–39.9 | 103–110 |
+
+How far the preview's ink is from the exact frame that follows it (`hybrid-alignment`, one wheel
+step, offset of the stroke's centre per pixel column, device pixels at p95):
+
+| | zoom in 9 % | zoom in 23 % |
+| --- | --- | --- |
+| DPR 1, stretched | 3.71 | 3.88 |
+| DPR 1, re-stamped | 2.81 | 2.95 |
+| DPR 2, stretched | 4.61 | 5.82 |
+| DPR 2, re-stamped | 4.41 | 5.89 |
+
+Plainly: the re-stamp keeps the stroke's width and loses no column of ink on a zoom out, which
+the stretch does not; it brings the centre closer at DPR 1 and not at DPR 2; and it costs about
+two frames a second at 4× (its paint is 4.8 ms at p50 against 2.6). The offset that stays is not
+the stamping: a step shows the last frame's samples, and the exact frame samples the new columns.
+A variant stamping half-pixel rectangles as one path was closer (p95 1.89 and 2.18 at DPR 1, 3.25
+and 4.50 at DPR 2) and slower at 4× (30.7–31.5 fps): not kept. "Preview lines up to 4 device
+pixels off until the refine" (decision 31) is therefore reduced, not closed.
 
 ## Hover at 300 k and 1 M: the crosshair in SVG and on a canvas of its own (cause A)
 
@@ -627,6 +727,8 @@ the JSONs and unchanged within the spread.
   for a frame), and a CPU profile of a 4× zoom is the same function by function on both
   branches. The series canvas painter did not change in this Epic and no cause was found in the
   code; the machine was shared with other jobs. It is recorded for Epic H to measure again.
+  (Found by Issue #13: exact frames taken for a rest of one late step,
+  [its section](#epic-16-issue-13-three-open-causes-of-the-canvas-painter-each-looked-at-once).)
 
 ## Epic F: big scatter zoom and pan without pixelation
 
