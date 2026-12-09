@@ -3,7 +3,7 @@
 // `/<library>/<scenario>`. uPlot has no 5 M and 10 M pages:
 // it drew 1 M points at under one frame a second (docs/reports/performance.md).
 
-import { barsEcharts } from "./echarts/bars.ts";
+import { barsEcharts, barsVolumeEcharts } from "./echarts/bars.ts";
 import { daysEcharts } from "./echarts/days.ts";
 import { lineEcharts } from "./echarts/line-1m.ts";
 import { scatterEcharts } from "./echarts/scatter-300k.ts";
@@ -34,6 +34,8 @@ const PAGES: Record<string, (root: HTMLElement) => void | Promise<void>> = {
     "/uplot/line-10m": (root) => lineUplot(root, 10),
     // Epic H: a baseline for every playground scenario ECharts can draw
     "/echarts/bars": barsEcharts,
+    // Epic #16: bars at volume (`?bars=`, 2 000 categories × 2 series by default)
+    "/echarts/bars-volume": barsVolumeEcharts,
     "/echarts/days": daysEcharts,
     "/echarts/line-1m-area": (root) => lineEcharts(root, 3, { area: true }),
     "/echarts/line-2m": (root) => lineEcharts(root, 2),

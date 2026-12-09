@@ -71,9 +71,13 @@ describe("the WebGL painter", () => {
         expect(canvas.height).toBe(400);
         expect(gl.named("bufferData")).toHaveLength(2);
         expect(painter.get("paint-stats").uploads).toBe(2);
-        // the line: one quad per segment; the scatter: one point each
-        expect(gl.named("drawArraysInstanced")[0]?.args.slice(1)).toEqual([
-            0, 4, 999,
+        // the line: one capsule per segment (a fan: 4 steps of arc at each end of a line a
+        // device pixel in radius); the scatter: one point each
+        expect(gl.named("drawArraysInstanced")[0]?.args).toEqual([
+            gl.gl.TRIANGLE_FAN,
+            0,
+            10,
+            999,
         ]);
         expect(gl.named("drawArrays")[0]?.args.slice(1)).toEqual([0, 500]);
         // clipped to the plot (device pixels from the bottom)
@@ -129,12 +133,13 @@ describe("the WebGL painter", () => {
     it("releases its buffers, programs and shaders on destroy", () => {
         const { gl, painter } = setup();
         // the shaders go with their program once linked
-        expect(gl.named("deleteShader")).toHaveLength(4);
+        expect(gl.named("deleteShader")).toHaveLength(8);
         gl.clear();
         painter.destroy();
         expect(gl.named("deleteBuffer")).toHaveLength(2);
-        expect(gl.named("deleteVertexArray")).toHaveLength(1);
-        expect(gl.named("deleteProgram")).toHaveLength(2);
+        // a vertex array per program that drew (points, segments), and every program
+        expect(gl.named("deleteVertexArray")).toHaveLength(2);
+        expect(gl.named("deleteProgram")).toHaveLength(4);
     });
 
     it("repaints from the tokens after a theme switch, on the next frame", () => {
@@ -153,9 +158,12 @@ describe("the WebGL painter", () => {
         gl.clear();
         host.restoreContext();
         expect(painter.get("paint-stats").contextLosses).toBe(1);
-        expect(gl.named("linkProgram")).toHaveLength(2);
+        expect(gl.named("linkProgram")).toHaveLength(4);
         expect(gl.named("bufferData")).toHaveLength(2);
+        expect(gl.named("bufferSubData")).toHaveLength(2);
         expect(gl.named("drawArrays")).toHaveLength(1);
+        expect(gl.named("drawArraysInstanced")).toHaveLength(1);
+        expect(painter.get("paint-stats").points).toBe(1500);
     });
 
     it("fades the series with no selected point, and draws nothing without WebGL2", () => {
@@ -179,5 +187,79 @@ describe("encodeValues", () => {
         expect(Number.isNaN(out[5] as number)).toBe(true);
         const [hi, lo] = splitValue(123_456_789.25);
         expect(hi + lo).toBe(123_456_789.25);
+    });
+});
+
+describe("a time axis in 2026 zoomed to seconds", () => {
+    it("places every point within a hundredth of a pixel, in the shader's own float32 arithmetic", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "time", timeZone: "UTC" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [{ id: "l", kind: "line", xAxisId: "x", yAxisId: "y" }],
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        // two years a day apart, then a quarter of a second apart at the end of 2026
+        const days = Array.from(
+            { length: 700 },
+            (_, i) => Date.UTC(2025, 0, 1) + i * 86_400_000,
+        );
+        const dense = Date.UTC(2026, 11, 9, 12);
+        const x = Float64Array.from([
+            ...days,
+            ...Array.from({ length: 200 }, (_, i) => dense + i * 250),
+        ]);
+        data.set("l", { x, y: x.map((_, i) => i % 9) });
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.attach(fakeElement());
+        const gl = fakeGl();
+        const host = fakeWebglHost({ "--charts-color": "red" }, gl.gl);
+        createWebglPainter({
+            engine,
+            model,
+            canvas: fakeWebglCanvas(),
+            host: host.host,
+        });
+        const values = Float32Array.from(
+            gl.named("bufferSubData")[0]?.args[2] as Float32Array,
+        );
+        model.run("viewport.zoom", {
+            axisId: "x",
+            domain: [dense + 10_000, dense + 20_000],
+        });
+        const [startHi] = gl.uniform("u_startHi") as number[];
+        const [startLo] = gl.uniform("u_startLo") as number[];
+        const [scale] = gl.uniform("u_scale") as number[];
+        const [offset] = gl.uniform("u_offset") as number[];
+        const f = Math.fround;
+        const { transform } = engine.get("view").series[0] ?? {};
+        if (!transform) throw new Error("no series");
+        let worst = 0;
+        for (let i = 740; i < 780; i++) {
+            const hi = values[i * 4] as number;
+            const lo = values[i * 4 + 2] as number;
+            const css = f(
+                f(offset as number) +
+                    f(
+                        f(
+                            f(hi - f(startHi as number)) +
+                                f(lo - f(startLo as number)),
+                        ) * f(scale as number),
+                    ),
+            );
+            worst = Math.max(
+                worst,
+                Math.abs(css - transform.x.map(x[i] as number)),
+            );
+        }
+        expect(worst).toBeLessThan(0.01);
+        // one float alone would be off by whole pixels: 2 years of milliseconds in 24 bits
+        expect(f(x[750] as number) - (x[750] as number)).not.toBe(0);
     });
 });

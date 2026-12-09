@@ -1,13 +1,16 @@
 // The scatter points of every series of a plot written into one pixel buffer: square points as
 // pixels, round ones stamped from a coverage mask, and, when every series is opaque squares of one
 // size and the points outnumber the region's pixels, aggregated per device pixel first (level of
-// detail, `density/density-grid.ts`). Shared by the canvas painter and the worker painter, so both
-// paint the same pixels.
+// detail, `density/density-grid.ts`). Any other look that dense (round points, translucent ones,
+// sizes that differ) is counted per device pixel too, a series at a time, and each pixel blended
+// once (`rasterCounts`). Shared by the canvas painter and the worker painter, so both paint the
+// same pixels.
 import { type DensityGrid, densityGrid } from "../density/density-grid.ts";
 import {
     circleMask,
     type RasterRegion,
     type Rgba,
+    rasterCounts,
     rasterDensity,
     rasterMask,
     rasterSquares,
@@ -39,11 +42,13 @@ export function rasterScatterLayers(
     let points = 0;
     for (const layer of layers) points += layer.length;
     const size = layers[0]?.size ?? 0;
-    const dense =
+    const crowded =
         levelOfDetail &&
         layers.length > 0 &&
+        points >= region.width * region.height;
+    const dense =
+        crowded &&
         layers.length < 256 &&
-        points >= region.width * region.height &&
         layers.every(
             (layer) =>
                 layer.shape === "square" &&
@@ -58,6 +63,32 @@ export function rasterScatterLayers(
             layers.map((layer) => layer.color),
         );
         return { grid, densityCells: grid.occupied };
+    }
+    if (crowded) {
+        // a series at a time, in order: its points counted per pixel, then blended over the rest
+        let grid = reuse;
+        let densityCells = 0;
+        for (const layer of layers) {
+            grid = densityGrid(
+                region,
+                [layer],
+                scaleX,
+                scaleY,
+                layer.size,
+                grid,
+            );
+            densityCells += grid.occupied;
+            rasterCounts(
+                region,
+                grid,
+                layer.shape === "circle"
+                    ? circleMask(layer.size * scaleX)
+                    : undefined,
+                layer.color,
+                layer.opacity,
+            );
+        }
+        return { grid, densityCells };
     }
     for (const layer of layers) {
         if (layer.shape === "circle") {

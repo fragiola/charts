@@ -167,6 +167,12 @@ export const SCENARIOS: readonly Scenario[] = [
         load: () => import("./pipeline-shapes/pipeline-shapes.tsx"),
     },
     {
+        id: "bars-volume",
+        title: "Harness: bars at volume",
+        hidden: true,
+        load: () => import("./bars-volume/bars-volume.tsx"),
+    },
+    {
         id: "perf-placeholder",
         title: "Harness placeholder",
         hidden: true,

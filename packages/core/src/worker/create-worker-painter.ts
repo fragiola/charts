@@ -1,7 +1,10 @@
-// The worker painter: the canvas renderer's scatter points painted off the main thread. The page
-// hands its canvas to a worker (`transferControlToOffscreen`), posts each series' values once and
-// then, per view change, one small frame message (the axes' lines and each series' look); the
-// worker projects, rasters and puts the pixels (`serve-worker-painter.ts`). One frame is in flight
+// The worker painter: the canvas renderer's scatter points, lines and areas painted off the main
+// thread. The page hands its canvas to a worker (`transferControlToOffscreen`), posts each scatter
+// series' values once (an append: its tail; columns on a `SharedArrayBuffer`: as they are, with no
+// copy) and then, per view change, one small frame message (the axes' lines, each series' look,
+// and the view's own points of each line and area, transferred); the worker projects, rasters,
+// strokes and puts the pixels (`serve-worker-painter.ts`). It has no bars: a bar series is listed
+// in `get("unsupported")` and left to another renderer. One frame is in flight
 // at a time and a newer view replaces a waiting one, so a slow paint drops stale frames instead of
 // queueing them. Hover, selection and focus stay DOM marks over it (decision 19). Where the page has
 // no `OffscreenCanvas` or the app gives no worker, it falls back to the canvas painter on the main
@@ -20,7 +23,9 @@ import {
 import type { CommandResult } from "../commands/command-types.ts";
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
 import type { ChartEngine } from "../engine/chart-engine.ts";
-import { backingStore } from "../geometry/backing-store.ts";
+import type { ChartView, SeriesView } from "../engine/engine-types.ts";
+import { backingStore, type DeviceSize } from "../geometry/backing-store.ts";
+import type { SeriesKind } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
 import { type WorkerPainterHost, workerHostOf } from "./worker-host.ts";
 import type {
@@ -28,6 +33,7 @@ import type {
     WorkerFrame,
     WorkerLayer,
     WorkerPainted,
+    WorkerPath,
     WorkerPort,
 } from "./worker-protocol.ts";
 
@@ -39,7 +45,10 @@ export type WorkerCanvas = PainterCanvas & {
 export interface WorkerPainterOptions {
     readonly engine: ChartEngine;
     readonly model: ChartModel;
-    /** the chart's data store: each scatter series' values are posted from it once */
+    /**
+     * the chart's data store: each scatter series' values are posted from it once, then the tail
+     * of each append
+     */
     readonly data: ChartData;
     readonly canvas: WorkerCanvas;
     /**
@@ -51,6 +60,20 @@ export interface WorkerPainterOptions {
     readonly host?: WorkerPainterHost;
     /** aggregate dense opaque squares per device pixel (the same picture); default true */
     readonly levelOfDetail?: boolean;
+    /** only the series of these kinds; default every kind (a bar series is never drawn: listed) */
+    readonly kind?: SeriesKind | readonly SeriesKind[];
+}
+
+/**
+ * A series of the painter's kinds it does not draw: left out for another renderer of the chart
+ * (SVG or the canvas painter draw every one), never drawn wrong.
+ *
+ * - `"bars"`: a bar series (the worker painter has no bars).
+ */
+export interface WorkerUnsupported {
+    readonly seriesId: string;
+    readonly reason: "bars";
+    readonly drawn: boolean;
 }
 
 /** What the last paints cost (a report for the perf harness, never a gate). */
@@ -67,6 +90,13 @@ export interface WorkerPaintStats {
     /** series values posted, and the last post's time, ms */
     readonly uploads: number;
     readonly uploadMs: number;
+    /** appends posted as their tail alone, and the values they carried in all */
+    readonly tailUploads: number;
+    readonly tailValues: number;
+    /** series posted as they are, on shared memory (no copy) */
+    readonly sharedUploads: number;
+    /** a frame is with the worker, or waits for it: the canvas is not the current view yet */
+    readonly pending: boolean;
     readonly densityCells: number;
     /** points the worker's last paint drew */
     readonly points: number;
@@ -78,6 +108,11 @@ export interface WorkerPaintStats {
 export interface WorkerPainterGetMap {
     tokens: ChartTokens;
     "paint-stats": WorkerPaintStats;
+    /**
+     * the series of the painter's kinds it does not draw, as the view is now (empty: it draws
+     * every one); the same array while nothing about them changes
+     */
+    unsupported: readonly WorkerUnsupported[];
 }
 
 export interface WorkerPainterActionMap {
@@ -106,22 +141,72 @@ const unknownAction = (action: string): CommandResult<null> => ({
     },
 });
 
+/** The kinds the worker draws. */
+const DRAWN: readonly SeriesKind[] = ["scatter", "line", "area"];
+
+const kindsOf = (options: WorkerPainterOptions): readonly SeriesKind[] =>
+    options.kind === undefined
+        ? ["scatter", "line", "area", "bar"]
+        : typeof options.kind === "string"
+          ? [options.kind]
+          : options.kind;
+
+/** Reads the bar series of the painter's kinds, the same array while they are the same. */
+function unsupportedReader(
+    engine: ChartEngine,
+    kinds: readonly SeriesKind[],
+): () => readonly WorkerUnsupported[] {
+    let known: readonly WorkerUnsupported[] = Object.freeze([]);
+    return () => {
+        const ids = kinds.includes("bar")
+            ? engine
+                  .get("view")
+                  .series.filter((entry) => entry.kind === "bar")
+                  .map((entry) => entry.seriesId)
+            : [];
+        if (
+            ids.length !== known.length ||
+            ids.some((id, index) => known[index]?.seriesId !== id)
+        ) {
+            known = Object.freeze(
+                ids.map((seriesId) =>
+                    Object.freeze({
+                        seriesId,
+                        reason: "bars" as const,
+                        drawn: false,
+                    }),
+                ),
+            );
+        }
+        return known;
+    };
+}
+
+/** Whether a column's memory is shared: a worker reads it as it is. */
+const isShared = (column: Float64Array) =>
+    typeof SharedArrayBuffer !== "undefined" &&
+    column.buffer instanceof SharedArrayBuffer;
+
 /** The canvas painter on the main thread, behind the worker painter's interface. */
 function mainThreadPainter(
     options: WorkerPainterOptions,
     host: CanvasHost,
 ): WorkerPainter {
+    const kinds = kindsOf(options);
+    const readUnsupported = unsupportedReader(options.engine, kinds);
     const painter = createCanvasPainter({
         engine: options.engine,
         model: options.model,
         canvas: options.canvas,
         host,
-        kind: "scatter",
+        // the same marks as in the worker: no bars
+        kind: kinds.filter((kind) => DRAWN.includes(kind)),
         levelOfDetail: options.levelOfDetail,
     });
     return {
         get: ((key: keyof WorkerPainterGetMap) => {
             if (key === "tokens") return painter.get("tokens");
+            if (key === "unsupported") return readUnsupported();
             if (key !== "paint-stats") return undefined;
             const stats = painter.get("paint-stats");
             return {
@@ -132,6 +217,10 @@ function mainThreadPainter(
                 postMs: 0,
                 uploads: 0,
                 uploadMs: 0,
+                tailUploads: 0,
+                tailValues: 0,
+                sharedUploads: 0,
+                pending: stats.pending,
                 densityCells: stats.densityCells,
                 points: stats.rasterPoints,
                 tokenReads: stats.tokenReads,
@@ -145,7 +234,16 @@ function mainThreadPainter(
     };
 }
 
-/** Creates the worker painter of one canvas: its scatter series, painted in a worker. */
+/** What the worker has of a series: slot 0 is its point `base`, and it has points up to `end`. */
+interface Posted {
+    stored: StoredSeries;
+    readonly lineage: object;
+    readonly base: number;
+    end: number;
+    readonly shared: boolean;
+}
+
+/** Creates the worker painter of one canvas: its scatter, line and area series, painted in a worker. */
 export function createWorkerPainter(
     options: WorkerPainterOptions,
 ): WorkerPainter {
@@ -165,13 +263,17 @@ export function createWorkerPainter(
         return mainThreadPainter(options, host);
     }
     const levelOfDetail = options.levelOfDetail ?? true;
+    const kinds = kindsOf(options);
+    const readUnsupported = unsupportedReader(engine, kinds);
+    /** the canvas' size in device pixels, as the browser laid it out (where it tells) */
+    let device: DeviceSize | undefined;
     const post = (message: ToWorker, transferList?: Transferable[]) =>
         port.postMessage(message, transferList);
     post({ type: "canvas", canvas: offscreen }, [
         offscreen as unknown as Transferable,
     ]);
 
-    const posted = new Map<string, StoredSeries>();
+    const posted = new Map<string, Posted>();
     let tokens: ChartTokens | undefined;
     let tokenIds = "";
     const colors = new Map<string, Rgba | null>();
@@ -189,6 +291,10 @@ export function createWorkerPainter(
         postMs: 0,
         uploads: 0,
         uploadMs: 0,
+        tailUploads: 0,
+        tailValues: 0,
+        sharedUploads: 0,
+        pending: false,
         densityCells: 0,
         points: 0,
         tokenReads: 0,
@@ -213,26 +319,87 @@ export function createWorkerPainter(
         return color ?? undefined;
     };
 
-    /** Posts a series' values when the worker does not have them yet (or has older ones). */
+    /**
+     * Posts a series' values when the worker does not have them yet (or has older ones): columns
+     * on shared memory as they are, an append as its tail, anything else as a copy the worker
+     * takes over (the page keeps its own values for hit-testing and the keyboard).
+     */
     const sendValues = (seriesId: string): boolean => {
         const stored = data.get(seriesId);
         if (!stored) return false;
-        if (posted.get(seriesId) === stored) return true;
+        const known = posted.get(seriesId);
+        if (known?.stored === stored) return true;
         const started = host.now();
-        // copies: the page keeps its own values for hit-testing and the keyboard
+        const end = stored.first + stored.length;
+        const record = (shared: boolean) => {
+            posted.set(seriesId, {
+                stored,
+                lineage: stored.lineage,
+                base: stored.first,
+                end,
+                shared,
+            });
+            stats = {
+                ...stats,
+                uploads: stats.uploads + 1,
+                sharedUploads: stats.sharedUploads + (shared ? 1 : 0),
+                uploadMs: host.now() - started,
+            };
+            return true;
+        };
+        if (isShared(stored.x) && isShared(stored.y)) {
+            try {
+                post({
+                    type: "series",
+                    seriesId,
+                    x: stored.x.subarray(0, stored.length),
+                    y: stored.y.subarray(0, stored.length),
+                    length: stored.length,
+                });
+                return record(true);
+            } catch {
+                // a page that may not share memory with its worker: copied, below
+            }
+        }
+        if (
+            known &&
+            !known.shared &&
+            known.lineage === stored.lineage &&
+            stored.first >= known.base &&
+            end >= known.end
+        ) {
+            // from the last point the worker has: an update rewrites that one in place
+            const from = Math.max(stored.first, known.end - 1);
+            const x = stored.x.slice(from - stored.first, stored.length);
+            const y = stored.y.slice(from - stored.first, stored.length);
+            post(
+                {
+                    type: "tail",
+                    seriesId,
+                    at: from - known.base,
+                    first: stored.first - known.base,
+                    x,
+                    y,
+                },
+                [x.buffer, y.buffer],
+            );
+            known.stored = stored;
+            known.end = end;
+            stats = {
+                ...stats,
+                tailUploads: stats.tailUploads + 1,
+                tailValues: stats.tailValues + x.length,
+                uploadMs: host.now() - started,
+            };
+            return true;
+        }
         const x = stored.x.slice(0, stored.length);
         const y = stored.y.slice(0, stored.length);
         post({ type: "series", seriesId, x, y, length: stored.length }, [
             x.buffer,
             y.buffer,
         ]);
-        posted.set(seriesId, stored);
-        stats = {
-            ...stats,
-            uploads: stats.uploads + 1,
-            uploadMs: host.now() - started,
-        };
-        return true;
+        return record(false);
     };
 
     const send = (frame: WorkerFrame) => {
@@ -243,7 +410,17 @@ export function createWorkerPainter(
             return;
         }
         inFlight = true;
-        post({ type: "frame", frame });
+        stats = { ...stats, pending: true };
+        // a line's points go with the frame: the page has no use for its copies
+        post(
+            { type: "frame", frame },
+            frame.paths.flatMap((path) => [
+                path.points.buffer as ArrayBuffer,
+                ...(typeof path.base === "number"
+                    ? []
+                    : [path.base.points.buffer as ArrayBuffer]),
+            ]),
+        );
     };
 
     const onMessage = (event: { readonly data?: unknown }) => {
@@ -259,6 +436,7 @@ export function createWorkerPainter(
             paints: stats.paints + 1,
             densityCells: message.densityCells,
             points: message.points,
+            pending: waiting !== undefined,
         };
         inFlight = false;
         const next = waiting;
@@ -270,7 +448,7 @@ export function createWorkerPainter(
         broken = true;
         inFlight = false;
         waiting = undefined;
-        stats = { ...stats, error };
+        stats = { ...stats, error, pending: false };
     };
     const onError = (event: { readonly data?: unknown }) =>
         stop(
@@ -281,11 +459,40 @@ export function createWorkerPainter(
     port.addEventListener("error", onError);
     port.addEventListener("messageerror", onError);
 
+    /** The y of zero on a series' value axis, clamped to its domain (an area's flat base). */
+    const baselineOf = (view: ChartView, entry: SeriesView): number => {
+        const axis = view.axisBy[entry.yAxisId];
+        if (!axis || axis.scale.kind === "band") {
+            return view.plot.y + view.plot.height;
+        }
+        const [d0, d1] = axis.domain;
+        return axis.scale.map(
+            Math.min(Math.max(0, Math.min(d0, d1)), Math.max(d0, d1)),
+        );
+    };
+
     /** Builds and posts a frame when anything drawn changed since the last one. */
     const paintIfChanged = () => {
         const view = engine.get("view");
-        const series = view.series.filter((entry) => entry.kind === "scatter");
-        const ids = model.get("chart-state").series.map((entry) => entry.id);
+        const series = view.series.filter(
+            (entry) => kinds.includes(entry.kind) && DRAWN.includes(entry.kind),
+        );
+        const described = model.get("chart-state").series;
+        const ids = described.map((entry) => entry.id);
+        // The worker keeps the values of the chart's scatter series only (a hidden one too: it
+        // is drawn again without a copy). A series that left the chart, lost its data or became
+        // a line takes them with it, whether or not a frame follows.
+        for (const seriesId of [...posted.keys()]) {
+            const kept =
+                data.get(seriesId) !== undefined &&
+                described.some(
+                    (entry) =>
+                        entry.id === seriesId && entry.kind === "scatter",
+                );
+            if (kept) continue;
+            posted.delete(seriesId);
+            post({ type: "drop", seriesId });
+        }
         const current =
             tokens && tokenIds === ids.join("\u0000")
                 ? tokens
@@ -293,17 +500,25 @@ export function createWorkerPainter(
         const selection = model.get("selection");
         const selected = new Set(selection.map((point) => point.seriesId));
         const pixelRatio = host.pixelRatio();
+        const store = backingStore(view.width, view.height, pixelRatio, device);
         const key = [
-            ...series.flatMap((entry) => [
-                entry.seriesId,
-                view.axisBy[entry.xAxisId],
-                view.axisBy[entry.yAxisId],
-                data.get(entry.seriesId),
-            ]),
+            ...series.flatMap((entry): unknown[] =>
+                entry.kind === "scatter"
+                    ? [
+                          entry.seriesId,
+                          view.axisBy[entry.xAxisId],
+                          view.axisBy[entry.yAxisId],
+                          data.get(entry.seriesId),
+                      ]
+                    : // a line's or an area's view is new when its points are
+                      [entry],
+            ),
             view.plot,
             view.width,
             view.height,
             pixelRatio,
+            store.width,
+            store.height,
             current,
             [...selected].join("\u0000"),
             selection.length > 0,
@@ -312,38 +527,59 @@ export function createWorkerPainter(
         if (sameKey(key, painted)) return;
         painted = key;
         const started = host.now();
-        const store = backingStore(view.width, view.height, pixelRatio);
         const layers: WorkerLayer[] = [];
-        const visible = new Set<string>();
+        const paths: WorkerPath[] = [];
         for (const entry of series) {
             const own = current.series[entry.seriesId];
             const color = colorOf(current, entry.seriesId);
+            if (!own || !color) continue;
+            const opacity =
+                selection.length > 0 && !selected.has(entry.seriesId)
+                    ? current.unselectedOpacity
+                    : 1;
+            if (entry.kind !== "scatter") {
+                if (entry.length === 0) continue;
+                paths.push({
+                    seriesId: entry.seriesId,
+                    kind: entry.kind === "area" ? "area" : "line",
+                    // copies of the view's points (a few per pixel column): the worker's now
+                    points: entry.points.slice(0, entry.length * 2),
+                    length: entry.length,
+                    base:
+                        entry.baseLength > 0
+                            ? {
+                                  points: entry.base.slice(
+                                      0,
+                                      entry.baseLength * 2,
+                                  ),
+                                  length: entry.baseLength,
+                              }
+                            : baselineOf(view, entry),
+                    curve: entry.curve,
+                    downsampled: entry.downsampled,
+                    connectGaps: entry.connectGaps,
+                    color,
+                    opacity,
+                    lineWidth: own.lineWidth,
+                    areaOpacity: own.areaOpacity,
+                });
+                continue;
+            }
             const x = view.axisBy[entry.xAxisId];
             const y = view.axisBy[entry.yAxisId];
             const xLine: AxisLine | undefined = x && axisLine(x);
             const yLine: AxisLine | undefined = y && axisLine(y);
-            if (!own || !color || !xLine || !yLine) continue;
+            if (!xLine || !yLine) continue;
             if (!sendValues(entry.seriesId)) continue;
-            visible.add(entry.seriesId);
             layers.push({
                 seriesId: entry.seriesId,
                 x: xLine,
                 y: yLine,
                 color,
-                opacity:
-                    selection.length > 0 && !selected.has(entry.seriesId)
-                        ? current.unselectedOpacity
-                        : 1,
+                opacity,
                 size: own.pointSize,
                 shape: own.pointShape,
             });
-        }
-        // values of series that left the chart are dropped in the worker
-        for (const seriesId of [...posted.keys()]) {
-            if (!data.get(seriesId)) {
-                posted.delete(seriesId);
-                post({ type: "drop", seriesId });
-            }
         }
         nextId += 1;
         send({
@@ -355,6 +591,7 @@ export function createWorkerPainter(
             plot: view.plot,
             levelOfDetail,
             layers,
+            paths,
         });
         stats = { ...stats, postMs: host.now() - started };
     };
@@ -370,6 +607,12 @@ export function createWorkerPainter(
         });
     };
     const stopRatio = host.observePixelRatio(schedule);
+    // the canvas' own device size (a fractional ratio): what the worker sizes its store to
+    const stopDevice = host.observeDeviceSize?.(canvas, (width, height) => {
+        if (device?.width === width && device.height === height) return;
+        device = { width, height };
+        paintIfChanged();
+    });
     const stopTheme = host.observeTheme(() => {
         tokens = undefined;
         schedule();
@@ -379,6 +622,8 @@ export function createWorkerPainter(
     return {
         get: ((key: keyof WorkerPainterGetMap) => {
             switch (key) {
+                case "unsupported":
+                    return readUnsupported();
                 case "tokens":
                     return (
                         tokens ??
@@ -412,6 +657,7 @@ export function createWorkerPainter(
         destroy: () => {
             stopEngine();
             stopRatio();
+            stopDevice?.();
             stopTheme();
             port.removeEventListener("message", onMessage);
             port.removeEventListener("error", onError);

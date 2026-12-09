@@ -20,7 +20,7 @@ import {
 export type ChartWebglState = ChartGesture;
 
 interface ChartWebglOwnProps {
-    /** only the series of these kinds (read on mount); default scatter and line */
+    /** only the series of these kinds (read on mount); default every kind */
     kind?: SeriesKind | readonly SeriesKind[];
     /** frames, pixel ratio, theme, style and the WebGL context; default: the canvas' window */
     host?: WebglHost;
@@ -38,8 +38,8 @@ function setRef<T>(ref: React.Ref<T | null> | undefined, value: T | null) {
 
 /**
  * `ChartWebgl` (`@fragiola/charts-react/webgl`, the opt-in entry): a `canvas` over the whole root that
- * the core's WebGL painter draws the scatter and line series on, from the chart's data uploaded
- * once and zoomed by uniforms. Like `ChartCanvas` it takes no input and has no accessible
+ * the core's WebGL painter draws the series on (scatter, line, area and bar), from the chart's
+ * data uploaded once and zoomed by uniforms. Like `ChartCanvas` it takes no input and has no accessible
  * content: `Chart.Plot` over it takes the gestures and draws the hovered, selected and focused
  * points. Styled by the same CSS custom properties as the canvas' token mode.
  */
@@ -49,7 +49,6 @@ export function ChartWebgl(props: ChartWebglProps): React.ReactElement {
     const optionsRef = React.useRef({ host, painterRef, kind });
     optionsRef.current = { host, painterRef, kind };
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a new data store attaches a new painter, as before
     const attach = React.useCallback(
         (element: HTMLCanvasElement | null) => {
             if (!element) return;
@@ -61,6 +60,7 @@ export function ChartWebgl(props: ChartWebglProps): React.ReactElement {
             const painter = createWebglPainter({
                 engine,
                 model,
+                data,
                 canvas: element,
                 ...(givenHost ? { host: givenHost } : {}),
                 ...(kinds !== undefined ? { kind: kinds } : {}),

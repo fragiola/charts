@@ -271,3 +271,87 @@ export function rasterDensity(
         if (value !== 0) words[at] = table[value] as number;
     }
 }
+
+/** The per-pixel sums `rasterCounts` adds into, kept between paints of one size. */
+let sums: Float32Array | undefined;
+
+/**
+ * Paints one series' density grid (its points counted per cell) into a region, over what is
+ * there: the level of detail of round and translucent points. A point's stamp is the mask (a
+ * circle's coverage; none: a square) at the colour's alpha times `opacity`, and `n` stamps of one
+ * colour over each other leave `1 − (1 − a)^n`, whatever their order: so each occupied cell adds
+ * its count times the stamp's logarithm to the pixels under it, and each pixel is blended once.
+ * The cost is the occupied cells times the stamp's pixels, never the points. `gain` multiplies
+ * the counts: a step that drew one point in `gain` keeps the cloud's weight.
+ */
+export function rasterCounts(
+    region: RasterRegion,
+    grid: DensityGrid,
+    mask: PointMask | undefined,
+    color: Rgba,
+    opacity: number,
+    gain = 1,
+): void {
+    const { pixels, width, height } = region;
+    const { side, sideY, count } = grid;
+    const alpha = Math.min(1, color[3] * opacity);
+    if (alpha <= 0 || grid.occupied === 0) return;
+    const size = width * height;
+    if (!sums || sums.length !== size) sums = new Float32Array(size);
+    else sums.fill(0);
+    const sum = sums;
+    // the stamp's pixels: log(1 − a · coverage), −∞ where it is opaque
+    const stamp = new Float32Array(side * sideY);
+    for (let at = 0; at < stamp.length; at++) {
+        const cover =
+            alpha *
+            (mask && mask.side === side && sideY === side
+                ? (mask.coverage[at] as number)
+                : 1);
+        stamp[at] = cover >= 1 ? Number.NEGATIVE_INFINITY : Math.log1p(-cover);
+    }
+    for (let cy = 0; cy < grid.height; cy++) {
+        const row = cy * grid.width;
+        const top = cy - (sideY - 1);
+        for (let cx = 0; cx < grid.width; cx++) {
+            const n = count[row + cx] as number;
+            if (n === 0) continue;
+            const weight = n * gain;
+            const left = cx - (side - 1);
+            for (let my = 0; my < sideY; my++) {
+                const y = top + my;
+                if (y < 0 || y >= height) continue;
+                for (let mx = 0; mx < side; mx++) {
+                    const x = left + mx;
+                    if (x < 0 || x >= width) continue;
+                    const value = stamp[my * side + mx] as number;
+                    if (value === 0) continue;
+                    const at = y * width + x;
+                    sum[at] = (sum[at] as number) + weight * value;
+                }
+            }
+        }
+    }
+    const [r, g, b] = color;
+    const words = new Uint32Array(pixels.buffer, pixels.byteOffset, size);
+    const word = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+    for (let at = 0; at < size; at++) {
+        const value = sum[at] as number;
+        if (value === 0) continue;
+        const cover = 1 - Math.exp(value);
+        // within half an 8-bit step of opaque: the colour itself
+        if (cover >= 0.998) {
+            words[at] = word;
+            continue;
+        }
+        const p = at * 4;
+        const below = (pixels[p + 3] as number) / 255;
+        const out = cover + below * (1 - cover);
+        const keep = (below * (1 - cover)) / out;
+        const add = cover / out;
+        pixels[p] = r * add + (pixels[p] as number) * keep;
+        pixels[p + 1] = g * add + (pixels[p + 1] as number) * keep;
+        pixels[p + 2] = b * add + (pixels[p + 2] as number) * keep;
+        pixels[p + 3] = out * 255;
+    }
+}

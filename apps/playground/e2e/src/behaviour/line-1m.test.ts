@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import "../page-globals.ts";
 import { PLAYGROUND } from "../../../../../scripts/ports.ts";
 
 async function open(page: Page, scenario: string) {
@@ -139,5 +140,56 @@ test.describe("line-1m-area", () => {
         await expect(
             root.locator('[data-charts-part="area"]').first(),
         ).toHaveAttribute("d", /Z$/);
+    });
+
+    // A dense fill takes one vertex in several by the attributes' stride, and WebGL refuses a
+    // stride over 255 bytes: at 1 M points the context refused every fill and drew the lines
+    // alone (Issue #14).
+    test("WebGL fills the areas at 1 M points, and the context refuses nothing", async ({
+        page,
+    }) => {
+        await page.goto(`${PLAYGROUND}/line-1m-area?renderer=webgl`);
+        const root = page.getByTestId("chart");
+        // (3 M values are made and uploaded first: a wait, not a measure)
+        await expect
+            .poll(
+                () =>
+                    page.evaluate(() => {
+                        const stats =
+                            window.__chartsChart?.painter?.get("paint-stats");
+                        return (stats?.paints ?? 0) > 0 && !stats?.pending;
+                    }),
+                { timeout: 30_000 },
+            )
+            .toBe(true);
+        const drawn = await root.locator("canvas").evaluate((node) => {
+            const canvas = node as HTMLCanvasElement;
+            const gl = canvas.getContext("webgl2");
+            if (!gl) throw new Error("no WebGL2");
+            gl.getError();
+            window.__chartsChart?.painter?.run?.("repaint");
+            const error = gl.getError();
+            // (the drawing buffer is read in the task that drew it)
+            const copy = document.createElement("canvas");
+            copy.width = canvas.width;
+            copy.height = canvas.height;
+            const context = copy.getContext("2d");
+            if (!context) throw new Error("no 2D context");
+            context.drawImage(canvas, 0, 0);
+            const { data } = context.getImageData(
+                0,
+                0,
+                copy.width,
+                copy.height,
+            );
+            let inked = 0;
+            for (let at = 3; at < data.length; at += 4) {
+                if ((data[at] as number) > 0) inked++;
+            }
+            return { error, inked: inked / (data.length / 4) };
+        });
+        expect(drawn.error).toBe(0);
+        // the three walks' fills, down or up to zero: far more of the canvas than their lines
+        expect(drawn.inked).toBeGreaterThan(0.15);
     });
 });

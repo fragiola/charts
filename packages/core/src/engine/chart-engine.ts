@@ -154,7 +154,10 @@ export interface EngineAdapter {
         readonly insets?: Insets;
         readonly direction?: Direction;
     }): void;
-    /** stops listening to the model and the data, and drops every listener */
+    /**
+     * stops listening to the model and the data, drops every listener, and detaches the
+     * elements still attached (their cleanups then do nothing)
+     */
     destroy(): void;
 }
 
@@ -1106,6 +1109,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         return { x: event.clientX - rect.left, y: event.clientY - rect.top };
     };
 
+    /** the cleanups of the elements attached now: `destroy` runs the ones the adapter has not */
+    const attachments = new Set<() => void>();
     const attach = (element: Element) => {
         host ??= hostOf(element);
         const activeHost = host;
@@ -1427,7 +1432,9 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         element.addEventListener("keydown", onKeyDown as EventListener);
         element.addEventListener("focus", onFocus);
         element.addEventListener("blur", onBlur);
-        return () => {
+        const detach = () => {
+            // once: by the adapter, or by `destroy` before it
+            if (!attachments.delete(detach)) return;
             element.removeEventListener("keydown", onKeyDown as EventListener);
             element.removeEventListener("focus", onFocus);
             element.removeEventListener("blur", onBlur);
@@ -1480,6 +1487,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             frame = undefined;
             wheelTimer = undefined;
         };
+        attachments.add(detach);
+        return detach;
     };
 
     /** Why an action would not run: unknown, a payload that is not its shape, or a key not in the keymap. */
@@ -1666,6 +1675,10 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                 emit("view");
             },
             destroy: () => {
+                // an element the adapter has not detached yet: its listeners, its observer,
+                // the frame and the wheel's end it was waiting for go now, so nothing of a
+                // destroyed engine runs later
+                for (const detach of [...attachments]) detach();
                 stopAnnouncingData();
                 stopStepping();
                 stopWarming?.();

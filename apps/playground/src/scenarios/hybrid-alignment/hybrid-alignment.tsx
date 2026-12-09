@@ -26,10 +26,17 @@ const DOCUMENT: ChartDocument = {
     series: [{ id: "walk", kind: "line", xAxisId: "x", yAxisId: "y" }],
 };
 
-/** 5 000 points: downsampled on the plot, exact when zoomed in. */
+/**
+ * 5 000 points: downsampled on the plot, exact when zoomed in. `?points=` asks for more: enough
+ * of them and the WebGL painter draws the line from one of its levels of detail.
+ */
 function createData() {
     const data = createChartData();
-    const [walk] = randomWalk({ points: 5000, series: 1, seed: 11 });
+    const asked = Number(
+        new URLSearchParams(window.location.search).get("points"),
+    );
+    const points = asked >= 2 ? Math.min(Math.floor(asked), 2_000_000) : 5000;
+    const [walk] = randomWalk({ points, series: 1, seed: 11 });
     if (walk) {
         data.set("walk", {
             x: new Float64Array(walk.x.length).map((_, i) => i),

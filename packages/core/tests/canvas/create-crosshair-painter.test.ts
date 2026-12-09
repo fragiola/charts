@@ -183,6 +183,33 @@ describe("the crosshair painter", () => {
         expect(canvas.canvas.width).toBe(1500);
     });
 
+    it("clips its lines to the plot and not its marker: a point on the plot's edge keeps its whole ring", () => {
+        const { engine, canvas } = setup({ lines: "both" });
+        engine.run("hover-at", { x: 520, y: 190 });
+        const names = canvas.calls.map((call) => call.name);
+        const clip = names.indexOf("clip");
+        const lines = names.lastIndexOf("stroke", names.indexOf("arc"));
+        const ring = names.indexOf("arc");
+        expect(clip).toBeGreaterThan(-1);
+        expect(lines).toBeGreaterThan(clip);
+        // the clip is let go between the lines and the ring
+        const between = names.slice(lines, ring);
+        expect(between).toContain("restore");
+        expect(names.slice(ring)).not.toContain("clip");
+    });
+
+    it("takes the canvas' own device size, where the host tells it", () => {
+        const { engine, canvas, canvasHost } = setup();
+        canvasHost.setRatio(1.5);
+        canvasHost.frame();
+        engine.run("hover-at", { x: 520, y: 190 });
+        canvas.clear();
+        canvasHost.setDeviceSize(1501, 600);
+        expect(canvas.canvas.width).toBe(1501);
+        // the crosshair is drawn again on the new store, in the same turn
+        expect(canvas.named("stroke")).toHaveLength(2);
+    });
+
     it("follows the chart's size, down to none and back", () => {
         const { engine, fake, canvas } = setup();
         engine.run("hover-at", { x: 520, y: 190 });

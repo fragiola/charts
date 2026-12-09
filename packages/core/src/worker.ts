@@ -10,6 +10,7 @@ export {
     type WorkerPainterGetMap,
     type WorkerPainterOptions,
     type WorkerPaintStats,
+    type WorkerUnsupported,
 } from "./worker/create-worker-painter.ts";
 export {
     type ServeWorkerPainterOptions,
@@ -21,5 +22,6 @@ export type {
     WorkerFrame,
     WorkerLayer,
     WorkerPainted,
+    WorkerPath,
     WorkerPort,
 } from "./worker/worker-protocol.ts";

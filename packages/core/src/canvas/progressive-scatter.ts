@@ -1,8 +1,9 @@
 // The canvas' path for big scatter series (Epic E, #28; cause C in docs/reports/performance.md).
 // An exact frame of 10 M points costs the main thread about a second: projecting every point and
 // aggregating it per device pixel. So, past a number of points (the painter's `progressive`
-// option), and when every series is opaque squares of one size (the dense case the level of
-// detail already paints per pixel):
+// option), and when the points outnumber the plot's pixels (the dense case the level of detail
+// already paints per pixel: opaque squares of one size in one grid, and since Issue #13 any other
+// look, round or translucent points, a series at a time, `ScatterPlan.blend`):
 //
 // - the exact frame is painted a chunk of points at a time across frames, straight from the
 //   stored values into the density grid (no projected copy), within a budget per frame, the
@@ -29,8 +30,17 @@ import {
 import type { ChartView } from "../engine/engine-types.ts";
 import { type IdleHost, runWhenIdle } from "../engine/run-when-idle.ts";
 import { axisLine } from "./axis-line.ts";
-import type { RasterRegion, Rgba } from "./raster-points.ts";
-import type { ChartTokens, SeriesTokens } from "./read-chart-tokens.ts";
+import {
+    circleMask,
+    type RasterRegion,
+    type Rgba,
+    rasterCounts,
+} from "./raster-points.ts";
+import type {
+    ChartTokens,
+    PointShape,
+    SeriesTokens,
+} from "./read-chart-tokens.ts";
 
 /** From this many points the canvas paints scatter progressively (the default `progressive`). */
 export const PROGRESSIVE_POINTS = 2_000_000;
@@ -45,20 +55,68 @@ interface PlannedSeries {
     readonly color: Rgba;
 }
 
+/** One series' look where the points are blended (round, translucent, or of their own size). */
+export interface BlendLook {
+    readonly color: Rgba;
+    /** 0–1, times the colour's alpha */
+    readonly opacity: number;
+    /** side or diameter, CSS pixels */
+    readonly size: number;
+    readonly shape: PointShape;
+}
+
 /** What a progressive frame draws: the series, their look, the region of the plot. */
 export interface ScatterPlan {
     readonly series: readonly PlannedSeries[];
     readonly points: number;
-    /** the points' side, CSS pixels */
+    /** the points' side, CSS pixels (the largest, where they differ) */
     readonly size: number;
     /** the plot in device pixels */
     readonly region: Omit<RasterRegion, "pixels">;
     readonly colors: readonly Rgba[];
+    /**
+     * Absent: every series is opaque squares of one size, aggregated in one grid (each pixel the
+     * last series covering it). Present: a look per series; each series is counted in the grid on
+     * its own and blended over the ones before it (`rasterCounts`), into the frame's pixels.
+     */
+    readonly blend?: readonly BlendLook[];
+}
+
+/** Blends a series' grid over a picture's pixels (`gain`: a sampled step's one point in so many). */
+export function blendCounts(
+    plan: ScatterPlan,
+    pixels: Uint8ClampedArray,
+    grid: DensityGrid,
+    look: BlendLook,
+    scaleX: number,
+    gain = 1,
+): void {
+    rasterCounts(
+        { ...plan.region, pixels },
+        grid,
+        look.shape === "circle" ? circleMask(look.size * scaleX) : undefined,
+        look.color,
+        look.opacity,
+        gain,
+    );
+}
+
+/** A picture's pixels for a plan's region, cleared: `reuse` when it fits. */
+export function blendPixels(
+    plan: ScatterPlan,
+    reuse?: Uint8ClampedArray,
+): Uint8ClampedArray {
+    const length = plan.region.width * plan.region.height * 4;
+    if (reuse && reuse.length === length) {
+        reuse.fill(0);
+        return reuse;
+    }
+    return new Uint8ClampedArray(length);
 }
 
 /**
  * The plan of a view, or undefined when it is not for the progressive path: not every series a
- * stored scatter of opaque squares of one size, or fewer points than `threshold`.
+ * stored scatter, fewer points than `threshold`, or fewer than the plot's pixels.
  */
 export function planScatter(
     view: ChartView,
@@ -73,19 +131,33 @@ export function planScatter(
     if (view.series.length === 0 || view.series.length >= 256) return undefined;
     let size: number | undefined;
     let points = 0;
+    /** every series opaque squares of one size */
+    let plain = true;
     const series: PlannedSeries[] = [];
+    const looks: BlendLook[] = [];
     for (const entry of view.series) {
         if (entry.kind !== "scatter") return undefined;
         const own: SeriesTokens | undefined = tokens.series[entry.seriesId];
         const color = colorOf(entry.seriesId);
         const stored = data.get(entry.seriesId);
         if (!own || !color || !stored) return undefined;
-        if (own.pointShape !== "square") return undefined;
-        if (color[3] * opacityOf(entry.seriesId) < 1) return undefined;
-        if (size !== undefined && own.pointSize !== size) return undefined;
-        size = own.pointSize;
+        const opacity = opacityOf(entry.seriesId);
+        if (
+            own.pointShape !== "square" ||
+            color[3] * opacity < 1 ||
+            (size !== undefined && own.pointSize !== size)
+        ) {
+            plain = false;
+        }
+        size = Math.max(size ?? 0, own.pointSize);
         points += stored.length;
         series.push({ stored, color });
+        looks.push({
+            color,
+            opacity,
+            size: own.pointSize,
+            shape: own.pointShape,
+        });
     }
     if (points < threshold || size === undefined) return undefined;
     const { plot } = view;
@@ -102,6 +174,7 @@ export function planScatter(
         size,
         region: { x, y, width, height },
         colors: series.map((entry) => entry.color),
+        ...(plain ? {} : { blend: looks }),
     };
 }
 
@@ -109,8 +182,15 @@ export function planScatter(
 export interface ProgressiveFrame {
     /** adds points until `stop()`; true when every point is in */
     step(stop: () => boolean): boolean;
-    /** the grid so far (complete once `step` returned true) */
+    /**
+     * the grid so far (complete once `step` returned true); a blended plan's: the grid of the
+     * series under way, the ones before it being in `pixels` already
+     */
     grid(): DensityGrid;
+    /** a blended plan's picture so far: the series complete, each over the ones before */
+    readonly pixels?: Uint8ClampedArray;
+    /** the occupied cells so far, every series' together */
+    cells(): number;
     readonly plan: ScatterPlan;
 }
 
@@ -121,6 +201,8 @@ export function startProgressiveFrame(
     scaleX: number,
     scaleY: number,
     reuse?: DensityGrid,
+    /** a blended plan's pixels of an earlier frame, to write into again */
+    reusePixels?: Uint8ClampedArray,
 ): ProgressiveFrame | undefined {
     // the series' axes (the plan holds the view's series, in order)
     const axes = view.series.map((series) => ({
@@ -138,18 +220,25 @@ export function startProgressiveFrame(
     ) {
         return undefined;
     }
-    const target: DensityAccumulator = createDensityAccumulator(
-        plan.region,
-        scaleX,
-        scaleY,
-        plan.size,
-        reuse,
-    );
+    const { blend } = plan;
+    const targetOf = (index: number, grid?: DensityGrid) =>
+        createDensityAccumulator(
+            plan.region,
+            scaleX,
+            scaleY,
+            blend ? (blend[index]?.size ?? plan.size) : plan.size,
+            grid,
+        );
+    let target: DensityAccumulator = targetOf(0, reuse);
+    const pixels = blend ? blendPixels(plan, reusePixels) : undefined;
+    let cells = 0;
     let current = 0;
     let cursor = 0;
     return {
         plan,
         grid: () => densityOf(target),
+        cells: () => cells + target.occupied,
+        ...(pixels ? { pixels } : {}),
         step(stop) {
             while (current < plan.series.length) {
                 const { stored } = plan.series[current] as PlannedSeries;
@@ -167,10 +256,27 @@ export function startProgressiveFrame(
                         end,
                         axis.x,
                         axis.y,
-                        current + 1,
+                        blend ? 1 : current + 1,
                     );
                     cursor = end;
                     if (cursor < stored.length && stop()) return false;
+                }
+                if (blend && pixels) {
+                    // the series is whole: blended over the ones before, its grid let go
+                    const grid = densityOf(target);
+                    blendCounts(
+                        plan,
+                        pixels,
+                        grid,
+                        blend[current] as BlendLook,
+                        scaleX,
+                    );
+                    cells += grid.occupied;
+                    if (current + 1 < plan.series.length) {
+                        target = targetOf(current + 1, grid);
+                    } else {
+                        target.occupied = 0;
+                    }
                 }
                 current += 1;
                 cursor = 0;
@@ -245,7 +351,8 @@ export function pyramidFrame(
     reuse?: DensityGrid,
 ): DensityGrid | undefined {
     const first = view.series[0];
-    if (!first) return undefined;
+    // (a blended plan has no pyramid frame: the pyramid keeps one series per cell)
+    if (!first || plan.blend) return undefined;
     // every series on the same axes (the pyramid is one data space)
     if (
         view.series.some(

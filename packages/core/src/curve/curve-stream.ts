@@ -30,7 +30,7 @@ export function reverseCurve(curve: Curve): Curve {
  * The tangent at the middle one of three points (Steffen): the slope of the parabola through
  * them, limited to twice the gentler of the two slopes beside it, and zero at a local extreme.
  */
-function tangentAt(
+export function tangentAt(
     ax: number,
     ay: number,
     bx: number,
@@ -50,7 +50,7 @@ function tangentAt(
 }
 
 /** The tangent at an end of a run, from the segment's slope and the tangent at its other end. */
-function endTangent(
+export function endTangent(
     ax: number,
     ay: number,
     bx: number,

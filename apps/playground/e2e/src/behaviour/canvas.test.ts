@@ -162,6 +162,60 @@ test.describe("scatter-300k: a headless canvas", () => {
             root.locator('[data-charts-part="canvas"]'),
         ).toBeAttached();
     });
+
+    test("a forced-colours switch repaints the canvas in the system colours, without a reload", async ({
+        page,
+    }) => {
+        await page.emulateMedia({ colorScheme: "light", forcedColors: "none" });
+        const { root } = await open(page, "scatter-300k");
+        await page.evaluate(() => {
+            (window as unknown as { marker: boolean }).marker = true;
+        });
+        /** What the page resolves a system colour to, now. */
+        const system = (name: string) =>
+            page.evaluate((color) => {
+                const probe = document.createElement("span");
+                probe.style.color = color;
+                document.body.append(probe);
+                const resolved = getComputedStyle(probe).color;
+                probe.remove();
+                return resolved;
+            }, name);
+        const point = await pointOf(page, 0, 10);
+        const authored = await canvasPixel(page, point.px, point.py);
+        expect(authored).toBe("rgb(37, 99, 235)");
+        // the app's theme maps the first series to CanvasText under forced colours
+        await page.emulateMedia({
+            colorScheme: "light",
+            forcedColors: "active",
+        });
+        const forced = await system("CanvasText");
+        expect(forced).not.toBe(authored);
+        await expect
+            .poll(() => canvasPixel(page, point.px, point.py))
+            .toBe(forced);
+        // the mapping is the app's: the SVG parts read the same variable
+        expect(
+            await page.evaluate(() =>
+                getComputedStyle(document.documentElement)
+                    .getPropertyValue("--palette-series-1")
+                    .trim(),
+            ),
+        ).toBe("CanvasText");
+        await expect(
+            root.locator('[data-charts-part="canvas"]'),
+        ).toBeAttached();
+        // and back, to the authored colour
+        await page.emulateMedia({ colorScheme: "light", forcedColors: "none" });
+        await expect
+            .poll(() => canvasPixel(page, point.px, point.py))
+            .toBe(authored);
+        expect(
+            await page.evaluate(
+                () => (window as unknown as { marker?: boolean }).marker,
+            ),
+        ).toBe(true);
+    });
 });
 
 test.describe("scatter-300k: the crosshair on a canvas of its own", () => {

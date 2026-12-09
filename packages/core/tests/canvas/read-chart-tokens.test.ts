@@ -24,6 +24,8 @@ describe("readChartTokens", () => {
             pointSize: 4,
             pointShape: "square",
             areaOpacity: 0.15,
+            barOpacity: 1,
+            barRadius: 0,
         });
         expect(tokens.series.b).toEqual({
             color: "rgb(1, 2, 3)",
@@ -31,9 +33,28 @@ describe("readChartTokens", () => {
             pointSize: 2,
             pointShape: "circle",
             areaOpacity: 0.15,
+            barOpacity: 1,
+            barRadius: 0,
         });
         expect(tokens.unselectedOpacity).toBe(0.3);
         expect(Object.isFrozen(tokens.series)).toBe(true);
+    });
+
+    it("reads a bar's opacity and corner radius, per series or for the chart", () => {
+        const tokens = readChartTokens(
+            fakeStyle({
+                "--charts-bar-opacity": "0.8",
+                "--charts-bar-radius": "3px",
+                "--charts-series-2-bar-opacity": "7",
+                "--charts-series-b-bar-radius": "-1",
+            }),
+            ["a", "b"],
+        );
+        expect(tokens.series.a?.barOpacity).toBe(0.8);
+        expect(tokens.series.a?.barRadius).toBe(3);
+        // clamped
+        expect(tokens.series.b?.barOpacity).toBe(1);
+        expect(tokens.series.b?.barRadius).toBe(0);
     });
 
     it("ignores values that are not numbers, and clamps the unselected opacity", () => {

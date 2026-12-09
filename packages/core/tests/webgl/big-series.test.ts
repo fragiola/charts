@@ -142,4 +142,141 @@ describe("the WebGL painter at volume", () => {
         expect(gl.named("bufferData")).toHaveLength(0);
         expect(gl.named("bufferSubData")).toHaveLength(0);
     });
+
+    it("a zoom or pan step of lines, curves, areas and bars uploads nothing and reads no value", () => {
+        const reads = { count: 0 };
+        const data = createChartData();
+        const n = 20_000;
+        const x = Float64Array.from({ length: n }, (_, i) => i);
+        const wave = (phase: number) =>
+            Float64Array.from(
+                { length: n },
+                (_, i) => 5 + Math.sin(i / 50 + phase),
+            );
+        const ids = [
+            "line",
+            "smooth",
+            "steps",
+            "joined",
+            "area",
+            "pile",
+            "top",
+        ];
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "linear" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                    {
+                        id: "band",
+                        dimension: "x",
+                        scale: "band",
+                        categories: ["a", "b", "c", "d", "e", "f"],
+                    },
+                ],
+                series: [
+                    { id: "line", kind: "line", xAxisId: "x", yAxisId: "y" },
+                    {
+                        id: "smooth",
+                        kind: "line",
+                        xAxisId: "x",
+                        yAxisId: "y",
+                        curve: "monotone",
+                    },
+                    {
+                        id: "steps",
+                        kind: "line",
+                        xAxisId: "x",
+                        yAxisId: "y",
+                        curve: "step-middle",
+                    },
+                    {
+                        id: "joined",
+                        kind: "line",
+                        xAxisId: "x",
+                        yAxisId: "y",
+                        connectGaps: true,
+                    },
+                    { id: "area", kind: "area", xAxisId: "x", yAxisId: "y" },
+                    {
+                        id: "pile",
+                        kind: "area",
+                        xAxisId: "x",
+                        yAxisId: "y",
+                        stack: "s",
+                    },
+                    {
+                        id: "top",
+                        kind: "area",
+                        xAxisId: "x",
+                        yAxisId: "y",
+                        stack: "s",
+                    },
+                    { id: "bars", kind: "bar", xAxisId: "band", yAxisId: "y" },
+                ],
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        ids.forEach((id, index) => {
+            data.set(id, {
+                x: counted(x, reads),
+                y: counted(wave(index), reads),
+            });
+        });
+        data.set("bars", {
+            x: counted(Float64Array.from([0, 1, 2, 3, 4, 5]), reads),
+            y: counted(Float64Array.from([3, 5, 2, 6, 4, 1]), reads),
+        });
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.attach(fakeElement());
+        const gl = fakeGl();
+        const host = fakeWebglHost({ "--charts-color": "blue" }, gl.gl);
+        const painter = createWebglPainter({
+            engine,
+            model,
+            data,
+            canvas: fakeWebglCanvas(),
+            host: host.host,
+        });
+        expect(painter.get("unsupported")).toEqual([]);
+        // every series is on the GPU: 3 fills, 7 strokes, the bars
+        expect(gl.named("drawArraysInstanced")).toHaveLength(11);
+        const paints = painter.get("paint-stats").paints;
+        reads.count = 0;
+        gl.clear();
+        // zoom in step by step, on each axis, then pan
+        for (let step = 1; step <= 10; step++) {
+            model.run(
+                "viewport.zoom",
+                { axisId: "x", domain: [step * 500, n - step * 500] },
+                { transient: true },
+            );
+            model.run(
+                "viewport.zoom",
+                { axisId: "band", domain: [step * 0.1, 6 - step * 0.1] },
+                { transient: true },
+            );
+        }
+        for (let step = 1; step <= 10; step++) {
+            model.run(
+                "viewport.zoom",
+                { axisId: "x", domain: [5000 + step * 100, 6000 + step * 100] },
+                { transient: true },
+            );
+        }
+        expect(painter.get("paint-stats").paints).toBe(paints + 30);
+        expect(gl.named("drawArraysInstanced")).toHaveLength(30 * 11);
+        expect(reads.count).toBe(0);
+        expect(gl.named("bufferData")).toHaveLength(0);
+        expect(gl.named("bufferSubData")).toHaveLength(0);
+        // zoomed in on a sorted path, only the slots near the plot are drawn
+        const line = gl
+            .named("drawArraysInstanced")
+            .filter((call) => call.args[0] === gl.gl.TRIANGLE_FAN)
+            .at(-7);
+        expect(line?.args[3]).toBeLessThan(n / 4);
+        expect(line?.args[3]).toBeGreaterThan(1000);
+    });
 });

@@ -32,13 +32,25 @@ import {
     type ScatterIndex,
     sampleLevelOf,
 } from "../hit/create-scatter-index.ts";
-import type { ScatterPlan } from "./progressive-scatter.ts";
+import {
+    type BlendLook,
+    blendCounts,
+    blendPixels,
+    type ScatterPlan,
+} from "./progressive-scatter.ts";
 
 /** What a step drew. */
 export interface ScatterStep {
     /** every point in view (`exact`), or a sample of them */
     readonly kind: "exact" | "sampled";
     readonly grid: DensityGrid;
+    /**
+     * a blended plan's picture (round or translucent points): each series counted and blended
+     * over the ones before; a sampled step's counts weigh as the points they stand for
+     */
+    readonly pixels?: Uint8ClampedArray;
+    /** the occupied cells, every series' together */
+    readonly cells: number;
     /** points the step went through (drawn, or clipped at the region's edge) */
     readonly points: number;
     /** the sample level (0: every point) */
@@ -263,6 +275,8 @@ export function scatterStep(
     budget: number,
     previous: number,
     reuse?: DensityGrid,
+    /** a blended plan's pixels of an earlier step, to write into again */
+    reusePixels?: Uint8ClampedArray,
 ): ScatterStep | undefined {
     const axes: { x: StepScale; y: StepScale }[] = [];
     for (const series of view.series) {
@@ -310,23 +324,37 @@ export function scatterStep(
             level = Math.min(31, previous);
         }
     }
-    const target = createDensityAccumulator(
+    const { blend } = plan;
+    const pixels = blend ? blendPixels(plan, reusePixels) : undefined;
+    let target = createDensityAccumulator(
         region,
         scaleX,
         scaleY,
-        size,
+        blend ? (blend[0]?.size ?? size) : size,
         reuse,
     );
     let points = 0;
+    let cells = 0;
     for (let s = 0; s < plan.series.length; s++) {
+        if (blend && s > 0) {
+            // a series at a time: the grid of the one before, cleared
+            target = createDensityAccumulator(
+                region,
+                scaleX,
+                scaleY,
+                blend[s]?.size ?? size,
+                target.grid,
+            );
+        }
         const box = boxes[s];
         if (!box) continue;
         const { stored } = plan.series[s] as ScatterPlan["series"][number];
-        const cells = (indexes[s] as ScatterIndex).cells as ScatterCells;
+        const seriesCells = (indexes[s] as ScatterIndex).cells as ScatterCells;
         const axis = axes[s] as { x: StepScale; y: StepScale };
+        const mark = blend ? 1 : s + 1;
         if (level === 0) {
             // every point of the box: each row's cells are one run of the entries
-            const { cellStart, entries, columns } = cells;
+            const { cellStart, entries, columns } = seriesCells;
             for (let row = box.fromRow; row <= box.toRow; row++) {
                 const from = cellStart[
                     row * columns + box.fromColumn
@@ -343,47 +371,62 @@ export function scatterStep(
                     to,
                     axis.x,
                     axis.y,
-                    s + 1,
+                    mark,
                 );
                 points += to - from;
             }
         } else {
             // a high level: its level groups, in order, while they hold few more points than the
             // box's (a view narrow in y reads the cells instead)
-            const groups = cells.sample;
-            if (groups && level >= SAMPLE_GROUP_FLOOR) {
-                const { ranges, scanned } = groupRanges(groups, box, level);
-                if (scanned <= 4 * Math.max(budget, 1)) {
-                    const [low, high] = yRanges[s] as [number, number];
-                    points += addGroups(
-                        target,
-                        groups,
-                        ranges,
-                        low,
-                        high,
-                        axis.x,
-                        axis.y,
-                        s + 1,
-                    );
-                    continue;
-                }
+            const groups = seriesCells.sample;
+            const ranged =
+                groups && level >= SAMPLE_GROUP_FLOOR
+                    ? groupRanges(groups, box, level)
+                    : undefined;
+            if (groups && ranged && ranged.scanned <= 4 * Math.max(budget, 1)) {
+                const [low, high] = yRanges[s] as [number, number];
+                points += addGroups(
+                    target,
+                    groups,
+                    ranged.ranges,
+                    low,
+                    high,
+                    axis.x,
+                    axis.y,
+                    mark,
+                );
+            } else {
+                points += addSample(
+                    target,
+                    stored.x,
+                    stored.y,
+                    seriesCells,
+                    box,
+                    level,
+                    axis.x,
+                    axis.y,
+                    mark,
+                );
             }
-            points += addSample(
-                target,
-                stored.x,
-                stored.y,
-                cells,
-                box,
-                level,
-                axis.x,
-                axis.y,
-                s + 1,
+        }
+        if (blend && pixels) {
+            blendCounts(
+                plan,
+                pixels,
+                densityOf(target),
+                blend[s] as BlendLook,
+                scaleX,
+                2 ** level,
             );
+            cells += target.occupied;
         }
     }
+    const grid = densityOf(target);
     return {
         kind: level === 0 ? "exact" : "sampled",
-        grid: densityOf(target),
+        grid,
+        ...(pixels ? { pixels } : {}),
+        cells: blend ? cells : grid.occupied,
         points,
         level,
         inView,

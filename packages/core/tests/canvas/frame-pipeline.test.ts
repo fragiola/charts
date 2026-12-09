@@ -95,6 +95,50 @@ describe("the zoom preview (transform, then refine)", () => {
         expect(canvasHost.surfaces[0]?.named("drawImage")).toHaveLength(2);
     });
 
+    it("waits, during a gesture, for a rest as long as the exact frame takes", () => {
+        const { model, data } = createFixture();
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        const element = fakeElement();
+        engine.adapter.attach(element);
+        const canvasHost = previewHost({ ...STYLE });
+        // a clock the test moves; while `step` is set every reading moves it (a slow paint)
+        const clock = { time: 0, step: 20 };
+        const canvas = fakeCanvas();
+        const painter = createCanvasPainter({
+            engine,
+            model,
+            canvas: canvas.canvas,
+            host: {
+                ...canvasHost.host,
+                now: () => {
+                    clock.time += clock.step;
+                    return clock.time;
+                },
+            },
+        });
+        const exactMs = painter.get("paint-stats").paintMs;
+        expect(exactMs).toBeGreaterThanOrEqual(20);
+        clock.step = 0;
+        element.dispatchEvent(input("wheel", { clientX: 500, deltaY: -20 }));
+        fake.frame();
+        expect(painter.get("paint-stats").previewing).toBe(true);
+        canvas.clear();
+        // the frame after the step: the rest starts
+        canvasHost.frame();
+        // a frame with no step, sooner than an exact frame takes: a late step, not a rest
+        clock.time += exactMs / 2;
+        canvasHost.frame();
+        expect(painter.get("paint-stats").previewing).toBe(true);
+        expect(canvas.named("stroke")).toHaveLength(0);
+        // the rest lasted as long as the repaint: painted exactly
+        clock.time += exactMs / 2;
+        canvasHost.frame();
+        expect(painter.get("paint-stats").previewing).toBe(false);
+        expect(canvas.named("stroke").length).toBeGreaterThan(0);
+    });
+
     it("keeps previewing while the steps keep coming, until the drift is too large", () => {
         const { canvas, painter, wheel, canvasHost } = lines();
         // each step 3 % closer: the eighth passes ×1.25 from the exact frame
@@ -119,6 +163,106 @@ describe("the zoom preview (transform, then refine)", () => {
         );
         expect(painter.get("paint-stats").previewing).toBe(false);
         expect(canvas.named("stroke").length).toBeGreaterThan(0);
+    });
+
+    it("re-stamps the ink of downsampled lines on a zoom step instead of stretching the picture", () => {
+        const { model, data } = createFixture(20_000);
+        // lines alone: the area's fill is not ink a step can re-stamp
+        model.run("series.remove", { seriesId: "c" });
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        const element = fakeElement();
+        engine.adapter.attach(element);
+        const canvasHost = previewHost({
+            "--charts-series-a-color": "#ff0000",
+            "--charts-series-b-color": "#008000",
+            "--charts-line-width": "2",
+        });
+        const canvas = fakeCanvas();
+        const painter = createCanvasPainter({
+            engine,
+            model,
+            canvas: canvas.canvas,
+            host: canvasHost.host,
+        });
+        // the exact frame: a rectangle per stretch of ink (and the clip)
+        const stretches = canvas.named("rect").length - 1;
+        expect(stretches).toBeGreaterThan(1000);
+        const tops = canvas
+            .named("rect")
+            .slice(1)
+            .map((call) => call.args as number[]);
+        canvas.clear();
+        element.dispatchEvent(input("wheel", { clientX: 500, deltaY: -20 }));
+        fake.frame();
+        const stats = painter.get("paint-stats");
+        expect(stats.previewing).toBe(true);
+        expect(stats.restamps).toBe(1);
+        // no picture stretched: the ink of the last frame stamped again, each line in its colour
+        expect(canvas.named("drawImage")).toHaveLength(0);
+        const stamped = canvas
+            .named("fillRect")
+            .map((call) => call.args as number[]);
+        expect(stamped.length).toBeGreaterThan(0);
+        // stretches landing on the same device columns became one rectangle
+        expect(stamped.length).toBeLessThanOrEqual(stretches);
+        expect(
+            new Set(canvas.named("fillRect").map((call) => call.fillStyle)),
+        ).toEqual(new Set(["#ff0000", "#008000"]));
+        const columns = new Map<number, number[][]>();
+        for (const stamp of stamped) {
+            const [x, , width] = stamp as [number, number, number];
+            // whole device pixel columns, at least one wide
+            expect(x % 1).toBe(0);
+            expect(width % 1).toBe(0);
+            expect(width).toBeGreaterThanOrEqual(1);
+            columns.set(x, [...(columns.get(x) ?? []), stamp]);
+        }
+        const s = Math.exp(20 * 0.0015);
+        for (const [x0, y0, width0, height0] of tops as [
+            number,
+            number,
+            number,
+            number,
+        ][]) {
+            // moved about the pointer (x = 500) to the device column its middle lands in
+            const x = Math.floor(500 + (x0 + width0 / 2 - 500) * s);
+            // the values did not zoom: the same ink down the column, the stroke as wide
+            const covers = (columns.get(x) ?? []).some(
+                ([, y, , height]) =>
+                    (y as number) <= y0 + 1e-4 &&
+                    (y as number) + (height as number) >= y0 + height0 - 1e-4,
+            );
+            expect(covers).toBe(true);
+        }
+        // a pan step changes no scale: the picture is moved, exactly
+        canvas.clear();
+        canvasHost.frame();
+        canvasHost.frame();
+        expect(painter.get("paint-stats").previewing).toBe(false);
+    });
+
+    it("stretches the picture when it is more than downsampled lines (an area's fill)", () => {
+        const { model, data } = createFixture(20_000);
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        const element = fakeElement();
+        engine.adapter.attach(element);
+        const canvas = fakeCanvas();
+        const painter = createCanvasPainter({
+            engine,
+            model,
+            canvas: canvas.canvas,
+            host: previewHost({ ...STYLE }).host,
+        });
+        canvas.clear();
+        element.dispatchEvent(input("wheel", { clientX: 500, deltaY: -20 }));
+        fake.frame();
+        expect(painter.get("paint-stats").previews).toBe(1);
+        expect(painter.get("paint-stats").restamps).toBe(0);
+        expect(canvas.named("drawImage")).toHaveLength(1);
     });
 
     it("never previews without an off-page canvas, or when turned off", () => {
@@ -271,10 +415,14 @@ describe("level of detail", () => {
         }
     });
 
-    it("draws point by point while a selection fades some series (translucent)", () => {
+    it("counts the points per pixel, a series at a time, while a selection fades some series (translucent)", () => {
         const { model, painter } = dense(15_000);
+        const opaque = painter.get("paint-stats").densityCells;
         model.run("selection.set", { points: [{ seriesId: "a", index: 0 }] });
-        expect(painter.get("paint-stats").densityCells).toBe(0);
+        // each series has its own cells now: at least the cells of them together
+        expect(painter.get("paint-stats").densityCells).toBeGreaterThanOrEqual(
+            opaque,
+        );
     });
 });
 

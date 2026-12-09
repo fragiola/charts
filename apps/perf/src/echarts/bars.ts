@@ -3,7 +3,7 @@
 // Configured from ECharts' documented options; nothing here is copied into packages/*.
 import { categorySeries } from "charts-datasets";
 import * as echarts from "echarts";
-import { allFinished, galleryFrame } from "../kit/chart-frame.ts";
+import { allFinished, chartFrame, galleryFrame } from "../kit/chart-frame.ts";
 import { probe } from "../kit/probe.ts";
 
 export function barsEcharts(root: HTMLElement): void {
@@ -46,5 +46,38 @@ export function barsEcharts(root: HTMLElement): void {
                 ...(id === "bars-stacked" ? { stack: "all" } : {}),
             })),
         });
+    });
+}
+
+/**
+ * Bars at volume (Epic #16, Issue #15): the playground's `bars-volume` set (`bars` categories ×
+ * two grouped series, seed 7) with ECharts' documented settings for many bars (`large` mode) and
+ * an inside data zoom on the category axis, so the wheel zooms and the drag pans as they do there.
+ */
+export function barsVolumeEcharts(root: HTMLElement): void {
+    const asked = Number(new URLSearchParams(location.search).get("bars"));
+    const bars = asked >= 1 ? Math.floor(asked) : 2000;
+    const container = chartFrame(root, `ECharts: ${bars} × 2 bars`);
+    const set = categorySeries({ categories: bars, series: 2, seed: 7 });
+    const chart = echarts.init(container, undefined, { renderer: "canvas" });
+    probe.echarts(chart);
+    chart.setOption({
+        animation: false,
+        grid: { left: 16, right: 16, top: 16, bottom: 16 },
+        tooltip: { trigger: "item" },
+        xAxis: {
+            type: "category",
+            data: set.categories,
+            axisLabel: { show: false },
+            axisTick: { show: false },
+        },
+        yAxis: { type: "value", axisLabel: { show: false } },
+        dataZoom: [{ type: "inside", xAxisIndex: 0 }],
+        series: set.values.map((values, s) => ({
+            type: "bar",
+            name: `Series ${s + 1}`,
+            data: Array.from(values),
+            large: true,
+        })),
     });
 }

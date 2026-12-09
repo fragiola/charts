@@ -15,6 +15,11 @@ Streaming (`data.append`) beside uPlot's `setData` and lightweight-charts' `upda
 [the streaming section](#streaming-dataappend-beside-uplot-lightweight-charts-and-echarts).
 Hover at 300 k and 1 M with the crosshair in SVG and painted on a canvas of its own (cause A):
 [the hover section](#hover-at-300-k-and-1-m-the-crosshair-in-svg-and-on-a-canvas-of-its-own-cause-a).
+The canvas pans in two modes at 4×, the `line-10m` pan's p95 and the `scatter-300k` zoom spikes, each looked at once:
+[Issue #13's section](#epic-16-issue-13-three-open-causes-of-the-canvas-painter-each-looked-at-once).
+The whole cartesian matrix rerun beside ECharts, uPlot and lightweight-charts, bars at volume, and the WebGL line's level of detail:
+[Issue #15's section](#epic-16-issue-15-the-cartesian-matrix-bars-at-volume-and-the-webgl-lines-levels);
+it is the newest verdict, and [which renderer when](#which-renderer-when) is written from it.
 
 - **Q7 — partly** (Epic C; Epic E turned its 11 worse cases at 5 M and 10 M to better or equal on
   the CPU paths, leaving A, D and E, and WebGL on a GPU open). Up to 1 M points Fragiola's best renderer is **better or equal** than the best
@@ -35,6 +40,289 @@ Hover at 300 k and 1 M with the crosshair in SVG and painted on a canvas of its 
   so every WebGL number here is SwiftShader, a software rasterizer: 0.4–17 fps for Fragiola's
   WebGL painter, 0.1–3.1 fps for ECharts GL. On a real GPU a WebGL frame costs the CPU next to
   nothing (it is uniforms), so the WebGL rows say nothing about WebGL on users' machines.
+
+## Epic #16, Issue #15: the cartesian matrix, bars at volume, and the WebGL line's levels
+
+The last Issue of the Epic reran every cartesian scenario beside ECharts, ECharts GL, uPlot and
+lightweight-charts, added bars at volume, and gave the WebGL painter a level of detail for dense
+lines. `pnpm perf …` on 9 December 2026 (working tree on `acc22cf`), headless Chromium 159 on
+SwiftShader (this machine has no GPU for it: an i7-10700F, 16 threads, 30 GB), unthrottled and
+at 4× CPU, 5 s per run. **Every number is software, and a report: nothing in the repository
+asserts one of them, and none is a threshold.** `pnpm perf:gpu` was not run (it is the
+maintainer's: [perf-gpu.md](../perf-gpu.md)).
+
+### What ran, and what did not
+
+| run | scenarios | repeats | took |
+| --- | --- | --- | --- |
+| 1 | `bars-2k`, `bars-20k` (new), `gpu-marks`, `line-1m`, `line-1m-area`, `line-1m-canvas`, `line-10m`, `scatter-300k`, `streaming`, `streaming-tail` | 2 | 1 h 49 min |
+| 2 | `scatter-1m`, `scatter-5m`, `scatter-10m`, and the small pages (`bars-composition`, `a11y-line`, `a11y-scatter`, `ai-driven`, `cross-filter`, `undo`, `url-state`, `custom-render`, `synced-charts`, `live-feed`, `scatter-1m-worker`, `hybrid-alignment`) | 1 | 53 min |
+| 3 | `hybrid-alignment` again | 3 | 4 min |
+
+- **Narrowed to stay near three hours**: two repeats where the earlier reports took three, and
+  one at 1 M scatter and above and on the small pages. With one run a side, the table's rule is
+  a margin (10 % of fps or of the first render, 5 dropped frames) and not a spread.
+- **`scatter-1m` ran twice.** In run 1 uPlot's page did not finish its first wheel zoom within
+  the harness's 900 s and the spec stopped with no report (uPlot presents 0.2–0.8 frames a
+  second there, and its gesture runs on long past the 5 s); in run 2 it went through, with one
+  repeat. No Fragiola page was involved.
+- **`hybrid-alignment` ran again with three repeats** because its one run in run 2 had a drag
+  pan at 47.1 fps unthrottled (61 dropped) beside 58.8 at 4×: the three runs after gave
+  58.5–58.8, as the report of 7 December had. The file kept is the three-repeat one.
+- **Software WebGL is left out** wherever a frame takes seconds (decision 167): the line and
+  area programs in `gpu-marks`, the bar program in `bars-2k` and `bars-20k`, and both sides'
+  WebGL at 1 M scatter and above (`scatter-1m` now leaves them out as 5 M and 10 M did; the
+  files name them in `skipped`). `scatter-300k` keeps its software WebGL row.
+- **Not run:** `hover-crosshair` (its report of Issue #11 stands), `model-api` (no frames),
+  `perf-placeholder`, the CPU profile spec, and every real-GPU run.
+
+### The matrix
+
+Fragiola's best renderer beside the best page of every other library, by the
+[comparison rule](#the-comparison-rule) (`node scripts/perf-matrix.ts --all <files>`: the
+baseline is the best of ECharts, uPlot and lightweight-charts, not ECharts alone). **172 cases
+with a baseline: 160 not worse, 12 worse.** The 92 cases of the small pages are all not worse
+(their files are in [data/](data/)); the 80 at volume:
+
+| scenario | case | CPU | Fragiola | baseline | verdict |
+| --- | --- | --- | --- | --- | --- |
+| bars-2k | load | 4× | 182.3 ms (fragiola-canvas) | 444.9 ms (echarts) | not worse |
+| bars-2k | load | 1× | 57.6 ms (fragiola-canvas) | 151.4 ms (echarts) | not worse |
+| bars-2k | drag-pan | 1× | 58.3 fps (fragiola-canvas) | 47.9 fps (echarts) | not worse |
+| bars-2k | drag-pan | 4× | 30.1 fps (fragiola-canvas) | 22.2 fps (echarts) | not worse |
+| bars-2k | pointer-sweep | 1× | 14 dropped (fragiola-svg) | 0 dropped (echarts) | **worse** |
+| bars-2k | pointer-sweep | 4× | 33 dropped (fragiola-svg) | 0 dropped (echarts) | **worse** |
+| bars-2k | wheel-zoom | 1× | 58.3 fps (fragiola-canvas) | 26 fps (echarts) | not worse |
+| bars-2k | wheel-zoom | 4× | 45 fps (fragiola-canvas) | 9.2 fps (echarts) | not worse |
+| bars-20k | load | 4× | 349.7 ms (fragiola-canvas) | 5562.4 ms (echarts) | not worse |
+| bars-20k | load | 1× | 90.4 ms (fragiola-canvas) | 1370.6 ms (echarts) | not worse |
+| bars-20k | drag-pan | 1× | 53.1 fps (fragiola-canvas) | 24.7 fps (echarts) | not worse |
+| bars-20k | drag-pan | 4× | 13.4 fps (fragiola-canvas) | 16.7 fps (echarts) | **worse** |
+| bars-20k | pointer-sweep | 1× | 44.5 dropped (fragiola-canvas) | 1 dropped (echarts) | **worse** |
+| bars-20k | pointer-sweep | 4× | 49 dropped (fragiola-canvas) | 1 dropped (echarts) | **worse** |
+| bars-20k | wheel-zoom | 1× | 55.2 fps (fragiola-canvas) | 20.2 fps (echarts) | not worse |
+| bars-20k | wheel-zoom | 4× | 16.7 fps (fragiola-canvas) | 7.8 fps (echarts) | not worse |
+| line-1m | load | 4× | 823.3 ms (fragiola-svg) | 783 ms (uplot) | **worse** |
+| line-1m | load | 1× | 215.4 ms (fragiola-svg) | 213.5 ms (uplot) | not worse |
+| line-1m | drag-pan | 1× | 58.1 fps (fragiola-svg) | 59.2 fps (echarts) | not worse (both at 60 Hz) |
+| line-1m | drag-pan | 4× | 49.7 fps (fragiola-svg) | 19.6 fps (uplot) | not worse |
+| line-1m | pointer-sweep | 1× | 2 dropped (fragiola-svg) | 0 dropped (uplot) | **worse** |
+| line-1m | pointer-sweep | 4× | 0 dropped (fragiola-svg) | 0 dropped (uplot) | not worse |
+| line-1m | wheel-zoom | 1× | 57.5 fps (fragiola-svg) | 53.5 fps (uplot) | not worse |
+| line-1m | wheel-zoom | 4× | 29.9 fps (fragiola-svg) | 19.5 fps (uplot) | not worse |
+| line-1m-area | load | 4× | 836.8 ms (fragiola-svg) | 1574.1 ms (echarts) | not worse |
+| line-1m-area | load | 1× | 216.6 ms (fragiola-svg) | 429.7 ms (echarts) | not worse |
+| line-1m-area | drag-pan | 1× | 57.9 fps (fragiola-svg) | 59.1 fps (echarts) | not worse (both at 60 Hz) |
+| line-1m-area | drag-pan | 4× | 31 fps (fragiola-svg) | 18.1 fps (echarts) | not worse |
+| line-1m-area | pointer-sweep | 1× | 2.5 dropped (fragiola-svg) | 2 dropped (echarts) | not worse |
+| line-1m-area | pointer-sweep | 4× | 0 dropped (fragiola-svg) | 5 dropped (echarts) | not worse |
+| line-1m-area | wheel-zoom | 1× | 55.7 fps (fragiola-svg) | 37.8 fps (echarts) | not worse |
+| line-1m-area | wheel-zoom | 4× | 31.4 fps (fragiola-svg) | 7 fps (echarts) | not worse |
+| line-10m | load | 4× | 2214.6 ms (fragiola-svg) | 2210.6 ms (uplot) | not worse |
+| line-10m | load | 1× | 559.9 ms (fragiola-svg) | 589.2 ms (uplot) | not worse |
+| line-10m | drag-pan | 1× | 57.4 fps (fragiola-svg) | 31.4 fps (uplot) | not worse |
+| line-10m | drag-pan | 4× | 34.5 fps (fragiola-canvas) | 21.5 fps (echarts) | not worse |
+| line-10m | pointer-sweep | 1× | 2.5 dropped (fragiola-canvas) | 0 dropped (uplot) | **worse** |
+| line-10m | pointer-sweep | 4× | 1.5 dropped (fragiola-svg) | 0 dropped (uplot) | **worse** |
+| line-10m | wheel-zoom | 1× | 46.3 fps (fragiola-canvas) | 27.5 fps (uplot) | not worse |
+| line-10m | wheel-zoom | 4× | 16.4 fps (fragiola-svg) | 7 fps (uplot) | not worse |
+| scatter-300k | load | 4× | 277.1 ms (fragiola-worker) | 1234.5 ms (echarts) | not worse |
+| scatter-300k | load | 1× | 83.6 ms (fragiola-worker) | 350 ms (echarts) | not worse |
+| scatter-300k | drag-pan | 1× | 58.5 fps (fragiola-worker) | 53.1 fps (echarts) | not worse |
+| scatter-300k | drag-pan | 4× | 58.4 fps (fragiola-worker) | 31.9 fps (echarts) | not worse |
+| scatter-300k | pointer-sweep | 1× | 0 dropped (fragiola-webgl) | 0 dropped (uplot) | not worse |
+| scatter-300k | pointer-sweep | 4× | 0 dropped (fragiola-webgl) | 4.5 dropped (echarts) | not worse |
+| scatter-300k | wheel-zoom | 1× | 58.3 fps (fragiola-worker) | 54.7 fps (echarts) | not worse |
+| scatter-300k | wheel-zoom | 4× | 57.8 fps (fragiola-worker) | 28.6 fps (echarts) | not worse |
+| scatter-1m | load | 4× | 611.3 ms (fragiola-worker) | 3327.7 ms (echarts) | not worse |
+| scatter-1m | load | 1× | 160.9 ms (fragiola-worker) | 860.5 ms (echarts) | not worse |
+| scatter-1m | drag-pan | 1× | 58.9 fps (fragiola-canvas) | 48 fps (echarts) | not worse |
+| scatter-1m | drag-pan | 4× | 58.4 fps (fragiola-worker) | 36.4 fps (echarts) | not worse |
+| scatter-1m | pointer-sweep | 1× | 0 dropped (fragiola-canvas) | 0 dropped (echarts) | not worse |
+| scatter-1m | pointer-sweep | 4× | 0 dropped (fragiola-canvas) | 0 dropped (uplot) | not worse |
+| scatter-1m | wheel-zoom | 1× | 58.9 fps (fragiola-canvas) | 54.9 fps (echarts) | not worse |
+| scatter-1m | wheel-zoom | 4× | 58.5 fps (fragiola-worker) | 28.7 fps (echarts) | not worse |
+| scatter-5m | load | 4× | 809.5 ms (fragiola-canvas) | 13399 ms (echarts) | not worse |
+| scatter-5m | load | 1× | 618.9 ms (fragiola-canvas) | 3811.1 ms (echarts) | not worse |
+| scatter-5m | drag-pan | 1× | 58.4 fps (fragiola-worker) | 47.7 fps (echarts) | not worse |
+| scatter-5m | drag-pan | 4× | 58.4 fps (fragiola-worker) | 42.6 fps (echarts) | not worse |
+| scatter-5m | pointer-sweep | 1× | 0 dropped (fragiola-canvas) | 2 dropped (echarts) | not worse |
+| scatter-5m | pointer-sweep | 4× | 0 dropped (fragiola-canvas) | 3 dropped (echarts) | not worse |
+| scatter-5m | wheel-zoom | 1× | 58.6 fps (fragiola-worker) | 55.9 fps (echarts) | not worse |
+| scatter-5m | wheel-zoom | 4× | 58.5 fps (fragiola-worker) | 27.3 fps (echarts) | not worse |
+| scatter-10m | load | 4× | 1462.4 ms (fragiola-canvas) | 26641.6 ms (echarts) | not worse |
+| scatter-10m | load | 1× | 1160.8 ms (fragiola-canvas) | 7430.9 ms (echarts) | not worse |
+| scatter-10m | drag-pan | 1× | 58.1 fps (fragiola-canvas) | 48.8 fps (echarts) | not worse |
+| scatter-10m | drag-pan | 4× | 58.3 fps (fragiola-canvas) | 37.3 fps (echarts) | not worse |
+| scatter-10m | pointer-sweep | 1× | 18 dropped (fragiola-canvas) | 2 dropped (echarts) | **worse** |
+| scatter-10m | pointer-sweep | 4× | 0 dropped (fragiola-canvas) | 2 dropped (echarts) | not worse |
+| scatter-10m | wheel-zoom | 1× | 57.8 fps (fragiola-canvas) | 55.7 fps (echarts) | not worse |
+| scatter-10m | wheel-zoom | 4× | 48.6 fps (fragiola-canvas) | 27.8 fps (echarts) | not worse |
+| streaming | load | 4× | 1029.3 ms (fragiola-svg) | 384.9 ms (uplot) | not worse |
+| streaming | load | 1× | 128.5 ms (fragiola-svg) | 149.8 ms (uplot) | not worse |
+| streaming | stream | 1× | 10 fps (fragiola-svg) | 10 fps (uplot) | **worse** by the rule (9.98 against 9.99: every tick shown by both) |
+| streaming | stream | 4× | 10 fps (fragiola-svg) | 10 fps (uplot) | not worse |
+| streaming-tail | load | 4× | 1025.6 ms (fragiola-svg) | 334.6 ms (uplot) | **worse** |
+| streaming-tail | load | 1× | 130.9 ms (fragiola-svg) | 138.5 ms (uplot) | not worse |
+| streaming-tail | stream | 1× | 10 fps (fragiola-svg) | 10 fps (uplot) | not worse |
+| streaming-tail | stream | 4× | 10 fps (fragiola-svg) | 9.8 fps (uplot) | not worse |
+
+`gpu-marks` and `line-1m-canvas` have no other library's page; their rows are in the
+[guidance](#which-renderer-when) below.
+
+### The twelve worse rows
+
+| rows | numbers | cause |
+| --- | --- | --- |
+| `bars-20k` drag pan, 4× | 13.4 against ECharts' 16.7 fps | **The canvas painter fills every bar on every step.** 40 000 bars on a plot about 1 000 px wide is some 40 bars a device pixel, and each is a rectangle of its own: paint 56 ms and script 16 ms a frame at p50, every frame alike (p95 79 ms). ECharts (`large`) presents more frames, most of them empty and a few very long (frame p50 16.7 ms, p95 458–488 ms, the longest 917 ms). There is no preview picture for bars as there is for points and lines, and no merging of bars narrower than a pixel. Open, for `todo/charts.md`. Unthrottled the same pan is 53.1 against 24.7 fps, and the zoom is ahead at both rates. |
+| `bars-2k` hover, 1× and 4×; `bars-20k` hover, 1× and 4× | 14 and 33 dropped (SVG), 44.5 and 49 (canvas), against 0–1 | Two causes. **Over the canvas painter**, 40–50 frames are lost at 2 000 and at 20 000 bars alike, at both rates, with script 5–12 ms and paint 4–5 ms a frame at p95 and no long task: frames of 50–117 ms with nothing in them, the pattern of [cause A](#hover-at-300-k-and-1-m-the-crosshair-in-svg-and-on-a-canvas-of-its-own-cause-a) (a run drops none or about 35–45; not the page's work; open for a hardware GPU). **In SVG** at 2 000 bars the hover costs script 23–29 ms a frame at p95 and 21–23 ms of raster unthrottled, over 4 000 `rect` elements. Neither was profiled further. Open, for `todo/charts.md`. |
+| `scatter-10m` hover, 1× | 18 against 2 dropped (one run) | Cause A's mode again: 0 dropped at 4× in the same run, script 2.9 ms a frame at p95, the hit test 0.2 ms a move at p95 (cause B, the hit test at 10 M, is gone: it was 9.8 ms). |
+| `line-1m` hover, 1×; `line-10m` hover, 1× and 4× | 1.5–2.5 against 0 dropped | Two frames of 300: cause A as first recorded (the SVG overlay and the tooltip composited in software over the chart). With two runs a side the rule has no margin, so a frame counts. |
+| `line-1m` first render, 4× | 820 against uPlot's 771–808 ms | Cause E: React's mount and the SVG commit of three downsampled paths. Unthrottled the two are level (215 against 214 ms). |
+| `streaming-tail` first render, 4× | 386 against uPlot's 335 ms (warm); the first load at 4× took 1 665 ms | Not looked at. The warm gap is the same as on 8 December (373 against 335–346). The first load of the page after the throttle is set takes 1.66–1.74 s on all three pages of this feed (`streaming`, `streaming-tail`, `live-feed`), in that report too; with two runs the median shows it. Open, for `todo/charts.md`. |
+| `streaming`, 1× | 9.98 against 9.99 fps | Not a difference: the feed changes the chart ten times a second and both show every tick. The rule compares fps to the hundredth. |
+
+What is no longer worse, against the verdicts above in this report: zoom and pan at 5 M and
+10 M (cause C; canvas 48.6–58.3 fps against ECharts' 27.3–55.9), the hover at 5 M (cause B), and
+the `line-1m` pan unthrottled (cause D; both at the display's rate).
+
+### Bars at volume
+
+New in this Issue: `/bars-volume?bars=…&renderer=svg|canvas|webgl` (two grouped series on a
+band axis) beside ECharts' `large` bars. Median of 2 runs, presented fps (dropped frames):
+
+| | renderer | first render 1× / 4×, ms | zoom 1× | zoom 4× | pan 1× | pan 4× |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 000 × 2 | SVG | 171 / 540 | 21.0 | 5.2 | 20.8 | 5.6 |
+| 2 000 × 2 | canvas | 58 / 182 | 58.3 | 45.0 | 58.3 | 30.1 |
+| 2 000 × 2 | ECharts | 151 / 445 | 26.0 | 9.2 | 47.9 | 22.2 |
+| 20 000 × 2 | SVG | 1 087 / 4 243 | 2.1 | 0.5 | 2.4 | 0.8 |
+| 20 000 × 2 | canvas | 90 / 350 | 55.2 | 16.6 | 53.1 | 13.4 |
+| 20 000 × 2 | ECharts | 1 371 / 5 562 | 20.2 | 7.8 | 24.7 | 16.7 |
+
+SVG is a `rect` per bar: it stops being the renderer for bars well before 4 000 of them move.
+
+### The WebGL line's level of detail
+
+Until this Issue the WebGL painter drew every segment of a line as a capsule on every frame: 3 M
+instances for `line-1m`, over ten seconds a frame on SwiftShader. Now a series sorted by x keeps
+levels beside its values: the lowest and the highest point of each block of 16, 64, 256, …
+points, in their order, in one more buffer written as the values are uploaded. A frame draws
+the coarsest level whose blocks are at most half a device pixel wide, by an attribute offset:
+**a zoom or a pan still uploads no value** (tested: no `bufferData` or `bufferSubData` on a
+step that changes the level). The view falls back to every segment when fewer than about 32
+points share a device pixel, and when it holds a gap, unsorted x or a wide step in x. The
+alignment test draws 200 000 points in WebGL from a level and compares its ink with the SVG
+path: at most 1 device pixel off at DPR 1 and 2 at DPR 2 at rest (p95 0.66 and 1.46), and
+within 1 once zoomed to every segment.
+
+A narrowed software run (`PERF_SOFTWARE_WEBGL=1 PERF_RENDERERS=line-webgl,area-webgl,line-canvas
+PERF_REPEATS=1 pnpm perf gpu-marks`, one run;
+[gpu-marks-software-webgl-levels.json](data/epic-16/gpu-marks-software-webgl-levels.json)):
+the WebGL line and area present 2.6–3.0 fps on a zoom and 2.2–2.3 on a pan, with frames of
+0.47–0.96 s at p95, where a frame took over ten seconds; the canvas beside them presents
+41.8–54.6. So on a software rasterizer the WebGL line is still not a renderer to use, and the
+matrix leaves it out. What it costs on a GPU is unmeasured (`pnpm perf:gpu gpu-marks`); the
+frames to look at there are the mid-zoom ones, where tens of thousands of capsules are still
+drawn in full.
+
+## Epic #16, Issue #13: three open causes of the canvas painter, each looked at once
+
+The canvas pans at 4× CPU that came in two modes, the `line-10m` pan's p95 frame after the
+preview, and the `scatter-300k` zoom spikes. **Narrowed runs on the software GPU** (9 December
+2026, headless Chromium on SwiftShader, the canvas renderer only: `PERF_RENDERERS=fragiola-canvas
+PERF_INTERACTIONS=… pnpm perf <scenario>`; the full matrix was not rerun and `pnpm perf:gpu` was
+not run). Raw runs: [data/epic-16/](data/epic-16/) (`*-before` on `45082d5`, `*-after` on
+`16e16b3`). A report, never a gate: nothing asserts these numbers, and none of them is a
+threshold.
+
+**One cause was found, and it is the same for the first two.** The painter paints exactly once
+"the gesture rests", and a rest was one frame with no step. On a slow page a step comes a frame
+late, the painter takes it for a rest and paints exactly, and the exact frame (145 ms for 10 M
+points at 4×) holds the next steps back, which then look like another rest. `paint-stats` shows
+it: in a 5 s pan of `line-10m` at 4×, 130–154 paints of which only 84–111 were previews, and 27–30
+long tasks a run adding up to 3.95–4.39 s of the 5 s. A run falls into the loop or stays out of
+it, which is the two modes Epic G recorded and could not find in a profile (the profile is the
+same function by function: the same exact frame, run more often).
+
+The change (decision reported with this Issue): while the gesture is under way, the exact frame
+waits for a rest as long as the last exact frame took. Before and after, median (min–max):
+
+| scenario | case | runs | before, fps | before, dropped | after, fps | after, dropped |
+| --- | --- | --- | --- | --- | --- | --- |
+| `line-10m` | drag pan, 4× | 6 / 4 | 16.9 (13.9–19.1) | 223 (215–239) | 34.2 (34.2–34.2) | 128 (128–128) |
+| `line-10m` | drag pan, 1× | 6 / 4 | 50.7 (48.3–52.5) | 43 (35–55) | 48.6 (46.7–50.0) | 53 (47–61) |
+| `scatter-300k` | drag pan, 4× | 6 / 4 | 45.1 (44.7–45.5) | 70 (69–72) | 55.7 (55.3–55.7) | 16 (16–16) |
+| `scatter-300k` | drag pan, 1× | 6 / 4 | 57.8 (56.9–58.0) | 4 (2–7) | 56.0 (55.7–56.6) | 14 (10–16) |
+| `scatter-300k` | wheel zoom, 4× | 6 / 4 | 42.6 (42.2–44.1) | 85 (76–87) | 44.1 (42.8–45.2) | 77 (72–84) |
+| `scatter-300k` | wheel zoom, 1× | 6 / 4 | 55.4 (55.0–57.0) | 19 (10–22) | 54.5 (54.3–55.2) | 23 (19–25) |
+
+What the numbers say, plainly:
+
+- **Pans at 4× gained and stopped varying**: `line-10m` 16.9 → 34.2 fps with the four runs within
+  0.02 fps of each other, `scatter-300k` 45.1 → 55.7 with 16 dropped frames in all four runs. The
+  exact frames left in a pan are the ones the pan asks for (the preview no longer covers 85 % of
+  the plot): 16 a run on `line-10m`, every run.
+- **Unthrottled pans lost a little**: `scatter-300k` 4 → 14 dropped frames of about 300, frame p95
+  17.4–25.9 → 27.4–31.7 ms. The exact frame painted in a frame with no step used to come for
+  free there; it now comes with a step. `line-10m` unthrottled is within its spread. The rule
+  was kept for what it wins at 4×.
+- **`scatter-1m` pans at 4× did not show two modes in this look** (6 runs before the change:
+  55.1–57.7 fps, 9–23 dropped): its steps are drawn from its points (280–294 sampled steps a
+  run, Epic F), so no exact frame runs in a pan. The 38.7 and 58.4 fps of Epic G's two runs were
+  not reproduced.
+- **`line-10m` pan p95 after the preview: found, not removed.** The p95 frame is the exact frame
+  itself (145–148 ms at 4×, 65–71 ms unthrottled, of which the core's view is 36–39 ms and
+  22–24 ms), painted in one task each time the pan uncovers more than the preview covers. It
+  happens 16 times in a 5 s pan, which is more than 5 % of the frames, so the p95 is that frame.
+  Making it shorter is work on the exact line frame (in slices, or off the main thread), not on
+  the preview: the worker's lines are Issue #14.
+- **`scatter-300k` zoom spikes: found, not removed.** A zoom in takes an exact frame at every
+  step whose preview would enlarge the points (Epic F: no pixelation), so 60 % of a zoom's frames
+  are exact (the preview drew 111–123 of 282–300 paints). Their paint is 4.0–4.4 ms at p50 and
+  22–31 ms at p99 (35 ms at most) unthrottled, and a frame with one of the long ones misses
+  its deadline: frame p95 23.0–33.5 ms before the change, 33.4–33.7 after. Which exact frames are the long ones was not looked at
+  (one look): 300 k points are fewer than the plot's pixels, so the zoom has no sampled steps to
+  fall back on (`stepsReady` false).
+- **Does this explain the hover at 300 k that drops about 35 frames (cause A, below)? No.** The
+  same narrowed run swept the pointer over `scatter-300k` (4 runs a rate): 34–36 dropped
+  unthrottled and 35–37 at 4×, as before, with **one** paint of the series canvas in the whole
+  run (the painter skips a hover by its key) and 3.4–5.0 ms of script at p95. No exact frame
+  runs, so the pans' cause is not the hover's. What the look adds: the frame times are whole
+  frames with nothing in them (p95 50.0 ms and p99 83.3–83.7 ms in all eight runs, at both
+  rates), which points at the presentation of frames on this software GPU and not at the page's
+  work. Still open for a hardware GPU.
+
+### The zoom preview of downsampled lines: re-stamped ink against the stretched picture
+
+Issue #13 changed what a zoom step draws for downsampled lines: the last exact frame's ink (the
+envelope's `column, top, bottom` spans) stamped again on device pixel columns under the step's
+transform, where the picture used to be stretched. `line-1m-canvas`, wheel zoom, canvas only, 3
+runs each, the same hour ([stretch](data/epic-16/line-1m-canvas-stretch.json),
+[re-stamp](data/epic-16/line-1m-canvas-restamp.json)):
+
+| | stretch, fps | stretch, dropped | re-stamp, fps | re-stamp, dropped |
+| --- | --- | --- | --- | --- |
+| 1× | 46.6–50.7 | 44–65 | 48.4–49.5 | 50–54 |
+| 4× | 40.8–42.1 | 92–98 | 38.4–39.9 | 103–110 |
+
+How far the preview's ink is from the exact frame that follows it (`hybrid-alignment`, one wheel
+step, offset of the stroke's centre per pixel column, device pixels at p95):
+
+| | zoom in 9 % | zoom in 23 % |
+| --- | --- | --- |
+| DPR 1, stretched | 3.71 | 3.88 |
+| DPR 1, re-stamped | 2.81 | 2.95 |
+| DPR 2, stretched | 4.61 | 5.82 |
+| DPR 2, re-stamped | 4.41 | 5.89 |
+
+Plainly: the re-stamp keeps the stroke's width and loses no column of ink on a zoom out, which
+the stretch does not; it brings the centre closer at DPR 1 and not at DPR 2; and it costs about
+two frames a second at 4× (its paint is 4.8 ms at p50 against 2.6). The offset that stays is not
+the stamping: a step shows the last frame's samples, and the exact frame samples the new columns.
+A variant stamping half-pixel rectangles as one path was closer (p95 1.89 and 2.18 at DPR 1, 3.25
+and 4.50 at DPR 2) and slower at 4× (30.7–31.5 fps): not kept. "Preview lines up to 4 device
+pixels off until the refine" (decision 31) is therefore reduced, not closed.
 
 ## Hover at 300 k and 1 M: the crosshair in SVG and on a canvas of its own (cause A)
 
@@ -627,6 +915,8 @@ the JSONs and unchanged within the spread.
   for a frame), and a CPU profile of a 4× zoom is the same function by function on both
   branches. The series canvas painter did not change in this Epic and no cause was found in the
   code; the machine was shared with other jobs. It is recorded for Epic H to measure again.
+  (Found by Issue #13: exact frames taken for a rest of one late step,
+  [its section](#epic-16-issue-13-three-open-causes-of-the-canvas-painter-each-looked-at-once).)
 
 ## Epic F: big scatter zoom and pan without pixelation
 
@@ -1238,17 +1528,34 @@ the scenes are small on purpose (decision 49).
 
 ## Which renderer when
 
-From these runs, on this machine. The library never switches renderers by itself: the app picks
-one per chart (AGENTS.md rule 1), and the docs would carry this table.
+For v1's marks, from the runs of [Issue #15](#epic-16-issue-15-the-cartesian-matrix-bars-at-volume-and-the-webgl-lines-levels)
+on this machine (a software GPU; presented fps unthrottled / at 4× CPU). **The library never
+switches renderer by itself**: the app picks one per chart (AGENTS.md rule 1), and it may pick
+from the size of its data and the GPU the browser reports, as the playground does (decision 66).
+The sizes are where the numbers below change, not limits the library enforces.
 
-| data | renderer | why (numbers above) |
-| --- | --- | --- |
-| lines up to ~1 M points | **SVG** (`Chart`) | 55–58 fps zoom and pan unthrottled, 31–42 at 4×; every mark is DOM, styled and accessible |
-| lines past ~1 M points, or a slow device | **canvas** (`ChartCanvas`) | `line-10m` pan 4× 35.8 fps (SVG 17.8); `line-1m-canvas` pan 4× 52.0 (SVG 43.3) |
-| scatter up to ~1 M points | **canvas** | 52–58 fps zoom and pan unthrottled at 300 k and 1 M; 37–56 at 4× |
-| scatter at 1 M and more, the main thread busy elsewhere | **worker** (`ChartWorkerCanvas`) | the page keeps 56–58 fps at 5 M, its points refresh ~21–24 times a second; hover and keys stay on the page |
-| scatter at 2 M and more, no GPU (or a software one) | **canvas** (its progressive path, Epic E) | `scatter-10m` zoom and pan 43–58 fps, unthrottled and at 4× (ECharts 24–55) |
-| scatter at 2 M and more on a hardware GPU | **WebGL** (`ChartWebgl`), to measure | a zoom is uniforms (no read of the values, tested); unmeasured on a GPU here. The playground picks it by size and the reported renderer (decision 66) |
+| mark | volume | SVG (`Chart`) | canvas (`ChartCanvas`) | worker (`ChartWorkerCanvas`) | WebGL (`ChartWebgl`) |
+| --- | --- | --- | --- | --- | --- |
+| line | up to ~1 M points a chart | **yes**: zoom 57.5 / 29.9, pan 58.1 / 49.7 at 3 × 1 M; every mark is DOM, styled and accessible | for a slow device: zoom 50–51.5 / 42.4–42.9, pan 52.8–54.7 / 52.3–52.5 | page at 57.8 / 46.8 zoom, 58.1 / 57.2 pan (the fps is the page's, the lines refresh behind it) | unmeasured on a GPU |
+| line | ~10 M points | zoom 30.9 / 16.4, pan 57.4 / 18.5 | **yes**: zoom 46.3 / 14.7, pan 48.3 / 34.5 | not measured at 10 M | unmeasured on a GPU; drawn from a level of detail, a zoom uploads nothing |
+| area | up to ~1 M points a chart | **yes**: zoom 55.7–57.9 / 31.4–32.9, pan 57.9–58.3 / 31.0–34.4 | for a slow device: zoom 46.9 / 36.6, pan 52.7 / 49.6 | page at 58.3 / 39.8 zoom, 58.2 / 42.9 pan | unmeasured on a GPU |
+| bar | hundreds | **yes** (`bars-composition`: level with ECharts) | not needed | no bar program | not needed |
+| bar | ~4 000 (2 000 × 2) | no: zoom 21.0 / 5.2, pan 20.8 / 5.6 | **yes**: zoom 58.3 / 45.0, pan 58.3 / 30.1 | no bar program | unmeasured on a GPU |
+| bar | ~40 000 (20 000 × 2) | no: 2 fps and under | **yes, with a cost at 4×**: zoom 55.2 / 16.6, pan 53.1 / 13.4 (every bar filled each step) | no bar program | unmeasured on a GPU; the candidate |
+| scatter | thousands | when every point is to be DOM (not measured in this matrix) | **yes** (`a11y-scatter`: zoom 55.5 / 44.0, pan 55.2 / 55.3) | not needed | not needed |
+| scatter | 300 k to 1 M | no | **yes**: zoom 54.9–58.9 / 43.6–56.6, pan 56.8–58.9 / 55.7–58.3 | when the main thread is busy elsewhere: page at 58.3–58.5 on every gesture and rate | software: 14.8–17.1 / 10.9–14.8 at 300 k; unmeasured on a GPU |
+| scatter | 5 M to 10 M | no | **yes**: zoom 57.8–58.1 / 48.6–52.5, pan 58.1–58.3 at both rates | page at 58.4–58.6 at 5 M; hover and keys stay on the page | on a hardware GPU, to measure: a zoom is uniforms (no read of the values, tested) |
+| streaming (`data.append`, 100 points every 100 ms into 1 M) | whole window or its tail | **yes**: every tick shown at both rates; the append 0.5 ms, the view 2–7 ms | not measured streaming | not measured streaming | the tail alone is uploaded on an append (tested); unmeasured |
+
+**Dense lines.** Past about 1 M points in view, or on a slow device, use the **canvas**
+painter: it draws the view's downsampled points, and on this machine it holds a pan of 10 M
+points at 34.5 fps at 4× CPU where SVG gives 18.5. The **WebGL** painter draws a dense line
+from a level of detail and uploads nothing on a zoom or a pan, which is what a GPU wants; on a
+software rasterizer it presents 2–3 frames a second at 3 × 1 M, so there it is not the one to
+use, and nothing here says yet from which size it wins on a hardware GPU
+([perf-gpu.md](../perf-gpu.md)). A line with gaps, or with x not sorted, is drawn by WebGL
+segment by segment, at the cost of every segment: the canvas painter is the one for those at
+volume.
 
 ## Caveats
 
@@ -1266,7 +1573,10 @@ one per chart (AGENTS.md rule 1), and the docs would carry this table.
 - **`line-10m` drag pan at 4×** counts as better on fps (35.8 against ECharts' 28.3), but its
   frame p95 is 147 ms against 39.7: the canvas presents more frames, a few of them long (an exact
   repaint after the preview).
-- **Older data files:** `line-1m-area.json` and `perf-placeholder.json` come from Epic B's
-  harness and were not re-run; nothing in Q7 reads them.
+- **Older data files:** `perf-placeholder.json` comes from Epic B's harness and was not re-run;
+  nothing reads it. The data files of the families outside v1 are Epic H's.
+- **Issue #15's repeats**: two a side at volume and one at 1 M scatter and above and on the
+  small pages, where the earlier sections took three (Epic E one at 5 M and 10 M); the numbers
+  in the older sections are their own runs, not rerun with them.
 - **ECharts GL's first render** at 5 M and 10 M varies widely (5.2–8.7 s at 10 M); its median is
   what the table compares.

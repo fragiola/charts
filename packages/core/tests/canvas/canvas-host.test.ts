@@ -46,6 +46,13 @@ function fakeWindow(ratio: number) {
             }
         },
         armed: () => queries.filter((query) => query.listeners.size > 0),
+        /** a media feature changes: its listeners run */
+        change(media: string) {
+            for (const query of queries) {
+                if (query.media !== media) continue;
+                for (const listener of [...query.listeners]) listener();
+            }
+        },
     };
 }
 
@@ -91,5 +98,69 @@ describe("the canvas host of an element's window", () => {
         const host = canvasHostOf(canvasIn({ ...view, matchMedia: undefined }));
         const stop = host.observePixelRatio(() => {});
         expect(() => stop()).not.toThrow();
+    });
+
+    it("calls back when a media feature a theme follows changes: the scheme, forced colours, the contrast", () => {
+        const page = fakeWindow(1);
+        const host = canvasHostOf(canvasIn(page.view));
+        let changes = 0;
+        const stop = host.observeTheme(() => {
+            changes += 1;
+        });
+        const media = page.armed().map((query) => query.media);
+        expect(media).toEqual([
+            "(prefers-color-scheme: dark)",
+            "(forced-colors: active)",
+            "(prefers-contrast: more)",
+        ]);
+        page.change("(forced-colors: active)");
+        page.change("(prefers-color-scheme: dark)");
+        expect(changes).toBe(2);
+        stop();
+        expect(page.armed()).toEqual([]);
+    });
+
+    it("observes the canvas' device pixel box through its own window's ResizeObserver", () => {
+        const page = fakeWindow(1.5);
+        const observed: { target: unknown; options: unknown }[] = [];
+        let deliver: ((entries: unknown[]) => void) | undefined;
+        let disconnected = false;
+        class Observer {
+            constructor(callback: (entries: unknown[]) => void) {
+                deliver = callback;
+            }
+            observe(target: unknown, options: unknown) {
+                observed.push({ target, options });
+            }
+            disconnect() {
+                disconnected = true;
+            }
+        }
+        const canvas = canvasIn({ ...page.view, ResizeObserver: Observer });
+        const host = canvasHostOf(canvas);
+        const sizes: number[][] = [];
+        const stop = host.observeDeviceSize?.(canvas, (width, height) =>
+            sizes.push([width, height]),
+        );
+        expect(observed).toEqual([
+            { target: canvas, options: { box: "device-pixel-content-box" } },
+        ]);
+        deliver?.([
+            {
+                devicePixelContentBoxSize: [
+                    { inlineSize: 451, blockSize: 150 },
+                ],
+            },
+        ]);
+        // an entry without the box (a browser that has none) says nothing
+        deliver?.([{}]);
+        expect(sizes).toEqual([[451, 150]]);
+        stop?.();
+        expect(disconnected).toBe(true);
+        // and a window without the observer is no error
+        const bare = canvasHostOf(canvasIn(page.view));
+        expect(() =>
+            bare.observeDeviceSize?.(canvas, () => {})(),
+        ).not.toThrow();
     });
 });
