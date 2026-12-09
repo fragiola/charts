@@ -1,14 +1,16 @@
 // The core math's geometry drawn twice from one view: on the canvas (reds, token mode) and in SVG
 // over it (blues), so the e2e alignment test can show either layer alone and compare where their
-// ink falls, pixel by pixel, at rest and zoomed. One case per page (`?case=`): stacked areas (with
-// a gap), 100 % areas on a monotone curve, every curve and `connectGaps`, stacked bars with
-// negatives, 100 % bars, and horizontal bars grouped and stacked. In the stacked cases the middle
-// series is drawn nearly white in both layers, so both of its edges count in the comparison.
+// ink falls, pixel by pixel, at rest and zoomed. One case per page (`?case=`), every v1 mark:
+// straight lines (with a gap), every curve and `connectGaps`, stacked areas (with a gap), 100 %
+// areas on a monotone curve, bars grouped, stacked with negatives, 100 %, and horizontal grouped
+// and stacked, and scatter points square and round. In the stacked cases the middle series is
+// drawn nearly white in both layers, so both of its edges count in the comparison.
 import {
     type BarRect,
     Chart,
     type ChartData,
     type ChartDocument,
+    type ChartPointDatum,
     type ChartSeriesState,
     createChartData,
     type SeriesView,
@@ -119,6 +121,68 @@ function curves(only: string | null): Case {
     };
 }
 
+/** Three straight lines, the second with a gap; or `only` one of them. */
+function lines(only: string | null): Case {
+    const data = createChartData();
+    const x = indices(60);
+    IDS.slice(0, 3).forEach((id, index) => {
+        const y = wave(60, index * 1.9, index * 8, index * 8 + 30);
+        if (index === 1) y.fill(Number.NaN, 25, 28);
+        data.set(id, { x, y });
+    });
+    return {
+        title: "Straight lines, with a gap",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                { id: "y", dimension: "y", scale: "linear" },
+            ],
+            series: IDS.slice(0, 3)
+                .map((id) => ({
+                    id,
+                    kind: "line" as const,
+                    xAxisId: "x",
+                    yAxisId: "y",
+                }))
+                .filter((series) => only === null || series.id === only),
+        },
+    };
+}
+
+/**
+ * Three series of scatter points, no two points over the same columns: each point's own ink
+ * counts in the comparison of the columns' centres.
+ */
+function scatter(title: string): Case {
+    const data = createChartData();
+    IDS.slice(0, 3).forEach((id, index) => {
+        const x = new Float64Array(36).map((_, at) => at * 3 + index);
+        const y = wave(36, index * 3.7 + 1, 0, 100).map(
+            (value, at) => (value + at * 13) % 100,
+        );
+        data.set(id, { x, y });
+    });
+    return {
+        title,
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                { id: "y", dimension: "y", scale: "linear" },
+            ],
+            series: IDS.slice(0, 3).map((id) => ({
+                id,
+                kind: "scatter" as const,
+                xAxisId: "x",
+                yAxisId: "y",
+            })),
+        },
+    };
+}
+
 function bars(
     title: string,
     options: {
@@ -185,6 +249,14 @@ const CASES: Record<string, (only: string | null) => Case> = {
             { curve: "monotone" },
         ),
     curves,
+    lines,
+    "scatter-squares": () => scatter("Scatter, square points"),
+    "scatter-circles": () => scatter("Scatter, round points"),
+    "grouped-bars": () =>
+        bars("Bars, grouped, with negatives", {
+            band: { barGap: 0.1 },
+            negatives: true,
+        }),
     "stacked-bars": () =>
         bars("Stacked bars, with negatives", {
             band: { barMode: "stacked" },
@@ -213,7 +285,19 @@ type Shown = "both" | "canvas" | "svg";
 
 // the canvas' reds and the SVG's blues; in a stack the second series is nearly white in both
 const CANVAS_COLORS =
-    "[--charts-series-one-color:#ff0000] [--charts-series-three-color:#d00000] [--charts-series-four-color:#ff0000] [--charts-series-five-color:#d00000] [--charts-line-width:2] [--charts-area-opacity:1]";
+    "[--charts-series-one-color:#ff0000] [--charts-series-three-color:#d00000] [--charts-series-four-color:#ff0000] [--charts-series-five-color:#d00000] [--charts-line-width:2] [--charts-area-opacity:1] [--charts-point-size:6]";
+/** a scatter case's point shape on the canvas (the SVG draws the same shape, below) */
+const CANVAS_SHAPE: Record<string, string> = {
+    "scatter-circles": "[--charts-point-shape:circle]",
+};
+/** the cases whose series pile on each other: the middle one is drawn faint */
+const PILED = new Set([
+    "stacked-areas",
+    "expand-areas",
+    "stacked-bars",
+    "expand-bars",
+    "horizontal-stacked-bars",
+]);
 const CANVAS_SECOND = {
     faint: "[--charts-series-two-color:#fff4f4]",
     // the curves case has no layers to tell apart: every line solid
@@ -232,9 +316,24 @@ const LINE =
 const drawBar = (bar: BarRect) => (
     <Chart.Bar bar={bar} className="fill-current" />
 );
-const drawSeries = (series: SeriesView) =>
+const drawCircle = (point: ChartPointDatum) => (
+    <Chart.Point point={point} r={3} className="fill-current" />
+);
+// a 6 px square about the point, as the canvas' square points are
+const drawSquare = (point: ChartPointDatum) => (
+    <rect
+        x={point.px - 3}
+        y={point.py - 3}
+        width={6}
+        height={6}
+        className="fill-current"
+    />
+);
+const drawSeries = (round: boolean) => (series: SeriesView) =>
     series.kind === "bar" ? (
         <Chart.Bars>{drawBar}</Chart.Bars>
+    ) : series.kind === "scatter" ? (
+        <Chart.Points>{round ? drawCircle : drawSquare}</Chart.Points>
     ) : (
         <>
             {series.kind === "area" ? (
@@ -266,7 +365,8 @@ export default function GeometryAlignment() {
     const keep = (value: ProbedPainter | null) => {
         painter.current = value;
     };
-    const second = id === "curves" ? "solid" : "faint";
+    const second = PILED.has(id) ? "faint" : "solid";
+    const [draw] = useState(() => drawSeries(id === "scatter-circles"));
     const seriesColor = (state: ChartSeriesState) =>
         state.seriesId === "two"
             ? SVG_SECOND[second]
@@ -319,15 +419,15 @@ export default function GeometryAlignment() {
                 <ChartCanvas
                     painterRef={keep}
                     className={`${CANVAS_COLORS} ${CANVAS_SECOND[second]} ${
-                        shown === "svg" ? "invisible" : ""
-                    }`}
+                        CANVAS_SHAPE[id] ?? ""
+                    } ${shown === "svg" ? "invisible" : ""}`}
                 />
                 <Chart.Plot className="cursor-crosshair">
                     <Chart.Series
                         className={shown === "canvas" ? "invisible" : ""}
                         itemClassName={seriesColor}
                     >
-                        {drawSeries}
+                        {draw}
                     </Chart.Series>
                 </Chart.Plot>
                 <FrameProbe painter={painter} />

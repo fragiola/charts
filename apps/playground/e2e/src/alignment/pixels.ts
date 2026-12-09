@@ -12,7 +12,10 @@ export async function screenshotOf(target: Locator): Promise<string> {
 export interface Alignment {
     /** columns where both layers have ink */
     readonly columns: number;
-    /** per column, the distance between the two strokes' ink-weighted centres (device px) */
+    /**
+     * per column, the distance between the two strokes' ink-weighted centres (device px); per
+     * row when the marks run along x (`across: "rows"`: horizontal bars)
+     */
     readonly centreOffset: {
         readonly p50: number;
         readonly p95: number;
@@ -29,15 +32,20 @@ export interface Alignment {
 /**
  * Compares two screenshots of one stroke drawn on white (ink = how far a pixel's darkest channel
  * is from white), leaving out `margin` device pixel columns at each side (default none).
+ * `across: "rows"` reads the pictures turned a quarter: the centres are then per row. `frame`
+ * leaves out that many device pixels at every edge (a border the screenshot's box rounds in at a
+ * fractional device pixel ratio).
  */
 export async function compareStrokes(
     page: Page,
     first: string,
     second: string,
     margin = 0,
+    across: "columns" | "rows" = "columns",
+    frame = 0,
 ): Promise<Alignment> {
     return page.evaluate(
-        async ([a, b, m]) => {
+        async ([a, b, m, turned, edge]) => {
             const decode = async (base64: string) => {
                 const bytes = Uint8Array.from(atob(base64), (c) =>
                     c.charCodeAt(0),
@@ -58,6 +66,16 @@ export async function compareStrokes(
                 );
                 const ink = new Float32Array(width * height);
                 for (let i = 0; i < ink.length; i++) {
+                    const x = i % width;
+                    const y = (i - x) / width;
+                    if (
+                        x < edge ||
+                        y < edge ||
+                        x >= width - edge ||
+                        y >= height - edge
+                    ) {
+                        continue;
+                    }
                     ink[i] =
                         (255 -
                             Math.min(
@@ -67,7 +85,15 @@ export async function compareStrokes(
                             )) /
                         255;
                 }
-                return { ink, width, height };
+                if (!turned) return { ink, width, height };
+                // rows as columns
+                const flipped = new Float32Array(width * height);
+                for (let y = 0; y < height; y++) {
+                    for (let x = 0; x < width; x++) {
+                        flipped[x * height + y] = ink[y * width + x] as number;
+                    }
+                }
+                return { ink: flipped, width: height, height: width };
             };
             const one = await decode(a);
             const two = await decode(b);
@@ -143,7 +169,7 @@ export async function compareStrokes(
                 distance: Math.max(farthest(one, two), farthest(two, one)),
             };
         },
-        [first, second, margin] as const,
+        [first, second, margin, across === "rows", frame] as const,
     );
 }
 
@@ -151,7 +177,12 @@ export async function compareStrokes(
  * The hybrid-alignment scenario's two layers, each shown alone, screenshotted, then compared
  * (`margin`: device pixel columns left out at each side).
  */
-export async function alignment(page: Page, margin = 0): Promise<Alignment> {
+export async function alignment(
+    page: Page,
+    margin = 0,
+    across: "columns" | "rows" = "columns",
+    frame = 0,
+): Promise<Alignment> {
     const plot = page.getByTestId("chart").locator('[data-charts-part="plot"]');
     await page.mouse.move(0, 0);
     await page.getByTestId("show-canvas").click();
@@ -159,7 +190,7 @@ export async function alignment(page: Page, margin = 0): Promise<Alignment> {
     await page.getByTestId("show-svg").click();
     const svg = await screenshotOf(plot);
     await page.getByTestId("show-both").click();
-    return compareStrokes(page, canvas, svg, margin);
+    return compareStrokes(page, canvas, svg, margin, across, frame);
 }
 
 /** The composited colour (`rgb(r, g, b)`) of the device pixel under a page position. */
