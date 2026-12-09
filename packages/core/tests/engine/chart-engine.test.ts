@@ -163,6 +163,26 @@ describe("hover through hit-testing", () => {
         expect(engine.is("hovering")).toBe(false);
     });
 
+    it("lets go of a series that is removed or hidden, in the same step", () => {
+        const { model, data } = createFixture();
+        // no host: nothing is left to a later frame
+        const engine = createChartEngine({ model, data });
+        engine.run("measure", { width: 1000, height: 400 });
+        const changes: string[] = [];
+        engine.subscribe((change) => changes.push(change));
+        for (const command of ["series.hide", "series.remove"] as const) {
+            engine.run("hover-at", { x: 500, y: 200 });
+            const seriesId = engine.get("hover")?.target?.seriesId;
+            if (!seriesId) throw new Error("nothing hovered");
+            changes.length = 0;
+            model.run(command, { seriesId });
+            // the pointer is still there: it has another series' point, never the one that left
+            expect(engine.get("hover")).not.toBeNull();
+            expect(engine.get("hover")?.target?.seriesId).not.toBe(seriesId);
+            expect(changes).toContain("hover");
+        }
+    });
+
     it("follows the pointer on the host's frames, and does not recompute the view", () => {
         const { engine, element, fake } = setup();
         engine.get("view");

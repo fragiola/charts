@@ -843,6 +843,18 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         users += 1;
         if (users === 1) {
             const stopModel = model.subscribe((event) => {
+                // the hover never names a series that left the chart or was hidden: the point
+                // under the resting pointer is found again among the series as they are now
+                const hovered = hover?.target?.seriesId;
+                if (
+                    hovered !== undefined &&
+                    event.before.series !== event.after.series &&
+                    !event.after.series.some(
+                        (series) => series.id === hovered && !series.hidden,
+                    )
+                ) {
+                    setHover(pointer ? hoverOf(pointer.x, pointer.y) : null);
+                }
                 onSourceChange();
                 const own = chartLayout?.announce?.(event, data);
                 const next =
