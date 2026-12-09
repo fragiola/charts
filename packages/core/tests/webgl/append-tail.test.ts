@@ -179,7 +179,8 @@ describe("the WebGL painter and appended data", () => {
         gaps.append();
         gaps.gl.clear();
         expect(
-            gaps.model.run("series.set", { seriesId: "s", connectGaps: false }).ok,
+            gaps.model.run("series.set", { seriesId: "s", connectGaps: false })
+                .ok,
         ).toBe(true);
         gaps.fake.frame();
         expect(gaps.gl.named("bufferData").length).toBeGreaterThan(0);
@@ -193,9 +194,9 @@ describe("the WebGL painter and appended data", () => {
         kind.append();
         expect(kind.painter.get("paint-stats").tailUploads).toBe(1);
         kind.gl.clear();
-        expect(kind.model.run("series.set", { seriesId: "s", kind: "line" }).ok).toBe(
-            true,
-        );
+        expect(
+            kind.model.run("series.set", { seriesId: "s", kind: "line" }).ok,
+        ).toBe(true);
         kind.fake.frame();
         expect(kind.gl.named("bufferData").length).toBeGreaterThan(0);
         expect(writes(kind.gl)[0]).toEqual([0, 102]);
