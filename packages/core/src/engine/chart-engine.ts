@@ -375,12 +375,17 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         }
         const axis = zoomAxis();
         if (axis && wheelDelta !== 0) {
+            // an axis that follows its data's end zooms around that end, so a zoom keeps a live
+            // chart live (a pan takes it away); else around the value under the pointer
+            const end = model.get("follow").includes(axis.axisId)
+                ? model.get("viewport")[axis.axisId]?.[1]
+                : undefined;
             model.run(
                 "viewport.zoom",
                 {
                     axisId: axis.axisId,
                     factor: Math.exp(wheelDelta * WHEEL_SPEED),
-                    around: valueAt(axis, wheelX, wheelY),
+                    around: end ?? valueAt(axis, wheelX, wheelY),
                 },
                 { transient: true },
             );

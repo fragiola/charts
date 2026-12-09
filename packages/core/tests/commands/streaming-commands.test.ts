@@ -51,6 +51,28 @@ describe("the axes that follow their extent's end", () => {
         expect(model.get("follow")).toEqual([]);
     });
 
+    it("a step that ends a hair short of the end is at the end; a domain given as it is stays as given", () => {
+        const { model } = createFixture();
+        model.run("viewport.zoom", { axisId: "x", domain: [799_000, 999_000] });
+        // a zoom around a value a thousandth of the span from the end (a pixel from the edge)
+        model.run("viewport.zoom", {
+            axisId: "x",
+            factor: 0.8,
+            around: 998_800,
+        });
+        expect(model.get("viewport").x?.[1]).toBe(999_000);
+        expect(model.get("follow")).toEqual(["x"]);
+        model.run("viewport.pan", { axisId: "x", by: -50 });
+        expect(model.get("viewport").x?.[1]).toBe(999_000);
+        // a step that really leaves the end
+        model.run("viewport.pan", { axisId: "x", by: -500 });
+        expect(model.get("viewport").x?.[1]).toBe(998_500);
+        expect(model.get("follow")).toEqual([]);
+        model.run("viewport.zoom", { axisId: "x", domain: [800_000, 998_990] });
+        expect(model.get("viewport").x).toEqual([800_000, 998_990]);
+        expect(model.get("follow")).toEqual([]);
+    });
+
     it("an axis that is not zoomed shows everything: it follows without being listed", () => {
         const { model } = createFixture();
         expect(model.is("viewport-following", { axisId: "x" })).toBe(true);

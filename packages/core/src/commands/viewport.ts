@@ -9,6 +9,12 @@ import {
     type ReduceContext,
 } from "./define-command.ts";
 
+/**
+ * A zoom by a factor or a pan that ends within this share of its span from the extent's end is
+ * at the end: a wheel zoom a pixel away from the plot's edge keeps a live chart following.
+ */
+const FOLLOW_REACH = 5e-4;
+
 /** Below this share of the extent, a zoom is refused unless the axis sets its own `minSpan`. */
 const DEFAULT_MIN_SPAN_SHARE = 1e-6;
 
@@ -67,7 +73,8 @@ function withViewport(
  * Applies a requested domain to an axis under its rules: at least its minimum span (a band
  * axis: one band), kept inside its extent (shifted in when it overlaps an end; the whole extent
  * means "not zoomed"), and never reaching zero on a log axis. A domain that moved follows its
- * extent's end from then on when it reaches it, and stops when it leaves it (`follow` says so
+ * extent's end from then on when it reaches it (a step that ends a hair short of it is brought
+ * to it), and stops when it leaves it (`follow` says so
  * instead, when given).
  */
 function applyDomain(
@@ -76,6 +83,8 @@ function applyDomain(
     requested: Range,
     context: ReduceContext,
     follow?: boolean,
+    /** the request is a step from where the axis was (a pan, a zoom by a factor) */
+    relative = false,
 ) {
     const axis = state.axes.find((entry) => entry.id === axisId);
     if (!axis) {
@@ -116,6 +125,15 @@ function applyDomain(
             }
             if (end > extent[1]) {
                 start -= end - extent[1];
+                end = extent[1];
+            }
+            const short = extent[1] - end;
+            if (
+                relative &&
+                short > 0 &&
+                short <= (end - start) * FOLLOW_REACH
+            ) {
+                start += short;
                 end = extent[1];
             }
             domain = [start, end];
@@ -226,6 +244,8 @@ export const viewportZoom = defineCommand({
                           around + (current[1] - around) * factor,
                       ],
                 context,
+                undefined,
+                true,
             ),
         );
     },
@@ -263,6 +283,8 @@ export const viewportPan = defineCommand({
                 payload.axisId,
                 [current[0] + payload.by, current[1] + payload.by],
                 context,
+                undefined,
+                true,
             ),
         );
     },

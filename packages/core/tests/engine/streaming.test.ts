@@ -220,9 +220,9 @@ describe("an append during a gesture", () => {
     it("waits for a wheel zoom to end", () => {
         const { model, fake, element, engine, append } = setup();
         model.run("viewport.zoom", { axisId: "x", domain: [799_000, 999_000] });
-        // a zoom in around the data's end (the plot's right edge) keeps the end
+        // a following axis zooms around its end, wherever the pointer is
         element.dispatchEvent(
-            input("wheel", { clientX: 990, clientY: 200, deltaY: -100 }),
+            input("wheel", { clientX: 400, clientY: 200, deltaY: -100 }),
         );
         fake.frame();
         const zoomed = model.get("viewport").x;
@@ -233,6 +233,17 @@ describe("an append during a gesture", () => {
         fake.advance(200);
         expect(engine.is("zooming")).toBe(false);
         expect(model.get("viewport").x?.[1]).toBe(1_009_000);
+        expect(model.get("follow")).toEqual(["x"]);
+        // scrolled back, a zoom is around the pointer again
+        model.run("viewport.pan", { axisId: "x", by: -100_000 });
+        const [start, end] = model.get("viewport").x ?? [0, 0];
+        element.dispatchEvent(
+            input("wheel", { clientX: 520, clientY: 200, deltaY: -100 }),
+        );
+        fake.frame();
+        const [nextStart, nextEnd] = model.get("viewport").x ?? [0, 0];
+        expect(nextStart).toBeGreaterThan(start);
+        expect(nextEnd).toBeLessThan(end);
     });
 });
 
