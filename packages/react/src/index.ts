@@ -154,6 +154,7 @@ export {
     type ChartSeriesState,
     useChartSeries,
 } from "./hooks/use-chart-series.ts";
+export { useChartSummary } from "./hooks/use-chart-summary.ts";
 export { useChartView } from "./hooks/use-chart-view.ts";
 export * as Chart from "./parts.ts";
 export { type TypedChart, typedChart } from "./utils/typed-chart.ts";

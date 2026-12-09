@@ -1,6 +1,7 @@
 // The keyboard and screen reader parts: the plot is one tab stop, the focus indicator follows the
 // keyboard, the live region holds only the app's text (throttled), and the data table renders
-// only the rows in view.
+// only the rows in view (tests/data-table.test.tsx), and the summary is the app's sentence from the
+// chart's data.
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import type * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +9,7 @@ import {
     type AnnounceFormatter,
     Chart,
     type ChartContextValue,
+    useChartSummary,
 } from "../src/index.ts";
 import { Capture, createData, fakeHost, LINES } from "./fixtures/chart.tsx";
 
@@ -376,5 +378,58 @@ describe("Chart.LiveRegion", () => {
             data.append("a", { x: [last + 3], y: [3] });
         });
         expect(regionOf(quiet.container).textContent).toBe("");
+    });
+});
+
+function Summary(props: { id: string; renders: { count: number } }) {
+    const summary = useChartSummary();
+    props.renders.count++;
+    // the app's sentence, from the library's data
+    return (
+        <p id={props.id}>
+            {summary.shown} of {summary.series.length} series, {summary.points}{" "}
+            points, {summary.kinds.join(" and ")}
+        </p>
+    );
+}
+
+describe("the summary slot", () => {
+    it("the app writes its summary from the chart's data, and the plot is described by it", () => {
+        const data = createData();
+        const into: { current: ChartContextValue | null } = { current: null };
+        const renders = { count: 0 };
+        const { container } = render(
+            <Chart.Root document={LINES} data={data} host={fakeHost()}>
+                <Summary id="summary" renders={renders} />
+                <Chart.Plot aria-describedby="summary" />
+                <Capture into={into} />
+            </Chart.Root>,
+        );
+        const summary = container.querySelector("#summary");
+        expect(summary?.textContent).toBe("2 of 2 series, 2000 points, line");
+        expect(
+            container
+                .querySelector('[data-charts-part="plot"]')
+                ?.getAttribute("aria-describedby"),
+        ).toBe("summary");
+        // the library wrote none of it: the paragraph is the app's own element
+        expect(summary?.hasAttribute("data-charts-part")).toBe(false);
+        const before = renders.count;
+        act(() => {
+            into.current?.model.run("series.hide", { seriesId: "b" });
+        });
+        expect(summary?.textContent).toBe("1 of 2 series, 1000 points, line");
+        act(() => {
+            data.append("a", { x: [1_000_000], y: [1] });
+        });
+        expect(summary?.textContent).toBe("1 of 2 series, 1001 points, line");
+        // a hover or a focus move is not a change of the summary
+        const settled = renders.count;
+        expect(settled).toBeGreaterThan(before);
+        act(() => {
+            into.current?.engine.run("hover-at", { x: 500, y: 190 });
+            into.current?.model.run("point.focus", { seriesId: "a", index: 3 });
+        });
+        expect(renders.count).toBe(settled);
     });
 });
