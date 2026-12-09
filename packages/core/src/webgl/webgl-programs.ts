@@ -64,14 +64,28 @@ void main() {
 export const POINT_FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec4 u_color;
-uniform float u_round;
+// the shape of the point, by its place in POINT_SHAPES (geometry/point-shape.ts)
+uniform float u_shape;
 uniform float u_size;
 out vec4 color;
 void main() {
     float alpha = u_color.a;
-    if (u_round > 0.5) {
-        float r = length(gl_PointCoord - vec2(0.5)) * u_size;
-        alpha *= clamp(u_size * 0.5 - r + 0.5, 0.0, 1.0);
+    // the place in the sprite, device pixels from its centre, y growing down
+    vec2 d = (gl_PointCoord - vec2(0.5)) * u_size;
+    float h = u_size * 0.5;
+    if (u_shape > 0.5) {
+        // the distance inside the shape's edge, a pixel of it shaded
+        float inside;
+        if (u_shape < 1.5) {
+            inside = h - length(d);
+        } else if (u_shape < 2.5) {
+            inside = (h - abs(d.x) - abs(d.y)) * 0.7071;
+        } else if (u_shape < 3.5) {
+            inside = ((d.y + h) * 0.5 - abs(d.x)) * 0.8944;
+        } else {
+            inside = max(h / 3.0 - abs(d.x), h / 3.0 - abs(d.y));
+        }
+        alpha *= clamp(inside + 0.5, 0.0, 1.0);
         if (alpha <= 0.0) discard;
     }
     color = vec4(u_color.rgb * alpha, alpha);

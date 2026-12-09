@@ -33,6 +33,7 @@ import {
     backingStore,
     type DeviceSize,
 } from "../geometry/backing-store.ts";
+import { POINT_SHAPES } from "../geometry/point-shape.ts";
 import type { MarkBuffers } from "../marks/mark-buffers.ts";
 import type { SeriesKind } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
@@ -981,8 +982,8 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 );
                 context.uniform1f(program.uniform("u_size"), size);
                 context.uniform1f(
-                    program.uniform("u_round"),
-                    own.pointShape === "circle" ? 1 : 0,
+                    program.uniform("u_shape"),
+                    POINT_SHAPES.indexOf(own.pointShape),
                 );
                 setColor(context, program, color, alpha);
                 bind(context, program, upload.buffer, ["a_hi", "a_lo"], 0, 0);

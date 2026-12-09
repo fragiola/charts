@@ -181,6 +181,14 @@ export {
     type TooltipPlacementOptions,
     type TooltipSide,
 } from "./geometry/place-tooltip.ts";
+export {
+    POINT_SHAPES,
+    type PointShape,
+    pointShapeCovers,
+    pointShapeOf,
+    pointShapePath,
+    tracePointShape,
+} from "./geometry/point-shape.ts";
 export { type PixelMap, projectPoints } from "./geometry/project-points.ts";
 export {
     type BufferIndex,
@@ -213,6 +221,12 @@ export {
     DATA_META,
     KEYBOARD_META,
 } from "./keyboard/announcement.ts";
+export {
+    type AxisSummary,
+    type ChartSummary,
+    chartSummary,
+    type SeriesSummary,
+} from "./keyboard/chart-summary.ts";
 export {
     type KeyAction,
     type KeymapEntry,
@@ -392,6 +406,23 @@ export {
     type StackOrder,
     stackSeries,
 } from "./stack/stack-series.ts";
+export {
+    joinSeries,
+    type SeriesJoin,
+    type TableColumn,
+} from "./table/join-series.ts";
+export {
+    orderRows,
+    type RowOrder,
+    type RowOrderBy,
+    type SortDirection,
+} from "./table/order-rows.ts";
+export { storedColumn } from "./table/stored-column.ts";
+export {
+    type RowWindow,
+    type RowWindowOptions,
+    windowRows,
+} from "./table/window-rows.ts";
 export { linearTickStep, linearTicks } from "./tick/linear-ticks.ts";
 export {
     type TimeInterval,

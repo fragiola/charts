@@ -228,6 +228,88 @@ describe("the canvas painter", () => {
         }
     });
 
+    it("draws the cues beside colour: a dashed line stroked with its dash, points in their shape", () => {
+        const { model, data } = createFixture();
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        engine.adapter.attach(fakeElement());
+        const canvas = fakeCanvas();
+        createCanvasPainter({
+            engine,
+            model,
+            canvas: canvas.canvas,
+            host: fakeCanvasHost({
+                ...STYLE,
+                "--charts-series-2-dash": "6 3",
+            }).host,
+        });
+        // the second series' line is stroked under its dash, and the dash is put back
+        const dashes = canvas
+            .named("setLineDash")
+            .map((call) => call.args[0] as number[]);
+        expect(dashes).toEqual([[6, 3], []]);
+        const order = canvas.calls
+            .filter((call) => ["setLineDash", "stroke"].includes(call.name))
+            .map((call) => call.name);
+        expect(order).toEqual([
+            "stroke",
+            "setLineDash",
+            "stroke",
+            "setLineDash",
+            "stroke",
+        ]);
+
+        const points = createChartData();
+        const scatter = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "linear" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: ["s", "t", "u"].map((id) => ({
+                    id,
+                    kind: "scatter" as const,
+                    xAxisId: "x",
+                    yAxisId: "y",
+                })),
+            },
+            { extentOf: dataExtentOf(points) },
+        );
+        for (const id of ["s", "t", "u"]) {
+            points.set(
+                id,
+                { x: new Float64Array([1, 2]), y: new Float64Array([2, 1]) },
+                { sorted: false },
+            );
+        }
+        const scatterEngine = createChartEngine({
+            model: scatter,
+            data: points,
+            host: createFakeHost().host,
+        });
+        scatterEngine.adapter.attach(fakeElement());
+        const shapes = fakeCanvas();
+        createCanvasPainter({
+            engine: scatterEngine,
+            model: scatter,
+            canvas: shapes.canvas,
+            host: fakeCanvasHost({
+                "--charts-point-size": "6",
+                "--charts-series-1-point-shape": "diamond",
+                "--charts-series-2-point-shape": "triangle",
+                "--charts-series-3-point-shape": "cross",
+            }).host,
+        });
+        // two points a series, each one closed polygon: 4, 3 and 12 corners
+        expect(shapes.named("closePath")).toHaveLength(6);
+        expect(shapes.named("moveTo")).toHaveLength(6);
+        expect(shapes.named("lineTo")).toHaveLength(2 * (3 + 2 + 11));
+        expect(shapes.named("arc")).toHaveLength(0);
+        expect(shapes.named("fill")).toHaveLength(3);
+    });
+
     it("draws bars from the series' buffers through the view's transform: no rectangle is made for a zoom", () => {
         const data = createChartData();
         const categories = Array.from({ length: 40 }, (_, i) => `c${i}`);

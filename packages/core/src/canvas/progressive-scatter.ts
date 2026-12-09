@@ -32,10 +32,10 @@ import { type IdleHost, runWhenIdle } from "../engine/run-when-idle.ts";
 import { pointScale } from "../scale/point-scale.ts";
 import { axisLine } from "./axis-line.ts";
 import {
-    circleMask,
     type RasterRegion,
     type Rgba,
     rasterCounts,
+    shapeMask,
 } from "./raster-points.ts";
 import type {
     ChartTokens,
@@ -95,7 +95,7 @@ export function blendCounts(
     rasterCounts(
         { ...plan.region, pixels },
         grid,
-        look.shape === "circle" ? circleMask(look.size * scaleX) : undefined,
+        shapeMask(look.shape, look.size * scaleX),
         look.color,
         look.opacity,
         gain,

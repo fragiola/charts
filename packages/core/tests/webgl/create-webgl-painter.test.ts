@@ -11,7 +11,9 @@ import { createFakeHost, fakeElement } from "../fixtures/fake-host.ts";
 const T0 = Date.UTC(2025, 0, 1);
 
 /** A time-axis line `l` (1000 points a minute apart) and a scatter `s` (500 points). */
-function setup(options: { webgl?: boolean } = {}) {
+function setup(
+    options: { webgl?: boolean; style?: Record<string, string> } = {},
+) {
     const data = createChartData();
     const model = createChartModel(
         {
@@ -51,6 +53,7 @@ function setup(options: { webgl?: boolean } = {}) {
             "--charts-line-width": "2",
             "--charts-point-size": "3",
             "--charts-unselected-opacity": "0.25",
+            ...options.style,
         },
         options.webgl === false ? null : gl.gl,
     );
@@ -85,6 +88,25 @@ describe("the WebGL painter", () => {
         expect(gl.uniform("u_halfWidth")).toEqual([1]);
         expect(gl.uniform("u_size")).toEqual([3]);
         expect(gl.uniform("u_color")).toEqual([0, 0, 1, 1]);
+        // the default shape is a square: the whole sprite
+        expect(gl.uniform("u_shape")).toEqual([0]);
+    });
+
+    it("draws a point's shape from its token, as the sprite's own test; a line's dash is not drawn", () => {
+        const shaped = (shape: string) =>
+            setup({
+                style: {
+                    "--charts-series-2-point-shape": shape,
+                    "--charts-series-1-dash": "6 3",
+                },
+            }).gl.uniform("u_shape");
+        expect(shaped("circle")).toEqual([1]);
+        expect(shaped("diamond")).toEqual([2]);
+        expect(shaped("triangle")).toEqual([3]);
+        expect(shaped("cross")).toEqual([4]);
+        // the dash is a gap of the WebGL lines: the line is drawn, solid, by the same capsules
+        const { gl } = setup({ style: { "--charts-series-1-dash": "6 3" } });
+        expect(gl.named("drawArraysInstanced")[0]?.args[3]).toBe(999);
     });
 
     it("zooms by uniforms only: no upload, the axis' line in the uniforms", () => {

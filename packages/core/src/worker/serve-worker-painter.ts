@@ -74,6 +74,7 @@ function paintPath(
                 areaOpacity: path.areaOpacity,
                 pointSize: 0,
                 pointShape: "square",
+                dash: path.dash,
                 barOpacity: 1,
                 barRadius: 0,
             },

@@ -59,10 +59,12 @@ export {
     rasterDensity,
     rasterMask,
     rasterSquares,
+    shapeMask,
 } from "./canvas/raster-points.ts";
 export {
     type ChartTokens,
     type PointShape,
+    parseDash,
     readChartTokens,
     type SeriesTokens,
     TOKEN_NAMES,

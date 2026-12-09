@@ -15,6 +15,7 @@ import {
     DATA_META,
     KEYBOARD_META,
 } from "../keyboard/announcement.ts";
+import { type ChartSummary, chartSummary } from "../keyboard/chart-summary.ts";
 import {
     type KeymapEntry,
     type KeyPress,
@@ -114,6 +115,13 @@ export interface EngineGetMap<T extends ChartTypes = ChartTypes> {
      * while nothing is hovered; the same array while the hover and the view are the same
      */
     "hover-points": readonly HoverTarget<T>[];
+    /**
+     * what the chart holds, for the app's own summary (the text its `aria-describedby` points
+     * at): the series with their kinds, point counts and extents, and the axes. Data, never a
+     * sentence. The same object while the series, the axes and the data are the same; read it
+     * again on a `"view"` change
+     */
+    summary: ChartSummary<T>;
 }
 
 /** A value per axis id, in each axis' units. */
@@ -534,6 +542,31 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
           }
         | undefined;
     const NO_POINTS: readonly HoverTarget[] = Object.freeze([]);
+    let summarized:
+        | {
+              series: ChartState["series"];
+              axes: ChartState["axes"];
+              revision: number;
+              summary: ChartSummary;
+          }
+        | undefined;
+    const summary = (): ChartSummary => {
+        const state = model.get("chart-state");
+        const revision = data.revision();
+        if (
+            summarized?.series !== state.series ||
+            summarized.axes !== state.axes ||
+            summarized.revision !== revision
+        ) {
+            summarized = {
+                series: state.series,
+                axes: state.axes,
+                revision,
+                summary: chartSummary(state, data),
+            };
+        }
+        return summarized.summary;
+    };
     const hoverPointsNow = (): readonly HoverTarget[] => {
         if (!hover) return NO_POINTS;
         const current = view();
@@ -1959,6 +1992,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                     return hoverValues();
                 case "hover-points":
                     return hoverPointsNow();
+                case "summary":
+                    return summary();
                 default:
                     return undefined;
             }

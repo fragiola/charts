@@ -2,9 +2,10 @@
 // app styles a canvas chart from its theme the way it styles SVG parts, with no class name the
 // core knows of (AGENTS.md rule 2). Read once per theme change and cached by the painter, never per
 // frame.
+import { type PointShape, pointShapeOf } from "../geometry/point-shape.ts";
 import type { TokenSource } from "./canvas-host.ts";
 
-export type PointShape = "square" | "circle";
+export type { PointShape } from "../geometry/point-shape.ts";
 
 /** One series' look on the canvas. */
 export interface SeriesTokens {
@@ -14,7 +15,16 @@ export interface SeriesTokens {
     readonly lineWidth: number;
     /** a scatter point's side or diameter in CSS pixels; default 2 */
     readonly pointSize: number;
+    /**
+     * a scatter point's shape (`square`, `circle`, `diamond`, `triangle`, `cross`); default
+     * `square`. With the dash, the cue that tells series apart where colours cannot
+     */
     readonly pointShape: PointShape;
+    /**
+     * a line's (and an area's edge) dash, lengths in CSS pixels (`6 3`); default: none, a solid
+     * line
+     */
+    readonly dash: readonly number[];
     /** an area's fill opacity, 0–1; default 0.15 */
     readonly areaOpacity: number;
     /** a bar's fill opacity, 0–1; default 1 */
@@ -33,7 +43,7 @@ export interface ChartTokens {
 /**
  * A series' tokens are `--charts-series-<id>-<token>`, then `--charts-series-<n>-<token>` (`n`
  * its place among the document's series, from 1: what a theme sets once for every chart), then
- * the chart-wide `--charts-<token>`: `color`, `line-width`, `point-size`, `point-shape`,
+ * the chart-wide `--charts-<token>`: `color`, `line-width`, `dash`, `point-size`, `point-shape`,
  * `area-opacity`, `bar-opacity`, `bar-radius`. A series id is used as it is in the property name; characters a custom
  * property name cannot hold become `_`.
  */
@@ -42,6 +52,15 @@ export const TOKEN_NAMES = {
         `--charts-series-${seriesId.replace(/[^\w-]/g, "_")}-${token}`,
     chart: (token: string) => `--charts-${token}`,
 } as const;
+
+/** A dash token's lengths (`6 3`, `6, 3`); none for `none`, nothing, or a list with no length. */
+export function parseDash(value: string): readonly number[] {
+    const lengths = value
+        .split(/[\s,]+/)
+        .map((part) => Number.parseFloat(part))
+        .filter((length) => Number.isFinite(length) && length >= 0);
+    return Object.freeze(lengths.some((length) => length > 0) ? lengths : []);
+}
 
 function numberOr(value: string, fallback: number): number {
     const parsed = Number.parseFloat(value);
@@ -63,6 +82,7 @@ export function readChartTokens(
         lineWidth: numberOr(chart("line-width"), 1),
         pointSize: numberOr(chart("point-size"), 2),
         pointShape: chart("point-shape"),
+        dash: chart("dash"),
         areaOpacity: numberOr(chart("area-opacity"), 0.15),
         barOpacity: numberOr(chart("bar-opacity"), 1),
         barRadius: numberOr(chart("bar-radius"), 0),
@@ -78,7 +98,8 @@ export function readChartTokens(
             color: own("color") || defaults.color,
             lineWidth: numberOr(own("line-width"), defaults.lineWidth),
             pointSize: numberOr(own("point-size"), defaults.pointSize),
-            pointShape: shape === "circle" ? "circle" : "square",
+            pointShape: pointShapeOf(shape) ?? "square",
+            dash: parseDash(own("dash") || defaults.dash),
             areaOpacity: numberOr(own("area-opacity"), defaults.areaOpacity),
             barOpacity: Math.min(
                 1,
