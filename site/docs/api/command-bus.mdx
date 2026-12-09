@@ -441,18 +441,22 @@ function restoreCommands<T extends ChartTypes = ChartTypes>(
 ```
 
 `restoreCommands` returns the commands that take `state` to `target`, in an order that applies
-(series are shown before their points are selected, and hidden after); the list is empty when
+(series are shown before their points are selected, and hidden after; `viewport.follow` comes
+after the zooms, which may start or stop it); the list is empty when
 the state is there already. Run them as one step with `batch`, or send them as JSON through
 `dispatch`: an undo stack and a URL restore through commands, so middleware and listeners see
 them. What counts as a step, and where it is kept, stays the app's
 ([Undo and redo](/docs/guides/undo-redo), [Saving and restoring](/docs/guides/persistence)).
 
 `ChartInteraction<T>` is the interaction state an app saves, shares or rewinds. A field left out
-is left as it is, and a `ChartState` is one, so a state kept from an event restores as it is.
+is left as it is, and a `ChartState` is one, so a state kept from an event restores as it is. A
+state carries `follow` only while an axis follows: to restore "following nothing" too, give
+`follow: state.follow ?? []`.
 
 | field | type | description |
 | --- | --- | --- |
 | `viewport` | `Viewport` | the zoomed domains: an axis in it is zoomed to its domain, an axis absent from it is reset |
+| `follow` | `readonly T["axisId"][]` | the zoomed axes that follow their extent's end (a live feed); every other zoomed axis stops following |
 | `brush` | `Brush<T> \| null` | the brush; `null` clears it |
 | `selection` | `readonly PointRef<T>[]` | the selected points |
 | `hidden` | `readonly T["seriesId"][]` | the ids of the hidden series; every other series is shown |

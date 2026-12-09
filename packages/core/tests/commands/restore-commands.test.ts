@@ -109,3 +109,69 @@ describe("restoreCommands", () => {
         );
     });
 });
+
+describe("restoreCommands and follow", () => {
+    it("says viewport.follow after the zooms, so a zoom cannot undo it", () => {
+        const { model } = createFixture();
+        // a live view: zoomed to the end, then told to follow
+        model.run("viewport.zoom", { axisId: "x", domain: [100_000, 300_000] });
+        model.run("viewport.follow", { axisId: "x" });
+        const saved = model.get("chart-state");
+        expect(saved.follow).toEqual(["x"]);
+        model.run("viewport.zoom", { axisId: "x", domain: [100_000, 200_000] });
+        expect(model.get("follow")).toEqual([]);
+
+        const commands = restoreCommands(model.get("chart-state"), saved);
+        expect(commands.map((entry) => entry.command)).toEqual([
+            "viewport.zoom",
+            "viewport.follow",
+        ]);
+        expect(commands[1]).toEqual({
+            command: "viewport.follow",
+            payload: { axisId: "x", follow: true },
+        });
+        expect(model.run("batch", { commands }).ok).toBe(true);
+        expect(model.get("follow")).toEqual(["x"]);
+        expect(model.get("viewport").x).toEqual(saved.viewport.x);
+        expect(restoreCommands(model.get("chart-state"), saved)).toEqual([]);
+    });
+
+    it("stops following an axis the target does not list, even where a zoom would start it", () => {
+        const { model } = createFixture();
+        model.run("viewport.zoom", { axisId: "x", domain: [100_000, 200_000] });
+        const commands = restoreCommands(model.get("chart-state"), {
+            viewport: { x: [799_000, 999_000] },
+            follow: [],
+        });
+        expect(commands).toEqual([
+            {
+                command: "viewport.zoom",
+                payload: { axisId: "x", domain: [799_000, 999_000] },
+            },
+            {
+                command: "viewport.follow",
+                payload: { axisId: "x", follow: false },
+            },
+        ]);
+        model.run("batch", { commands });
+        expect(model.get("viewport").x).toEqual([799_000, 999_000]);
+        expect(model.is("axis-following", { axisId: "x" })).toBe(false);
+    });
+
+    it("changes only the flag when the domain is already there; left out, follow is left as it is", () => {
+        const { model } = createFixture();
+        model.run("viewport.zoom", { axisId: "x", domain: [799_000, 999_000] });
+        expect(model.get("follow")).toEqual(["x"]);
+        const state = model.get("chart-state");
+        expect(restoreCommands(state, { follow: [] })).toEqual([
+            {
+                command: "viewport.follow",
+                payload: { axisId: "x", follow: false },
+            },
+        ]);
+        expect(restoreCommands(state, { follow: ["x"] })).toEqual([]);
+        expect(restoreCommands(state, { viewport: state.viewport })).toEqual(
+            [],
+        );
+    });
+});
