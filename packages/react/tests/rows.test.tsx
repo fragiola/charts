@@ -333,10 +333,10 @@ describe("what Chart.Root follows of its rows", () => {
         rerender(<Sales into={into} axes={{ y: { tickCount: 6 } }} />);
         expect(into.current?.model).toBe(first);
         expect(y()?.tickCount).toBe(6);
-        expect(y() && "minSpan" in y()).toBe(false);
+        expect(Object.keys(y() ?? {})).not.toContain("minSpan");
         rerender(<Sales into={into} />);
         expect(into.current?.model).toBe(first);
-        expect(y() && "tickCount" in y()).toBe(false);
+        expect(Object.keys(y() ?? {})).not.toContain("tickCount");
     });
 
     it("takes columns, and a table the app typed", () => {
