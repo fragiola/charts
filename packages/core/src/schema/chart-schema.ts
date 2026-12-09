@@ -37,7 +37,7 @@ export const brushSchema = {
     additionalProperties: false,
 } as const;
 
-const axisSchema = {
+export const axisSchema = {
     type: "object",
     properties: {
         id: { type: "string", minLength: 1 },
@@ -49,12 +49,18 @@ const axisSchema = {
         timeZone: { type: "string", minLength: 1 },
         categories: { type: "array", items: { type: "string" } },
         barMode: { enum: ["grouped", "stacked"] },
+        bandPadding: { type: "number", minimum: 0, maximum: 1 },
+        bandPaddingOuter: { type: "number", minimum: 0 },
+        bandAlign: { type: "number", minimum: 0, maximum: 1 },
+        barGap: { type: "number", minimum: 0, maximum: 1 },
+        stackOffset: { enum: ["none", "expand", "diverging"] },
+        stackOrder: { enum: ["series", "reverse"] },
     },
     required: ["dimension", "scale"],
     additionalProperties: false,
 } as const;
 
-const seriesSchema = {
+export const seriesSchema = {
     type: "object",
     properties: {
         id: { type: "string", minLength: 1 },
@@ -97,6 +103,22 @@ const seriesSchema = {
             description: "required for a cartesian kind",
         },
         hidden: { type: "boolean" },
+        stack: {
+            type: "string",
+            description:
+                "the stack a line, area or bar series piles in, with the series of the same name on the same axes",
+        },
+        curve: {
+            enum: [
+                "linear",
+                "step-before",
+                "step-after",
+                "step-middle",
+                "monotone",
+            ],
+        },
+        connectGaps: { type: "boolean" },
+        orientation: { enum: ["vertical", "horizontal"] },
     },
     required: ["kind"],
     additionalProperties: false,

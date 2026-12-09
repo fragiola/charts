@@ -1,4 +1,7 @@
+import type { Curve } from "../curve/curve.ts";
 import type { Range } from "../scale/range.ts";
+import type { StackOffset, StackOrder } from "../stack/stack-series.ts";
+import type { BarOrientation } from "./bar-orientation.ts";
 
 /** The marks of a series drawn on two cartesian axes (it names both). */
 export type CartesianSeriesKind =
@@ -50,6 +53,21 @@ export interface SeriesDescriptor {
     readonly xAxisId: string;
     readonly yAxisId: string;
     readonly hidden: boolean;
+    /**
+     * the stack a line, area or bar series piles in: the series with the same name on the same
+     * two axes (lines and areas together, bars among themselves), aligned by index; its offset
+     * and order are its value axis'
+     */
+    readonly stack?: string;
+    /** how a line or an area joins its points (default `"linear"`) */
+    readonly curve?: Curve;
+    /** a line or an area runs over its missing values (`NaN`) instead of breaking (default false) */
+    readonly connectGaps?: boolean;
+    /**
+     * which way a bar grows; default: `"horizontal"` when its y axis is a band axis and its x
+     * axis is not, else `"vertical"`. A horizontal bar's values are its `x`, one per category
+     */
+    readonly orientation?: BarOrientation;
 }
 
 /** An axis: its dimension, its scale and the bounds zooming and panning stay within. */
@@ -69,6 +87,22 @@ export interface AxisDescriptor {
     readonly categories?: readonly string[];
     /** a band axis' bars: side by side (default) or stacked */
     readonly barMode?: "grouped" | "stacked";
+    /** a band axis: the share of a step left empty between two bands, 0 to 1 (default 0.2) */
+    readonly bandPadding?: number;
+    /** a band axis: the space before the first band and after the last, in steps (default 0.1) */
+    readonly bandPaddingOuter?: number;
+    /** a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5 */
+    readonly bandAlign?: number;
+    /** a band axis: the share of a bar's slot left empty between bars side by side, 0 to 1 (default 0) */
+    readonly barGap?: number;
+    /**
+     * a value axis: where the layers of the stacks measured on it start. `"diverging"` (default)
+     * piles positive values up from zero and negative ones down; `"none"` is the running sum;
+     * `"expand"` divides each index by its total (100 %)
+     */
+    readonly stackOffset?: StackOffset;
+    /** a value axis: its stacks' bottom series, the first (`"series"`, default) or the last (`"reverse"`) */
+    readonly stackOrder?: StackOrder;
 }
 
 /** A point of a series: its index in the series' data. */

@@ -45,6 +45,15 @@ export function loadDocument(
         xAxisId: entry.xAxisId ?? "",
         yAxisId: entry.yAxisId ?? "",
         hidden: entry.hidden ?? false,
+        // the options are present only when the document has them
+        ...(entry.stack !== undefined ? { stack: entry.stack } : {}),
+        ...(entry.curve !== undefined ? { curve: entry.curve } : {}),
+        ...(entry.connectGaps !== undefined
+            ? { connectGaps: entry.connectGaps }
+            : {}),
+        ...(entry.orientation !== undefined
+            ? { orientation: entry.orientation }
+            : {}),
     }));
     return deepFreeze({
         version: 1,

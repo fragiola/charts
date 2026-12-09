@@ -19,10 +19,17 @@ import {
     type viewportReset,
     viewportZoom,
 } from "../../src/commands/viewport.ts";
-import type { Brush, PointRef, Viewport } from "../../src/model/chart-types.ts";
 import type {
+    Brush,
+    ChartDocument,
+    PointRef,
+    Viewport,
+} from "../../src/model/chart-types.ts";
+import type {
+    axisSchema,
     brushSchema,
     pointRefSchema,
+    seriesSchema,
     viewportSchema,
 } from "../../src/schema/chart-schema.ts";
 import type { FromSchema } from "../../src/schema/from-schema.ts";
@@ -74,5 +81,15 @@ describe("the schemas equal their TypeScript types", () => {
         expectTypeOf<
             FromSchema<typeof viewportSchema>
         >().toEqualTypeOf<Viewport>();
+    });
+
+    it("the document's axes and series, with every option", () => {
+        type Flat<T> = { [K in keyof T]: T[K] };
+        expectTypeOf<FromSchema<typeof axisSchema>>().toEqualTypeOf<
+            Flat<ChartDocument["axes"][number]>
+        >();
+        expectTypeOf<FromSchema<typeof seriesSchema>>().toEqualTypeOf<
+            Flat<ChartDocument["series"][number]>
+        >();
     });
 });

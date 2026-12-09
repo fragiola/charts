@@ -23,7 +23,8 @@ export class ChartValidationError extends Error {
 /**
  * Every issue of a chart document: its schema first, then the references (unique ids, series
  * axes that exist and have the right dimension, a viewport and a brush on known axes, points of
- * known series). Empty: valid. Never throws.
+ * known series) and the domains (an ascending extent, never across zero on a log axis). Empty:
+ * valid. Never throws.
  */
 export function validateChart(json: unknown): ValidationIssue[] {
     const issues = validateSchema(chartSchema, json);
@@ -48,7 +49,7 @@ export function validateChart(json: unknown): ValidationIssue[] {
         selection?: { seriesId: string }[];
         focusedPoint?: { seriesId: string } | null;
     };
-    const axes = new Map<string, { dimension: string }>();
+    const axes = new Map<string, { dimension: string; scale: string }>();
     input.axes.forEach((axis, index) => {
         if (axis.id === undefined) return;
         if (axes.has(axis.id)) {
@@ -58,13 +59,20 @@ export function validateChart(json: unknown): ValidationIssue[] {
             });
         }
         axes.set(axis.id, axis);
-        if (
-            axis.extent &&
-            !((axis.extent[0] as number) < (axis.extent[1] as number))
-        ) {
+    });
+    input.axes.forEach((axis, index) => {
+        if (!axis.extent) return;
+        const [start, end] = axis.extent as [number, number];
+        if (!(start < end)) {
             issues.push({
                 path: `/axes/${index}/extent`,
                 message: "must be ascending",
+            });
+        } else if (axis.scale === "log" && start <= 0 && end >= 0) {
+            // a log scale has no place for zero: its domain is all positive, or all negative
+            issues.push({
+                path: `/axes/${index}/extent`,
+                message: "must not reach zero on a log axis",
             });
         }
     });
@@ -117,6 +125,15 @@ export function validateChart(json: unknown): ValidationIssue[] {
             issues.push({
                 path: `/viewport/${axisId}`,
                 message: "must be ascending",
+            });
+        } else if (
+            axes.get(axisId)?.scale === "log" &&
+            (domain[0] as number) <= 0 &&
+            (domain[1] as number) >= 0
+        ) {
+            issues.push({
+                path: `/viewport/${axisId}`,
+                message: "must not reach zero on a log axis",
             });
         }
     }

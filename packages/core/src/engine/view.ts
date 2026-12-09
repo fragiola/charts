@@ -38,6 +38,7 @@ import { createLinearScale } from "../scale/create-linear-scale.ts";
 import { createLogScale } from "../scale/create-log-scale.ts";
 import { createTimeScale } from "../scale/create-time-scale.ts";
 import type { Range } from "../scale/range.ts";
+import { widenDomain } from "../scale/widen-domain.ts";
 import { linearTicks } from "../tick/linear-ticks.ts";
 import { timeTicks } from "../tick/time-ticks.ts";
 import type {
@@ -78,50 +79,6 @@ interface SeriesEntry {
 const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
     a.length === b.length &&
     a.every((value, index) => Object.is(value, b[index]));
-
-/** The domain bars need on a value axis: zero, and every bar's end (stacked: the sums). */
-function barDomain(
-    axisId: string,
-    state: ChartState,
-    data: ChartData,
-): Range | undefined {
-    const bars = state.series.filter(
-        (entry) => entry.kind === "bar" && entry.yAxisId === axisId,
-    );
-    if (bars.length === 0) return undefined;
-    let low = 0;
-    let high = 0;
-    const stackedAxes = new Set(
-        state.axes
-            .filter((axis) => axis.barMode === "stacked")
-            .map((axis) => axis.id),
-    );
-    const sums = new Map<string, { positive: number[]; negative: number[] }>();
-    for (const entry of bars) {
-        const stored = data.get(entry.id);
-        if (!stored) continue;
-        const stacked = stackedAxes.has(entry.xAxisId);
-        const totals = sums.get(entry.xAxisId) ?? {
-            positive: [],
-            negative: [],
-        };
-        sums.set(entry.xAxisId, totals);
-        for (let i = 0; i < stored.length; i++) {
-            const value = stored.y[i] as number;
-            if (Number.isNaN(value)) continue;
-            if (!stacked) {
-                low = Math.min(low, value);
-                high = Math.max(high, value);
-                continue;
-            }
-            const side = value >= 0 ? totals.positive : totals.negative;
-            side[i] = (side[i] ?? 0) + value;
-            low = Math.min(low, side[i] as number);
-            high = Math.max(high, side[i] as number);
-        }
-    }
-    return low < high ? [low, high] : undefined;
-}
 
 /** Series at least this long get a min-max block index (built once, on first use). */
 const INDEXED_LENGTH = 100_000;
@@ -472,12 +429,11 @@ export function createViewComputer(
         const axisBy: Record<string, AxisView> = {};
         for (const axis of chart.axes) {
             const zoomedDomain = chart.viewport[axis.id];
-            const fullDomain =
-                axis.dimension === "y" && !axis.extent
-                    ? (barDomain(axis.id, chart, data) ??
-                      extentOf(axis.id, chart))
-                    : extentOf(axis.id, chart);
-            const domain = zoomedDomain ?? fullDomain ?? FALLBACK_DOMAIN;
+            const domain =
+                zoomedDomain ??
+                (axis.scale === "band"
+                    ? FALLBACK_DOMAIN
+                    : widenDomain(extentOf(axis.id, chart), axis.scale));
             const range = axis.dimension === "x" ? xRange : yRange;
             const key = [
                 axis,

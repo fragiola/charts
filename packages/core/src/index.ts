@@ -46,6 +46,7 @@ export {
     sizeFactor,
     type ViewTransform,
 } from "./coord/view-transform.ts";
+export { CURVES, type Curve } from "./curve/curve.ts";
 export {
     type ChartData,
     createChartData,
@@ -200,6 +201,10 @@ export {
     materializeMark,
     shapeAt,
 } from "./marks/materialize-mark.ts";
+export {
+    type BarOrientation,
+    barOrientation,
+} from "./model/bar-orientation.ts";
 export type {
     ChartGetKey,
     ChartGetMap,
@@ -265,18 +270,33 @@ export {
     type TimeScaleOptions,
 } from "./scale/create-time-scale.ts";
 export type { Range } from "./scale/range.ts";
+export { widenDomain } from "./scale/widen-domain.ts";
 export {
+    axisSchema,
     brushSchema,
     cameraSchema,
     chartSchema,
     pinnedNodeSchema,
     pointRefSchema,
     rangeSchema,
+    seriesSchema,
     viewportSchema,
 } from "./schema/chart-schema.ts";
 export type { FromSchema } from "./schema/from-schema.ts";
 export type { JsonSchema, ValidationIssue } from "./schema/json-schema.ts";
 export { validateSchema } from "./schema/validate-schema.ts";
+export {
+    type SeriesStack,
+    type SeriesStacks,
+    seriesStacks,
+} from "./stack/series-stacks.ts";
+export {
+    type StackedColumn,
+    type StackOffset,
+    type StackOptions,
+    type StackOrder,
+    stackSeries,
+} from "./stack/stack-series.ts";
 export { linearTickStep, linearTicks } from "./tick/linear-ticks.ts";
 export {
     type TimeInterval,
