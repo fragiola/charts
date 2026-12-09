@@ -1,3 +1,4 @@
+import type { SeriesKind } from "@fragiola/charts";
 import {
     createWorkerPainter,
     type WorkerPainter,
@@ -25,6 +26,8 @@ interface ChartWorkerCanvasOwnProps {
      * the canvas painter paints on the main thread
      */
     worker: () => WorkerPort | undefined;
+    /** only the series of these kinds (read on mount); default every kind (bars are never drawn) */
+    kind?: SeriesKind | readonly SeriesKind[];
     /** frames, pixel ratio, theme, style and colours; default: the canvas' window */
     host?: WorkerPainterHost;
     /** receives the painter (its `paint-stats`, `run("refresh-tokens")`), and null on unmount */
@@ -45,8 +48,9 @@ function setRef<T>(ref: React.Ref<T | null> | undefined, value: T | null) {
 
 /**
  * `ChartWorkerCanvas` (`@fragiola/charts-react/worker`, the opt-in entry): a `canvas` over the whole root
- * handed to a worker that paints the scatter series (the core's worker painter), so the main
- * thread keeps only the engine, the DOM marks and one small message per frame. Like
+ * handed to a worker that paints the scatter, line and area series (the core's worker painter),
+ * so the main thread keeps only the engine, the DOM marks and one small message per frame. A bar
+ * series is not drawn: `painter.get("unsupported")` lists it, for another renderer. Like
  * `ChartCanvas` it takes no input and has no accessible content. Styled by the canvas' token mode.
  * A canvas is handed to a worker once: when React detaches and attaches the same element again
  * in the same task (Strict Mode), the painter is kept. The engine, model and data never change
@@ -55,10 +59,10 @@ function setRef<T>(ref: React.Ref<T | null> | undefined, value: T | null) {
 export function ChartWorkerCanvas(
     props: ChartWorkerCanvasProps,
 ): React.ReactElement {
-    const { host, painterRef, worker, ...rest } = props;
+    const { host, painterRef, worker, kind, ...rest } = props;
     const { engine, model, data } = useChartContext();
-    const optionsRef = React.useRef({ host, painterRef, worker });
-    optionsRef.current = { host, painterRef, worker };
+    const optionsRef = React.useRef({ host, painterRef, worker, kind });
+    optionsRef.current = { host, painterRef, worker, kind };
     const mounted = React.useRef<
         | {
               element: HTMLCanvasElement;
@@ -87,6 +91,9 @@ export function ChartWorkerCanvas(
                         canvas: element,
                         worker: options.worker,
                         ...(options.host ? { host: options.host } : {}),
+                        ...(options.kind !== undefined
+                            ? { kind: options.kind }
+                            : {}),
                     }),
                 };
             }
