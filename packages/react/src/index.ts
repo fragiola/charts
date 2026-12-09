@@ -121,6 +121,10 @@ export {
 } from "./hooks/use-chart-brush.ts";
 export { useChartEmpty } from "./hooks/use-chart-empty.ts";
 export {
+    type ChartFormat,
+    useChartFormat,
+} from "./hooks/use-chart-format.ts";
+export {
     type ChartGesture,
     useChartGesture,
 } from "./hooks/use-chart-gesture.ts";

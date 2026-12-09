@@ -5,7 +5,10 @@ import {
     type ChartAxisState,
     useChartAxis,
 } from "../hooks/use-chart-axis.ts";
+import { useChartFormat } from "../hooks/use-chart-format.ts";
 import { type SvgPartProps, useRenderElement } from "../utils/use-render.ts";
+import { ChartAxisLine } from "./chart-axis-line.tsx";
+import { ChartAxisTicks } from "./chart-axis-ticks.tsx";
 
 export type ChartAxisProps<T extends ChartTypes = ChartTypes> = SvgPartProps<
     ChartAxisState<T>,
@@ -14,7 +17,11 @@ export type ChartAxisProps<T extends ChartTypes = ChartTypes> = SvgPartProps<
     axisId: T["axisId"];
     /** the plot edge it is drawn on (default: `bottom` for x, `start` for y) */
     edge?: AxisEdge;
-    /** the axis' parts: `Chart.AxisLine`, `Chart.AxisTicks`, the app's own title */
+    /**
+     * the axis' parts: `Chart.AxisLine`, `Chart.AxisTicks`, the app's own title. Without any:
+     * a `Chart.AxisLine` and the default `Chart.AxisTicks`, labelled when `Chart.Root` has a
+     * `format`
+     */
     children?: React.ReactNode;
 };
 
@@ -38,12 +45,15 @@ export function useAxisContext(part: string): ChartAxisState {
  *     <Chart.AxisTicks>{timeTick}</Chart.AxisTicks>
  * </Chart.Axis>
  * ```
+ *
+ * With no children it draws both itself: `<Chart.Axis axisId="time" />`.
  */
 export function ChartAxis<T extends ChartTypes = ChartTypes>(
     props: ChartAxisProps<T>,
 ): React.ReactElement {
     const { axisId, edge, children, ...rest } = props;
     const { state, props: own } = useChartAxis<T>(axisId, edge);
+    const format = useChartFormat();
     return useRenderElement("g", rest, {
         state,
         props: {
@@ -51,7 +61,12 @@ export function ChartAxis<T extends ChartTypes = ChartTypes>(
             "data-charts-part": "axis",
             children: (
                 <AxisContext.Provider value={state as ChartAxisState}>
-                    {children}
+                    {children ?? (
+                        <>
+                            <ChartAxisLine />
+                            <ChartAxisTicks format={format?.ticks} />
+                        </>
+                    )}
                 </AxisContext.Provider>
             ),
         },

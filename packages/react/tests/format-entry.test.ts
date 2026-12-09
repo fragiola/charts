@@ -36,7 +36,7 @@ describe("the adapter's format entry", () => {
             expect(
                 [...files.keys()].filter(
                     (file) =>
-                        file.endsWith("format.ts") ||
+                        file.endsWith("/src/format.ts") ||
                         file.includes("/src/format/"),
                 ),
             ).toEqual([]);
@@ -52,7 +52,7 @@ describe("the adapter's format entry", () => {
 
     it("is the core's format entry, and the part that renders it", () => {
         expect(Object.keys(adapter).sort()).toEqual(
-            [...Object.keys(core), "ChartAxisTickLabels"].sort(),
+            [...Object.keys(core), "ChartAxisTickLabels", "chartFormat"].sort(),
         );
         expect(adapter.formatNumberTicks).toBe(core.formatNumberTicks);
         expect(

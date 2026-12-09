@@ -1,0 +1,151 @@
+// The few-lines path of `Chart.Root` (Issue #18): rows, columns or a table, and the series that
+// read them, become a document through the core's inference and a data store filled from the
+// same table. Nothing here is a second chart: the result is what an app would pass as `document`
+// and `data`.
+import {
+    type AxisSpec,
+    type ChartData,
+    type ChartDocument,
+    type ChartModel,
+    type ChartSpec,
+    createChartData,
+    type DataTable,
+    fillChartData,
+    inferChart,
+    type SeriesSpec,
+    type ValidationIssue,
+    validateChartSpec,
+} from "@fragiola/charts";
+
+/** What the root was given to infer a chart from. */
+export interface ChartSourceInput {
+    readonly table: DataTable;
+    readonly series: readonly SeriesSpec[] | undefined;
+    readonly axes: { readonly [axisId: string]: AxisSpec } | undefined;
+    readonly timeZone: string | undefined;
+    readonly extents: "fixed" | "data" | undefined;
+}
+
+/** A chart inferred from a table: its document, and the store its series are in. */
+export interface ChartSource {
+    readonly table: DataTable;
+    readonly spec: ChartSpec;
+    readonly specJson: string;
+    readonly document: ChartDocument;
+    /** the document's series, as text: the same text is the same chart with other values */
+    readonly seriesJson: string;
+    readonly data: ChartData;
+    /** why the table cannot draw the series (the document is then empty) */
+    readonly issues: readonly ValidationIssue[];
+    /** the store holds this table's values (false: `chartSource.commit` fills it) */
+    filled: boolean;
+}
+
+const EMPTY: ChartDocument = { version: 1, axes: [], series: [] };
+const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
+
+/** Whether two tables hold the same columns, value by value. */
+function sameTable(a: DataTable, b: DataTable): boolean {
+    if (a === b) return true;
+    if (a.length !== b.length) return false;
+    const names = Object.keys(a.columns);
+    if (names.length !== Object.keys(b.columns).length) return false;
+    for (const name of names) {
+        const one = a.columns[name];
+        const other = b.columns[name];
+        if (!one || !other || one.type !== other.type) return false;
+        if ((one.categories?.length ?? -1) !== (other.categories?.length ?? -1))
+            return false;
+        if (one.categories?.some((entry, i) => entry !== other.categories?.[i]))
+            return false;
+        if (one.values === other.values) continue;
+        for (let i = 0; i < a.length; i++) {
+            if (!Object.is(one.values[i], other.values[i])) return false;
+        }
+    }
+    return true;
+}
+
+export const chartSource = {
+    /**
+     * The source of an input, from the last one: the same object while the table holds the same
+     * values and the spec says the same (an inline `rows` or `series` literal on a re-render
+     * changes nothing); the same store with a new document while only values changed (the chart
+     * is updated in place by `commit`); a new store when the series themselves changed, or the
+     * first time (a new chart, filled here: a store nothing else holds yet).
+     */
+    next(input: ChartSourceInput, last: ChartSource | undefined): ChartSource {
+        const spec: ChartSpec = {
+            series: input.series ?? [],
+            ...(input.axes ? { axes: input.axes } : {}),
+            ...(input.timeZone !== undefined
+                ? { timeZone: input.timeZone }
+                : {}),
+            ...(input.extents ? { extents: input.extents } : {}),
+        };
+        const specJson = JSON.stringify(spec);
+        if (
+            last &&
+            last.specJson === specJson &&
+            sameTable(last.table, input.table)
+        ) {
+            return last;
+        }
+        // no rows yet is a chart with no data, not a mistake
+        const issues =
+            input.table.length === 0
+                ? NO_ISSUES
+                : validateChartSpec(spec, input.table);
+        const drawn = input.table.length > 0 && issues.length === 0;
+        const document = drawn ? inferChart(spec, input.table) : EMPTY;
+        const seriesJson = JSON.stringify(document.series);
+        if (last && last.seriesJson === seriesJson) {
+            return {
+                table: input.table,
+                spec,
+                specJson,
+                document,
+                seriesJson,
+                data: last.data,
+                issues,
+                filled: false,
+            };
+        }
+        const data = createChartData();
+        if (drawn) fillChartData(data, spec, input.table);
+        return {
+            table: input.table,
+            spec,
+            specJson,
+            document,
+            seriesJson,
+            data,
+            issues,
+            filled: true,
+        };
+    },
+
+    /**
+     * Brings a chart to a source that kept its store: the store takes the table's values, and
+     * each axis that changed (its extent, its categories) is set by a command, so the zoom, the
+     * hidden series and the selection stay the user's.
+     */
+    commit(source: ChartSource, model: ChartModel): void {
+        if (source.filled) return;
+        source.filled = true;
+        fillChartData(source.data, source.spec, source.table);
+        const current = model.get("chart-state").axes;
+        for (const axis of source.document.axes) {
+            const now = current.find((entry) => entry.id === axis.id);
+            if (!now || axis.id === undefined) continue;
+            const patch: { [key: string]: unknown } = { ...axis };
+            delete patch.id;
+            delete patch.dimension;
+            // what the last table's document set and this one does not goes back to its default
+            for (const key of ["extent", "categories", "nice"] as const) {
+                if (!(key in axis) && key in now) patch[key] = null;
+            }
+            model.run("axis.set", { axisId: axis.id, ...patch } as never);
+        }
+    },
+};

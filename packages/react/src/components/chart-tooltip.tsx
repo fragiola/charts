@@ -15,6 +15,7 @@ import {
     type HtmlPartProps,
     useRenderElement,
 } from "../utils/use-render.ts";
+import { ChartTooltipValues } from "./chart-tooltip-values.tsx";
 
 /** The tooltip's state. */
 export interface ChartTooltipState<T extends ChartTypes = ChartTypes> {
@@ -48,8 +49,14 @@ export type ChartTooltipProps<T extends ChartTypes = ChartTypes> =
         align?: TooltipAlign;
         /** the gap between the anchor and the tooltip, in pixels (default 8) */
         offset?: number;
-        /** the tooltip's content: the app's text for the point, or for `state.points` */
-        children: (
+        /**
+         * the tooltip's content: the app's text for the point, or for `state.points`. Without
+         * it: the place's value along the axis (`tooltip-title`), then per point a
+         * `tooltip-item` (`data-series-id`, `data-series-index`) holding a marker, the series'
+         * id (the app's own string) and its value; the values are written by the `format` of
+         * `Chart.Root`, and left out without one
+         */
+        children?: (
             target: HoverTarget<T>,
             state: ChartTooltipState<T>,
         ) => React.ReactNode;
@@ -161,7 +168,11 @@ function TooltipElement(
                 side: placed.side,
                 align: placed.align,
             }),
-            children: children(target, state),
+            children: children ? (
+                children(target, state)
+            ) : (
+                <ChartTooltipValues state={state} />
+            ),
         },
         style: {
             position: "absolute",

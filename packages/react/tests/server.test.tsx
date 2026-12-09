@@ -120,6 +120,57 @@ describe("server rendering", () => {
         expect(html).not.toContain("NaN");
     });
 
+    it("renders a chart made from rows at the size its props give", () => {
+        const error = vi.spyOn(console, "error");
+        const html = renderToString(
+            <Chart.Root
+                rows={[
+                    { month: "Jan", revenue: 120 },
+                    { month: "Feb", revenue: 180 },
+                    { month: "Mar", revenue: 150 },
+                ]}
+                series={[{ kind: "line", x: "month", y: "revenue" }]}
+                width={600}
+                height={300}
+            >
+                <Chart.Plot aria-label="Revenue per month">
+                    <Chart.Series />
+                    <Chart.Axis axisId="x" />
+                    <Chart.Axis axisId="y" />
+                </Chart.Plot>
+            </Chart.Root>,
+        );
+        // the default insets of a chart made from rows, inside 600 × 300
+        expect(html).toMatch(
+            /data-charts-part="plot-clip-rect" x="48" y="8" width="536" height="264"/,
+        );
+        const { lines, ticks } = drawn(html);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(/^M/);
+        expect(ticks).toBeGreaterThan(5);
+        expect(html).toMatch(/style="[^"]*width:600px;height:300px/);
+        expect(html).not.toContain("NaN");
+        // a width and an aspect are a size too
+        const wide = renderToString(
+            <Chart.Root
+                columns={{ x: [1, 2, 3], y: [4, 6, 5] }}
+                series={[{ kind: "scatter", x: "x", y: "y" }]}
+                width={400}
+                aspect={2}
+            >
+                <Chart.Plot>
+                    <Chart.Series />
+                </Chart.Plot>
+            </Chart.Root>,
+        );
+        expect(wide).toMatch(
+            /data-charts-part="plot-clip-rect" x="48" y="8" width="336" height="164"/,
+        );
+        expect([...wide.matchAll(/data-charts-part="point"/g)]).toHaveLength(3);
+        expect(error).not.toHaveBeenCalled();
+        error.mockRestore();
+    });
+
     it("renders the painters' canvases as empty elements: they paint on the client", () => {
         const error = vi.spyOn(console, "error");
         const html = renderToString(

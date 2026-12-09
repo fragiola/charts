@@ -1,5 +1,7 @@
 import {
+    type AxisSpec,
     type Brush,
+    type Cell,
     type ChartData,
     type ChartDocument,
     type ChartEngine,
@@ -9,14 +11,19 @@ import {
     type ChartState,
     type ChartTypes,
     type CommandEvent,
+    createChartData,
     createChartEngine,
     createChartModel,
+    createDataTable,
+    type DataTable,
     type Direction,
     dataExtentOf,
     type Insets,
     type PointRef,
+    type SeriesSpec,
     type Size,
     type TouchAction,
+    type ValidationIssue,
     type Viewport,
 } from "@fragiola/charts";
 import * as React from "react";
@@ -25,8 +32,10 @@ import {
     type ChartContextValue,
     useModelValue,
 } from "../hooks/internal.ts";
+import { type ChartFormat, FormatContext } from "../hooks/use-chart-format.ts";
 import { useChartGesture } from "../hooks/use-chart-gesture.ts";
 import { attachChartRef, type ChartRef } from "../hooks/use-chart-ref.ts";
+import { type ChartSource, chartSource } from "../utils/chart-source.ts";
 import {
     dataAttributes,
     type HtmlPartProps,
@@ -40,6 +49,8 @@ export interface ChartRootState {
     readonly panning: boolean;
     readonly brushing: boolean;
     readonly zooming: boolean;
+    /** the `rows`, `columns` or `table` cannot draw the `series` asked for (`onIssues` says why) */
+    readonly invalid: boolean;
 }
 
 interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
@@ -57,8 +68,74 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      * wins over `document`. Another model is followed
      */
     model?: ChartModel<T>;
-    /** the series values, keyed by series id. Another store is followed; `data.set` changes one */
-    data: ChartData<T>;
+    /**
+     * the series values, keyed by series id, of a chart given as a `document` or a `model`.
+     * Another store is followed; `data.set` changes one. Not with `rows`, `columns` or `table`:
+     * the root then keeps the store itself (`useChart().data`)
+     */
+    data?: ChartData<T>;
+    /**
+     * The few-lines path: the app's records, one object per row, drawn by `series`. Each
+     * property is a field, typed by its first value: a `Date` is a time, a string a category, a
+     * number a number. The root writes the chart's document from them (`inferChart`: scales,
+     * axes `"x"` and `"y"`, domains, categories) and keeps the values in its own data store, so
+     * every part below is the same as with a `document` and `data`.
+     *
+     * Rows are followed: other values of the same series update the chart in place (the zoom,
+     * the hidden series and the selection stay), other series are a new chart. An array with
+     * the same content as the last one changes nothing, but it is read to know: keep large
+     * data in state or at module level, not in an inline literal. Not with `document` or
+     * `model`, which win.
+     */
+    rows?: readonly object[];
+    /** as `rows`, by field: one array per field (a `Float64Array` is kept without a copy) */
+    columns?: { readonly [field: string]: ArrayLike<Cell> };
+    /**
+     * as `rows`, typed by the app: a table of `createDataTable` (its `types` read ISO dates as
+     * times, its `fields` compute a column)
+     */
+    table?: DataTable;
+    /**
+     * the series of `rows`, `columns` or `table`: a kind and the two fields each reads
+     * (`{ kind: "line", x: "month", y: "revenue" }`), with its `stack`, `curve`, `id` or
+     * `yAxisId` (a second value axis) when it has one. Compared by content: an inline array is
+     * fine
+     */
+    series?: readonly SeriesSpec[];
+    /**
+     * set over what is inferred for an axis, by its id (`{ y: { tickCount: 4 } }`); the
+     * inferred ids are `"x"` and `"y"`
+     */
+    axes?: { readonly [axisId: string]: AxisSpec };
+    /** the time zone of a chart inferred from rows (an IANA name or `"UTC"`); default: the host's */
+    timeZone?: string;
+    /**
+     * `"fixed"` (default) writes each value axis' extent from the rows; `"data"` leaves it to
+     * the data store, for rows that grow
+     */
+    extents?: "fixed" | "data";
+    /**
+     * why the rows cannot draw the series (a field no row has, an unsorted x): the chart is
+     * then empty (`data-invalid`), never thrown. Called when the issues change, with an empty
+     * list when they are gone
+     */
+    onIssues?: (issues: readonly ValidationIssue[]) => void;
+    /**
+     * what the default parts write values with (a `Chart.Axis` and a `Chart.Tooltip` with no
+     * children): `chartFormat()` of `@fragiola/charts-react/format`. Without it they render
+     * structure and no value
+     */
+    format?: ChartFormat<T>;
+    /**
+     * the chart's width over its height (`16 / 9`): the root takes its container's width and
+     * this share of it as its height. Without it, and without `height`, the height is the
+     * app's CSS
+     */
+    aspect?: number;
+    /** the root's width: pixels, or any CSS length (default: its container's) */
+    width?: number | string;
+    /** the root's height: pixels, or any CSS length */
+    height?: number | string;
     /** frames, timers and size; default: the element's window. Read when the engine is created */
     host?: ChartHost;
     /** the axis wheel, drag and brush act on (followed) */
@@ -79,7 +156,8 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
     /**
      * the size the chart is computed for before its element is measured: what a server render
      * (and the first client render, which must match it) draws with. The measured size
-     * replaces it. Without it, nothing is drawn until the element is measured
+     * replaces it. Without it, nothing is drawn until the element is measured; a `width` and a
+     * `height` in pixels (or a `width` and an `aspect`) are that size when it is not given
      */
     initialSize?: Size;
     /**
@@ -93,7 +171,12 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      * state, so two roots never share one. Another layout is followed.
      */
     layout?: ChartLayout;
-    /** the space kept around the plot for the axes, in pixels (logical sides) */
+    /**
+     * the space kept around the plot for the axes, in pixels (logical sides). Default: none for
+     * a `document` or a `model`; with `rows`, `columns` or `table`, room for one line of tick
+     * labels under the plot and for a value axis' at its start (8, 16, 28 and 48 from the top,
+     * clockwise in `ltr`)
+     */
     insets?: Partial<Insets>;
     /** the reading direction (default `ltr`): mirrors the x axes */
     dir?: Direction;
@@ -156,6 +239,11 @@ export type ChartRootProps<T extends ChartTypes = ChartTypes> =
         >;
 
 const DEFAULT_INSETS: Insets = { top: 0, bottom: 0, start: 0, end: 0 };
+/** Room for the default axes of a chart made from rows. */
+const ROWS_INSETS: Insets = { top: 8, end: 16, bottom: 28, start: 48 };
+/** What stands for the document in the model's key while the chart is made from rows. */
+const FROM_ROWS = "\u0000rows";
+const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
 const EMPTY_DOCUMENT: ChartDocument = { version: 1, axes: [], series: [] };
 
 /** Applies a controlled viewport: zoom each differing axis, reset the ones it leaves out. */
@@ -263,8 +351,24 @@ const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
     a.every((value, index) => Object.is(value, b[index]));
 
 /**
- * `Chart.Root`: a chart. Creates the model (from `document`) and the engine, and gives them to
- * every part. A `div`, the positioning context of the plot and the tooltip.
+ * `Chart.Root`: a chart. Creates the model and the engine and gives them to every part. A `div`,
+ * the positioning context of the plot and the tooltip, as wide as its container.
+ *
+ * The chart is the app's `document` (or `model`) with its `data` store, or, in a few lines, the
+ * app's `rows` and the `series` that read them:
+ *
+ * ```tsx
+ * <Chart.Root rows={sales} series={[{ kind: "line", x: "month", y: "revenue" }]} aspect={2}>
+ *     <Chart.Plot aria-label="Revenue per month">
+ *         <Chart.Series />
+ *         <Chart.Axis axisId="x" />
+ *         <Chart.Axis axisId="y" />
+ *     </Chart.Plot>
+ * </Chart.Root>
+ * ```
+ *
+ * Both are the same parts over the same kind of document: the rows only write it
+ * (`inferChart`).
  */
 export function ChartRoot<T extends ChartTypes = ChartTypes>(
     props: ChartRootProps<T>,
@@ -273,7 +377,19 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     const {
         document: input,
         model: givenModel,
-        data,
+        data: givenData,
+        rows,
+        columns,
+        table: givenTable,
+        series,
+        axes,
+        timeZone,
+        extents,
+        onIssues,
+        format,
+        aspect,
+        width,
+        height,
         host,
         zoomAxisId,
         brushAxisIds,
@@ -304,11 +420,51 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         ...rest
     } = props as unknown as ChartRootProps;
 
-    const top = insets?.top ?? DEFAULT_INSETS.top;
-    const bottom = insets?.bottom ?? DEFAULT_INSETS.bottom;
-    const start = insets?.start ?? DEFAULT_INSETS.start;
-    const end = insets?.end ?? DEFAULT_INSETS.end;
     const direction = dir ?? "ltr";
+
+    // The few-lines path: a table of the app's rows, and the document and the store inferred
+    // from it. Held across renders, and made again only for another content (`chartSource`).
+    const rowsInput = givenTable ?? rows ?? columns;
+    const fromRows =
+        rowsInput !== undefined && !givenModel && input === undefined;
+    const tableOf = React.useRef<{ from: unknown; table: DataTable } | null>(
+        null,
+    );
+    const lastSource = React.useRef<ChartSource | undefined>(undefined);
+    let source: ChartSource | undefined;
+    if (fromRows) {
+        if (tableOf.current?.from !== rowsInput) {
+            tableOf.current = {
+                from: rowsInput,
+                table:
+                    givenTable ??
+                    createDataTable(rowsInput as readonly object[]),
+            };
+        }
+        source = chartSource.next(
+            { table: tableOf.current.table, series, axes, timeZone, extents },
+            lastSource.current,
+        );
+        lastSource.current = source;
+    }
+    // a chart with no store of the app's has one of its own (empty unless made from rows)
+    const ownData = React.useRef<ChartData | null>(null);
+    if (!source && !givenData) ownData.current ??= createChartData();
+    const data = (source?.data ?? givenData ?? ownData.current) as ChartData;
+
+    const room = fromRows ? ROWS_INSETS : DEFAULT_INSETS;
+    const top = insets?.top ?? room.top;
+    const bottom = insets?.bottom ?? room.bottom;
+    const start = insets?.start ?? room.start;
+    const end = insets?.end ?? room.end;
+    // a size in pixels is the size a server draws at
+    const firstSize =
+        initialSize ??
+        (typeof width === "number" && typeof height === "number"
+            ? { width, height }
+            : typeof width === "number" && aspect !== undefined && aspect > 0
+              ? { width, height: width / aspect }
+              : undefined);
 
     // The model and the engine are held across renders and made again only for a change of
     // what they are made from. Making them has no effect outside them (an engine subscribes to
@@ -318,7 +474,10 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     // a document is another chart when it is another object with another content: the content
     // is compared once per object, never for a document that is the same object as before
     let documentJson = previous?.documentJson;
-    if (!givenModel && (!previous || input !== previous.document)) {
+    if (source) {
+        // rows: the model is its store's, and other values are set on it (`chartSource.commit`)
+        documentJson = FROM_ROWS;
+    } else if (!givenModel && (!previous || input !== previous.document)) {
         documentJson = JSON.stringify(input ?? EMPTY_DOCUMENT);
     }
     const modelKey = [
@@ -345,11 +504,14 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
             } else {
                 // an axis' full domain: the layout's when it has one, else the data's
                 const ofData = dataExtentOf(data);
-                const created = createChartModel(input ?? EMPTY_DOCUMENT, {
-                    extentOf: (axisId, state) =>
-                        layout?.extent?.(axisId, state, data) ??
-                        ofData(axisId, state),
-                });
+                const created = createChartModel(
+                    source?.document ?? input ?? EMPTY_DOCUMENT,
+                    {
+                        extentOf: (axisId, state) =>
+                            layout?.extent?.(axisId, state, data) ??
+                            ofData(axisId, state),
+                    },
+                );
                 // the uncontrolled seeds, before anything listens
                 if (defaultViewport) applyViewport(created, defaultViewport);
                 if (defaultHiddenSeries)
@@ -379,7 +541,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         const last = previous?.context.engine.get("view");
         if (last && (last.width > 0 || last.height > 0)) {
             engine.run("measure", { width: last.width, height: last.height });
-        } else if (initialSize) engine.run("measure", initialSize);
+        } else if (firstSize) engine.run("measure", firstSize);
         held.current = {
             context: { model: model as ChartModel, engine, data },
             modelKey,
@@ -400,6 +562,22 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
             direction,
         });
     }, [engine, top, bottom, start, end, direction]);
+
+    // rows with other values of the same series: the store and the axes take them, before the
+    // controlled values and the first paint
+    React.useLayoutEffect(() => {
+        if (source) chartSource.commit(source, model);
+    }, [source, model]);
+    const issues = source?.issues ?? NO_ISSUES;
+    const reported = React.useRef(NO_ISSUES);
+    const onIssuesRef = React.useRef(onIssues);
+    onIssuesRef.current = onIssues;
+    React.useEffect(() => {
+        if (issues === reported.current) return;
+        const changed = issues.length > 0 || reported.current.length > 0;
+        reported.current = issues;
+        if (changed) onIssuesRef.current?.(issues);
+    }, [issues]);
 
     // controlled values (semi-controlled: a gesture commits first, the app's next value wins)
     React.useLayoutEffect(() => {
@@ -475,9 +653,18 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
 
     return (
         <ChartContext.Provider value={context}>
-            <RootElement {...rest} dir={dir}>
-                {children}
-            </RootElement>
+            <FormatContext.Provider value={format}>
+                <RootElement
+                    {...rest}
+                    dir={dir}
+                    invalid={issues.length > 0}
+                    aspect={aspect}
+                    width={width}
+                    height={height}
+                >
+                    {children}
+                </RootElement>
+            </FormatContext.Provider>
         </ChartContext.Provider>
     );
 }
@@ -486,15 +673,19 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
 function RootElement(
     props: HtmlPartProps<ChartRootState, HTMLDivElement> & {
         dir: Direction | undefined;
+        invalid: boolean;
+        aspect: number | undefined;
+        width: number | string | undefined;
+        height: number | string | undefined;
         children?: React.ReactNode;
     },
 ) {
-    const { dir, children, ...rest } = props;
+    const { dir, invalid, aspect, width, height, children, ...rest } = props;
     const zoomed = useModelValue(
         (state) => Object.keys(state.viewport).length > 0,
     );
     const gesture = useChartGesture();
-    const state: ChartRootState = { zoomed, ...gesture };
+    const state: ChartRootState = { zoomed, ...gesture, invalid };
     return useRenderElement("div", rest, {
         state,
         props: {
@@ -504,10 +695,19 @@ function RootElement(
                 panning: gesture.panning,
                 brushing: gesture.brushing,
                 zooming: gesture.zooming,
+                invalid,
             }),
             dir,
             children,
         },
-        style: { position: "relative" },
+        // its size, when the app gives one as props: structure, like its position
+        style: {
+            position: "relative",
+            ...(aspect !== undefined && aspect > 0
+                ? { aspectRatio: String(aspect) }
+                : {}),
+            ...(width !== undefined ? { width } : {}),
+            ...(height !== undefined ? { height } : {}),
+        },
     });
 }
