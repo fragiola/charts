@@ -6,6 +6,7 @@ import {
     type ChartLayout,
     type ChartModel,
     type ChartState,
+    type ChartTypes,
     type CommandEvent,
     createChartEngine,
     createChartModel,
@@ -37,19 +38,19 @@ export interface ChartRootState {
     readonly zooming: boolean;
 }
 
-interface ChartRootOwnProps {
+interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
     /** the chart's document (`version: 1`), read once; or pass `model` */
-    document?: ChartDocument;
+    document?: ChartDocument<T>;
     /** a model the app created (to share it, add middleware, or keep it across remounts) */
-    model?: ChartModel;
+    model?: ChartModel<T>;
     // `document`, `model`, `data`, `host`, `zoomAxisId` and `layout` are read on mount only (remount with
     // a `key` to swap them); the data store's own `set` is how data changes.
     /** the series values, keyed by series id */
-    data: ChartData;
+    data: ChartData<T>;
     /** frames, timers and size; default: the element's window */
     host?: ChartHost;
     /** the axis wheel, drag and brush act on */
-    zoomAxisId?: string;
+    zoomAxisId?: T["axisId"];
     /**
      * a stream's data announcement (a record of kind `"data"`): at most one per this many
      * milliseconds (default 5000), or `false` for none; read on mount
@@ -68,32 +69,33 @@ interface ChartRootOwnProps {
     /** controlled viewport: applied by commands when it differs from the model's */
     viewport?: Viewport;
     /** every commit's viewport (gesture steps included) */
-    onViewportChange?: (viewport: Viewport, event: CommandEvent) => void;
+    onViewportChange?: (viewport: Viewport, event: CommandEvent<T>) => void;
     /** controlled hidden series: shown and hidden by commands when they differ from the model's */
-    hiddenSeries?: readonly string[];
+    hiddenSeries?: readonly T["seriesId"][];
     /** every commit that shows or hides a series */
     onHiddenSeriesChange?: (
-        hiddenSeries: readonly string[],
-        event: CommandEvent,
+        hiddenSeries: readonly T["seriesId"][],
+        event: CommandEvent<T>,
     ) => void;
     /** controlled selection: set by `selection.set` when it differs from the model's */
-    selection?: readonly PointRef[];
+    selection?: readonly PointRef<T>[];
     /** every commit's selection */
     onSelectionChange?: (
-        selection: readonly PointRef[],
-        event: CommandEvent,
+        selection: readonly PointRef<T>[],
+        event: CommandEvent<T>,
     ) => void;
     /** every commit (`CommandEvent`) */
-    onCommit?: (event: CommandEvent) => void;
+    onCommit?: (event: CommandEvent<T>) => void;
     children?: React.ReactNode;
 }
 
-export type ChartRootProps = ChartRootOwnProps &
-    HtmlPartProps<
-        ChartRootState,
-        HTMLDivElement,
-        keyof ChartRootOwnProps | "dir"
-    >;
+export type ChartRootProps<T extends ChartTypes = ChartTypes> =
+    ChartRootOwnProps<T> &
+        HtmlPartProps<
+            ChartRootState,
+            HTMLDivElement,
+            keyof ChartRootOwnProps | "dir"
+        >;
 
 const DEFAULT_INSETS: Insets = { top: 0, bottom: 0, start: 0, end: 0 };
 
@@ -147,7 +149,10 @@ function applySelection(model: ChartModel, selection: readonly PointRef[]) {
  * `Chart.Root`: a chart. Creates the model (from `document`) and the engine, and gives them to
  * every part. A `div`, the positioning context of the plot and the tooltip.
  */
-export function ChartRoot(props: ChartRootProps): React.ReactElement {
+export function ChartRoot<T extends ChartTypes = ChartTypes>(
+    props: ChartRootProps<T>,
+): React.ReactElement {
+    // inside, ids are strings: the registry types only what the app passes and gets back
     const {
         document: input,
         model: givenModel,
@@ -167,7 +172,7 @@ export function ChartRoot(props: ChartRootProps): React.ReactElement {
         onCommit,
         children,
         ...rest
-    } = props;
+    } = props as unknown as ChartRootProps;
 
     const [context] = React.useState<ChartContextValue>(() => {
         // an axis' full domain: the layout's when it has one (a map's plane), else the data's

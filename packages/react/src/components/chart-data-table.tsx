@@ -1,4 +1,4 @@
-import type { ChartData } from "@fragiola/charts";
+import type { ChartData, ChartTypes } from "@fragiola/charts";
 import * as React from "react";
 import { ChartContext } from "../hooks/internal.ts";
 import {
@@ -8,39 +8,37 @@ import {
 } from "../utils/use-render.ts";
 
 /** A row of the data table: one point of the series. */
-export interface ChartDataRow {
-    readonly seriesId: string;
+export interface ChartDataRow<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
     readonly index: number;
     readonly x: number;
     readonly y: number;
 }
 
 /** The data table's state: the rows there are and the ones rendered now. */
-export interface ChartDataTableState {
-    readonly seriesId: string;
+export interface ChartDataTableState<T extends ChartTypes = ChartTypes> {
+    readonly seriesId: T["seriesId"];
     readonly rowCount: number;
     /** the first and one-past-last rendered rows */
     readonly start: number;
     readonly end: number;
 }
 
-export type ChartDataTableProps = HtmlPartProps<
-    ChartDataTableState,
-    HTMLDivElement
-> & {
-    /** the series whose points are the rows */
-    seriesId: string;
-    /** the data store, for a table outside `Chart.Root` (inside, the chart's) */
-    data?: ChartData;
-    /** every row's height in pixels: the rows are virtualised, so it is fixed */
-    rowHeight: number;
-    /** rows rendered past each edge of the scrolled view (8) */
-    overscan?: number;
-    /** the header row's cells (`th`): the app's column names */
-    header?: React.ReactNode;
-    /** a row's cells (`td`): the app's formatted values */
-    children: (row: ChartDataRow) => React.ReactNode;
-};
+export type ChartDataTableProps<T extends ChartTypes = ChartTypes> =
+    HtmlPartProps<ChartDataTableState<T>, HTMLDivElement> & {
+        /** the series whose points are the rows */
+        seriesId: T["seriesId"];
+        /** the data store, for a table outside `Chart.Root` (inside, the chart's) */
+        data?: ChartData<T>;
+        /** every row's height in pixels: the rows are virtualised, so it is fixed */
+        rowHeight: number;
+        /** rows rendered past each edge of the scrolled view (8) */
+        overscan?: number;
+        /** the header row's cells (`th`): the app's column names */
+        header?: React.ReactNode;
+        /** a row's cells (`td`): the app's formatted values */
+        children: (row: ChartDataRow<T>) => React.ReactNode;
+    };
 
 const DEFAULT_OVERSCAN = 8;
 
@@ -51,7 +49,9 @@ const DEFAULT_OVERSCAN = 8;
  * height (`className`), caption and cells are the app's. Inside `Chart.Root` it reads the chart's
  * data; beside it, the same store through `data`.
  */
-export function ChartDataTable(props: ChartDataTableProps): React.ReactElement {
+export function ChartDataTable<T extends ChartTypes = ChartTypes>(
+    props: ChartDataTableProps<T>,
+): React.ReactElement {
     const {
         seriesId,
         data: givenData,

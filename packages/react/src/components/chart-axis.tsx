@@ -1,4 +1,4 @@
-import type { Tick } from "@fragiola/charts";
+import type { ChartTypes, Tick } from "@fragiola/charts";
 import * as React from "react";
 import {
     type AxisEdge,
@@ -8,8 +8,11 @@ import {
 import { MemoCall } from "../utils/memo-call.tsx";
 import { type SvgPartProps, useRenderElement } from "../utils/use-render.ts";
 
-export type ChartAxisProps = SvgPartProps<ChartAxisState, SVGGElement> & {
-    axisId: string;
+export type ChartAxisProps<T extends ChartTypes = ChartTypes> = SvgPartProps<
+    ChartAxisState<T>,
+    SVGGElement
+> & {
+    axisId: T["axisId"];
     /** the plot edge it is drawn on (default: `bottom` for x, `start` for y) */
     edge?: AxisEdge;
     /**
@@ -18,16 +21,18 @@ export type ChartAxisProps = SvgPartProps<ChartAxisState, SVGGElement> & {
      */
     children?:
         | React.ReactNode
-        | ((tick: Tick, axis: ChartAxisState) => React.ReactNode);
+        | ((tick: Tick, axis: ChartAxisState<T>) => React.ReactNode);
 };
 
 /** The axis of the enclosing `Chart.Axis`. */
 export const AxisContext = React.createContext<ChartAxisState | null>(null);
 
 /** `Chart.Axis`: an axis' `g` and its ticks. */
-export function ChartAxis(props: ChartAxisProps): React.ReactElement {
+export function ChartAxis<T extends ChartTypes = ChartTypes>(
+    props: ChartAxisProps<T>,
+): React.ReactElement {
     const { axisId, edge, children, ...rest } = props;
-    const { state, props: own } = useChartAxis(axisId, edge);
+    const { state, props: own } = useChartAxis<T>(axisId, edge);
     const content =
         typeof children === "function"
             ? state.ticks.map((tick) => (

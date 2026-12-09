@@ -7,16 +7,17 @@ import type {
     ChartEngine,
     ChartModel,
     ChartState,
+    ChartTypes,
     EngineChange,
     SeriesView,
 } from "@fragiola/charts";
 import * as React from "react";
 
 /** What every part of a chart reaches: the model, the engine, the data. */
-export interface ChartContextValue {
-    readonly model: ChartModel;
-    readonly engine: ChartEngine;
-    readonly data: ChartData;
+export interface ChartContextValue<T extends ChartTypes = ChartTypes> {
+    readonly model: ChartModel<T>;
+    readonly engine: ChartEngine<T>;
+    readonly data: ChartData<T>;
 }
 
 export const ChartContext = React.createContext<ChartContextValue | null>(null);
@@ -25,12 +26,15 @@ export const ChartContext = React.createContext<ChartContextValue | null>(null);
 export const SeriesContext = React.createContext<SeriesView | null>(null);
 
 /** The chart context; throws outside `Chart.Root` (a wiring mistake, not bad input). */
-export function useChartContext(): ChartContextValue {
+export function useChartContext<
+    T extends ChartTypes = ChartTypes,
+>(): ChartContextValue<T> {
     const context = React.useContext(ChartContext);
     if (!context) {
         throw new Error("A chart part must be inside <Chart.Root>");
     }
-    return context;
+    // the registry is the app's word for its own ids: nothing differs at run time
+    return context as unknown as ChartContextValue<T>;
 }
 
 /** The series of the enclosing `Chart.Series` call, or the one given. */

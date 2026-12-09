@@ -1,4 +1,4 @@
-import type { SeriesKind, SeriesView } from "@fragiola/charts";
+import type { ChartTypes, SeriesKind, SeriesView } from "@fragiola/charts";
 import * as React from "react";
 import { SeriesContext, useEngineValue } from "../hooks/internal.ts";
 import {
@@ -14,7 +14,7 @@ export interface ChartSeriesLayerState {
     readonly count: number;
 }
 
-export type ChartSeriesProps = SvgPartProps<
+export type ChartSeriesProps<T extends ChartTypes = ChartTypes> = SvgPartProps<
     ChartSeriesLayerState,
     SVGGElement
 > & {
@@ -24,9 +24,11 @@ export type ChartSeriesProps = SvgPartProps<
      * Called once per visible series, inside its `g` (`Chart.SeriesItem`); a stable function
      * re-renders only the series whose geometry changed.
      */
-    children: (series: SeriesView) => React.ReactNode;
+    children: (series: SeriesView<T>) => React.ReactNode;
     /** props of each series' `g`, or a function of its state */
-    itemClassName?: string | ((state: ChartSeriesState) => string | undefined);
+    itemClassName?:
+        | string
+        | ((state: ChartSeriesState<T>) => string | undefined);
 };
 
 /** One series' `g`. */
@@ -64,8 +66,12 @@ const MemoSeriesItem = React.memo(SeriesItem);
  * (`data-charts-part="series"`, `data-series-id`, `data-series-index`, `data-kind`, `data-selected`) around the app's
  * children for it.
  */
-export function ChartSeries(props: ChartSeriesProps): React.ReactElement {
-    const { kind, children, itemClassName, ...rest } = props;
+export function ChartSeries<T extends ChartTypes = ChartTypes>(
+    props: ChartSeriesProps<T>,
+): React.ReactElement {
+    // inside, ids are strings: the registry types only what the app's functions get
+    const { kind, children, itemClassName, ...rest } =
+        props as unknown as ChartSeriesProps;
     const clipId = React.useContext(PlotClipContext);
     const all = useEngineValue(["view"], (engine) => engine.get("view").series);
     const kinds =
