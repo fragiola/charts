@@ -12,6 +12,7 @@ function context(pixel: readonly number[] = [0, 0, 0, 0]) {
         red: "#ff0000",
         canvastext: "#ffffff",
         "rgb(1 2 3 / 50%)": "rgba(1, 2, 3, 0.5)",
+        "rgb(1, 2, 3)": "#010203",
     };
     const target = {
         get fillStyle() {
@@ -68,5 +69,14 @@ describe("normalizeColor", () => {
         ).toBeUndefined();
         expect(normalizeColor(fake.context, "")).toBeUndefined();
         expect(fake.reads()).toBe(0);
+    });
+
+    it("takes the colour its own probe value is, however it is written", () => {
+        const fake = context();
+        expect(normalizeColor(fake.context, "rgb(1, 2, 3)")).toEqual([
+            1, 2, 3, 1,
+        ]);
+        expect(normalizeColor(fake.context, "#010203")).toEqual([1, 2, 3, 1]);
+        expect(normalizeColor(fake.context, "nonsense")).toBeUndefined();
     });
 });

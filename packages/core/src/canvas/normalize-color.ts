@@ -5,8 +5,12 @@
 import type { CanvasDrawingContext } from "./canvas-host.ts";
 import { parseCanvasColor, type Rgba } from "./raster-points.ts";
 
-/** A value no colour normalizes to: the context still holds it when it refused the colour. */
+/**
+ * The context still holds the value set before when it refused the colour. Two probe values: a
+ * colour that is the first one (however it is written) is not the second.
+ */
 const REFUSED = "#010203";
+const REFUSED_TOO = "#030201";
 
 /**
  * The colour a 2D context draws `value` with, or undefined when the context refuses it (not a
@@ -19,11 +23,15 @@ export function normalizeColor(
 ): Rgba | undefined {
     context.fillStyle = REFUSED;
     context.fillStyle = value;
-    const normalized = context.fillStyle;
-    if (typeof normalized !== "string") return undefined;
-    if (normalized === REFUSED && value.trim().toLowerCase() !== REFUSED) {
-        return undefined;
+    let normalized = context.fillStyle;
+    if (normalized === REFUSED) {
+        // refused, or that very colour: asked again over the other probe value
+        context.fillStyle = REFUSED_TOO;
+        context.fillStyle = value;
+        normalized = context.fillStyle;
+        if (normalized === REFUSED_TOO) return undefined;
     }
+    if (typeof normalized !== "string") return undefined;
     const parsed = parseCanvasColor(normalized);
     if (parsed) return parsed;
     if (!context.getImageData) return undefined;
