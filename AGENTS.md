@@ -47,8 +47,10 @@ an implementation detail. The decisions behind them are in [`docs/decisions.md`]
    - no global `document`, `window`, `requestAnimationFrame`, `ResizeObserver` (only through an
      injected host or the root's `ownerDocument.defaultView`);
    - style written only in `src/engine/structural-style.ts`, and only the properties it pins;
-   - no `any` in exported declarations;
-   - no CSS class names, no text.
+   - no `any` in exported declarations.
+
+   The core also writes no CSS class name and no text: that is held by the contract tests of
+   rule 4 (the adapter's unit contract and the playground's contract e2e), not by the guard.
 4. **The headless primitive contract** (`../guidelines/components/primitives.md`):
    - one namespace (`Chart.*`) and part hooks (`{ state, props }`);
    - `render`, never `asChild`; `ref` as a prop; forwarded props, internal handlers first;
