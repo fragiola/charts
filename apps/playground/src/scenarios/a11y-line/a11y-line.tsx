@@ -1,9 +1,12 @@
-// Q4 on SVG: a year of two daily series, reachable by keyboard (one tab stop, arrows between
-// points, Down/Up between series, +/- zoom), with a focus ring, a live region whose sentences are
-// the app's, a summary, the keymap help and a virtualised data table (docs/plan.md, Q4).
+// Q4 on SVG: a year of two daily series, reachable by keyboard with structured navigation (one
+// tab stop; the arrows choose a series, Enter drills into its points, Escape back out; Down/Up
+// between series at the same day, +/- zoom), with a focus indicator at both levels, a live
+// region whose sentences are the app's, a summary, the keymap help, the brush's handles as
+// sliders and a virtualised data table (docs/plan.md, Q4).
 import {
     Chart,
     type ChartAxisState,
+    type ChartBrushHandleState,
     type ChartDocument,
     type ChartPointDatum,
     type SeriesDescriptor,
@@ -72,6 +75,11 @@ const valueTick = (tick: Tick) => (
     </Chart.AxisTick>
 );
 
+// the app's words for a handle's value: a day, not a number of milliseconds
+const handleDay = (state: ChartBrushHandleState) => format.day(state.value);
+const HANDLE =
+    "cursor-ew-resize fill-transparent outline-none focus-visible:fill-accent/40";
+
 const selectedPoint = (point: ChartPointDatum) => (
     <Chart.Point
         point={point}
@@ -83,7 +91,7 @@ const selectedPoint = (point: ChartPointDatum) => (
 const legendItem = (series: SeriesDescriptor) => (
     <Chart.LegendItem
         seriesId={series.id}
-        className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-xs hover:bg-soft focus-visible:outline-2 focus-visible:outline-ring data-hidden:text-muted data-hidden:line-through"
+        className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-xs hover:bg-soft focus-visible:outline-2 focus-visible:outline-ring data-focused:bg-soft data-hidden:text-muted data-hidden:line-through"
     >
         <span
             aria-hidden
@@ -128,6 +136,18 @@ export default function A11yLine() {
                             {drawLine}
                         </Chart.Series>
                         <Chart.Brush className="fill-accent/10 stroke-accent" />
+                        <Chart.BrushHandle
+                            edge="start"
+                            aria-label="Brushed range, first day"
+                            valueText={handleDay}
+                            className={HANDLE}
+                        />
+                        <Chart.BrushHandle
+                            edge="end"
+                            aria-label="Brushed range, last day"
+                            valueText={handleDay}
+                            className={HANDLE}
+                        />
                         <Chart.Axis axisId="time">
                             <Chart.AxisTicks>{timeTick}</Chart.AxisTicks>
                         </Chart.Axis>
@@ -148,7 +168,10 @@ export default function A11yLine() {
                         className="sr-only"
                         format={formatAnnouncement}
                     />
-                    <Chart.Legend className="absolute end-4 top-2 flex gap-1 rounded-md bg-base/80">
+                    <Chart.Legend
+                        aria-label="Series"
+                        className="absolute end-4 top-2 flex gap-1 rounded-md bg-base/80"
+                    >
                         {legendItem}
                     </Chart.Legend>
                 </div>

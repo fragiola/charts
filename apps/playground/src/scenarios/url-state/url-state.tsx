@@ -5,7 +5,6 @@ import type { ChartDocument } from "@fragiola/charts-react";
 import {
     type CommandError,
     createChartModel,
-    dataExtentOf,
     restoreCommands,
 } from "@fragiola/charts-react";
 import { useEffect, useState } from "react";
@@ -22,7 +21,7 @@ export default function UrlStateScenario() {
     const [data] = useState(() => dataset.days());
     const [model] = useState(() =>
         createChartModel(dataset.daysDocument, {
-            extentOf: dataExtentOf(data),
+            data,
         }),
     );
     const [refusal, setRefusal] = useState<CommandError | null>(null);

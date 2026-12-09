@@ -155,7 +155,9 @@ test.describe("url-state", () => {
         await wheelZoom(page, x, y);
         await expect(page).toHaveURL(/view=time%3A/);
         await plot.focus();
+        // the series, its first point, then the selection
         await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("Enter");
         await page.keyboard.press("Enter");
         await expect(page).toHaveURL(/select=day-1\.\d+/);
 
@@ -224,7 +226,9 @@ test.describe("undo", () => {
         ).toBeAttached();
         await expect(steps).toHaveText("2 steps");
         await plot.focus();
+        // the series, its first point, then the selection
         await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("Enter");
         await page.keyboard.press("Enter");
         const selected = chart.locator(
             '[data-charts-part="selected-points"] [data-charts-part="point"]',
@@ -363,6 +367,9 @@ test.describe("live-feed", () => {
         await expect(page.getByTestId("tooltip")).toBeVisible();
 
         await plot.focus();
+        // the series, a point of it, then the last but one in view, selected
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("Enter");
         await page.keyboard.press("End");
         await page.keyboard.press("ArrowLeft");
         await page.keyboard.press("Enter");

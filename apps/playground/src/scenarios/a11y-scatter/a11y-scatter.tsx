@@ -101,8 +101,9 @@ export default function A11yScatter() {
         <div className="flex flex-col gap-3">
             <p id={summaryId} className="text-sm text-muted">
                 {dataset.scatterPoints.toLocaleString("en")} points in six
-                clusters, drawn on a canvas. Arrows move through a cluster from
-                left to right; Down and Up change cluster.
+                clusters, drawn on a canvas. The arrows choose a cluster, Enter
+                opens it; then the arrows move through it from left to right,
+                Down and Up change cluster, and Escape goes back.
             </p>
             <Chart.Root
                 document={DOCUMENT}

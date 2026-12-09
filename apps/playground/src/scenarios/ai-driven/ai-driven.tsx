@@ -7,7 +7,6 @@ import {
     type ChartModel,
     type CommandResult,
     createChartModel,
-    dataExtentOf,
     type Middleware,
 } from "@fragiola/charts-react";
 import { useEffect, useState } from "react";
@@ -143,7 +142,7 @@ export default function AiDriven() {
     const [data] = useState(() => dataset.days());
     const [model] = useState(() =>
         createChartModel(dataset.daysDocument, {
-            extentOf: dataExtentOf(data),
+            data,
         }),
     );
     useEffect(() => model.use(keepOneVisible), [model]);

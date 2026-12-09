@@ -9,7 +9,6 @@ import {
     type ChartState,
     createChartData,
     createChartModel,
-    dataExtentOf,
     type Tick,
 } from "@fragiola/charts-react";
 import { useEffect, useState } from "react";
@@ -91,7 +90,7 @@ export default function CrossFilter() {
     const [data] = useState(() => dataset.days());
     const [model] = useState(() =>
         createChartModel(dataset.daysDocument, {
-            extentOf: dataExtentOf(data),
+            data,
         }),
     );
     const [bars] = useState(() => createChartData());
@@ -117,7 +116,7 @@ export default function CrossFilter() {
         });
     }, [model, data, bars]);
     const [barModel] = useState(() =>
-        createChartModel(BAR_DOCUMENT, { extentOf: dataExtentOf(bars) }),
+        createChartModel(BAR_DOCUMENT, { data: bars }),
     );
 
     const rowsOf = (state: ChartState): readonly MonthRow[] => {

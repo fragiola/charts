@@ -294,13 +294,22 @@ test.describe("the primitive contract", () => {
             .locator('[data-charts-part="root"]');
         const plot = root.locator('[data-charts-part="plot"]');
         await plot.focus();
+        // onto a series: the indicator is its box
+        await page.keyboard.press("ArrowRight");
+        await expect(
+            root.locator('[data-charts-part="focus-indicator"]'),
+        ).toHaveAttribute("data-level", "series");
+        await expect(plot).toHaveAttribute("data-focus-level", "series");
+        // into its points, across to the other series, select, zoom, ask for the keys
+        await page.keyboard.press("Enter");
         await page.keyboard.press("ArrowRight");
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("Enter");
         await page.keyboard.press("+");
+        await page.keyboard.press("?");
         await expect(
             root.locator('[data-charts-part="focus-indicator"]'),
-        ).toBeAttached();
+        ).toHaveAttribute("data-level", "point");
         const region = root.locator('[data-charts-part="live-region"]');
         await expect(region).toHaveAttribute("aria-live", "polite");
         // every announcement went through the app's formatter, which says nothing here

@@ -172,6 +172,7 @@ export default function ContractBare() {
                     data={walks}
                     insets={{ start: 40, bottom: 20 }}
                     className="h-[300px]"
+                    announce={silent}
                 >
                     <Chart.Plot>
                         <Chart.Gridlines axisId="value" />
