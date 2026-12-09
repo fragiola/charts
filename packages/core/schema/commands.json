@@ -1630,6 +1630,138 @@
         }
     },
     {
+        "name": "selection.remove",
+        "description": "Remove points from the selection; a point that is not selected is left out. A series the chart does not have is refused.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a point of a series: its index in the series' data",
+                        "properties": {
+                            "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "index": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "seriesId",
+                            "index"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "points"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a point of a series: its index in the series' data",
+                        "properties": {
+                            "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "index": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "seriesId",
+                            "index"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "points"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
+        "name": "selection.toggle",
+        "description": "Toggle points: each selected one leaves the selection, each other one joins it at the end (a point given twice is toggled once). Points of hidden series are refused.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a point of a series: its index in the series' data",
+                        "properties": {
+                            "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "index": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "seriesId",
+                            "index"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "points"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "description": "a point of a series: its index in the series' data",
+                        "properties": {
+                            "seriesId": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "index": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "seriesId",
+                            "index"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "points"
+            ],
+            "additionalProperties": false
+        }
+    },
+    {
         "name": "selection.clear",
         "description": "Select nothing.",
         "payloadSchema": {

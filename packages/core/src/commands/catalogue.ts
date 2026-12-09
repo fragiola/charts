@@ -16,7 +16,13 @@ import {
 } from "./focus.ts";
 import { pointBlur, pointFocus } from "./point.ts";
 import { pointsShift } from "./points.ts";
-import { selectionAdd, selectionClear, selectionSet } from "./selection.ts";
+import {
+    selectionAdd,
+    selectionClear,
+    selectionRemove,
+    selectionSet,
+    selectionToggle,
+} from "./selection.ts";
 import {
     seriesAdd,
     seriesFocus,
@@ -60,6 +66,8 @@ export const COMMAND_DEFINITIONS: ReadonlyMap<CommandName, CommandDefinition> =
                 brushClear,
                 selectionSet,
                 selectionAdd,
+                selectionRemove,
+                selectionToggle,
                 selectionClear,
                 seriesFocus,
                 pointFocus,

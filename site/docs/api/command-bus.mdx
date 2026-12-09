@@ -543,7 +543,7 @@ The same list is published as a file, `@fragiola/charts/schema/commands.json`
 | `Empty` | an empty payload or result object, `{}`: what `brush.clear`, `selection.clear`, `point.blur` and most `focus.*` commands take |
 | `AxisPatch` | what `axis.set` changes: any field of an axis but its id and its dimension. A field left out stays as it is; `null` removes an optional one (the axis goes back to its default) |
 | `SeriesPatch<T>` | what `series.set` changes: a series' `kind`, its axes and its options (`stack`, `curve`, `connectGaps`, `orientation`). A field left out stays as it is; `null` removes an option |
-| `SelectionPayload<T>` | `{ points }`: the points `selection.set` and `selection.add` take |
+| `SelectionPayload<T>` | `{ points }`: the points `selection.set`, `selection.add`, `selection.remove` and `selection.toggle` take |
 | `SelectionResult<T>` | `{ points }`: the selection after a `selection.*` command |
 | `ViewportZoomPayload<T>` | `{ axisId, domain }` to zoom an axis to a domain, or `{ axisId, factor, around }` to zoom by a factor around a value (under 1 zooms in) |
 | `ViewportResult<T>` | `{ axisId, domain }`: an axis' zoomed domain after a viewport command; `domain` is `null` when the axis shows its whole extent |

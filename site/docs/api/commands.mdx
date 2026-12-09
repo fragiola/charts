@@ -586,6 +586,48 @@ model.run("selection.add", {"points":[{"seriesId":"rain","index":3}]});
 model.dispatch({"command":"selection.add","payload":{"points":[{"seriesId":"rain","index":3}]}});
 ```
 
+### `selection.remove`
+
+Remove points from the selection; a point that is not selected is left out. A series the chart does not have is refused.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `points` | `object[]` | yes | a point of a series: its index in the series' data |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `points` | `object[]` | yes | a point of a series: its index in the series' data |
+
+```ts
+model.run("selection.remove", {"points":[{"seriesId":"temperature","index":12}]});
+model.dispatch({"command":"selection.remove","payload":{"points":[{"seriesId":"temperature","index":12}]}});
+```
+
+### `selection.toggle`
+
+Toggle points: each selected one leaves the selection, each other one joins it at the end (a point given twice is toggled once). Points of hidden series are refused.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `points` | `object[]` | yes | a point of a series: its index in the series' data |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `points` | `object[]` | yes | a point of a series: its index in the series' data |
+
+```ts
+model.run("selection.toggle", {"points":[{"seriesId":"rain","index":3}]});
+model.dispatch({"command":"selection.toggle","payload":{"points":[{"seriesId":"rain","index":3}]}});
+```
+
 ### `selection.clear`
 
 Select nothing.

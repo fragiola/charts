@@ -8,3 +8,4 @@ The model API holds every promise it makes (Issue #33).
 - A payload a middleware changed in place is validated again, as a replaced one already was: the bus validates the payload again whenever a middleware ran.
 - A middleware that throws, or answers without running the command, inside a batch step gives `middleware_error` with the step's path (`/commands/<i>`, `/payload/commands/<i>` by `dispatch`).
 - `can` and `check` never call the app's `createId`: a read has no side effects, and its answer carries the default `axis-<n>` / `series-<n>` id.
+- New commands `selection.remove` (points not selected are left out; an unknown series is `not_found`) and `selection.toggle` (the selected points leave, the others join at the end; hidden series are refused), with their JSON Schemas in `schema/commands.json`, the catalogue and the commands page.

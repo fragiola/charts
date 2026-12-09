@@ -29,7 +29,9 @@ import { pointsShift } from "../../src/commands/points.ts";
 import {
     selectionAdd,
     selectionClear,
+    selectionRemove,
     selectionSet,
+    selectionToggle,
 } from "../../src/commands/selection.ts";
 import {
     seriesAdd,
@@ -98,6 +100,8 @@ const DEFINITIONS = {
     "brush.clear": brushClear,
     "selection.set": selectionSet,
     "selection.add": selectionAdd,
+    "selection.remove": selectionRemove,
+    "selection.toggle": selectionToggle,
     "selection.clear": selectionClear,
     "series.focus": seriesFocus,
     "point.focus": pointFocus,

@@ -204,6 +204,18 @@ const TABLE: { readonly [C in CommandName]: Row } = {
         valid: { points: [{ seriesId: "b", index: 2 }] },
         invalid: [{}, { points: [null] }, { points: ["a.1"] }],
     },
+    "selection.remove": {
+        valid: { points: [{ seriesId: "a", index: 1 }] },
+        invalid: [{}, { points: [{ index: 1 }] }, { points: "a.1" }],
+    },
+    "selection.toggle": {
+        valid: { points: [{ seriesId: "b", index: 3 }] },
+        invalid: [
+            {},
+            { points: [{ seriesId: "b", index: -1 }] },
+            { points: [{ seriesId: "b", index: 3, y: 1 }] },
+        ],
+    },
     "selection.clear": { valid: {}, invalid: [{ points: [] }] },
     "point.focus": {
         valid: { seriesId: "a", index: 0 },
