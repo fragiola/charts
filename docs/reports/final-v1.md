@@ -1,0 +1,324 @@
+# Final report of v1: what it delivers, how each guarantee is tested, what stays open
+
+Epic #25, Issue #24. This page closes v1 of `@fragiola/charts` and `@fragiola/charts-react`: the
+cartesian family (line, area, bar and scatter on time, linear, log and band scales). It says
+what the two packages deliver, names the test files behind every guarantee of the brief, records
+the final check with its two searches (nothing from a reference, no budget anywhere), and lists
+what stays open and what waits for a person.
+
+[`final.md`](final.md) is the proof of concept's report (the questions Q1 to Q8). This page is
+about the library built from it. Every number here is a report from one machine (Intel
+i7-10700F, headless Chromium on a software GPU): it compares only with the numbers beside it, and
+nothing in the repository asserts a time or a size.
+
+**Nothing is published.** The packages are at `0.0.0`; releasing waits for the maintainer
+([after the validation](#after-the-maintainer-validates)).
+
+## What v1 delivers
+
+- **`@fragiola/charts`**, the core, with no runtime dependency and no framework: scales (linear,
+  log, time in a named zone, band), ticks, curves, stacks, min-max and LTTB downsampling, the data
+  store (typed arrays, append and sliding windows), rows and field inference, the model (a
+  versioned JSON document, commands on a bus, `run` / `can` / `check` / `get` / `is`, `use`,
+  `subscribe`, `dispatch`), its JSON Schemas, the engine (measure, gestures, keyboard, hover,
+  brush, the view), the render pipeline (mark buffers, the viewport as a transform, one hit
+  index), structured navigation, typed announcements, the chart summary and the data table's
+  rows. Opt-in entries: `/canvas`, `/webgl`, `/worker` (the painters) and `/format` (`Intl`
+  formatters).
+- **`@fragiola/charts-react`**, the adapter: the unstyled `Chart.*` parts (root, plot, layers,
+  series, line, area, bars, points, axes and ticks, gridlines, crosshair, tooltip, legend, brush
+  and its handles, selected points, focus indicator, live region, data table, empty state), the
+  part hooks, `typedChart`, the few-lines path (`rows` and `series` on the root) and the painter
+  components at `/canvas`, `/webgl` and `/worker`. It re-exports the core.
+- **The documentation** exported for fragiola.com (`pnpm site:export`): 61 pages (getting
+  started, concepts, guides, the API reference), whose code blocks are compiled and run by
+  `site/tests/snippets.test.ts`, and whose reference tables are checked against the source by
+  `site/tests/docs-reference.test.ts`.
+- **The examples gallery**: 31 examples in six levels, each in five themes, with no colour from
+  the library.
+
+  | level | examples |
+  | --- | --- |
+  | Basics | `basic-line`, `time-lines`, `grouped-bars`, `stacked-bars`, `horizontal-bars`, `area`, `stacked-area`, `scatter`, `mixed-axes`, `empty-state` |
+  | Styling recipes | `composed-line`, `custom-render`, `custom-tooltip`, `custom-legend` |
+  | Interaction | `selectable-bars`, `zoom-pan-brush`, `synced-charts` |
+  | Data and renderers | `scatter-canvas`, `streaming`, `line-1m`, `scatter-300k`, `scatter-1m`, `scatter-worker`, `scatter-webgl` |
+  | Accessibility | `accessible-line`, `keyboard-navigation`, `data-table` |
+  | Model API | `undo-redo`, `url-state`, `assistant`, `typed-ids` |
+
+  App policy stays app code: the undo history and the URL state are `_kit` files a reader copies
+  (`examples/react/src/examples/_kit/undo.ts`, `url-state.ts`), and the assistant is a script in
+  the example's own folder, with no network and no key.
+- **The playground** (`apps/playground`, 26 scenarios) and its Playwright suite, the comparison
+  app and the performance harness (`apps/perf`, local only), and the seeded datasets.
+
+## Every guarantee, and the tests behind it
+
+Paths are from the repository's root. `core` stands for `packages/core/tests`, `react` for
+`packages/react/tests`, `playground` for `apps/playground/e2e/src`, `examples` for
+`examples/shared/e2e`.
+
+### The architecture
+
+| guarantee | tests |
+| --- | --- |
+| A framework-free core with **zero runtime dependencies** that computes everything but pixels | `core/guard.test.ts` (no dependency, no framework import, no global `document` or `window`, style written in one file only, no class name, no text, no `any` in exported declarations); `tests/dependencies.test.ts` (the package manifests; the baseline libraries only in `apps/perf`); `tests/check-package.test.ts` and `pnpm check:package` (the packed tarballs); `react/server.test.tsx` (the view is computed with no DOM); `core/engine/chart-engine.test.ts`, `core/engine/series-geometry.test.ts`, `core/scale/*`, `core/tick/*`, `core/geometry/*` (what it computes) |
+| **Data outside the model**, in typed arrays | `core/data/create-chart-data.test.ts`, `core/data/float-column.test.ts`, `core/data/append.test.ts`, `core/data/extent-window.test.ts` (the store); `core/model/create-chart-model.test.ts` (the document holds descriptors and interaction state, never values); `core/commands/streaming-commands.test.ts`, `core/engine/streaming.test.ts` (references follow an append and a head drop) |
+| **Min-max and LTTB downsampling** | `core/downsample/downsample.test.ts`, `core/downsample/growing-min-max-index.test.ts`; `core/engine/series-geometry.test.ts` (per pixel column, extremes kept); `playground/behaviour/line-1m.test.ts` and `examples/examples/line-1m.spec.ts` (a million points drawn with a few thousand) |
+| **One spatial hit index** | `core/hit/create-buffer-index.test.ts`, `core/hit/create-scatter-index.test.ts`, `core/hit/hit.test.ts`, `core/hit/hover-stream.test.ts`, `core/hit/points-in-brush.test.ts`, `core/engine/deferred-hit.test.ts`, `core/engine/hover-points.test.ts` |
+| **Mark buffers with the viewport as a transform**, so zoom and pan run no layout | `core/marks/mark-buffers.test.ts`, `core/marks/marks.test.ts`, `core/coord/view-transform.test.ts`, `core/engine/pipeline.test.ts` and `core/engine/layout-life-cycle.test.ts` (the buffers are kept through a zoom and a pan; a layout runs once and its view follows the viewport by transform), `core/engine/gestures.test.ts`; `playground/behaviour/pipeline-gesture-frames.test.ts`, `playground/behaviour/gesture-frames.test.ts` |
+| **SVG, canvas (opt-in), WebGL (opt-in) and worker painters** | SVG: `react/chart.test.tsx`, `react/parts.test.tsx`, `react/pipeline.test.tsx`. Canvas: `core/canvas/*` (fourteen files), `react/canvas.test.tsx`, `react/marks-canvas.test.tsx`, `playground/behaviour/canvas.test.ts`, `playground/behaviour/progressive.test.ts`. WebGL: `core/webgl/*` (eight files), `playground/behaviour/webgl.test.ts`, `playground/alignment/webgl-context-loss.test.ts`. Worker: `core/worker/*`, `react/worker.test.tsx`, `fixtures/datasets/tests/serve-scatter.test.ts`. Opt-in as an entry the main entry never imports: `core/canvas/entry.test.ts`, `core/webgl/entry.test.ts`, `core/worker/entry.test.ts`, `react/canvas-entry.test.ts`, `react/webgl-entry.test.ts`, `react/worker-entry.test.ts`. Painters follow their root's engine: `react/painters-follow-engine.test.tsx`. In the gallery: `examples/examples/scatter-canvas.spec.ts`, `scatter-300k.spec.ts`, `scatter-1m.spec.ts`, `scatter-webgl.spec.ts`, `scatter-worker.spec.ts` |
+| **Hybrid layers**: a canvas and the SVG parts at the same device pixels | `playground/alignment/hybrid-alignment.test.ts`, `geometry-alignment.test.ts`, `fractional-alignment.test.ts`, `pipeline-alignment.test.ts`, `webgl-alignment.test.ts`, `painter-looks.test.ts`; `core/geometry/backing-store.test.ts`; layers in document order: `examples/examples/scatter-canvas.spec.ts` |
+
+### The model API
+
+| guarantee | tests |
+| --- | --- |
+| `run` / `can` / `check` / `get` / `is` | `core/model/create-chart-model.test.ts`, `core/commands/commands.test.ts`, `core/types/*` (the typed ids, compiled); `react/root.test.tsx` (the root's props as commands) |
+| **Commands** on a bus, results that never throw | `core/commands/commands.test.ts`, `core/commands/descriptor-commands.test.ts`, `core/commands/streaming-commands.test.ts`, `core/commands/restore-commands.test.ts`, `core/model/bus-order.test.ts`; the generated commands page stays in step: `tests/generate-command-docs.test.ts` (`pnpm check:commands`) |
+| **Middleware** | `core/model/bus-order.test.ts`, `core/model/create-chart-model.test.ts`; `examples/examples/assistant.spec.ts` (the permission boundary) |
+| **JSON `dispatch`** of untrusted input | `core/commands/dispatch.test.ts`, `core/schema/validate-schema.test.ts`; `playground/behaviour/model-api.test.ts` (six app scenarios: synced charts, URL state, undo, the scripted assistant, a cross filter, a live feed); `examples/examples/url-state.spec.ts`, `assistant.spec.ts`, `undo-redo.spec.ts`, `synced-charts.spec.ts` |
+
+### The headless parts
+
+| guarantee | tests |
+| --- | --- |
+| Unstyled `Chart.*` parts with `data-*`, `className` as a function of state, `render`, children functions and hooks | `react/parts.test.tsx`, `react/chart.test.tsx`, `react/root.test.tsx`, `react/brush.test.tsx`, `react/marks.test.tsx`, `react/life-cycle.test.tsx`, `react/sizing.test.tsx`; `examples/examples/custom-render.spec.ts`, `custom-tooltip.spec.ts`, `custom-legend.spec.ts`, `composed-line.spec.ts` |
+| **The contract test: every part renders unstyled** | `playground/contract/primitives.test.ts` (the bare parts and the default structures: `data-charts-part` on every element, no text, no name, structural style only); `react/no-color.test.tsx`; `core/guard.test.ts`; in the gallery, `examples/react/tests/examples.test.ts` (no fixed colour, no class in a `.tsx`, every token declared by every theme) |
+| Canvas and WebGL **styled from CSS custom properties or a paint function** | `core/canvas/read-chart-tokens.test.ts`, `core/canvas/normalize-color.test.ts`, `core/canvas/create-canvas-painter.test.ts`, `core/canvas/create-crosshair-painter.test.ts`, `react/crosshair-canvas.test.tsx`; `playground/alignment/painter-looks.test.ts`, `playground/behaviour/webgl.test.ts` (a theme switch repaints without a reload); `examples/themes.spec.ts`, `examples/examples/scatter-canvas.spec.ts`; `examples/shared/tests/themes.test.ts` |
+
+### Accessibility
+
+| guarantee | tests |
+| --- | --- |
+| Keyboard and screen reader support **on every renderer**, with **no library announcement text** | `core/keyboard/keyboard-engine.test.ts`, `core/keyboard/keymap.test.ts`, `core/keyboard/chart-summary.test.ts`, `core/navigation/navigate.test.ts`, `core/navigation/series-order-stream.test.ts`, `react/a11y.test.tsx`; `playground/a11y/keyboard.test.ts` (SVG and canvas, a million-point line and 300 k unsorted points); `examples/examples/accessible-line.spec.ts`, `keyboard-navigation.spec.ts`, and the keyboard walks of `scatter-canvas`, `scatter-1m`, `scatter-webgl` and `scatter-worker`; no text of the library's: `core/guard.test.ts`, `playground/contract/primitives.test.ts` |
+| **A data table** | `core/table/join-series.test.ts`, `core/table/order-rows.test.ts`, `core/table/window-rows.test.ts`, `core/data/create-data-table.test.ts`, `react/data-table.test.tsx`; `examples/examples/data-table.spec.ts`, `accessible-line.spec.ts` |
+| **axe: 0 violations** | `examples/smoke.spec.ts` (every example in every theme), `examples/forced-colors.spec.ts`; `playground/a11y/keyboard.test.ts`, `playground/behaviour/canvas.test.ts`, `composition.test.ts`, `great-defaults.test.ts`, `line-1m.test.ts`, `shell.test.ts` |
+
+### The six goals that make it exceptional
+
+| goal | tests |
+| --- | --- |
+| **Headless, accessible and fast at once** | the three groups above on the same charts: `examples/smoke.spec.ts` runs every example, the million-point ones included, through the same checks (an accessible name, one tab stop, axe, no console error); `playground/a11y/keyboard.test.ts` walks the largest scenarios by keyboard |
+| **Structured navigation, the data table, forced colours, reduced motion, and the app owns all text** | navigation and table: the rows above. Forced colours: `examples/forced-colors.spec.ts`, `examples/shared/tests/themes.test.ts` (contrast and the cue tokens). Reduced motion: `playground/a11y/reduced-motion.test.ts`. Text: `core/guard.test.ts`, `playground/contract/primitives.test.ts`, `react/a11y.test.tsx` (records in, the app's sentences out) |
+| **A JSON document with a published JSON Schema, validated commands, `get("commands")`, and the AI and automation guide** | `core/schema/schemas.test.ts`, `core/schema/validate-schema.test.ts`, `tests/generate-schemas.test.ts` (`pnpm check:schemas`: the published files are the generated ones), `tests/playground-documents.test.ts` (every scenario's document validates); `core/commands/dispatch.test.ts`, `core/commands/commands.test.ts` (`get("commands")` with each command's schemas); the guide's code is compiled and run by `site/tests/snippets.test.ts`, and its example is `examples/examples/assistant.spec.ts` |
+| **Plot-level defaults** | `core/defaults/infer-chart.test.ts`, `core/data/fields.test.ts`, `core/format/*` (seven files); `playground/behaviour/great-defaults.test.ts` |
+| **A basic line chart in a few lines of JSX** | `react/rows.test.tsx`; `examples/examples/basic-line.spec.ts` and the other nine basics; the first page's code in `site/tests/snippets.test.ts` |
+| **Performance as a report**, with uPlot and lightweight-charts as the streaming baselines | `apps/perf/harness/src/perf/streaming.perf.ts` (the comparison, local only) and the other fifteen `*.perf.ts`; `tests/perf-trace-reader.test.ts` (the frames are read correctly from a trace), `tests/perf-gpu.test.ts`; that it stays a report: `site/tests/ci-workflow.test.ts` (no perf, size or bench step in CI, no `size-budgets.json`) and the [budget search](#no-budget-anywhere) below. The numbers: [`performance.md`](performance.md) |
+
+The gallery adds one layer of its own: `examples/visual.spec.ts` compares the basics and the
+styling recipes, in each theme, with golden screenshots made in CI's Playwright image
+(`examples/shared/e2e/screenshots/react/`, 72 images; `examples/shared/tests/visual.test.ts`
+keeps the list and the images in step with the gallery).
+
+## The final reports
+
+All on the software GPU, on 9 December 2026.
+
+- **The perf matrix, narrowed** ([`performance.md`](performance.md#epic-25-issue-24-the-final-rerun-narrowed)).
+  The full matrix takes close to three hours, so the last Issue ran again only what the Epics
+  after it could have changed: `line-1m`, `scatter-300k`, `streaming`, `streaming-tail` and
+  `bars-2k` with two repeats, and the twelve small pages with one (76 minutes in all, working
+  tree on `93747a3`). `bars-20k`, `gpu-marks`, `line-1m-area`, `line-1m-canvas`, `line-10m`,
+  `scatter-1m`, `scatter-5m` and `scatter-10m` are carried over from the run of Epic #16
+  (decision 170, working tree on `acc22cf`), and `hover-crosshair` from Epic #12. Of the 128 cases
+  run again, six are worse than the best other library, as before: hover over the million-point
+  line unthrottled (2 dropped frames against 0), hover over 2 000 bars at 1× and 4×, the stream
+  with the whole window in view at 1× (every tick shown, with frames dropped in software
+  raster), and two rows of the tail view. Nothing the later Epics added shows in a frame.
+- **The streaming comparison** (same section). On a line of a million points taking 100 more
+  every 100 ms, Fragiola and uPlot both present every tick, with the whole window in view and on
+  the tail, unthrottled and at 4× CPU; lightweight-charts and ECharts do not at that size. The
+  first render at 4× CPU stays slower than uPlot's, and is open.
+- **`pnpm size`** ([`data/size.json`](data/size.json)), the first report of the v1 packages (the
+  tracked file was still the proof of concept's): the core 59.9 KB gzipped (206.1 KB minified),
+  51.9 KB as a line chart uses it; `/canvas` 24.1 KB, `/webgl` 20.7 KB, `/worker` 21.6 KB (6.5 KB
+  on the worker's side); the adapter with the core 74.3 KB, 112.2 KB with every entry. Beside
+  them, bundled the same way: uPlot 24.2 KB, Recharts' line chart 144.9 KB, ECharts' tree-shaken
+  line chart 208.7 KB and 420.5 KB whole.
+- **`pnpm bench`** ([`data/core-bench.json`](data/core-bench.json)): the core's own steps, in
+  node. Min-max downsampling of 3 × 1 M points over the full range takes 23.6 ms from the values
+  and 3.9 ms with the block index (built once per series in 14.6 ms); a frame's core work on a
+  zoom is 6.4 ms; 10 000 nearest-point queries on 300 k scatter points take 83.6 ms after a 5.5 ms
+  index build.
+
+## The final check
+
+Run locally on 9 December 2026, on this branch:
+
+| command | result |
+| --- | --- |
+| `pnpm check` | green (Biome, `check:layout`, `check:schemas`, `check:commands`) |
+| `pnpm typecheck` | green, every workspace |
+| `pnpm test` | 1 829 tests in 157 files, all passing |
+| `pnpm build` | green, with the declarations check |
+| `pnpm check:package` | green: both tarballs pass `publint`, `attw` and the smoke app |
+| `pnpm e2e` | the playground: 317 tests; the examples: 332 passing, with the 72 visual tests skipped outside the image. See the note below |
+| `pnpm site:export --base /charts --out <dir>` | green: 61 pages, the embed with 31 examples |
+| the visual layer, in `mcr.microsoft.com/playwright:v1.65.1-noble` with `VISUAL=1` | 72 passing against the committed screenshots, three runs |
+
+One note on `pnpm e2e` as a single command on this machine: with the playground's four local
+workers, `apps/playground/e2e/src/alignment/webgl-alignment.test.ts` (a dense WebGL line zoomed in
+forty wheel steps, on the software GPU) ran out of its 30 s in one test, in four runs out of
+four, while other work loaded the machine. The file passes alone, and the whole playground suite
+passes with two workers, which is what CI uses (`pnpm --filter playground e2e --workers 2`: 317
+passing). Nothing this Issue changed is in that path; it is recorded as a local flake of a
+software-WebGL test, not fixed here.
+
+### Nothing comes from a reference
+
+The thirteen references of [`AGENTS.md`](../../AGENTS.md#provenance) are read for behaviour only.
+Four searches, run on the tracked files of this branch:
+
+1. **Whole files.** The SHA-1 of every tracked file (binary images, the lockfile and the reports'
+   JSON left out) was looked up among the SHA-1 of every source, style, markup, document and
+   licence file of the reference checkouts (`echarts`, `echarts-gl`, `uPlot`,
+   `lightweight-charts`, `deck.gl`, `d3`, `d3-modules`, `plot`, `visx`, `recharts`, `mui-x`,
+   `highcharts`, `data-navigator`, `wai-aria-practices`; `node_modules` and `.git` skipped).
+   **Result: 0 identical files** among 912 tracked files and 42 785 reference files.
+2. **Distinctive lines.** Every line of a tracked code file with 48 characters or more and 24
+   letters or more, whitespace collapsed, that is not an import, an export list, a comment or
+   markup, was looked up among the lines of every code file of the same checkouts.
+   **Result: 23 of 13 682 distinctive lines** are also in a reference, in 20 files, and each is a
+   platform idiom that any program writes the same way, not a passage: `context.clearRect(0, 0,
+   canvas.width, canvas.height);`, `const canvas = document.createElement("canvas");`,
+   `const onPointerMove = (event: PointerEvent) => {`, `const sorted = [...values].sort((a, b) =>
+   a - b);`, `if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {`, `let timer:
+   ReturnType<typeof setTimeout> | undefined;`, a `setTimeout` promise, a `ResizeObserver`
+   callback, a `URLSearchParams` of the page's query, an `Rgba` tuple type, the Box-Muller
+   formula of the seeded datasets, and two lines of the civil-date arithmetic in
+   `time-zone/epoch-day.ts` (adapted from Fragiola's Calendar, as its header says; the same
+   published formula appears in MUI X). No file shares more than two lines, and no two shared
+   lines are adjacent in a reference.
+3. **Licence headers and names.** `git grep` for the references' licence and copyright strings
+   (`Licensed to the Apache`, `Apache License`, `BSD-3`, `ISC License`, `@license`,
+   `SPDX-License`, `Copyright (c)`, `Highsoft`, `Mike Bostock`, `Leon Sorokin`, `TradingView`,
+   `Uber Technologies`, `vis.gl`, `Airbnb`, `Recharts Group`, `Material-UI`, `Observable, Inc`,
+   `Frank Elavsky`, `W3C`) outside `docs/` and `AGENTS.md`: the only hits are the three `LICENSE`
+   files, "Copyright (c) 2026 Mauro de Souza". Inside `docs/` and `AGENTS.md` the names appear in
+   the provenance table and the surveys, as what was studied.
+4. **Dependencies and imports.** The core declares no dependency; the adapter declares the core,
+   and `react` and `react-dom` as peers. `echarts`, `echarts-gl`, `uplot`, `lightweight-charts`
+   and `recharts` are devDependencies of `apps/perf` only, and no other reference package is
+   installed anywhere. An import of any reference package (`echarts`, `zrender`, `uplot`,
+   `lightweight-charts`, `d3*`, `@observablehq/plot`, `@visx/*`, `recharts`, `@mui/x-charts*`,
+   `highcharts`, `data-navigator`, `deck.gl`, `@deck.gl/*`, `@luma.gl/*`) exists only under
+   `apps/perf`; outside it the names appear as strings in `scripts/size.ts` (the sources it
+   bundles for the size report, resolved from `apps/perf`) and in `tests/dependencies.test.ts`
+   (the test that keeps it so).
+
+Code that does come from elsewhere is Fragiola's own, and says so in its header
+(`// From <Project> (fragiola/<repo>, <path>), same author and licence.`): the examples
+infrastructure and the site export from Pivot Table, Query Builder and Calendar, the time-zone
+math and `typedChart` from Calendar, the layout and package checks and two adapter utilities from
+Dockable.
+
+### No budget anywhere
+
+`git grep` over the tracked files (the lockfile and the reports' JSON left out), each hit read:
+
+| search | hits | what they are |
+| --- | --- | --- |
+| `size-budgets`, `maxSize`, `size-limit`, `bundlesize`, `bundlewatch` | one | `site/tests/ci-workflow.test.ts` asserts that `size-budgets.json` does **not** exist |
+| `budget` | code: the canvas, WebGL and worker painters, `run-when-idle`, the scatter index, the harness; prose: `AGENTS.md`, the decisions and the reports | In the code it is a **time slice of work**, never a limit on a result: how long a painter draws before it yields the frame (`CHUNK_BUDGET_MS`, `STEP_BUDGET_MS`, `UPLOAD_BUDGET_MS`), the points a gesture step draws before it samples (`stepBudget`), the browser's `IdleDeadline` as `IdleBudget`. Their tests drive a fake clock and assert what is drawn, not how long it took. In the harness, `budget` is that same step figure copied into the report, and a comment naming RAIL. In the prose every hit says there is none ("a report, not a budget"). `scripts/size.ts`: "nothing here is a budget or a limit, nothing is asserted" |
+| `threshold` | `downsample-lttb.ts`, `bin-values.ts`, `progressive-scatter.ts` and their tests; four documents | Algorithm parameters: LTTB's bucket count, a histogram's bin edges, the point count from which the canvas paints a scatter in chunks. None compares a measurement |
+| `toBeLessThan(` and `toBeLessThanOrEqual(` | 166, in 61 files | None is on a time, a frame rate or a size. Read one by one where the line names a quantity that could be one: the alignment suites bound a **distance in device pixels** (`centreOffset.p95 ≤ 1`: the percentile is over pixel columns, not frames); `frame-pipeline.test.ts` and `gesture-scatter.test.ts` bound **counts of drawn rectangles and points**; the tick tests bound **gaps and counts of ticks**; the rest are geometry, counts and orderings. No test file reads `performance.now()` or `Date.now()` |
+| perf, size or bench in CI | none | `.github/workflows/ci.yml` runs no `pnpm perf`, `pnpm size` or `pnpm bench`; `site/tests/ci-workflow.test.ts` fails if one is added |
+
+The visual layer's `maxDiffPixels: 64` (`examples/shared/e2e/config.ts`) is a tolerance of an
+image comparison, for a rasteriser that rounds an edge the other way on another CPU. It measures
+no time and no size.
+
+### Changesets
+
+The packages are one `fixed` group (`"fixed": [["@fragiola/*"]]` in `.changeset/config.json`), so
+they version together. `pnpm changeset status` reads the 26 changesets as one minor
+bump of both, from `0.0.0` to `0.1.0`:
+
+| area | changesets |
+| --- | --- |
+| The packages | `initial-packages` |
+| Core math | `core-math-scales-and-ticks`, `core-math-bars-and-bands`, `core-math-curves`, `core-math-stacks`, `core-math-webgl-unsupported`, `stack-on-log-axis`, `points-on-band-axis` |
+| Defaults, formats and streaming | `great-defaults-inference`, `format-entry`, `format-axis-ticks-zone`, `streaming-append` |
+| Model and engine | `typed-model-api`, `engine-sync-gestures-sizing`, `model-engine-review-fixes`, `life-cycle-fixes` |
+| Painters | `canvas-painter-bars-points-device-pixels`, `webgl-worker-every-mark`, `webgl-line-levels` |
+| React | `core-parts-support`, `react-parts-v1`, `rows-and-default-parts`, `points-skip-missing-values` |
+| Accessibility | `structured-navigation`, `data-table-cues-summary` |
+| The API cleanup | `v1-api-cleanup` |
+
+Twenty-one are `minor` and five `patch`; five name one package only (`core-parts-support`,
+`core-math-webgl-unsupported` and `model-engine-review-fixes` the core, `react-parts-v1` and
+`points-skip-missing-values` the adapter), which the fixed group bumps with the other. The last
+one is this Issue's: the data table example drew a station's lost reading, and `Chart.Points`
+gave it an element with a `NaN` coordinate.
+
+## What stays open
+
+Summarised from the maintainer's local list by theme. None of it is promised here.
+
+- **Chart types.** The other ten families of the catalogue (statistical, financial, matrix,
+  polar, hierarchy, flow, network, geographic, 3D and the rest) exist in the proof of concept and
+  come as opt-in subpaths, each with its own Epic. Cartesian types beyond the four marks (range
+  marks, waterfall, bubble, error bars and others), annotations and reference lines, export, and
+  the three needs the catalogue left open (animation, text measurement, raster images).
+- **Scales and axes.** An axis `reversed` field (a band y axis runs bottom-up today), bars on a
+  time axis by interval, tick alignment of a second value axis, a `weekStart` option, more time
+  intervals, pan on a log axis by ratio.
+- **Streaming.** Some paths still cost the whole series per append: the WebGL and worker uploads
+  of derived series, the big-scatter grid, stacked series, unsorted x. The table's join is rebuilt
+  on every data change.
+- **Painters.** WebGL lines have no dash and fall back from their level of detail for a whole
+  view; worker lines are posted every frame and worker bars are not drawn; canvas bars at volume
+  have no merge of sub-pixel bars; `light-dark()` is not followed by a canvas context; an
+  unparsable colour skips a series without a reason.
+- **Interaction.** The brush has no body drag and its handles do not snap to bands; kinetic pan;
+  `selection.remove` and `selection.toggle` commands; a `chart.load` command; `restoreCommands`
+  does not carry `follow`.
+- **Accessibility.** What the screen reader pass decides (below); the series-level focus
+  indicator is the series' extent, not its outline; brush handle keys against the whole extent;
+  six series cannot all differ by colour under forced colours without shapes and dashes.
+- **Performance, as open causes.** Hover over a canvas drops frames in a two-mode pattern with no
+  known cause; the React first render is slower than uPlot's; every WebGL number is from a
+  software GPU.
+- **Adapters and reach.** A second adapter (Vue or Svelte), sonification, Fragiola UI registry
+  blocks for charts.
+- **Docs.** The pages were verified by tests (compiled, run, checked against the source), not yet
+  read end to end by a person.
+
+## Waiting for a person
+
+Three things no agent can do.
+
+1. **The real-GPU performance run** ([`docs/perf-gpu.md`](../perf-gpu.md)). It opens a visible
+   Chrome on the machine's GPU for hours; an agent never starts it. The runs that decide
+   something:
+
+   ```sh
+   pnpm perf:gpu scatter-5m scatter-10m   # from which size WebGL is the painter for scatter
+   pnpm perf:gpu gpu-marks                # the WebGL line and area programs, never measured on hardware
+   pnpm perf:gpu bars-volume              # WebGL bars at 2 000 and 20 000 beside ECharts' large bars
+   pnpm perf:gpu hover-crosshair          # the hover frames dropped over a canvas (cause A)
+   ```
+
+   `pnpm perf:gpu` alone runs every scenario. Afterwards "which renderer when" in
+   [`performance.md`](performance.md#which-renderer-when), and the docs page written from it, are
+   updated with what the run shows.
+2. **The screen reader pass** ([`docs/screen-reader-pass.md`](../screen-reader-pass.md)): NVDA
+   with Firefox and Chrome, VoiceOver on macOS and iOS, TalkBack on Android, on `/a11y-line` and
+   `/a11y-scatter`. It decides three open questions, the plot's role (`group` or `application`)
+   among them.
+3. **The touch pass on real devices** ([`docs/touch-devices-pass.md`](../touch-devices-pass.md)):
+   pinch, touch pan, tap, the touch brush and its handles on a phone and a tablet. They are
+   tested with synthetic pointer events only.
+
+## After the maintainer validates
+
+In this order, as in every Fragiola library ([`docs/releasing.md`](../releasing.md)); none of it
+is done, and none of it is an agent's to start:
+
+1. the manual `0.0.0` stubs of both packages on npm, and `npm trust` for the release workflow;
+2. `.github/workflows/release.yml`: the Version Packages pull request from the changesets, then
+   publishing through npm trusted publishing, always with pnpm (it applies the dist-only
+   `publishConfig.exports`);
+3. the registration in `../www/projects.json` (dev port 5201) and CI's `Trigger www build` job
+   with the `WWW_DISPATCH_TOKEN` secret.
