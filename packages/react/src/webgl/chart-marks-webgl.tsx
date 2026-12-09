@@ -1,7 +1,6 @@
-import type { Mark } from "@fragiola/charts";
+import type { Mark, MarkStyle } from "@fragiola/charts";
 import {
     createMarksWebglPainter,
-    type MarkStyle,
     type MarksWebglPainter,
     type WebglHost,
 } from "@fragiola/charts/webgl";

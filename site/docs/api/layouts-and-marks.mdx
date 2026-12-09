@@ -312,7 +312,7 @@ A `Column` is a typed array with a value per mark (`Float64Array`, `Float32Array
 indexes sets `series` and `index` as numbers: a point's mark is then found by arithmetic, and the
 run can point at the data store's own arrays without copying them.
 
-Every run (`MarkRun`) carries, beside its geometry:
+Every run (`MarkRun`) carries, beside its geometry, the columns of a `MarkRunBase`:
 
 | column | description |
 | --- | --- |
@@ -363,16 +363,12 @@ not start a run. So write a series' marks kind by kind rather than point by poin
 lollipop layout does.
 
 `marksToBuffers(marks)` turns an array of `Mark` objects into buffers, in the marks' own pixels:
-the short way for a small layout. `emptyMarkBuffers()` returns the buffers with no mark, always
-the same object.
+the short way for a small layout. A builder that wrote nothing builds the buffers with no mark.
 
 ### Reading buffers
 
 | function | returns |
 | --- | --- |
-| `columnAt(column, i)` | a column's value for mark `i` |
-| `indexAt(run, i)` | a run's data index of mark `i` |
-| `runOffsets(buffers)` | a `Uint32Array` of the marks before each run, and the total: a mark's place in drawing order is `offset + i` |
 | `shapeAt(run, i, transform?)` | mark `i` of a run as a `MarkShape`, in pixels |
 | `materializeMark(buffers, run, i, transform?)` | mark `i` of a run as a `Mark`, in pixels |
 | `createMarkCursor(buffers, transform?)` | a `MarkCursor`: one reusable object with `Mark`'s fields read in place, moved with `at(run, i)`. Its `shape` and `fields` are made when read. For a loop that hands every mark to a style function without making an object per mark |
@@ -387,9 +383,6 @@ The hit index measures marks with these, and they are exported for a hit test of
 | --- | --- |
 | `shapeBounds(shape)` | the shape's bounding box as `[left, top, right, bottom]` |
 | `shapeDistance(shape, x, y)` | how far `(x, y)` is from the shape in pixels: 0 inside or on it. Sectors by angle and radius, polygons by even-odd crossing, polylines by the distance to their segments less half their width |
-| `angleOf(cx, cy, x, y)` | the angle of `(x, y)` around `(cx, cy)`, clockwise from 12 o'clock, in `[0, 2π)` |
-| `inSweep(angle, start, end)` | whether an angle lies in a sweep, which may cross 12 o'clock |
-| `inRings(rings, x, y)` | even-odd containment of a point in closed rings |
 
 ## The buffer view
 
@@ -489,21 +482,18 @@ own.
 | `pixel` | `number` | the pixel of `anchor` |
 | `map(value)` | method | a layout value's pixel |
 | `invert(pixel)` | method | a pixel's layout value |
-| `log` | object | optional, on a log axis: the map as a straight one over the values' logarithms (`base`, `sign`, `k`, `anchor`, `pixel`), which a GPU painter reads |
+| `log` | `LogAxis` | optional, on a log axis: the map as a straight one over the values' logarithms (`base`, `sign`, `k`, `anchor`, `pixel`), which a GPU painter reads |
 
 | function | returns |
 | --- | --- |
 | `identityTransform()` | the transform of a layout drawn in pixels already |
 | `affineTransform(kx, tx, ky, ty)` | `x · kx + tx`, `y · ky + ty` |
 | `scaleTransform(x, y)` | the transform of two scales, for marks placed by their edges: on a band scale, band `i` starts at `i` and is a step wide (a bar's rectangle) |
-| `scaleAxisTransform(scale)` | one dimension of it: straight for linear, time and band scales, curved for log |
 | `pointTransform(x, y)` | the transform of two scales for points: on a band scale, the middle of each band (a line's, an area's or a scatter's point) |
-| `pointAxisTransform(scale)` | one dimension of it |
 | `cartesianTransform(axisBy, xAxisId, yAxisId)` | the transform of the data space of two axes to the pixels they are drawn at now; the identity when either axis is missing or is a band axis |
 | `relativeTransform(from, to)` | the straight transform that takes the pixels of `from` to the pixels of `to`; `undefined` when either is curved or degenerate |
 | `sameTransform(a, b)` | whether two transforms map every point the same |
 | `isStraight(transform)` | whether both dimensions are straight: a painter can fold the transform into one matrix |
-| `sizeFactor(transform)` | the factor a size in layout units grows by (a rectangle's side, an arc's radius): the geometric mean of the two dimensions' factors |
 
 ## Coordinate systems
 

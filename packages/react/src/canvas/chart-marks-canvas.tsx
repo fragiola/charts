@@ -1,8 +1,7 @@
-import type { Mark } from "@fragiola/charts";
+import type { Mark, MarkStyle } from "@fragiola/charts";
 import {
     type CanvasHost,
     createMarksPainter,
-    type MarkStyle,
     type MarksPainter,
 } from "@fragiola/charts/canvas";
 import * as React from "react";

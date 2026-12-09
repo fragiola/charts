@@ -1,6 +1,6 @@
 ---
 title: Scales and ticks
-description: The pure functions under the engine. Scales, tick values, time zones, curves, stacking, downsampling and the statistical transforms.
+description: The pure functions under the engine. Scales, tick values, time zones, curves, stacking and downsampling.
 ---
 
 The engine places a chart with a set of pure functions, and `@fragiola/charts` exports every one
@@ -202,29 +202,6 @@ export const dot = pointScale(bands).map(1); // 150: the middle of "south"
 
 if (start !== 100 || under !== 2 || dot !== 150) throw new Error("bands of 100 px");
 ```
-
-## Sequential scales
-
-`createSequentialScale(options)` returns a frozen `SequentialScale`: a value's place in a domain
-as one of a few tones. It says **which** tone; the colours are the app's.
-
-`SequentialScaleOptions`:
-
-| option | type | default | description |
-| --- | --- | --- | --- |
-| `domain` | `readonly [number, number]` | required | the values of the first and the last tone |
-| `steps` | `number` | `9` | how many tones, 2 or more |
-| `curve` | `"linear" \| "sqrt" \| "log"` | `"linear"` | how values spread over the tones (square root or log for skewed values) |
-
-`SequentialScale`:
-
-| member | description |
-| --- | --- |
-| `kind` | `"sequential"` |
-| `domain`, `steps` | as given (`steps` floored, at least 2) |
-| `tone(value)` | the value's place in the domain, 0 to 1, clamped; `NaN` for a value that is not finite |
-| `step(value)` | the value's tone, 0 to `steps - 1`; `-1` for a value that is not finite |
-| `bounds(step)` | the value range of a tone, for a legend's swatch |
 
 ## Linear ticks
 
@@ -482,8 +459,8 @@ if (!kept.includes(9)) throw new Error("the spike is kept");
 
 ### The block index
 
-`createMinMaxIndex(data)` returns a `MinMaxIndex`: for every block of `MIN_MAX_BLOCK` (64)
-consecutive points, where its lowest and its highest value are. Passed to `downsampleMinMax`, a
+`createMinMaxIndex(data)` returns a `MinMaxIndex`: for every block of 64 consecutive points
+(its `block`), where its lowest and its highest value are. Passed to `downsampleMinMax`, a
 wide range reads one entry per whole block instead of every point, with the same result. It is
 `undefined` for a series with a gap: the decimation then scans every point, since a gap must
 break the line.
@@ -510,117 +487,13 @@ to draw for an x-range of a sorted series: the points inside, plus `margin` on e
 default). With `gaps` (the series' y, for a line that runs over its missing points) a missing
 point outside does not count as one of the margin.
 
-`lowerBound(x, value, end?)` is the binary search under it: the first index whose x is at least
-`value`.
-
-## Statistical transforms
-
-Four functions turn raw values into what a statistical or a financial mark is drawn from. Each
-returns typed arrays or a frozen summary; none touches a model. Non-finite values are left out.
-
-### Bins
-
-`binValues(values, options?)` counts values into equal bins on round thresholds (multiples of 1,
-2 or 5 times a power of ten). The result is shaped as a series for the data store: the bins as
-bars.
-
-`BinOptions`:
-
-| option | type | default | description |
-| --- | --- | --- | --- |
-| `count` | `number` | Sturges' rule, `log2(n) + 1` | about how many bins |
-| `domain` | `readonly [number, number]` | the values' extent, widened to the step | the domain to bin over |
-| `thresholds` | `readonly number[]` | none | explicit thresholds (each bin's start after the first), instead of `count` |
-
-`Bins`:
-
-| field | type | description |
-| --- | --- | --- |
-| `x` | `Float64Array` | each bin's start |
-| `y` | `Float64Array` | each bin's count |
-| `fields` | `{ x1: Float64Array }` | each bin's end, as the `x1` field |
-| `skipped` | `number` | the values outside the domain, or not finite: not counted |
-
-### Quartiles
-
-`summarizeQuartiles(values, options?)` returns a frozen `QuartileSummary`, or `undefined` when no
-value is finite. Quartiles are interpolated linearly between order statistics; the whiskers end
-at the most extreme values within `whisker` times the interquartile range of the box
-(`options.whisker`, default 1.5).
-
-| field | type | description |
-| --- | --- | --- |
-| `count` | `number` | the finite values |
-| `min`, `max` | `number` | the lowest and the highest value |
-| `q1`, `median`, `q3` | `number` | the quartiles |
-| `low`, `high` | `number` | the whiskers' ends |
-| `outliers` | `readonly number[]` | the indexes, into the input, of the values beyond the whiskers, ascending |
-| `medianIndex` | `number` | the index of the value nearest the median |
-
-`quantileSorted(sorted, p)` is the quantile alone: the `p` quantile (0 to 1, clamped) of values
-already in ascending order, `NaN` for none.
-
-### Density
-
-`estimateDensity(values, options?)` sums a Gaussian kernel over the values and returns the curve
-as a `DensityCurve`.
-
-`DensityOptions`:
-
-| option | type | default | description |
-| --- | --- | --- | --- |
-| `bandwidth` | `number` | Silverman's rule of thumb | the kernel's width, in the values' units |
-| `points` | `number` | `48` | how many positions the curve is evaluated at, 2 or more |
-| `domain` | `readonly [number, number]` | the values' extent, padded by the bandwidth | the range to evaluate over |
-
-`DensityCurve`:
-
-| field | type | description |
-| --- | --- | --- |
-| `at` | `Float64Array` | the positions, in the values' units |
-| `density` | `Float64Array` | the density at each |
-| `bandwidth` | `number` | the bandwidth used |
-| `peak` | `number` | the curve's highest density, to scale several curves together |
-
-### Open, high, low, close
-
-`downsampleOhlc(data, { from, to, buckets })` returns the bars of an x-range of a sorted series
-whose `y` is the close and whose `fields` are `open`, `high`, `low` and optionally `volume`. When
-the bars fit in `buckets` it returns one per bar; otherwise it groups them into `buckets` equal
-x-columns, each one bar: the first open, the highest high, the lowest low, the last close and the
-summed volume. No high or low is lost.
-
-`OhlcBars`:
-
-| field | type | description |
-| --- | --- | --- |
-| `x` | `Float64Array` | each bar's x: its column's first bar's |
-| `open`, `high`, `low`, `close`, `volume` | `Float64Array` | each bar's values |
-| `index` | `Int32Array` | each bar's first source row: the point it stands for |
-| `count` | `Int32Array` | the source rows per bar (1: not aggregated) |
-| `length` | `number` | how many bars |
-
-```ts title="transforms.ts"
-import { binValues, summarizeQuartiles } from "@fragiola/charts";
-
-const waits = [2, 3, 3, 4, 4, 4, 5, 5, 6, 7, 21];
-
-export const bins = binValues(waits, { count: 5 });
-export const summary = summarizeQuartiles(waits);
-
-const counted = bins.y.reduce((sum, count) => sum + count, 0);
-if (counted + bins.skipped !== waits.length) throw new Error("every value is counted once");
-if (summary?.median !== 4) throw new Error("the median is 4");
-if (summary.outliers[0] !== 10) throw new Error("21 is past the whisker");
-```
-
 ## Also exported
 
 | name | what it is |
 | --- | --- |
 | `Range` | `readonly [number, number]`: a domain in data units, or a range in pixels |
-| `LinearScale`, `LogScale`, `TimeScale`, `BandScale`, `SequentialScale` | what the five `create…Scale` functions return |
-| `LinearScaleOptions`, `LogScaleOptions`, `TimeScaleOptions`, `BandScaleOptions`, `SequentialScaleOptions` | their options |
+| `LinearScale`, `LogScale`, `TimeScale`, `BandScale` | what the four `create…Scale` functions return |
+| `LinearScaleOptions`, `LogScaleOptions`, `TimeScaleOptions`, `BandScaleOptions` | their options |
 | `PointScale` | what `pointScale` returns: `map` and `invert` |
 | `TimeTicks`, `TimeInterval`, `TimeUnit` | what `timeTicks` returns, and its interval |
 | `Curve` | the union of the five curve names |
@@ -628,4 +501,3 @@ if (summary.outliers[0] !== 10) throw new Error("21 is past the whisker");
 | `SeriesStack`, `SeriesStacks` | the result of `seriesStacks` |
 | `Downsampled`, `DownsampleOptions` | the result and the options of the two downsamplers |
 | `MinMaxIndex`, `GrowingMinMaxIndex` | the block index, and the one of a growing series |
-| `BinOptions`, `Bins`, `DensityOptions`, `DensityCurve`, `QuartileSummary`, `OhlcBars` | the options and the results of the transforms |

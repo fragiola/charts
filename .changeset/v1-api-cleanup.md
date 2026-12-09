@@ -33,3 +33,11 @@ The API cleanup before v1: what writing the documentation showed. Nothing was pu
 
 - `CoordinateSystem.kind` is `"cartesian"` (it admitted `"polar"`, which nothing produces).
 - Validation messages name a series with its article ("an area series").
+
+**Exports**
+
+- Removed from `@fragiola/charts/canvas` (the painters' machinery, never an API): `rasterCounts`, `rasterDensity`, `rasterMask`, `rasterSquares`, `circleMask`, `shapeMask`, `parseCanvasColor`, `PointMask`, `RasterRegion`, `traceBars`, `BarsContext`, `TraceBarsOptions`, `paintBuffers`, `resolveLooks`, `BufferLooks`, `BufferPaintStats`, `PaintBuffersOptions`, `backingStore`, `BackingStore`, `DeviceSize`. Kept: `traceMark` with `TraceContext` (a layout's mark on an app's own canvas, the canvas counterpart of `markPath`) and `normalizeColor` (what a custom host's `parseColor` is made of).
+- Removed from `@fragiola/charts/webgl`: `encodeValues`, `splitValue`, `tessellateBuffers`, `Tessellation`, `GeometryBatch`, `StreamRange`.
+- Removed from the main entry: `lowerBound`, `MIN_MAX_BLOCK`, `runOffsets`, `columnAt`, `indexAt`, `angleOf`, `inRings`, `inSweep`, `sizeFactor`, `scaleAxisTransform`, `pointAxisTransform`, `emptyMarkBuffers`; `createSpatialIndex` with `SpatialIndex`, `SpatialIndexOptions` and `IndexedSeries` (the engine uses `createScatterIndex`); and what no v1 chart draws: `createSequentialScale` (`SequentialScale`, `SequentialScaleOptions`), `binValues` (`BinOptions`, `Bins`), `estimateDensity` (`DensityOptions`, `DensityCurve`), `downsampleOhlc` (`OhlcBars`), `summarizeQuartiles`, `quantileSorted` (`QuartileSummary`). The run types a layout emits (`ArcRun`, `RibbonRun`, `CandleRun`, `BoxRun`) stay.
+- `MarkStyle`, `Rgba` and `PointShape` have one home, the main entry (`MarkStyle` came from both `/canvas` and `/webgl`, `Rgba` and `PointShape` from `/canvas`).
+- Every type a public signature names is exported: `TraceOptions`, `AreaBase`, `PathSink`, `CellBox`, `ScatterCells`, `SampleGroups`, `LogAxis`, `IdleBudget`, `MarkRunBase` from the main entry, `AxisLine` from `/worker`, `SvgPartProps` and `HtmlPartProps` from `@fragiola/charts-react`. `pnpm build` checks it on the built declarations.

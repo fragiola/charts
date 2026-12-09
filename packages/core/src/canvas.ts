@@ -35,7 +35,6 @@ export {
 } from "./canvas/create-crosshair-painter.ts";
 export {
     createMarksPainter,
-    type MarkStyle,
     type MarksPainter,
     type MarksPainterOptions,
     type MarksPaintStats,
@@ -43,40 +42,10 @@ export {
 } from "./canvas/create-marks-painter.ts";
 export { normalizeColor } from "./canvas/normalize-color.ts";
 export {
-    type BufferLooks,
-    type BufferPaintStats,
-    type PaintBuffersOptions,
-    paintBuffers,
-    resolveLooks,
-} from "./canvas/paint-buffers.ts";
-export {
-    circleMask,
-    type PointMask,
-    parseCanvasColor,
-    type RasterRegion,
-    type Rgba,
-    rasterCounts,
-    rasterDensity,
-    rasterMask,
-    rasterSquares,
-    shapeMask,
-} from "./canvas/raster-points.ts";
-export {
     type ChartTokens,
-    type PointShape,
     parseDash,
     readChartTokens,
     type SeriesTokens,
     TOKEN_NAMES,
 } from "./canvas/read-chart-tokens.ts";
-export {
-    type BarsContext,
-    type TraceBarsOptions,
-    traceBars,
-} from "./canvas/trace-bars.ts";
 export { type TraceContext, traceMark } from "./canvas/trace-mark.ts";
-export {
-    type BackingStore,
-    backingStore,
-    type DeviceSize,
-} from "./geometry/backing-store.ts";

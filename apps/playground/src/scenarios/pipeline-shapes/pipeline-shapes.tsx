@@ -20,14 +20,11 @@ import {
     createChartData,
     createMarkBuffersBuilder,
     type Mark,
+    type MarkStyle,
     useChartLayout,
     useChartView,
 } from "@fragiola/charts-react";
-import {
-    ChartMarksCanvas,
-    type MarkStyle,
-    traceMark,
-} from "@fragiola/charts-react/canvas";
+import { ChartMarksCanvas, traceMark } from "@fragiola/charts-react/canvas";
 import { ChartMarksWebgl } from "@fragiola/charts-react/webgl";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { FrameProbe } from "../../kit/frame-probe.tsx";

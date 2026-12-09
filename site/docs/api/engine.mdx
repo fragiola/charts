@@ -408,7 +408,7 @@ A test passes a host whose frames and timers run when the test says so.
 | `setTimer` | `(callback: () => void, ms: number) => number` | a timer (the wheel's end, the data announcement's interval) |
 | `clearTimer` | `(id: number) => void` | cancels a timer |
 | `now` | `() => number` | a clock in milliseconds |
-| `requestIdle` | `(callback) => number` | optional: calls back when the page is idle, with the time left (`timeRemaining()`), for work no frame waits for, such as the hit test's indexes. Without it the engine waits a frame, then a timer |
+| `requestIdle` | `(callback: (budget: IdleBudget) => void) => number` | optional: calls back when the page is idle, with the time left (an `IdleBudget`: `timeRemaining()`), for work no frame waits for, such as the hit test's indexes. Without it the engine waits a frame, then a timer |
 | `cancelIdle` | `(id: number) => void` | optional: cancels an idle callback |
 | `observeSize` | `(element, callback: (size: Size) => void) => () => void` | calls back with the element's content size now and on every change; returns the cleanup. A host that cannot measure never calls back, and the chart keeps the size it was given |
 

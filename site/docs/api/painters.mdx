@@ -271,7 +271,6 @@ then chart-wide.
 | export | what it is |
 | --- | --- |
 | `TOKEN_NAMES` | the property names: `TOKEN_NAMES.series(seriesId, token)` and `TOKEN_NAMES.chart(token)`. A series id is used as it is; characters a custom property name cannot hold become `_` |
-| `PointShape` | `"square" \| "circle" \| "diamond" \| "triangle" \| "cross"` |
 | `parseDash(value)` | a dash token's lengths (`6 3`, `6, 3`); none for `none`, nothing, or a list with no length |
 | `normalizeColor(context, value)` | the colour a 2D context draws `value` with, as an `Rgba`, or `undefined` when the context refuses it. A colour the context keeps in another space (`oklch(…)`) is painted on a pixel and read back, so give it a context kept for this |
 | `TokenSource` | the part of a computed style the readers use: `getPropertyValue(name)` |
@@ -494,43 +493,21 @@ The protocol between the two sides is typed, for a test or a worker of your own:
 | `WorkerPort` | the end of a message channel, a `Worker` on the page or the worker's own scope: `postMessage(message, transfer?)`, `addEventListener` and `removeEventListener` for `"message"`, `"error"` and `"messageerror"`, and an optional `terminate()` |
 | `ToWorker` | a message to the worker, by `type`: `"canvas"` (the canvas, once), `"series"` (a scatter series' `x`, `y` and `length`), `"tail"` (an append: the values from slot `at` on, and the slot the series starts at now), `"drop"` (a series left) and `"frame"` |
 | `WorkerFrame` | one paint: its `id`, the backing store (`width`, `height`, `scaleX`, `scaleY`), the `plot` in CSS pixels, `levelOfDetail`, the scatter `layers` and the line and area `paths` |
-| `WorkerLayer` | one scatter series in a frame: `seriesId`, its axes' lines `x` and `y`, `color` (an `Rgba`), `opacity`, `size` and `shape` |
+| `WorkerLayer` | one scatter series in a frame: `seriesId`, its axes' lines `x` and `y` (each an `AxisLine`: pixel = `p0 + a × (value − d0)`), `color` (an `Rgba`), `opacity`, `size` and `shape` |
 | `WorkerPath` | one line or area in a frame: the view's points in CSS pixels (`points`, `length`, `base`), `curve`, `downsampled`, `connectGaps`, and its look (`color`, `opacity`, `lineWidth`, `dash`, `areaOpacity`) |
 | `WorkerPainted` | the worker's answer to a frame: `type: "painted"`, the frame's `id`, `paintMs`, `points`, `densityCells`, and `error` when the paint threw (the page then stops sending frames) |
 
-## Lower-level pieces
+## For a canvas of your own
 
-The painters are built from these, exported for a painter of your own. Each takes plain arrays
-and a context: none touches the engine.
+Two pieces of the canvas painters are exported for an app that draws on a canvas itself:
 
 | export | entry | what it is |
 | --- | --- | --- |
-| `paintBuffers(context, buffers, looks, options)` | `/canvas` | paints mark buffers' marks (a range, a sample) through a transform, batched by look; returns a `BufferPaintStats` |
-| `PaintBuffersOptions` | `/canvas` | its options: `transform`, `pixelRatio`, a `clip` box, a sample `level`, and a range `from`, `to` |
-| `BufferPaintStats` | `/canvas` | what it did: `marks`, `batches`, `culled`, `simplified` |
-| `resolveLooks(buffers, style)` | `/canvas` | each mark's look from a style function, as a `BufferLooks`; looks are told apart by identity |
-| `BufferLooks` | `/canvas` | a `table` of `MarkStyle` and each mark's look `of` (0: not drawn, `k`: `table[k - 1]`) |
-| `traceMark(context, shape)` | `/canvas` | traces one mark's shape on the current path of a 2D context: the caller begins the path and fills or strokes once |
+| `traceMark(context, shape)` | `/canvas` | traces one mark's shape on the current path of a 2D context: the caller begins the path and fills or strokes once. The canvas counterpart of `markPath`, for a layout's marks drawn by the app (an export to an image, an overlay) |
 | `TraceContext` | `/canvas` | the part of a 2D context `traceMark` uses: `moveTo`, `lineTo`, `bezierCurveTo`, `arc`, `rect`, `closePath` |
-| `traceBars(context, buffers, transform, options)` | `/canvas` | traces a bar series' rectangles on the current path, snapped to device pixels; returns how many rectangles the path took |
-| `BarsContext` | `/canvas` | the part of a 2D context `traceBars` uses: `rect` and an optional `roundRect` |
-| `TraceBarsOptions` | `/canvas` | `scaleX`, `scaleY`, a `clip` rectangle and the corners' `radius` |
-| `rasterSquares(region, points, length, scaleX, scaleY, size, color, opacity)` | `/canvas` | writes square points into a region's pixels, blended over what is there |
-| `rasterMask(region, points, length, scaleX, scaleY, mask, color, opacity)` | `/canvas` | writes shaped points into a region: the mask stamped around each point |
-| `rasterDensity(region, grid, colors)` | `/canvas` | paints a density grid into a region: each occupied cell in the colour of its last series |
-| `rasterCounts(region, grid, mask, color, opacity, gain?)` | `/canvas` | paints one series' counts per cell into a region: the level of detail of round and translucent points |
-| `shapeMask(shape, diameter)` | `/canvas` | the coverage mask of a point shape of a size, as a `PointMask`; `undefined` for a square |
-| `circleMask(diameter)` | `/canvas` | the coverage mask of a circle |
-| `PointMask` | `/canvas` | a shaped point's coverage: `side` × `side` device pixels, each 0 to 1 |
-| `RasterRegion` | `/canvas` | a region of the canvas in device pixels (`x`, `y`, `width`, `height`) and its `pixels` (RGBA) |
-| `Rgba` | `/canvas` | a colour as `[red, green, blue, alpha]`: red, green and blue 0–255, alpha 0–1 |
-| `parseCanvasColor(value)` | `/canvas` | a colour as a 2D context normalizes it (`#rrggbb`, `rgba(…)`), parsed to an `Rgba`; `undefined` for anything else |
-| `backingStore(width, height, pixelRatio, device?)` | `/canvas` | a canvas' `BackingStore` for a CSS size: whole device pixels, and the scale from CSS pixels, so a CSS coordinate lands on the same device pixel as in the SVG drawn over it |
-| `BackingStore` | `/canvas` | `width` and `height` in device pixels (the canvas' attributes), `scaleX` and `scaleY` |
-| `DeviceSize` | `/canvas` | a canvas' size in device pixels, as the browser laid it out: `width`, `height` |
-| `tessellateBuffers(buffers, looks)` | `/webgl` | mark buffers as WebGL geometry, batched by look: a `Tessellation` |
-| `Tessellation` | `/webgl` | the geometry: an origin (`originX`, `originY`), the `fills`, `circles` and `segments` streams, and the `batches` |
-| `GeometryBatch` | `/webgl` | marks of one look drawn together: its `look` and its `fill`, `cover`, `circles` and `segments` ranges |
-| `StreamRange` | `/webgl` | a range of a geometry stream: `start` and `count` |
-| `encodeValues(x, y, length, originX, originY, into?)` | `/webgl` | a series' values as the shaders read them: per point two float32 parts of each value less the origin, so a zoom far into a time axis keeps its precision |
-| `splitValue(value)` | `/webgl` | a float64 split the same way: `[hi, lo]` |
+| `normalizeColor(context, value)` | `/canvas` | the colour a 2D context draws `value` with, as an `Rgba`: what a host's `parseColor` is made of ([Tokens](#tokens)) |
+
+`MarkStyle` and `Rgba` (a colour as `[red, green, blue, alpha]`: red, green and blue 0–255, alpha
+0–1) are types of the main entry, as `PointShape` is: every painter shares them. The rest of
+the painters' machinery (the rasters, the tessellation, the backing store) is not part of the
+API.

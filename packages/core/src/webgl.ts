@@ -2,7 +2,6 @@
 // The main entry never imports it (tests/webgl/entry.test.ts), so an app that draws SVG or canvas
 // never ships it.
 
-export type { MarkStyle } from "./marks/mark-style.ts";
 export {
     createMarksWebglPainter,
     type MarksWebglPainter,
@@ -20,17 +19,7 @@ export {
     type WebglUnsupported,
 } from "./webgl/create-webgl-painter.ts";
 export {
-    type GeometryBatch,
-    type StreamRange,
-    type Tessellation,
-    tessellateBuffers,
-} from "./webgl/tessellate-buffers.ts";
-export {
     type WebglCanvas,
     type WebglHost,
     webglHostOf,
 } from "./webgl/webgl-host.ts";
-export {
-    encodeValues,
-    splitValue,
-} from "./webgl/webgl-programs.ts";

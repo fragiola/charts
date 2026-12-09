@@ -315,7 +315,9 @@ your `style`. Everything else, colours and spacing included, is yours.
 ## Common props
 
 Every part that renders an element takes these on top of its own props, as `PartProps<State, E>`,
-and forwards any other attribute of its element (`aria-*`, `data-*`, `id`, event handlers). The
+and forwards any other attribute of its element (`aria-*`, `data-*`, `id`, event handlers):
+`SvgPartProps<State, E, Owned>` and `HtmlPartProps<State, E, Owned>` are the common props with
+the attributes of an SVG or an HTML element, less the ones the part computes (`Owned`). The
 parts that render no element of their own (`Chart.Bars`, `Chart.Points`, `Chart.AxisTicks`) take
 only their own props.
 

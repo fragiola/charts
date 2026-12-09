@@ -21,7 +21,10 @@ const invertOf = (scale: AnyScale) =>
         : (pixel: number) => scale.invert(pixel);
 
 /** A cartesian system: `x` maps the first value, `y` the second. */
-export function createCartesian(x: AnyScale, y: AnyScale): CoordinateSystem {
+export function createCartesian(
+    x: LinearScale | TimeScale | BandScale,
+    y: LinearScale | TimeScale | BandScale,
+): CoordinateSystem {
     const mapX = mapOf(x);
     const mapY = mapOf(y);
     const invertX = invertOf(x);

@@ -195,8 +195,8 @@ opacity, or `null` to skip the mark. The hovered, selected and focused marks sta
 canvas, with `Chart.Marks hovered`, `Chart.Marks selected` and `Chart.FocusIndicator`.
 
 ```tsx title="marks-canvas.tsx"
-import { Chart, type Mark } from "@fragiola/charts-react";
-import { ChartMarksCanvas, type MarkStyle } from "@fragiola/charts-react/canvas";
+import { Chart, type Mark, type MarkStyle } from "@fragiola/charts-react";
+import { ChartMarksCanvas } from "@fragiola/charts-react/canvas";
 
 // few distinct looks: the painter draws the marks of one look in one path
 const quiet: MarkStyle = { fill: "#93c5fd" };
@@ -387,8 +387,8 @@ the same `markStyle` as `ChartMarksCanvas` and goes in the same place, before `C
 `Chart.Marks hovered`, `Chart.Marks selected` and `Chart.FocusIndicator` in SVG over it.
 
 ```tsx title="marks-webgl.tsx"
-import type { Mark } from "@fragiola/charts-react";
-import { ChartMarksWebgl, type MarkStyle } from "@fragiola/charts-react/webgl";
+import type { Mark, MarkStyle } from "@fragiola/charts-react";
+import { ChartMarksWebgl } from "@fragiola/charts-react/webgl";
 
 const node: MarkStyle = { fill: "#2563eb" };
 const link: MarkStyle = { stroke: "#94a3b8", lineWidth: 1, opacity: 0.6 };

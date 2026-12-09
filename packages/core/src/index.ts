@@ -31,16 +31,17 @@ export {
     affineTransform,
     identityTransform,
     isStraight,
-    pointAxisTransform,
+    type LogAxis,
     pointTransform,
     relativeTransform,
     sameTransform,
-    scaleAxisTransform,
     scaleTransform,
-    sizeFactor,
     type ViewTransform,
 } from "./coord/view-transform.ts";
 export { CURVES, type Curve } from "./curve/curve.ts";
+export type { PathSink } from "./curve/path-sink.ts";
+export type { AreaBase } from "./curve/trace-area.ts";
+export type { TraceOptions } from "./curve/trace-line.ts";
 export {
     type AppendResult,
     type ChartData,
@@ -89,10 +90,9 @@ export {
     createGrowingMinMaxIndex,
     createMinMaxIndex,
     type GrowingMinMaxIndex,
-    MIN_MAX_BLOCK,
     type MinMaxIndex,
 } from "./downsample/min-max-index.ts";
-export { lowerBound, visibleRange } from "./downsample/visible-range.ts";
+export { visibleRange } from "./downsample/visible-range.ts";
 export { axisPixel } from "./engine/axis-pixel.ts";
 export {
     type BrushHandle,
@@ -105,7 +105,12 @@ export {
     type EngineIsKey,
     type HoverValues,
 } from "./engine/chart-engine.ts";
-export { type ChartHost, hostOf, type Size } from "./engine/chart-host.ts";
+export {
+    type ChartHost,
+    hostOf,
+    type IdleBudget,
+    type Size,
+} from "./engine/chart-host.ts";
 export type {
     AxisScale,
     AxisView,
@@ -158,16 +163,13 @@ export {
     createBufferIndex,
 } from "./hit/create-buffer-index.ts";
 export {
+    type CellBox,
     createScatterIndex,
     type IndexScale,
+    type SampleGroups,
+    type ScatterCells,
     type ScatterIndex,
 } from "./hit/create-scatter-index.ts";
-export {
-    createSpatialIndex,
-    type IndexedSeries,
-    type SpatialIndex,
-    type SpatialIndexOptions,
-} from "./hit/create-spatial-index.ts";
 export type { Hit } from "./hit/hit.ts";
 export { nearestByX } from "./hit/nearest-by-x.ts";
 export {
@@ -226,32 +228,24 @@ export type {
     Mark,
     MarkShape,
 } from "./marks/mark.ts";
-export {
-    type ArcRun,
-    type BoxRun,
-    type CandleRun,
-    type CircleRun,
-    type Column,
-    columnAt,
-    emptyMarkBuffers,
-    indexAt,
-    type MarkBuffers,
-    type MarkKind,
-    type MarkRun,
-    type PolygonRun,
-    type PolylineRun,
-    type RectRun,
-    type RibbonRun,
-    runOffsets,
+export type {
+    ArcRun,
+    BoxRun,
+    CandleRun,
+    CircleRun,
+    Column,
+    MarkBuffers,
+    MarkKind,
+    MarkRun,
+    MarkRunBase,
+    PolygonRun,
+    PolylineRun,
+    RectRun,
+    RibbonRun,
 } from "./marks/mark-buffers.ts";
-export {
-    angleOf,
-    inRings,
-    inSweep,
-    shapeBounds,
-    shapeDistance,
-} from "./marks/mark-hit.ts";
+export { shapeBounds, shapeDistance } from "./marks/mark-hit.ts";
 export { markPath } from "./marks/mark-path.ts";
+export type { MarkStyle, Rgba } from "./marks/mark-style.ts";
 export {
     createMarkCursor,
     type MarkCursor,
@@ -324,11 +318,6 @@ export {
     type LogScaleOptions,
 } from "./scale/create-log-scale.ts";
 export {
-    createSequentialScale,
-    type SequentialScale,
-    type SequentialScaleOptions,
-} from "./scale/create-sequential-scale.ts";
-export {
     createTimeScale,
     type TimeScale,
     type TimeScaleOptions,
@@ -395,19 +384,3 @@ export {
 } from "./tick/time-ticks.ts";
 export { isTimeZone } from "./time-zone/is-time-zone.ts";
 export { LOCAL_TIME_ZONE } from "./time-zone/resolve-time-zone.ts";
-export {
-    type BinOptions,
-    type Bins,
-    binValues,
-} from "./transform/bin-values.ts";
-export { downsampleOhlc, type OhlcBars } from "./transform/downsample-ohlc.ts";
-export {
-    type DensityCurve,
-    type DensityOptions,
-    estimateDensity,
-} from "./transform/estimate-density.ts";
-export {
-    type QuartileSummary,
-    quantileSorted,
-    summarizeQuartiles,
-} from "./transform/summarize-quartiles.ts";

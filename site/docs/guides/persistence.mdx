@@ -545,7 +545,7 @@ import {
     type ChartModel,
     createChartData,
     createChartModel,
-    lowerBound,
+    nearestByX,
     type PointRef,
 } from "@fragiola/charts";
 
@@ -567,7 +567,7 @@ export function reselect(
     for (const { seriesId, x } of keys) {
         const stored = data.get(seriesId);
         if (!stored) continue;
-        const index = lowerBound(stored.x, x); // x is ascending in a line's data
+        const index = nearestByX(stored.x, x); // x is ascending in a line's data
         if (stored.x[index] === x) points.push({ seriesId, index });
     }
     return model.run("selection.set", { points });

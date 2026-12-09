@@ -75,6 +75,7 @@ array of at least `length × 2`) to fill it instead of allocating.
 `linePath(points, length, options?)` returns the `d` of a line through interleaved points.
 `areaPath(points, length, base, options?)` returns the `d` of the area between that line and its
 base, one closed shape per run between gaps. Coordinates are rounded to a tenth of a pixel.
+Their options are a `TraceOptions`:
 
 | option | type | default | description |
 | --- | --- | --- | --- |
@@ -240,23 +241,16 @@ A hit is a point of a series and how far it is. `Hit`:
 | `index` | `number` | which index in its data |
 | `distance` | `number` | how far from the pixel asked, in pixels |
 
-There are four ways to find one, by what the points are:
+There are three ways to find one, by what the points are:
 
 | function | for | answers |
 | --- | --- | --- |
 | `nearestByX(x, value, y?)` | a sorted series, along x | the index whose x is nearest a value |
-| `createSpatialIndex(series, options?)` | points already projected to pixels | the nearest point of several series within a radius |
 | `createScatterIndex(x, y, length)` | one unsorted series, in data units | the nearest point through the scales of the moment |
 | `createBufferIndex(buffers, options?)` | mark buffers of any shape | the mark under a pixel, and the marks in a box |
 
 ```ts title="hit.ts"
-import {
-    createLinearScale,
-    createScatterIndex,
-    createSpatialIndex,
-    nearestByX,
-    projectPoints,
-} from "@fragiola/charts";
+import { createLinearScale, createScatterIndex, nearestByX } from "@fragiola/charts";
 
 const x = Float64Array.of(0, 1, 2, 3, 4);
 const y = Float64Array.of(2, 8, Number.NaN, 4, 6);
@@ -266,19 +260,14 @@ const yScale = createLinearScale({ domain: [0, 10], range: [200, 0] });
 // along x: the pointer is at the value 2.1, where the series has a gap
 export const column = nearestByX(x, xScale.invert(210), y); // 3
 
-// in two dimensions, over pixels
-const points = projectPoints(x, y, x.length, xScale, yScale);
-const pixels = createSpatialIndex([{ seriesId: "readings", points, length: x.length }]);
-export const hit = pixels.nearest(105, 45, 12);
-// { seriesId: "readings", index: 1, distance: 7.07... }
-
-// in two dimensions, over values: the same answer, and a zoom keeps the index
+// in two dimensions, over values: a zoom changes the scales and keeps the index
 const values = createScatterIndex(x, y, x.length);
-export const same = values.nearest(xScale, yScale, 105, 45, 12);
+export const hit = values.nearest(xScale, yScale, 105, 45, 12);
+// { index: 1, distance: 7.07... }
 
 if (column !== 3) throw new Error("the gap is skipped");
-if (hit?.index !== 1 || same?.index !== 1) throw new Error("the point at (100, 40)");
-if (pixels.nearest(200, 100, 12)) throw new Error("nothing within 12 px");
+if (hit?.index !== 1) throw new Error("the point at (100, 40)");
+if (values.nearest(xScale, yScale, 200, 100, 12)) throw new Error("nothing within 12 px");
 ```
 
 ### Along x
@@ -286,20 +275,6 @@ if (pixels.nearest(200, 100, 12)) throw new Error("nothing within 12 px");
 `nearestByX(x, value, y?)` is a binary search: the index of the point whose x is nearest `value`
 in a sorted series. With `y` it skips gaps and returns the nearest index that has a value. It
 returns `-1` for an empty series, or one with only gaps. This is the hover of a line chart.
-
-### Over pixels
-
-`createSpatialIndex(series, options?)` takes the projected points of several series, each an
-`IndexedSeries` (`{ seriesId, points, length }`, `points` interleaved as `projectPoints` returns
-them), and returns a `SpatialIndex`. The grid is built on the first query.
-
-| member | description |
-| --- | --- |
-| `nearest(x, y, radius)` | the nearest point to `(x, y)` within `radius` pixels as a `Hit`, or `undefined` |
-| `built` | whether the grid was built |
-
-`SpatialIndexOptions` has one field: `cellSize`, a cell's side in pixels (default 16). The index
-is of those pixels: make a new one when the scales change.
 
 ### Over values
 
@@ -312,9 +287,9 @@ returns a `ScatterIndex`:
 | `nearest(xScale, yScale, px, py, radius)` | the point nearest the pixel `(px, py)` through the scales, within `radius` pixels, as `{ index, distance }`; the lower index on a tie |
 | `built` | whether the grid was built (on the first query, or by `prepare`) |
 | `prepare(stop)` | builds the grid a step at a time: works until `stop()` returns true and returns whether the grid is built. A query finishes what is left |
-| `cellsIn(x0, x1, y0, y1)` | the box of cells holding the points of a data box, or `undefined` when the box misses the grid (built grid only). Their points are a superset of the box's |
+| `cellsIn(x0, x1, y0, y1)` | the box of cells holding the points of a data box (a `CellBox`), or `undefined` when the box misses the grid (built grid only). Their points are a superset of the box's |
 | `countIn(box)` | how many points a box of cells holds |
-| `cells` | the grid's typed arrays, `undefined` until built |
+| `cells` | the grid's typed arrays (a `ScatterCells`), `undefined` until built |
 | `sampled` | whether every cell's points are in sample order |
 | `prepareSample(stop)` | puts each cell's points in sample order, a step at a time as `prepare`, so the head of each cell is a uniform sample of it; the nearest-point answers are unchanged |
 
@@ -415,7 +390,8 @@ In React, run the same three lines when the brush ends: see
 | `PointShape` | the union of the five shape names |
 | `TooltipPlacementOptions`, `TooltipPlacement`, `TooltipBounds`, `TooltipSide`, `TooltipAlign` | the input and the result of `placeTooltip` |
 | `Hit` | a point under the pointer |
-| `SpatialIndex`, `SpatialIndexOptions`, `IndexedSeries` | the pixel index, its options and its input |
 | `ScatterIndex`, `IndexScale` | the value index, and the scale it reads |
+| `CellBox`, `ScatterCells`, `SampleGroups` | what a painter reads of a built value index: a box of its cells (`fromColumn`, `toColumn`, `fromRow`, `toRow`, inclusive), the cells as typed arrays (`columns`, `rows`, `cellStart`, `entries`, `topLevel`, `sample`), and the points of the higher sample levels grouped by level (`start`, `column`, `x`, `y`) |
+| `TraceOptions`, `AreaBase`, `PathSink` | the options of `linePath` and `areaPath`, an area's base (a pixel, or a lower edge as `{ points, length }`), and what a trace writes into: `moveTo`, `lineTo`, `bezierCurveTo`, `closePath` (a 2D canvas context is one) |
 | `BufferIndex`, `BufferIndexOptions`, `BufferMarkRef` | the mark index, its options and what it returns |
 | `PointsInBrushOptions` | the options of `pointsInBrush` |

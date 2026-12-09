@@ -345,12 +345,10 @@ const CORE_TYPES: Record<string, readonly string[]> = {
         "TimeScaleOptions",
         "BandScaleOptions",
         "StackOptions",
-        "SequentialScaleOptions",
         "LinearScale",
         "LogScale",
         "TimeScale",
         "BandScale",
-        "SequentialScale",
         "TimeTicks",
         "TimeInterval",
         "StackedColumn",
@@ -358,12 +356,6 @@ const CORE_TYPES: Record<string, readonly string[]> = {
         "SeriesStacks",
         "Downsampled",
         "MinMaxIndex",
-        "BinOptions",
-        "Bins",
-        "DensityOptions",
-        "DensityCurve",
-        "QuartileSummary",
-        "OhlcBars",
     ],
     "geometry-and-hit": [
         "TooltipPlacementOptions",
@@ -372,7 +364,6 @@ const CORE_TYPES: Record<string, readonly string[]> = {
         "Hit",
         "DownsampleOptions",
         "BarRectsOptions",
-        "SpatialIndex",
         "ScatterIndex",
         "BufferIndex",
     ],
@@ -404,7 +395,7 @@ const CORE_TYPES: Record<string, readonly string[]> = {
 
 describe("the reference's coverage: every export", () => {
     it("reads the entries", () => {
-        expect(coreExports("").length).toBeGreaterThan(300);
+        expect(coreExports("").length).toBeGreaterThan(200);
         expect(reactExports("").length).toBeGreaterThan(80);
         expect(reactExports("canvas")).toContain("ChartCanvas");
         expect(coreExports("worker")).toContain("serveWorkerPainter");
