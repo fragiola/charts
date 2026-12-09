@@ -27,7 +27,7 @@ const defaultPoint = (point: ChartPointDatum) => <ChartPoint point={point} />;
  * `Chart.Points`: a series' points, one `Chart.Point` (or the app's children) each. For small
  * sets: while the series is downsampled (more points than pixels), or draws more than `max`
  * points (a large scatter: a canvas' job), it renders none, as a mark per point would be the DOM
- * the downsampling avoids.
+ * the downsampling avoids. A missing value (`NaN`) draws no point.
  */
 export function ChartPoints<T extends ChartTypes = ChartTypes>(
     props: ChartPointsProps<T>,
@@ -53,13 +53,17 @@ export function ChartPoints<T extends ChartTypes = ChartTypes>(
         const list: ChartPointDatum[] = [];
         for (let i = 0; i < view.length; i++) {
             const index = view.start + i;
+            const px = view.points[i * 2] as number;
+            const py = view.points[i * 2 + 1] as number;
+            // a missing value (NaN) has no place: no point is drawn for it
+            if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
             list.push({
                 seriesId: view.seriesId,
                 index,
                 x: stored.x[index] as number,
                 y: stored.y[index] as number,
-                px: view.points[i * 2] as number,
-                py: view.points[i * 2 + 1] as number,
+                px,
+                py,
             });
         }
         return list;
