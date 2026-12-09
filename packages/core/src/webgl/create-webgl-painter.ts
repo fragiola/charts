@@ -66,9 +66,10 @@ export interface WebglPainterOptions {
     readonly model: ChartModel;
     readonly canvas: WebglCanvas;
     /**
-     * the chart's data store. With it an append uploads its tail alone (a straight, unstacked
-     * line, area or scatter on axes that are not log ones); without it, and for every other
-     * series, a change of the data uploads the series again
+     * the chart's data store. With it an append or an update uploads its tail alone: the
+     * store's own slots as they are, and a series the painter derives (a curve, `connectGaps`, a
+     * stack, a log axis) from the first slot whose value changed. Without it a change of the
+     * data uploads the series again (a big one: its last whole upload is drawn meanwhile)
      */
     readonly data?: ChartData;
     /** default: the canvas' window */
@@ -102,7 +103,7 @@ export interface WebglPaintStats {
     /** series values uploaded so far, and the last upload step's time */
     readonly uploads: number;
     readonly uploadMs: number;
-    /** appends that uploaded their tail alone, and the slots they wrote in all */
+    /** changes that uploaded their tail alone, and the slots they wrote in all */
     readonly tailUploads: number;
     readonly tailSlots: number;
     /** points the last paint drew (fewer than the data while a big series is still uploading) */
@@ -166,6 +167,8 @@ interface Upload {
     readonly originY: number;
     /** a path's x is ascending so far: its visible slots are found without reading a value */
     sorted: boolean;
+    /** the first slot whose x is below the one before (infinity while sorted) */
+    unsortedAt: number;
     lastX: number;
     /** the last x at or before every `SAMPLE`-th slot */
     readonly samples: number[];
@@ -177,8 +180,10 @@ interface Upload {
     readonly levels?: LineLevels;
     readonly levelBuffer?: WebGLBuffer;
     /** the stored series the slots follow (`data`), and the point slot 0 is */
-    readonly lineage?: object;
-    readonly base: number;
+    lineage?: object | undefined;
+    base: number;
+    /** the series' last whole upload, drawn while this one arrives (freed when it is whole) */
+    previous?: Upload | undefined;
 }
 
 const FLOAT = 4;
@@ -198,6 +203,11 @@ const UPLOAD_CHUNK = 1 << 18;
 const UPLOAD_BUDGET_MS = 8;
 /** a path's x is sampled every this many slots (its visible range, by bisection) */
 const SAMPLE = 1 << 10;
+/**
+ * the vertices a dropped head may change the tangents of: a run's end, and the one beside it when
+ * the run is two vertices (drawn straight)
+ */
+const HEAD_TANGENTS = 2;
 /** the most pieces a monotone curve's segment is drawn as */
 const MAX_SUBS = 64;
 
@@ -282,23 +292,19 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         context.deleteBuffer(upload.buffer);
         if (upload.extra) context.deleteBuffer(upload.extra);
         if (upload.levelBuffer) context.deleteBuffer(upload.levelBuffer);
+        if (upload.previous) release(context, upload.previous);
     };
-    /** the drawn series' uploads still arriving */
-    const arriving = (): Upload[] => {
-        const sources = new Map(
-            engine
-                .get("view")
-                .series.filter((series) => drawnIds.has(series.seriesId))
-                .map((series) => [series.seriesId, series.buffers]),
-        );
-        return [...uploads.entries()]
+    /**
+     * the drawn series' uploads still arriving (one whose values changed meanwhile too: it
+     * arrives whole before they are uploaded)
+     */
+    const arriving = (): Upload[] =>
+        [...uploads.entries()]
             .filter(
                 ([seriesId, upload]) =>
-                    sources.get(seriesId) === upload.source &&
-                    upload.uploaded < end(upload),
+                    drawnIds.has(seriesId) && upload.uploaded < end(upload),
             )
             .map(([, upload]) => upload);
-    };
     let tokens: ChartTokens | undefined;
     let tokenIds = "";
     const colors = new Map<string, Rgba | null>();
@@ -436,6 +442,35 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         });
     };
 
+    /** Writes a path's bases and tangents of the slots `[from, from + count)`. */
+    const writeExtras = (
+        context: WebGL2RenderingContext,
+        upload: Upload,
+        from: number,
+        count: number,
+    ) => {
+        if (!upload.extra) return;
+        staging ??= new Float32Array(UPLOAD_CHUNK * 4);
+        const { geometry } = upload;
+        const extras = encodeExtras(
+            geometry.base,
+            geometry.slope,
+            geometry.baseSlope,
+            from - upload.first,
+            count,
+            upload.originY,
+            staging,
+        );
+        context.bindBuffer(context.ARRAY_BUFFER, upload.extra);
+        context.bufferSubData(
+            context.ARRAY_BUFFER,
+            from * STRIDE,
+            extras,
+            0,
+            count * 4,
+        );
+    };
+
     /** Uploads the next chunk of a series: the slots after those it has. */
     const uploadChunk = (context: WebGL2RenderingContext, upload: Upload) => {
         const from = upload.uploaded;
@@ -460,25 +495,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             0,
             count * 4,
         );
-        if (upload.extra) {
-            const extras = encodeExtras(
-                geometry.base,
-                geometry.slope,
-                geometry.baseSlope,
-                at,
-                count,
-                upload.originY,
-                staging,
-            );
-            context.bindBuffer(context.ARRAY_BUFFER, upload.extra);
-            context.bufferSubData(
-                context.ARRAY_BUFFER,
-                from * STRIDE,
-                extras,
-                0,
-                count * 4,
-            );
-        }
+        writeExtras(context, upload, from, count);
         if (geometry.kind === "path") {
             // the painter's own index of the path's x: a step never reads the values for it
             const { x, y } = geometry;
@@ -490,8 +507,10 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 ) {
                     upload.holes[Math.floor(slot / SAMPLE)] = true;
                 }
-                if (value < upload.lastX) upload.sorted = false;
-                else if (value >= upload.lastX) {
+                if (value < upload.lastX) {
+                    upload.sorted = false;
+                    if (slot < upload.unsortedAt) upload.unsortedAt = slot;
+                } else if (value >= upload.lastX) {
                     // the step from the slot before: a step of both their blocks
                     const gap = value - upload.lastX;
                     if (gap < Number.POSITIVE_INFINITY) {
@@ -512,6 +531,39 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             uploadLevels(context, upload, from, from + count);
         }
         upload.uploaded = from + count;
+        if (upload.previous && upload.uploaded >= end(upload)) {
+            release(context, upload.previous);
+            upload.previous = undefined;
+        }
+    };
+
+    /**
+     * The slots from `slot` on are to be written again: the path's own index goes back to what
+     * the slots before it made (an x that is not ascending after it is forgotten; a block's widest
+     * step and hole are kept, which only draws more of it).
+     */
+    const rewind = (upload: Upload, slot: number) => {
+        upload.uploaded = slot;
+        if (upload.unsortedAt >= slot) {
+            upload.unsortedAt = Number.POSITIVE_INFINITY;
+            upload.sorted = true;
+        }
+        const { x } = upload.geometry;
+        let lastX = Number.NEGATIVE_INFINITY;
+        for (let at = slot - 1; at >= upload.first; at--) {
+            const value = x[at - upload.first] as number;
+            if (!Number.isNaN(value)) {
+                lastX = value;
+                break;
+            }
+        }
+        upload.lastX = lastX;
+        const block = Math.floor(slot / SAMPLE);
+        if (upload.samples.length > Math.ceil(slot / SAMPLE)) {
+            upload.samples.length = Math.ceil(slot / SAMPLE);
+        }
+        if (upload.gaps.length > block + 1) upload.gaps.length = block + 1;
+        if (upload.holes.length > block + 1) upload.holes.length = block + 1;
     };
 
     /** An append to a series the GPU has: its tail alone, where the buffer has room for it. */
@@ -551,12 +603,129 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         known.source = series.buffers;
         known.geometry = geometry;
         known.first = first;
-        known.uploaded = from;
+        rewind(known, from);
         if (arrivingStill) {
             scheduleUploads();
             return true;
         }
         while (known.uploaded < end(known)) uploadChunk(context, known);
+        stats = {
+            ...stats,
+            tailUploads: stats.tailUploads + 1,
+            tailSlots: stats.tailSlots + (known.uploaded - from),
+            uploadMs: host.now() - started,
+        };
+        return true;
+    };
+
+    /**
+     * New values of a series the GPU has that are not the store's own tail (a curve, `connectGaps`,
+     * a stack, a log axis, or no data store): they begin as the slots it has, the same or with a
+     * head dropped, so the slots from the first that differs are written again, into its buffer, as
+     * a tail. A slot is compared only where its old value cannot have changed since it was
+     * uploaded: a column the painter derived is its own; one of the store's (shared memory) only
+     * while the store's series is the same one, and never its last point (an update rewrites it in
+     * place). Without that proof it is `"unproven"`; with no slot the same, it is not resumed.
+     */
+    const resume = (
+        context: WebGL2RenderingContext,
+        series: SeriesView,
+        known: Upload,
+        geometry: SeriesGeometry,
+    ): boolean | "unproven" => {
+        const old = known.geometry;
+        if (
+            old.kind !== geometry.kind ||
+            !known.extra !== !(geometry.base || geometry.slope) ||
+            !old.base !== !geometry.base ||
+            !old.slope !== !geometry.slope ||
+            geometry.length === 0
+        ) {
+            return false;
+        }
+        const stored = data?.get(series.seriesId);
+        const sameSeries =
+            stored !== undefined &&
+            known.lineage !== undefined &&
+            known.lineage === stored.lineage;
+        const pairs = [
+            [old.x, geometry.x],
+            [old.y, geometry.y],
+            [old.base, geometry.base],
+        ] as const;
+        // a column shared with the new values is the store's: its old slots hold what they did
+        // only while the store's series is the one they were uploaded from
+        if (
+            !sameSeries &&
+            pairs.some(
+                ([before, now]) =>
+                    before !== undefined && before.buffer === now?.buffer,
+            )
+        ) {
+            return "unproven";
+        }
+        // the old slots that are on the GPU, less the last one
+        const kept = Math.min(old.length - 1, known.uploaded - known.first);
+        /** the same place: x, y and base */
+        const samePlace = (from: number, to: number) =>
+            Object.is(old.x[from], geometry.x[to]) &&
+            Object.is(old.y[from], geometry.y[to]) &&
+            (!old.base || Object.is(old.base[from], geometry.base?.[to]));
+        /** the same place and tangents */
+        const sameSlot = (from: number, to: number) =>
+            samePlace(from, to) &&
+            (!old.slope || Object.is(old.slope[from], geometry.slope?.[to])) &&
+            (!old.baseSlope ||
+                Object.is(old.baseSlope[from], geometry.baseSlope?.[to]));
+        // where the new first value was among the old ones: the head the store dropped, or its
+        // place by x (a path's x is ascending)
+        const candidates = [0];
+        if (sameSeries) {
+            candidates.push(stored.first - known.base - known.first);
+        }
+        if (old.kind === "path" && known.sorted && kept > 0) {
+            const value = geometry.x[0] as number;
+            let low = 0;
+            let high = kept;
+            while (low < high) {
+                const middle = (low + high) >> 1;
+                if ((old.x[middle] as number) < value) low = middle + 1;
+                else high = middle;
+            }
+            candidates.push(low, low + 1, low + 2);
+        }
+        const shift =
+            candidates.find((at) => at >= 0 && at < kept && samePlace(at, 0)) ??
+            0;
+        const first = known.first + shift;
+        if (first + geometry.length > known.capacity) return false;
+        const have = Math.max(0, Math.min(kept - shift, geometry.length));
+        // (a curve's first vertices after a dropped head are its run's end: their tangents alone
+        // may differ, written below)
+        let same = 0;
+        while (
+            same < have &&
+            (same < HEAD_TANGENTS ? samePlace : sameSlot)(shift + same, same)
+        ) {
+            same++;
+        }
+        let head = 0;
+        for (let i = 0; i < Math.min(same, HEAD_TANGENTS); i++) {
+            if (!sameSlot(shift + i, i)) head = i + 1;
+        }
+        // nothing the same (new values): a new upload
+        if (same === 0 && shift === 0) return false;
+        const started = host.now();
+        known.source = series.buffers;
+        known.geometry = geometry;
+        known.first = first;
+        known.lineage = stored?.lineage;
+        known.base = (stored?.first ?? 0) - first;
+        rewind(known, first + same);
+        if (head > 0) writeExtras(context, known, first, head);
+        const from = known.uploaded;
+        uploadChunk(context, known);
+        if (known.uploaded < end(known)) scheduleUploads();
         stats = {
             ...stats,
             tailUploads: stats.tailUploads + 1,
@@ -584,19 +753,36 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         }
         const geometry = seriesGeometry(series.buffers, series.transform);
         if (!geometry) return undefined;
-        if (
-            known &&
-            known.placeKey === placeKey &&
-            uploadTail(context, series, known, geometry)
-        ) {
+        let unproven = false;
+        if (known && known.placeKey === placeKey) {
+            if (uploadTail(context, series, known, geometry)) return known;
+            const resumed = resume(context, series, known, geometry);
+            if (resumed === true) return known;
+            unproven = resumed === "unproven";
+        }
+        if (unproven && known && known.uploaded < end(known)) {
+            // Values it cannot compare with the slots it has (the store's, without the store),
+            // while those still arrive: they arrive whole first, then the new ones are uploaded
+            // (started over at every change, a fed series would never be whole). Meanwhile the
+            // last whole upload is drawn, when there is one.
+            scheduleUploads();
             return known;
         }
+        // an unproven change of a big series: its last whole upload is drawn until the new one
+        // is whole (the same series, never a thinned picture of it)
+        const previous =
+            unproven && known && geometry.length > UPLOAD_CHUNK
+                ? known
+                : undefined;
         const started = host.now();
         const stored = data?.get(seriesId);
-        // a series that grew has room for as much again: its next appends are tails
+        // a series that grew has room for as much again: its next changes are tails
         const grew =
-            known?.lineage !== undefined && known.lineage === stored?.lineage;
-        if (known) release(context, known);
+            known !== undefined &&
+            ((known.lineage !== undefined &&
+                known.lineage === stored?.lineage) ||
+                geometry.length > known.geometry.length);
+        if (known && !previous) release(context, known);
         const buffer = context.createBuffer();
         const extra =
             geometry.base || geometry.slope ? context.createBuffer() : null;
@@ -618,6 +804,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             originX: originOf(geometry.x, length),
             originY: originOf(geometry.y, length),
             sorted: true,
+            unsortedAt: Number.POSITIVE_INFINITY,
             lastX: Number.NEGATIVE_INFINITY,
             samples: [],
             gaps: [],
@@ -625,6 +812,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             ...(levels && levelBuffer ? { levels, levelBuffer } : {}),
             ...(stored ? { lineage: stored.lineage } : {}),
             base: stored?.first ?? 0,
+            ...(previous ? { previous } : {}),
         };
         // the whole buffers now, their values a chunk at a time
         for (const [target, slots] of [
@@ -971,7 +1159,9 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             const color = colorOf(current, series.seriesId);
             const axes = axesOf(series);
             if (!own || !color || !axes) continue;
-            const upload = uploadOf(context, series);
+            const latest = uploadOf(context, series);
+            // (a series still arriving after a change it could not resume: its last whole one)
+            const upload = latest?.previous ?? latest;
             if (!upload || upload.uploaded <= upload.first) continue;
             const count = upload.uploaded - upload.first;
             const alpha = color[3] * opacityOf(series.seriesId);

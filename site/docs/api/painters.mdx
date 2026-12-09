@@ -354,7 +354,7 @@ export function dispose() {
 | `engine` | `ChartEngine` | the engine whose view is painted |
 | `model` | `ChartModel` | the model: the document's series and the selection |
 | `canvas` | `WebglCanvas` | the canvas to draw on |
-| `data` | `ChartData` | the chart's data store. With it an append uploads its tail alone (a straight, unstacked line, area or scatter on axes that are not log ones); without it, and for every other series, a change of the data uploads the series again |
+| `data` | `ChartData` | the chart's data store. With it an append or an update uploads its tail alone: the store's own slots as they are, and a series the painter derives (a curve, `connectGaps`, a stack, a log axis) from the first slot whose value changed, a dropped head kept in place. Without it the painter cannot prove the store's slots unchanged: a change uploads the series again, and a big series keeps its last whole upload drawn until the new one is whole |
 | `host` | `WebglHost` | default: the canvas' window |
 | `kind` | `SeriesKind \| readonly SeriesKind[]` | only the series of these kinds; default: every kind |
 
@@ -380,7 +380,7 @@ painter's `"repaint"` and `"refresh-tokens"`, each with no payload. `destroy()` 
 and frees the GPU buffers.
 
 `WebglPaintStats`: `paintMs` (the last paint's CPU time) and `paints`; `uploads`, `uploadMs`,
-`tailUploads` and `tailSlots` (appends that uploaded their tail alone); the last paint's `points`
+`tailUploads` and `tailSlots` (changes that uploaded their tail alone); the last paint's `points`
 and `segments`; `pending` (a big series is still uploading: the frames that follow draw more of
 it); `tokenMs`, `tokenReads`, `contextLosses`; and `supported`, `false` when the page has no
 WebGL2, in which case nothing is drawn.
