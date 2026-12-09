@@ -16,8 +16,10 @@ import { DataTable } from "./data-table";
 import { KeysHelp } from "./keys-help";
 import { styles } from "./styles";
 
-// A chart for the keyboard and for a screen reader. The plot is one tab stop: the arrows walk the
-// points, Up and Down change series, + and - zoom, Enter selects. The library gives the behaviour
+// A chart for the keyboard and for a screen reader. The plot is one tab stop, and the focus has
+// three levels: the chart, a series, a point. An arrow enters the series and walks them, Enter
+// opens one and walks its points, Up and Down change series at the same place, Escape goes back
+// up, + and - zoom, Enter on a point selects it, ? says the keys. The library gives the behaviour
 // and typed records of what happened; the name, the summary, every announced sentence, the keys'
 // help and the table's words are this file's (and `_kit/announce.ts`'s).
 
@@ -131,11 +133,7 @@ export default function AccessibleLine() {
                         className={styles.live}
                         format={formatAnnouncement}
                     />
-                    <Chart.Legend
-                        role="group"
-                        aria-label="Cities"
-                        className={styles.legend}
-                    >
+                    <Chart.Legend aria-label="Cities" className={styles.legend}>
                         {legendItem}
                     </Chart.Legend>
                 </div>
