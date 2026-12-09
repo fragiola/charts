@@ -35,46 +35,94 @@ async function brush(
 }
 
 test.describe("synced-charts", () => {
-    test("zooming one zooms the others, its steps transient on them too; the crosshair is shared", async ({
+    test("two charts and a third sync zoom and hover by value, with no shared layout", async ({
         page,
     }) => {
         await page.goto(`${PLAYGROUND}/synced-charts`);
         const charts = [0, 1, 2].map((index) =>
             page.getByTestId(`chart-${index}`),
         );
+        const wiring = [0, 1, 2].map((index) =>
+            page.getByTestId(`commits-${index}`),
+        );
         const first = await ready(charts[0] as Locator);
-        for (const chart of charts) await ready(chart);
+        const boxes = [];
+        for (const chart of charts) boxes.push((await ready(chart)).box);
+        // no shared layout: the third chart is narrower, the second has wider margins
+        expect(boxes[2]?.width).toBeLessThan((boxes[0]?.width ?? 0) * 0.8);
+
         await wheelZoom(page, first.x, first.y);
         for (const chart of charts) {
             await expect(
                 chart.locator('[data-charts-part="plot"]'),
             ).toHaveAttribute("data-zoomed", "");
         }
-        const commits = page.getByTestId("commits-2");
+        // its steps transient on the others too, then one final commit
+        const commits = wiring[2] as Locator;
         await expect
             .poll(async () => Number(await commits.getAttribute("data-final")))
             .toBeGreaterThanOrEqual(1);
         expect(
             Number(await commits.getAttribute("data-transient")),
         ).toBeGreaterThan(0);
-        // the same time domain on all three
-        const ticks = (chart: Locator) =>
-            chart
-                .locator('[data-axis-id="time"] [data-charts-part="axis-tick"]')
-                .evaluateAll((nodes) =>
-                    nodes.map((node) => node.getAttribute("data-value")).join(),
-                );
-        await expect
-            .poll(() => ticks(charts[2] as Locator))
-            .toBe(await ticks(charts[0] as Locator));
+        // the same time domain on all three, by value
+        const domain = await (wiring[0] as Locator).getAttribute("data-domain");
+        expect(domain).toMatch(/^\d+(\.\d+)?,\d+(\.\d+)?$/);
+        for (const entry of wiring) {
+            await expect(entry).toHaveAttribute("data-domain", domain ?? "");
+        }
 
+        // the crosshair: the same time on every chart, at each chart's own pixel
         await page.mouse.move(first.x + 40, first.y);
-        await expect(
-            (charts[1] as Locator).locator('[data-charts-part="crosshair"]'),
-        ).toBeAttached();
-        await expect(
-            (charts[2] as Locator).locator('[data-charts-part="crosshair"]'),
-        ).toBeAttached();
+        for (const chart of charts) {
+            await expect(
+                chart.locator('[data-charts-part="crosshair"]'),
+            ).toBeAttached();
+        }
+        const time = await (wiring[0] as Locator).getAttribute(
+            "data-hover-time",
+        );
+        expect(time).toMatch(/^\d+$/);
+        const pixels: string[] = [];
+        for (const entry of wiring) {
+            await expect(entry).toHaveAttribute("data-hover-time", time ?? "");
+            pixels.push((await entry.getAttribute("data-hover-pixel")) ?? "");
+        }
+        expect(pixels[1]).not.toBe(pixels[0]);
+        expect(pixels[2]).not.toBe(pixels[0]);
+        // the drawn line is where each chart has that time
+        for (const [index, chart] of charts.entries()) {
+            const x = await chart
+                .locator('[data-charts-part="crosshair-line"]')
+                .getAttribute("x1");
+            expect(Math.round(Number(x))).toBe(Number(pixels[index]));
+        }
+
+        // and the other way: the narrow chart leads
+        const third = await ready(charts[2] as Locator);
+        await page.mouse.move(third.x - 60, third.y);
+        await expect
+            .poll(() => (wiring[2] as Locator).getAttribute("data-hover-time"))
+            .not.toBe(time);
+        const led = await (wiring[2] as Locator).getAttribute(
+            "data-hover-time",
+        );
+        await expect(wiring[0] as Locator).toHaveAttribute(
+            "data-hover-time",
+            led ?? "",
+        );
+        await expect(wiring[1] as Locator).toHaveAttribute(
+            "data-hover-time",
+            led ?? "",
+        );
+
+        // the pointer leaves: every crosshair goes
+        await page.mouse.move(2, 2);
+        for (const chart of charts) {
+            await expect(
+                chart.locator('[data-charts-part="crosshair"]'),
+            ).toHaveCount(0);
+        }
     });
 
     test("the shared controlled viewport works too", async ({ page }) => {

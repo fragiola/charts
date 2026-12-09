@@ -1,9 +1,12 @@
 // Q5: three charts over one time axis, one random walk each (the 1 M-point walks), sharing the
-// zoom and the crosshair. The zoom is synced through the model API: each chart's commits are
+// zoom and the crosshair by value: the charts have different widths and insets, so nothing is
+// shared but the time. The zoom is synced through the model API: each chart's commits are
 // re-run on the others with `run`, transient steps staying transient and tagged so they are not
-// echoed back. The other way, a shared controlled viewport (`viewport` + `onViewportChange` on
-// each root), is one toggle away: it works, but re-renders the three roots per step and the
-// copies arrive as final commits (docs/reports/model-api.md).
+// echoed back. The crosshair is synced through the engine: each chart's hover is read as values
+// (`get("hover-values")`) and run on the others (`hover-at-value`). Both are `subscribe` + `run`:
+// the library owns no group. The other way for the zoom, a shared controlled viewport
+// (`viewport` + `onViewportChange` on each root), is one toggle away: it works, but re-renders
+// the three roots per step and the copies arrive as final commits (docs/reports/model-api.md).
 import {
     Chart,
     type ChartAxisState,
@@ -32,7 +35,12 @@ const COLORS: Record<string, string> = {
     "walk-2": "text-series-2",
     "walk-3": "text-series-3",
 };
-const INSETS = { top: 12, bottom: 28, start: 56, end: 16 };
+/** Each chart its own layout: the sync is by value, never by pixel. */
+const LAYOUTS = [
+    { insets: { top: 12, bottom: 28, start: 56, end: 16 }, width: "w-full" },
+    { insets: { top: 12, bottom: 28, start: 96, end: 40 }, width: "w-full" },
+    { insets: { top: 12, bottom: 28, start: 56, end: 16 }, width: "w-2/3" },
+] as const;
 
 const documentOf = (seriesId: string): ChartDocument => ({
     version: 1,
@@ -97,18 +105,21 @@ function syncViewports(models: readonly ChartModel[]): () => void {
     };
 }
 
-/** Copies the hover between engines (same layout: the same pixel is the same time). */
+/**
+ * Copies the hover between engines by value: the time under one chart's pointer is hovered on
+ * the others, wherever that time is in each of them (outside its plot: no crosshair there).
+ */
 function syncHover(engines: readonly ChartEngine[]): () => void {
     let forwarding = false;
     const stops = engines.map((engine) =>
         engine.subscribe((change) => {
             if (change !== "hover" || forwarding) return;
-            const hover = engine.get("hover");
+            const time = engine.get("hover-values")?.time;
             forwarding = true;
             for (const other of engines) {
                 if (other === engine) continue;
-                if (hover) other.run("hover-at", { x: hover.x, y: hover.y });
-                else other.run("clear-hover");
+                if (time === undefined) other.run("clear-hover");
+                else other.run("hover-at-value", { values: { time } });
             }
             forwarding = false;
         }),
@@ -132,6 +143,18 @@ function Wiring(props: {
         onReady();
         let transient = 0;
         let final = 0;
+        // the hovered point's time and the crosshair's pixel, for the tests: the same time on
+        // every chart, at a different pixel on each
+        const stopHover = engine.subscribe((change) => {
+            if (change !== "hover" || !counter.current) return;
+            const target = engine.get("hover")?.target;
+            counter.current.dataset.hoverTime =
+                target === undefined || target === null ? "" : String(target.x);
+            counter.current.dataset.hoverPixel =
+                target === undefined || target === null
+                    ? ""
+                    : String(Math.round(target.px));
+        });
         const stop = model.subscribe((event) => {
             if (event.before.viewport === event.after.viewport) return;
             if (event.transient) transient += 1;
@@ -139,10 +162,14 @@ function Wiring(props: {
             if (counter.current) {
                 counter.current.dataset.transient = String(transient);
                 counter.current.dataset.final = String(final);
+                counter.current.dataset.domain = (
+                    event.after.viewport.time ?? []
+                ).join();
             }
         });
         return () => {
             stop();
+            stopHover();
             engines.current[index] = null;
         };
     }, [engine, model, index, engines, onReady]);
@@ -152,6 +179,9 @@ function Wiring(props: {
             data-testid={`commits-${index}`}
             data-transient="0"
             data-final="0"
+            data-domain=""
+            data-hover-time=""
+            data-hover-pixel=""
             hidden
         />
     );
@@ -191,7 +221,8 @@ export default function SyncedCharts() {
             <div className="flex items-center gap-3 text-sm">
                 <p className="text-muted">
                     Zoom or pan any chart: the others follow. The crosshair is
-                    shared.
+                    shared by time: the charts have different widths and
+                    margins.
                 </p>
                 <label className="ms-auto flex items-center gap-2">
                     Sync through
@@ -215,13 +246,13 @@ export default function SyncedCharts() {
                     key={id}
                     model={models[index]}
                     data={data}
-                    insets={INSETS}
+                    insets={LAYOUTS[index]?.insets}
                     data-testid={`chart-${index}`}
                     viewport={mode === "controlled" ? viewport : undefined}
                     onViewportChange={
                         mode === "controlled" ? setViewport : undefined
                     }
-                    className="h-[180px] w-full select-none rounded-lg border border-line bg-base"
+                    className={`h-[180px] ${LAYOUTS[index]?.width ?? "w-full"} select-none rounded-lg border border-line bg-base`}
                 >
                     <Chart.Plot
                         aria-label={`${NAMES[id]}, one value a minute`}
