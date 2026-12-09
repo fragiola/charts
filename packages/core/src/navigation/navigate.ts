@@ -3,8 +3,9 @@
 //
 // - `next`, `previous`, `first`, `last`: a sibling at the focused level. Series are walked in the
 //   document's order, hidden and empty ones skipped; points in x order (whatever order they are
-//   stored in), points with no value (gaps) skipped. `first` and `last` stay in the zoomed view
-//   unless told `scope: "all"`.
+//   stored in; bars in the order of their categories, their index), points with no value (gaps)
+//   or no place (no x) skipped. `first` and `last` stay in the zoomed view unless told
+//   `scope: "all"`.
 // - `page`: a tenth of the points in view at once (stepping one by one through a million points
 //   is useless); among series, one series.
 // - `in`, `out`: a level down (the chart's first series, a series' first point in view) or up.
@@ -13,6 +14,7 @@
 // From the chart every move but `out` enters the series. Nothing wraps unless the model was told
 // to (`navigation.wrap`); a move that cannot go anywhere says why.
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
+import { barOrientation } from "../model/bar-orientation.ts";
 import type {
     ChartFocus,
     ChartState,
@@ -46,8 +48,74 @@ export type FocusMove =
 export interface NavigationContext {
     readonly data: ChartData;
     readonly options: NavigationOptions;
-    /** the zoomed x domain a series is shown in (undefined: all of it is shown) */
-    domainOf(series: SeriesDescriptor): Range | undefined;
+}
+
+/**
+ * A series' points as the focus walks them: along the axis they are laid on, in the order of
+ * their places on it.
+ */
+export interface SeriesWalk {
+    /** the axis the points are laid along: the series' x axis; a horizontal bar's y axis */
+    readonly axisId: string;
+    /** that axis is a band axis: a place `p` is the band from `p` to `p + 1` */
+    readonly band: boolean;
+    /** the points in the order of their places */
+    readonly order: SeriesOrder;
+    /** a point's place: its x; a bar's index (bars sit on their categories by index) */
+    placeAt(index: number): number;
+    /** the point can hold the focus: it has a value, and a place */
+    has(index: number): boolean;
+    /** the zoomed part of the axis, in places (undefined: all of it is shown) */
+    readonly domain: Range | undefined;
+}
+
+/** Bars are walked by index: the rank of a point is its index, and so is its place. */
+const indexOrder = (length: number): SeriesOrder => ({
+    length,
+    indexAt: (rank) => rank,
+    rankOf: (index) => index,
+    rankAtX: (value) => Math.min(length, Math.max(0, Math.ceil(value))),
+    rankAfterX: (value) => Math.min(length, Math.max(0, Math.floor(value) + 1)),
+});
+
+/** How the focus walks a series of a state. */
+export function seriesWalk(
+    state: ChartState,
+    series: SeriesDescriptor,
+    stored: StoredSeries,
+): SeriesWalk {
+    const bar = series.kind === "bar";
+    const horizontal =
+        bar && barOrientation(series, state.axes) === "horizontal";
+    const axisId = horizontal ? series.yAxisId : series.xAxisId;
+    const band =
+        state.axes.find((axis) => axis.id === axisId)?.scale === "band";
+    const zoomed = state.viewport[axisId];
+    // a point on a band axis is in view while its band's middle is
+    const domain: Range | undefined =
+        zoomed && band ? [zoomed[0] - 0.5, zoomed[1] - 0.5] : zoomed;
+    const { x, y } = stored;
+    if (bar) {
+        const values = horizontal ? x : y;
+        return {
+            axisId,
+            band,
+            order: indexOrder(stored.length),
+            placeAt: (index) => index,
+            has: (index) => !Number.isNaN(values[index] as number),
+            domain,
+        };
+    }
+    return {
+        axisId,
+        band,
+        order: seriesOrder(stored),
+        placeAt: (index) => x[index] as number,
+        has: (index) =>
+            !Number.isNaN(y[index] as number) &&
+            !Number.isNaN(x[index] as number),
+        domain,
+    };
 }
 
 /** Where a move lands, or why it goes nowhere. */
@@ -57,9 +125,6 @@ export type Navigated =
 
 const to = (focus: ChartFocus): Navigated => ({ ok: true, focus });
 const stay = (reason: string): Navigated => ({ ok: false, reason });
-
-const hasValue = (stored: StoredSeries, index: number) =>
-    !Number.isNaN(stored.y[index] as number);
 
 /** The series the focus can be on: shown, with points in the data store; in the document's order. */
 export function navigableSeries(
@@ -72,14 +137,10 @@ export function navigableSeries(
 }
 
 /** The first rank from `rank` in steps of `delta` (±1) whose point has a value; -1 if none. */
-function valued(
-    stored: StoredSeries,
-    order: SeriesOrder,
-    rank: number,
-    delta: 1 | -1,
-): number {
+function valued(walk: SeriesWalk, rank: number, delta: 1 | -1): number {
+    const { order } = walk;
     for (let at = rank; at >= 0 && at < order.length; at += delta) {
-        if (hasValue(stored, order.indexAt(at))) return at;
+        if (walk.has(order.indexAt(at))) return at;
     }
     return -1;
 }
@@ -100,38 +161,38 @@ function ranksInView(
  * when no point is in view); -1 when it has none.
  */
 function endRank(
-    stored: StoredSeries,
+    walk: SeriesWalk,
     domain: Range | undefined,
     end: "first" | "last",
 ): number {
-    const order = seriesOrder(stored);
+    const { order } = walk;
     const [first, last] = ranksInView(order, domain);
     const inView = last >= first;
     const found =
         end === "first"
-            ? valued(stored, order, inView ? first : 0, 1)
-            : valued(stored, order, inView ? last : order.length - 1, -1);
+            ? valued(walk, inView ? first : 0, 1)
+            : valued(walk, inView ? last : order.length - 1, -1);
     // the view holds only gaps: the series' own end
     if (found >= 0 && (!inView || (found >= first && found <= last))) {
         return found;
     }
     return end === "first"
-        ? valued(stored, order, 0, 1)
-        : valued(stored, order, order.length - 1, -1);
+        ? valued(walk, 0, 1)
+        : valued(walk, order.length - 1, -1);
 }
 
-/** The rank of the point of a series nearest an x value, gaps skipped; -1 when it has none. */
-function nearestRank(stored: StoredSeries, value: number): number {
-    const order = seriesOrder(stored);
+/** The rank of the point of a series nearest a place, gaps skipped; -1 when it has none. */
+function nearestRank(walk: SeriesWalk, value: number): number {
+    const { order } = walk;
     const after = Math.min(order.length - 1, order.rankAtX(value));
     const before = Math.max(0, after - 1);
-    const xAt = (rank: number) => stored.x[order.indexAt(rank)] as number;
+    const xAt = (rank: number) => walk.placeAt(order.indexAt(rank));
     const start =
         Math.abs(xAt(before) - value) <= Math.abs(xAt(after) - value)
             ? before
             : after;
-    const right = valued(stored, order, start, 1);
-    const left = valued(stored, order, start, -1);
+    const right = valued(walk, start, 1);
+    const left = valued(walk, start, -1);
     if (left < 0) return right;
     if (right < 0) return left;
     return Math.abs(xAt(left) - value) <= Math.abs(xAt(right) - value)
@@ -191,12 +252,12 @@ export function navigate(
                 ? `No series before "${seriesId}"`
                 : `No series after "${seriesId}"`,
         );
-    const order = seriesOrder(stored);
+    const walk = seriesWalk(state, current, stored);
+    const { order, domain } = walk;
     const pointAt = (rank: number): Navigated =>
         rank < 0
             ? stay(`Series "${seriesId}" has no point with a value`)
             : to({ level: "point", seriesId, index: order.indexAt(rank) });
-    const domain = context.domainOf(current);
 
     if (focus.level === "series") {
         switch (move.move) {
@@ -209,9 +270,9 @@ export function navigate(
                         : undefined;
                 return left !== undefined &&
                     left < stored.length &&
-                    hasValue(stored, left)
+                    walk.has(left)
                     ? to({ level: "point", seriesId, index: left })
-                    : pointAt(endRank(stored, domain, "first"));
+                    : pointAt(endRank(walk, domain, "first"));
             }
             case "first":
             case "last": {
@@ -235,7 +296,7 @@ export function navigate(
     if (focus.level !== "point" || focus.index >= stored.length) {
         return move.move === "out"
             ? to({ level: "series", seriesId })
-            : pointAt(endRank(stored, domain, back ? "last" : "first"));
+            : pointAt(endRank(walk, domain, back ? "last" : "first"));
     }
     const rank = order.rankOf(focus.index);
     const direction = back ? -1 : 1;
@@ -246,14 +307,9 @@ export function navigate(
             return to({ level: "series", seriesId });
         case "next":
         case "previous": {
-            let found = valued(stored, order, rank + direction, direction);
+            let found = valued(walk, rank + direction, direction);
             if (found < 0 && options.wrap) {
-                found = valued(
-                    stored,
-                    order,
-                    back ? order.length - 1 : 0,
-                    direction,
-                );
+                found = valued(walk, back ? order.length - 1 : 0, direction);
             }
             return found < 0 || found === rank
                 ? stay(`No point ${back ? "before" : "after"} this one`)
@@ -262,7 +318,7 @@ export function navigate(
         case "first":
         case "last": {
             const found = endRank(
-                stored,
+                walk,
                 move.scope === "all" ? undefined : domain,
                 move.move,
             );
@@ -279,26 +335,27 @@ export function navigate(
                 order.length - 1,
                 Math.max(0, rank + direction * jump),
             );
-            let found = valued(stored, order, target, direction);
+            let found = valued(walk, target, direction);
             // a gap at the series' end: the last point with a value on the way there
-            if (found < 0) found = valued(stored, order, target, back ? 1 : -1);
+            if (found < 0) found = valued(walk, target, back ? 1 : -1);
             return found < 0 || (back ? found >= rank : found <= rank)
                 ? stay(`No point ${back ? "before" : "after"} this one`)
                 : pointAt(found);
         }
         case "across": {
-            const x = stored.x[focus.index] as number;
+            const place = walk.placeAt(focus.index);
             // the next series that has a point with a value, in the move's direction
             for (let step = 1; step < series.length; step++) {
                 const other = sibling(direction * step);
                 const otherStored = other && data.get(other.id);
                 if (!other || !otherStored) break;
-                const found = nearestRank(otherStored, x);
+                const otherWalk = seriesWalk(state, other, otherStored);
+                const found = nearestRank(otherWalk, place);
                 if (found >= 0) {
                     return to({
                         level: "point",
                         seriesId: other.id,
-                        index: seriesOrder(otherStored).indexAt(found),
+                        index: otherWalk.order.indexAt(found),
                     });
                 }
             }

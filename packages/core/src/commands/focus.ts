@@ -3,7 +3,11 @@
 // other input moves the focus the same way; where each lands is `navigate`'s answer.
 import type { ChartFocus, ChartState } from "../model/chart-types.ts";
 import { focusOf, withFocus } from "../navigation/chart-focus.ts";
-import { type FocusMove, navigate } from "../navigation/navigate.ts";
+import {
+    type FocusMove,
+    navigate,
+    seriesWalk,
+} from "../navigation/navigate.ts";
 import { chartFocusSchema } from "../schema/chart-schema.ts";
 import {
     type Applied,
@@ -13,7 +17,7 @@ import {
     fail,
     type ReduceContext,
 } from "./define-command.ts";
-import { viewportPan } from "./viewport.ts";
+import { viewportPan, viewportZoom } from "./viewport.ts";
 
 /** A point brought into view sits this share of the span inside the edge it came in from. */
 const VIEW_MARGIN = 0.1;
@@ -43,8 +47,9 @@ const LEVELS =
     " The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.";
 
 /**
- * The state with a zoomed x axis panned just enough to show a focused point (a band axis counts
- * in band places: a bar's band is its index', any other point's its category's).
+ * The state with the zoomed axis a focused point is laid along (its x axis; a horizontal bar's
+ * y axis) panned just enough to show the point. A band axis counts in band places (the middle
+ * of the point's band); a log axis moves by a ratio, so it stays as far zoomed as it was.
  */
 function broughtIntoView(
     state: ChartState,
@@ -54,29 +59,37 @@ function broughtIntoView(
     if (focus.level !== "point") return state;
     const series = state.series.find((entry) => entry.id === focus.seriesId);
     const stored = context.data?.get(focus.seriesId);
-    const domain = series && state.viewport[series.xAxisId];
-    if (!series || !stored || !domain) return state;
-    const band =
-        state.axes.find((axis) => axis.id === series.xAxisId)?.scale === "band";
-    const x = band
-        ? (series.kind === "bar"
-              ? focus.index
-              : (stored.x[focus.index] as number)) + 0.5
-        : (stored.x[focus.index] as number);
-    const margin = (domain[1] - domain[0]) * VIEW_MARGIN;
-    const by =
-        x < domain[0]
-            ? x - domain[0] - margin
-            : x > domain[1]
-              ? x - domain[1] + margin
-              : 0;
+    if (!series || !stored || focus.index >= stored.length) return state;
+    const walk = seriesWalk(state, series, stored);
+    const { axisId } = walk;
+    const domain = state.viewport[axisId];
+    if (!domain) return state;
+    const place = walk.placeAt(focus.index) + (walk.band ? 0.5 : 0);
+    const log =
+        state.axes.find((axis) => axis.id === axisId)?.scale === "log" &&
+        domain[0] > 0 &&
+        place > 0;
+    const at = (value: number) => (log ? Math.log(value) : value);
+    const [from, until, x] = [at(domain[0]), at(domain[1]), at(place)];
+    const margin = (until - from) * VIEW_MARGIN;
+    let by = x < from ? x - from - margin : x > until ? x - until + margin : 0;
     if (by === 0) return state;
-    const panned = viewportPan.reduce(
+    if (!log) {
+        const panned = viewportPan.reduce(state, { axisId, by }, context);
+        return panned.ok ? panned.state : state;
+    }
+    // the same ratio between its ends, stopped at the extent's ends
+    const extent = context.extentOf(axisId, state);
+    if (extent && extent[0] > 0) {
+        by = Math.min(by, Math.log(extent[1]) - until);
+        by = Math.max(by, Math.log(extent[0]) - from);
+    }
+    const zoomed = viewportZoom.reduce(
         state,
-        { axisId: series.xAxisId, by },
+        { axisId, domain: [Math.exp(from + by), Math.exp(until + by)] },
         context,
     );
-    return panned.ok ? panned.state : state;
+    return zoomed.ok ? zoomed.state : state;
 }
 
 /** Runs a move: the focus where `navigate` says, its point in view, the place it left kept. */
@@ -92,15 +105,7 @@ function moved(
             "The model has no data to navigate: pass `data` (the chart's data store) to createChartModel",
         );
     }
-    const result = navigate(state, move, {
-        data,
-        options: navigation,
-        domainOf: (series) =>
-            state.axes.find((axis) => axis.id === series.xAxisId)?.scale ===
-            "band"
-                ? undefined
-                : state.viewport[series.xAxisId],
-    });
+    const result = navigate(state, move, { data, options: navigation });
     if (!result.ok) return fail("refused", result.reason);
     const { focus } = result;
     const from = focusOf(state);
@@ -121,7 +126,7 @@ function moved(
 
 export const focusNext = defineCommand({
     name: "focus.next",
-    description: `Move the focus to the next sibling: the next visible series (document order), or the next point of the focused series in x order (points with no value are skipped; a zoomed axis pans to show it). From the chart, it enters the first series. Refused at the last one unless the model wraps.${LEVELS}`,
+    description: `Move the focus to the next sibling: the next visible series (document order), or the next point of the focused series in x order (bars: in the order of their categories; points with no value are skipped; a zoomed axis pans to show it). From the chart, it enters the first series. Refused at the last one unless the model wraps.${LEVELS}`,
     payloadSchema: emptySchema,
     resultSchema: chartFocusSchema,
     reduce: (state, _payload, context) =>
@@ -130,7 +135,7 @@ export const focusNext = defineCommand({
 
 export const focusPrevious = defineCommand({
     name: "focus.previous",
-    description: `Move the focus to the previous sibling: the previous visible series, or the previous point of the focused series in x order. From the chart, it enters the last series. Refused at the first one unless the model wraps.${LEVELS}`,
+    description: `Move the focus to the previous sibling: the previous visible series, or the previous point of the focused series in x order (bars: in the order of their categories). From the chart, it enters the last series. Refused at the first one unless the model wraps.${LEVELS}`,
     payloadSchema: emptySchema,
     resultSchema: chartFocusSchema,
     reduce: (state, _payload, context) =>
@@ -166,7 +171,7 @@ export const focusPage = defineCommand({
 
 export const focusAcross = defineCommand({
     name: "focus.across",
-    description: `Move the focus to the next or previous visible series, staying at the same x: from a point, the point of the other series nearest in x; from a series, that series. Use it to compare series at one x.${LEVELS}`,
+    description: `Move the focus to the next or previous visible series, staying at the same x: from a point, the point of the other series nearest in x (bars: at the same category); from a series, that series. Use it to compare series at one x.${LEVELS}`,
     payloadSchema: toSchema,
     resultSchema: chartFocusSchema,
     reduce: (state, payload, context) =>

@@ -674,7 +674,7 @@ model.dispatch({"command":"points.shift","payload":{"seriesId":"temperature","by
 
 ### `focus.next`
 
-Move the focus to the next sibling: the next visible series (document order), or the next point of the focused series in x order (points with no value are skipped; a zoomed axis pans to show it). From the chart, it enters the first series. Refused at the last one unless the model wraps. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+Move the focus to the next sibling: the next visible series (document order), or the next point of the focused series in x order (bars: in the order of their categories; points with no value are skipped; a zoomed axis pans to show it). From the chart, it enters the first series. Refused at the last one unless the model wraps. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
 
 **Payload**
 
@@ -698,7 +698,7 @@ model.dispatch({"command":"focus.next","payload":{}});
 
 ### `focus.previous`
 
-Move the focus to the previous sibling: the previous visible series, or the previous point of the focused series in x order. From the chart, it enters the last series. Refused at the first one unless the model wraps. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+Move the focus to the previous sibling: the previous visible series, or the previous point of the focused series in x order (bars: in the order of their categories). From the chart, it enters the last series. Refused at the first one unless the model wraps. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
 
 **Payload**
 
@@ -800,7 +800,7 @@ model.dispatch({"command":"focus.page","payload":{"to":"next"}});
 
 ### `focus.across`
 
-Move the focus to the next or previous visible series, staying at the same x: from a point, the point of the other series nearest in x; from a series, that series. Use it to compare series at one x. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
+Move the focus to the next or previous visible series, staying at the same x: from a point, the point of the other series nearest in x (bars: at the same category); from a series, that series. Use it to compare series at one x. The focus has three levels: the chart, one of its series, a point of a series. The result is where the focus is now.
 
 **Payload**
 

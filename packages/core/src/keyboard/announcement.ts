@@ -7,7 +7,7 @@ import type { ChartData } from "../data/create-chart-data.ts";
 import type { ChartTypes, FocusLevel, PointRef } from "../model/chart-types.ts";
 import type { CommandEvent } from "../model/create-chart-model.ts";
 import { focusOf, sameFocus } from "../navigation/chart-focus.ts";
-import { navigableSeries } from "../navigation/navigate.ts";
+import { navigableSeries, seriesWalk } from "../navigation/navigate.ts";
 import { seriesOrder } from "../navigation/series-order.ts";
 import type { Range } from "../scale/range.ts";
 import type { KeymapEntry } from "./keymap.ts";
@@ -169,6 +169,13 @@ function changeOf(
         if (focus.level === "point") {
             if (stored && focus.index < stored.length) {
                 const fields = fieldsOf?.(focus);
+                const series = after.series.find(
+                    (entry) => entry.id === focus.seriesId,
+                );
+                // its place as the focus walks the series (a bar's: its category's)
+                const order = series
+                    ? seriesWalk(after, series, stored).order
+                    : seriesOrder(stored);
                 return {
                     ...(fields ? { fields } : {}),
                     kind: "focus",
@@ -176,7 +183,7 @@ function changeOf(
                     index: focus.index,
                     x: stored.x[focus.index] as number,
                     y: stored.y[focus.index] as number,
-                    position: seriesOrder(stored).rankOf(focus.index) + 1,
+                    position: order.rankOf(focus.index) + 1,
                     count: stored.length,
                     selected: after.selection.some((entry) =>
                         samePoint(entry, focus),

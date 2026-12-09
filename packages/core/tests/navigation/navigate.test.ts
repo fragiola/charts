@@ -3,6 +3,7 @@
 // series, unsorted data and a zoomed view; no key and no engine is involved.
 import { describe, expect, it } from "vitest";
 import { createChartData } from "../../src/data/create-chart-data.ts";
+import { announcementOf } from "../../src/keyboard/announcement.ts";
 import type { ChartDocument } from "../../src/model/chart-types.ts";
 import {
     type ChartModelOptions,
@@ -528,5 +529,269 @@ describe("the whole navigation as JSON", () => {
         });
         expect(refused.ok).toBe(false);
         expect(model.get("focus")).toEqual(point("a", 1));
+    });
+});
+
+describe("where a series' points are, not how they are stored", () => {
+    const f = (...values: number[]) => Float64Array.from(values);
+    const walk = (
+        model: ReturnType<typeof createChartModel>,
+        command: "focus.next" | "focus.previous",
+    ) => {
+        const indexes: number[] = [];
+        for (;;) {
+            const result = model.run(command, {});
+            if (!result.ok || result.value.level !== "point") return indexes;
+            indexes.push(result.value.index);
+        }
+    };
+    const HORIZONTAL: ChartDocument = {
+        version: 1,
+        axes: [
+            {
+                id: "month",
+                dimension: "y",
+                scale: "band",
+                categories: ["jan", "feb", "mar", "apr", "may", "jun"],
+            },
+            { id: "amount", dimension: "x", scale: "linear" },
+        ],
+        series: ["north", "south"].map((id) => ({
+            id,
+            kind: "bar",
+            xAxisId: "amount",
+            yAxisId: "month",
+        })),
+    };
+    /** horizontal bars: the value is `x`, the category `y`; south has no value in mar */
+    function horizontal() {
+        const data = createChartData();
+        const y = f(0, 1, 2, 3, 4, 5);
+        data.set(
+            "north",
+            { x: f(30, 50, 20, 40, 10, 60), y },
+            { sorted: false },
+        );
+        data.set(
+            "south",
+            { x: f(10, 25, Number.NaN, 15, 45, 5), y },
+            { sorted: false },
+        );
+        return { data, model: createChartModel(HORIZONTAL, { data }) };
+    }
+
+    it("walks horizontal bars by category, whatever their values, and across at the same category", () => {
+        const { model } = horizontal();
+        model.run("series.focus", { seriesId: "north" });
+        expect(model.run("focus.in", {})).toMatchObject({
+            value: { seriesId: "north", index: 0 },
+        });
+        expect(walk(model, "focus.next")).toEqual([1, 2, 3, 4, 5]);
+        expect(walk(model, "focus.previous")).toEqual([4, 3, 2, 1, 0]);
+        model.run("point.focus", { seriesId: "north", index: 1 });
+        expect(model.run("focus.across", { to: "next" })).toMatchObject({
+            value: { seriesId: "south", index: 1 },
+        });
+        // a bar with no value (its `x` here) is a gap: skipped
+        expect(walk(model, "focus.next")).toEqual([3, 4, 5]);
+    });
+
+    it("keeps horizontal bars' ends in the zoomed band axis, and pans that axis to a bar", () => {
+        const { model } = horizontal();
+        model.run("viewport.zoom", { axisId: "month", domain: [2, 4] });
+        model.run("point.focus", { seriesId: "north", index: 3 });
+        expect(model.run("focus.first", {})).toMatchObject({
+            value: { index: 2 },
+        });
+        expect(model.run("focus.last", {})).toMatchObject({
+            value: { index: 3 },
+        });
+        expect(model.get("viewport")).toEqual({ month: [2, 4] });
+        model.run("focus.next", {});
+        // the band axis moved to show the bar; the value axis was never zoomed
+        const [from, until] = model.get("viewport").month ?? [0, 0];
+        expect(from).toBeLessThanOrEqual(4.5);
+        expect(until).toBeGreaterThanOrEqual(4.5);
+        expect(model.get("viewport").amount).toBeUndefined();
+    });
+
+    it("walks vertical bars by index: their x is not their place", () => {
+        const data = createChartData();
+        data.set(
+            "b",
+            { x: f(3, 1, 2, 0), y: f(1, 2, 3, 4) },
+            { sorted: false },
+        );
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    {
+                        id: "x",
+                        dimension: "x",
+                        scale: "band",
+                        categories: ["a", "b", "c", "d"],
+                    },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [{ id: "b", kind: "bar", xAxisId: "x", yAxisId: "y" }],
+            },
+            { data },
+        );
+        model.run("series.focus", { seriesId: "b" });
+        model.run("focus.in", {});
+        expect(model.get("focus")).toMatchObject({ index: 0 });
+        expect(walk(model, "focus.next")).toEqual([1, 2, 3]);
+    });
+
+    it("first and last stay in a zoomed band axis for points on categories too", () => {
+        const data = createChartData();
+        data.set("l", { x: f(0, 1, 2, 3, 4, 5), y: f(1, 2, 3, 4, 5, 6) });
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    {
+                        id: "x",
+                        dimension: "x",
+                        scale: "band",
+                        categories: ["a", "b", "c", "d", "e", "f"],
+                    },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [{ id: "l", kind: "line", xAxisId: "x", yAxisId: "y" }],
+            },
+            { data },
+        );
+        model.run("viewport.zoom", { axisId: "x", domain: [2, 4] });
+        model.run("series.focus", { seriesId: "l" });
+        model.run("focus.in", {});
+        expect(model.get("focus")).toMatchObject({ index: 2 });
+        model.run("focus.last", {});
+        expect(model.get("focus")).toMatchObject({ index: 3 });
+        expect(model.get("viewport")).toEqual({ x: [2, 4] });
+        model.run("focus.first", { scope: "all" });
+        expect(model.get("focus")).toMatchObject({ index: 0 });
+    });
+
+    it("walks a scatter with points that have no x: by x, the unplaced ones skipped", () => {
+        const data = createChartData();
+        data.set(
+            "u",
+            {
+                x: f(5, Number.NaN, 1, 3, Number.NaN, 2),
+                y: f(1, 2, 3, 4, 5, 6),
+            },
+            { sorted: false },
+        );
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "linear" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [
+                    { id: "u", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+                ],
+            },
+            { data },
+        );
+        model.run("series.focus", { seriesId: "u" });
+        model.run("focus.in", {});
+        expect(model.get("focus")).toMatchObject({ index: 2 });
+        expect(walk(model, "focus.next")).toEqual([5, 3, 0]);
+        expect(walk(model, "focus.previous")).toEqual([3, 5, 2]);
+        expect(model.run("focus.last", { scope: "all" })).toMatchObject({
+            value: { index: 0 },
+        });
+    });
+
+    it("brings a point into a zoomed log axis without changing how far it is zoomed", () => {
+        const data = createChartData();
+        data.set("l", {
+            x: f(1, 10, 100, 1000, 10000, 100000),
+            y: f(1, 2, 3, 4, 5, 6),
+        });
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    { id: "x", dimension: "x", scale: "log" },
+                    { id: "y", dimension: "y", scale: "linear" },
+                ],
+                series: [{ id: "l", kind: "line", xAxisId: "x", yAxisId: "y" }],
+            },
+            { data },
+        );
+        model.run("viewport.zoom", { axisId: "x", domain: [10, 100] });
+        model.run("point.focus", { seriesId: "l", index: 2 });
+        const decades = () => {
+            const [from, until] = model.get("viewport").x ?? [1, 1];
+            return Math.log10(until / from);
+        };
+        for (const [command, x] of [
+            ["focus.next", 1000],
+            ["focus.next", 10000],
+            ["focus.previous", 1000],
+            ["focus.previous", 100],
+            ["focus.previous", 10],
+        ] as const) {
+            model.run(command, {});
+            const [from, until] = model.get("viewport").x ?? [0, 0];
+            expect(from).toBeLessThanOrEqual(x);
+            expect(until).toBeGreaterThanOrEqual(x);
+            // one decade in view, as the user zoomed it
+            expect(decades()).toBeCloseTo(1);
+        }
+        model.run("focus.first", { scope: "all" });
+        expect(model.get("viewport").x?.[0]).toBeCloseTo(1);
+        expect(decades()).toBeCloseTo(1);
+    });
+});
+
+describe("the announced place of a point", () => {
+    it("is a bar's category, not the rank of its value", () => {
+        const data = createChartData();
+        data.set(
+            "north",
+            {
+                x: new Float64Array([30, 50, 20]),
+                y: new Float64Array([0, 1, 2]),
+            },
+            { sorted: false },
+        );
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    {
+                        id: "month",
+                        dimension: "y",
+                        scale: "band",
+                        categories: ["jan", "feb", "mar"],
+                    },
+                    { id: "amount", dimension: "x", scale: "linear" },
+                ],
+                series: [
+                    {
+                        id: "north",
+                        kind: "bar",
+                        xAxisId: "amount",
+                        yAxisId: "month",
+                    },
+                ],
+            },
+            { data },
+        );
+        const said: unknown[] = [];
+        model.subscribe((event) => said.push(announcementOf(event, data)));
+        model.run("point.focus", { seriesId: "north", index: 1 });
+        expect(said.at(-1)).toMatchObject({
+            kind: "focus",
+            index: 1,
+            position: 2,
+            count: 3,
+        });
     });
 });
