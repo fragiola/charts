@@ -130,8 +130,8 @@ docker run --rm --ipc=host --network host --user "$(id -u):$(id -g)" \
 ```
 
 Without `--update-snapshots` the same command compares. In CI nothing is needed: the `E2E
-(examples)` job runs in that image with `CI` set, so the visual tests run with the rest.
+(examples react)` job runs in that image with `CI` set, so the visual tests run with the rest.
 
 Review the changed images before committing them: a picture that changed without a reason is the
-regression this layer is for. In CI a failed comparison is in the job's `playwright-report`
-artifact, with the expected image, the actual one and their difference.
+regression this layer is for. In CI a failed comparison is in the job's
+`playwright-report-examples-react` artifact, with the expected image, the actual one and their difference.

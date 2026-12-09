@@ -6,7 +6,6 @@ import type {
     ChartInteraction,
     ChartState,
     PointRef,
-    Viewport,
 } from "@fragiola/charts-react";
 
 /** The state worth a link: the zoom, the hidden series and the selection. "" when there is none. */
@@ -53,7 +52,7 @@ function decode(search: string): ChartInteraction {
         }
     }
     return {
-        viewport: viewport as Viewport,
+        viewport,
         hidden,
         selection,
         brush: null,
