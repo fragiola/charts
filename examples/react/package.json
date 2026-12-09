@@ -9,7 +9,8 @@
         "build": "pnpm run generate && vite build",
         "typecheck": "pnpm run generate && tsc --noEmit",
         "e2e": "playwright test",
-        "vendor": "node scripts/vendor-fragiola.ts"
+        "vendor": "node scripts/vendor-fragiola.ts",
+        "visual": "node ../shared/scripts/visual.ts react"
     },
     "dependencies": {
         "@fragiola/charts-react": "workspace:*",

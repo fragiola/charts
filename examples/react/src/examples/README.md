@@ -115,22 +115,22 @@ categories is missing from it, or an image is missing or left over.
 The images are made and compared **in CI's Playwright image only**: the visual tests are skipped
 unless `CI` or `VISUAL=1` is set, because another machine's fonts and rasteriser draw other
 pixels. Never write them on the host. To create or update them, run the suite's browser in the
-image the `E2E` jobs use (its tag is the pinned `@playwright/test` version). The image has no pnpm,
-so the embed is built and served on the host, and the container's Playwright reuses that server:
+image the `E2E` jobs use (its tag is the pinned `@playwright/test` version), with Docker:
 
 ```sh
-pnpm --filter "./packages/*" build
-cd examples/react
-EMBED_BASE=/charts/embed/react/ EMBED_OUT_DIR=.e2e/dist-5312 pnpm run build
-node ../shared/e2e/serve.ts 5312 .e2e/dist-5312 /charts/embed/react/ &   # stop it afterwards
-docker run --rm --ipc=host --network host --user "$(id -u):$(id -g)" \
-  -e VISUAL=1 -e HOME=/tmp -v "$PWD/../..":/work -w /work/examples/react \
-  mcr.microsoft.com/playwright:v1.65.1-noble \
-  node_modules/.bin/playwright test visual --update-snapshots
+pnpm --filter examples-react visual                      # compares
+pnpm --filter examples-react visual --update-snapshots   # writes the images
 ```
 
-Without `--update-snapshots` the same command compares. In CI nothing is needed: the `E2E
-(examples react)` job runs in that image with `CI` set, so the visual tests run with the rest.
+The image has no pnpm, so the script (`examples/shared/scripts/visual.ts`) builds the packages and
+the embed on the host, serves it there (`examples/shared/e2e/serve.ts`, on `EXAMPLES_E2E_PORT` or
+5312), runs `playwright test visual` in the image with `VISUAL=1` and `E2E_REUSE_SERVER=1` (the
+container's Playwright reuses the host's server; every other run starts its own and never reuses a
+server it finds on its port, which may be another worktree's), and stops the server when the run
+ends.
+
+In CI nothing is needed: the `E2E (examples react)` job runs in that image with `CI` set, so the
+visual tests run with the rest.
 
 Review the changed images before committing them: a picture that changed without a reason is the
 regression this layer is for. In CI a failed comparison is in the job's
