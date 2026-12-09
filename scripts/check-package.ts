@@ -8,11 +8,12 @@
 //   condition, and use only the `types`, `import` and `default` conditions, with targets in `dist`
 //   (or a JSON file in `schema`, the published schemas) that the tarball holds;
 // - publint (strict) and attw (`esm-only` profile) pass on the tarball;
-// - every package is the core or an adapter of `ADAPTERS` (React), and each adapter depends on
+// - every package is the core or an adapter of `ADAPTERS` (React, Vue), and each adapter depends on
 //   the core at its exact version and passes its smoke test: a scratch app outside the workspace
 //   that installs the adapter's tarball only (the core tarball comes as its dependency),
 //   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
-//   React package's own devDependencies). The app draws a chart from every entry (`/canvas`,
+//   React package's own devDependencies; `vueSmoke`: a Vite + Vue app of render functions, its
+//   pins the Vue package's). The React app draws a chart from every entry (`/canvas`,
 //   `/webgl`, `/worker`, with labels from `/format`) and starts its own worker script, which
 //   serves the worker painter: the build must emit that worker as a chunk of its own. The core's
 //   schema files (`@fragiola/charts/schema/chart.json`, `/commands.json`) are read from the
@@ -145,7 +146,7 @@ function lint(name: string, tarball: string): string[] {
 }
 
 /** The frameworks an adapter is written for. */
-export type Framework = "react";
+export type Framework = "react" | "vue";
 
 /** What `check:package` checks of an adapter, besides what every package gets. */
 export interface AdapterCheck {
@@ -554,9 +555,183 @@ async function reactSmoke(
     await loadThroughDevServer(app, "/src/main.tsx");
 }
 
+// Everything from the Vue package, the core included: a Vue app installs that one only. A line
+// chart in SVG with its axes, tooltip, legend and keyboard parts, its labels from the root's
+// `format`, a composable's control, and a control outside the root through a chart ref. Render
+// functions: the app needs no SFC compiler (the `/canvas`, `/webgl`, `/worker` and `/format`
+// entries are Issue #41's).
+const VUE_SMOKE_MAIN = `import {
+    Chart,
+    type ChartDocument,
+    type ChartFormat,
+    createChartData,
+    createChartModel,
+    type SeriesDescriptor,
+    type Tick,
+    useChartHover,
+    useChartLegendItem,
+    useChartRef,
+} from "@fragiola/charts-vue";
+import { createApp, defineComponent, h } from "vue";
+
+const DOCUMENT: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "x", dimension: "x", scale: "linear" },
+        { id: "y", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "a", kind: "line", xAxisId: "x", yAxisId: "y" },
+        { id: "b", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+    ],
+};
+const data = createChartData();
+const x = Float64Array.from({ length: 200 }, (_, index) => index);
+data.set("a", { x, y: x.map((value) => Math.sin(value / 10)) });
+data.set("b", { x, y: x.map((value) => Math.cos(value / 10)) }, { sorted: false });
+const model = createChartModel(DOCUMENT);
+const number = new Intl.NumberFormat("en");
+const format: ChartFormat = {
+    ticks: (axis) => axis.ticks.map((tick) => ({ lines: [number.format(tick.value)] })),
+    value: (_axis, value) => number.format(value),
+};
+
+const LegendItem = defineComponent({
+    props: { seriesId: { type: String, required: true } },
+    setup(props) {
+        const item = useChartLegendItem(() => props.seriesId);
+        return () =>
+            h("button", { type: "button", ...item.props.value }, [
+                item.state.value.hidden ? "show " : "hide ",
+                props.seriesId,
+            ]);
+    },
+});
+const Readout = defineComponent({
+    setup() {
+        const hover = useChartHover();
+        return () => h("output", hover.value?.target ? String(hover.value.target.index) : "");
+    },
+});
+const App = defineComponent({
+    setup() {
+        const chart = useChartRef();
+        return () => [
+            h(
+                Chart.Root,
+                { model, data, format, chartRef: chart, insets: { start: 40, bottom: 24 }, style: { height: "240px" } },
+                () => [
+                    h(Chart.Plot, { "aria-label": "Two series" }, () => [
+                        h(Chart.Gridlines, { axisId: "y" }),
+                        h(Chart.Series),
+                        h(Chart.Axis, { axisId: "x" }, () => [
+                            h(Chart.AxisLine),
+                            h(Chart.AxisTicks, null, {
+                                default: ({ tick }: { tick: Tick }) => [
+                                    h(Chart.AxisTick, { tick }, () => [h("text", String(tick.value))]),
+                                ],
+                            }),
+                        ]),
+                        h(Chart.Axis, { axisId: "y" }),
+                        h(Chart.Crosshair),
+                        h(Chart.FocusIndicator),
+                    ]),
+                    h(Chart.Tooltip),
+                    h(Chart.Legend, null, {
+                        default: ({ series }: { series: SeriesDescriptor }) => [h(LegendItem, { seriesId: series.id })],
+                    }),
+                    h(Chart.LiveRegion, { format: (announcement: { kind: string }) => announcement.kind }),
+                    h(Readout),
+                ],
+            ),
+            h("button", { type: "button", onClick: () => chart.value?.model.run("viewport.reset", {}) }, "Reset"),
+        ];
+    },
+});
+createApp(App).mount("#root");
+`;
+
+/**
+ * A scratch Vite + Vue app in `dir` that depends on the Vue tarball only, as the React one does. Its
+ * versions are the Vue package's pins; render functions need no Vite plugin.
+ */
+function writeVueSmokeApp(dir: string, core: string, vue: string): void {
+    const version = (name: string) => smokeVersion("packages/vue", name);
+    const manifest = {
+        name: "charts-smoke-vue",
+        private: true,
+        type: "module",
+        dependencies: {
+            "@fragiola/charts-vue": `file:${vue}`,
+            vue: version("vue"),
+        },
+        devDependencies: {
+            typescript: version("typescript"),
+            vite: version("vite"),
+        },
+    };
+    writeFileSync(
+        join(dir, "package.json"),
+        `${JSON.stringify(manifest, null, 4)}\n`,
+    );
+    writeFileSync(
+        join(dir, "pnpm-workspace.yaml"),
+        `overrides:\n  "@fragiola/charts": "file:${core}"\n`,
+    );
+    writeFileSync(
+        join(dir, "index.html"),
+        `<!doctype html>\n<html lang="en">\n<body>\n<div id="root"></div>\n<script type="module" src="/src/main.ts"></script>\n</body>\n</html>\n`,
+    );
+    const tsconfig = {
+        compilerOptions: {
+            target: "ES2022",
+            lib: ["ES2022", "DOM", "DOM.Iterable"],
+            module: "ESNext",
+            moduleResolution: "bundler",
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            verbatimModuleSyntax: true,
+            noEmit: true,
+            types: [],
+        },
+        include: ["src"],
+    };
+    writeFileSync(
+        join(dir, "tsconfig.json"),
+        `${JSON.stringify(tsconfig, null, 4)}\n`,
+    );
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src/main.ts"), VUE_SMOKE_MAIN);
+}
+
+/**
+ * The Vue smoke test: the scratch Vite + Vue app installs the Vue tarball, typechecks, builds and
+ * loads its dev server; the core's schema files are read from the adapter's install.
+ */
+async function vueSmoke(
+    app: string,
+    tarballs: { core: string; adapter: string },
+): Promise<void> {
+    writeVueSmokeApp(app, tarballs.core, tarballs.adapter);
+    run("pnpm", ["install", "--no-frozen-lockfile"], app);
+    run("pnpm", ["exec", "tsc", "--noEmit"], app);
+    run("pnpm", ["exec", "vite", "build"], app);
+    const fromAdapter = createRequire(
+        realpathSync(
+            join(app, "node_modules/@fragiola/charts-vue/package.json"),
+        ),
+    );
+    const schemaProblems = schemaExportProblems((specifier) =>
+        fromAdapter(specifier),
+    );
+    if (schemaProblems.length > 0) throw new Error(schemaProblems.join("\n"));
+    await loadThroughDevServer(app, "/src/main.ts");
+}
+
 /** Every adapter, one per package under packages/ but the core (`unlistedPackages` checks it). */
 export const ADAPTERS: readonly AdapterCheck[] = [
     { dir: "react", framework: "react", smoke: reactSmoke },
+    { dir: "vue", framework: "vue", smoke: vueSmoke },
 ];
 
 /** The packages/ directories that are neither the core nor an adapter of `adapters`. */
