@@ -44,6 +44,10 @@ export function Typed(): React.ReactElement {
             model={model}
             data={data}
             zoomAxisId="time"
+            brushAxisIds={["time", "amount"]}
+            dragAction="brush"
+            touchAction="pan-y"
+            initialSize={{ width: 600, height: 300 }}
             hiddenSeries={["cost"]}
             selection={[{ seriesId: "revenue", index: 1 }]}
             onSelectionChange={(selection, event) => {
@@ -89,6 +93,8 @@ export function Typos(): React.ReactElement {
             data={data}
             // @ts-expect-error: a typo in an axis id
             zoomAxisId="tmie"
+            // @ts-expect-error: a typo in an axis id
+            brushAxisIds={["time", "amuont"]}
             // @ts-expect-error: a typo in a series id
             hiddenSeries={["costs"]}
         >

@@ -14,6 +14,8 @@ import {
     dataExtentOf,
     type Insets,
     type PointRef,
+    type Size,
+    type TouchAction,
     type Viewport,
 } from "@fragiola/charts";
 import * as React from "react";
@@ -43,14 +45,34 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
     document?: ChartDocument<T>;
     /** a model the app created (to share it, add middleware, or keep it across remounts) */
     model?: ChartModel<T>;
-    // `document`, `model`, `data`, `host`, `zoomAxisId` and `layout` are read on mount only (remount with
-    // a `key` to swap them); the data store's own `set` is how data changes.
+    // `document`, `model`, `data`, `host`, `zoomAxisId`, `brushAxisIds`, `dragAction`,
+    // `touchAction`, `initialSize` and `layout` are read on mount only (remount with a `key` to
+    // swap them); the data store's own `set` is how data changes.
     /** the series values, keyed by series id */
     data: ChartData<T>;
     /** frames, timers and size; default: the element's window */
     host?: ChartHost;
     /** the axis wheel, drag and brush act on */
     zoomAxisId?: T["axisId"];
+    /**
+     * the axes a brush drag ranges over: one, or an x and a y axis for a rectangle (default:
+     * the zoom axis). Zooming to the brush (`viewport.fit` with `to: "brush"`) or selecting what
+     * it holds (`pointsInBrush`) is the app's choice
+     */
+    brushAxisIds?: readonly T["axisId"][];
+    /** what a plain drag does: `"pan"` (default) or `"brush"`; Shift does the other */
+    dragAction?: "pan" | "brush";
+    /**
+     * the plot's `touch-action`: `"none"` (default) keeps every touch for the chart, `"pan-y"`
+     * or `"pan-x"` leaves the page's scroll in that direction to the browser
+     */
+    touchAction?: TouchAction;
+    /**
+     * the size the chart is computed for before its element is measured: what a server render
+     * (and the first client render, which must match it) draws with. The measured size
+     * replaces it. Without it, nothing is drawn until the element is measured
+     */
+    initialSize?: Size;
     /**
      * a stream's data announcement (a record of kind `"data"`): at most one per this many
      * milliseconds (default 5000), or `false` for none; read on mount
@@ -159,6 +181,10 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         data,
         host,
         zoomAxisId,
+        brushAxisIds,
+        dragAction,
+        touchAction,
+        initialSize,
         announceData,
         layout,
         insets,
@@ -174,6 +200,11 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         ...rest
     } = props as unknown as ChartRootProps;
 
+    const top = insets?.top ?? DEFAULT_INSETS.top;
+    const bottom = insets?.bottom ?? DEFAULT_INSETS.bottom;
+    const start = insets?.start ?? DEFAULT_INSETS.start;
+    const end = insets?.end ?? DEFAULT_INSETS.end;
+    const direction = dir ?? "ltr";
     const [context] = React.useState<ChartContextValue>(() => {
         // an axis' full domain: the layout's when it has one (a map's plane), else the data's
         const ofData = dataExtentOf(data);
@@ -189,18 +220,22 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
             data,
             host,
             zoomAxisId,
+            ...(brushAxisIds ? { brushAxisIds } : {}),
+            ...(dragAction ? { dragAction } : {}),
+            ...(touchAction ? { touchAction } : {}),
             ...(layout ? { layout } : {}),
             ...(announceData !== undefined ? { announceData } : {}),
         });
+        // no effect runs on a server: the first view has its insets, and a size when one is
+        // given, from here
+        engine.adapter.setLayout({
+            insets: { top, bottom, start, end },
+            direction,
+        });
+        if (initialSize) engine.run("measure", initialSize);
         return { model, engine, data };
     });
     const { model, engine } = context;
-
-    const top = insets?.top ?? DEFAULT_INSETS.top;
-    const bottom = insets?.bottom ?? DEFAULT_INSETS.bottom;
-    const start = insets?.start ?? DEFAULT_INSETS.start;
-    const end = insets?.end ?? DEFAULT_INSETS.end;
-    const direction = dir ?? "ltr";
     // before the first paint, so the first view has its insets
     React.useLayoutEffect(() => {
         engine.adapter.setLayout({

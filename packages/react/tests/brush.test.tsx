@@ -5,13 +5,19 @@ import { Capture, createData, fakeHost, LINES } from "./fixtures/chart.tsx";
 
 afterEach(cleanup);
 
-function Brushed(props: { into: { current: ChartContextValue | null } }) {
+function Brushed(props: {
+    into: { current: ChartContextValue | null };
+    rectangle?: boolean;
+}) {
     return (
         <Chart.Root
             document={LINES}
             data={createData()}
             host={fakeHost()}
             insets={{ start: 40, bottom: 20 }}
+            {...(props.rectangle
+                ? { brushAxisIds: ["x", "y"], dragAction: "brush" as const }
+                : {})}
         >
             <Chart.Plot>
                 <Chart.Brush />
@@ -81,5 +87,51 @@ describe("Chart.Brush", () => {
             model.run("brush.clear", {});
         });
         expect(brush()).toBeNull();
+    });
+
+    it("a drag draws a rectangle when the root brushes an x and a y axis", () => {
+        const into: { current: ChartContextValue | null } = { current: null };
+        const { container } = render(<Brushed into={into} rectangle />);
+        const plot = container.querySelector(
+            '[data-charts-part="plot"]',
+        ) as Element;
+        const model = into.current?.model;
+        if (!model) throw new Error("no chart");
+        // jsdom has no layout: the plot's box is at (0, 0), so client pixels are the plot's
+        const pointer = (type: string, clientX: number, clientY: number) =>
+            plot.dispatchEvent(
+                Object.assign(new Event(type, { bubbles: true }), {
+                    pointerId: 1,
+                    pointerType: "mouse",
+                    button: 0,
+                    clientX,
+                    clientY,
+                    shiftKey: false,
+                    ctrlKey: false,
+                    metaKey: false,
+                }),
+            );
+        act(() => {
+            pointer("pointerdown", 200, 100);
+            pointer("pointermove", 500, 250);
+            pointer("pointerup", 500, 250);
+        });
+        const brush = container.querySelector('[data-charts-part="brush"]');
+        expect(model.get("brush")?.ranges.map((range) => range.axisId)).toEqual(
+            ["x", "y"],
+        );
+        expect(number(brush, "x")).toBeCloseTo(200);
+        expect(number(brush, "y")).toBeCloseTo(100);
+        expect(number(brush, "width")).toBeCloseTo(300);
+        expect(number(brush, "height")).toBeCloseTo(150);
+        // zooming to it is the app's command
+        act(() => {
+            model.run("viewport.fit", { to: "brush" });
+            model.run("brush.clear", {});
+        });
+        expect(Object.keys(model.get("viewport")).sort()).toEqual(["x", "y"]);
+        expect(
+            container.querySelector('[data-charts-part="brush"]'),
+        ).toBeNull();
     });
 });
