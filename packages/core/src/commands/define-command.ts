@@ -32,11 +32,14 @@ export interface ReduceContext {
     readonly navigation: NavigationOptions;
     /** an id no axis or series of `state` has; `undefined` when the app's `createId` gives none */
     createId(kind: "axis" | "series", state: ChartState): string | undefined;
-    /** runs one command of a batch on the working state, through the middleware chain */
+    /**
+     * runs the command at `index` of a batch on the working state, through validation and the
+     * middleware chain; a failure's path is from the batch's payload (`/commands/<index>/...`)
+     */
     runInBatch(
         command: string,
         payload: unknown,
-        path: string,
+        index: number,
         state: ChartState,
     ): Applied<unknown> | Failure;
 }

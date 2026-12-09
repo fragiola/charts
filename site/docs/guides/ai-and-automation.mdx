@@ -239,8 +239,9 @@ input: an envelope that carries a `meta` key is refused, so an assistant cannot 
 the user.
 
 Every answer is a `CommandResult`: `{ ok: true, value }` with the command's result, or
-`{ ok: false, error }` with a `code`, a `message`, a JSON Pointer `path` to the field at fault,
-and for a schema failure the `issues`. The four calls below are all wrong, each in its own way:
+`{ ok: false, error }` with a `code`, a `message`, a JSON Pointer `path` to the field at fault
+(from the envelope, so a payload's field is under `/payload`), and for a schema failure the
+`issues`. The four calls below are all wrong, each in its own way:
 
 ```ts title="wrong-calls.ts"
 import { model } from "./chart";
@@ -288,12 +289,12 @@ The first one answers:
     "ok": false,
     "error": {
         "code": "invalid_payload",
-        "message": "/dimension is required",
-        "path": "/dimension",
+        "message": "/payload/dimension is required",
+        "path": "/payload/dimension",
         "issues": [
-            { "path": "/dimension", "message": "is required" },
+            { "path": "/payload/dimension", "message": "is required" },
             {
-                "path": "/scale",
+                "path": "/payload/scale",
                 "message": "must be one of \"linear\", \"time\", \"band\", \"log\""
             }
         ]
@@ -626,15 +627,16 @@ if (model.is("viewport-zoomed") === false || refusals.length !== before) {
 }
 ```
 
-`check` and `can` take a command and a payload, and ask as the app: `ctx.meta` is empty in a dry
-run. A rule for every caller answers there. A rule for the assistant alone answers when its call
-is dispatched, and a veto commits nothing either, so dispatching is the assistant's way to ask.
+`check` and `can` take a command, a payload and the same options as `run`: without a `meta` they
+ask as the app, and `model.check(command, payload, { meta: ASSISTANT })` asks as the assistant,
+so a rule for the assistant alone answers a dry run too. Their paths are from the payload, where
+`dispatch` points into the envelope.
 
 ### A plan is a batch
 
 A `batch` is atomic: every command applies or none does, and listeners get one event. A plan of
 several steps is therefore one tool call, and one answer. When a step fails, the error's `path`
-starts with the step's place in the batch:
+goes through the step's place in the batch:
 
 ```ts title="plan.ts"
 import "./guarded";
@@ -696,7 +698,7 @@ The failed plan answers:
     "error": {
         "code": "not_found",
         "message": "No series \"costs\"",
-        "path": "/commands/1/points/0/seriesId"
+        "path": "/payload/commands/1/payload/points/0/seriesId"
     }
 }
 ```

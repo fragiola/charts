@@ -3,9 +3,9 @@ title: The command bus
 description: How the chart model applies commands. Run them typed or as untrusted JSON, dry-run them, wrap them in middleware, batch them and listen to every commit.
 ---
 
-Every change to a chart's state is a command that goes through the model's bus. The bus runs the
-middleware chain, validates the payload against the command's JSON Schema, applies the command
-to the state and commits the new one, then tells every listener. The engine and the parts use
+Every change to a chart's state is a command that goes through the model's bus. The bus looks the
+command up, validates the payload against the command's JSON Schema, runs the middleware chain,
+applies the command to the state and commits the new one, then tells every listener. The engine and the parts use
 the same bus as your code: a wheel zoom, a legend item or an arrow key issues a command like any
 other, so a middleware sees them all. What the commands mean for your app (which ones are an
 undo step, which ones are saved, which ones an assistant may run) stays yours.
@@ -69,8 +69,8 @@ passed around on their own (`const { run } = model`). Only the model runs comman
 | --- | --- | --- |
 | `run(command, payload, options?)` | `CommandResult<ResultOf<C, T>>` | runs a command, typed by the registry `T`; commits and tells the listeners on success |
 | `dispatch(envelope, options?)` | `CommandResult` | runs a command given as untrusted JSON `{ command, payload?, transient? }`, validated first |
-| `can(command, payload)` | `boolean` | whether `run` would apply now, without committing or telling anyone |
-| `check(command, payload)` | `CommandResult<ResultOf<C, T>>` | what `run` would return (its value, or the reason it is refused), without committing or telling anyone |
+| `can(command, payload, options?)` | `boolean` | whether `run` would apply now, without committing or telling anyone |
+| `check(command, payload, options?)` | `CommandResult<ResultOf<C, T>>` | what `run` would return (its value, or the reason it is refused), without committing or telling anyone |
 
 None of them throws on bad input: an unknown name, a malformed payload, a missing series or a
 refusal is an `{ ok: false, error }` result.
@@ -127,12 +127,13 @@ envelope's wins over the option's). `dispatch` checks the envelope before the pa
 | `command` missing, not a string, or empty | `invalid_payload` at `/command` |
 | `transient` present and not a boolean | `invalid_payload` at `/transient` |
 | any other key | `invalid_payload` at that key (`/meta`, …) |
-| `command` is not a command | `unknown_command` |
-| `payload` is `null`, or not what the command takes | `invalid_payload` at the payload field at fault |
+| `command` is not a command | `unknown_command` at `/command` |
+| `payload` is `null`, an array or not an object | `invalid_payload` at `/payload` |
+| `payload` is not what the command takes | `invalid_payload` at the field at fault (`/payload/seriesId`) |
 
-Then it runs the command as `run` does. An envelope error's message starts with `envelope`, and
-the path of a payload's own problem is relative to the payload (`/seriesId`, not
-`/payload/seriesId`).
+Then it runs the command as `run` does. An envelope error's message starts with `envelope`.
+Every path of a `dispatch` error is a JSON Pointer from the envelope, the command's own
+refusals included: [where a path points](#where-a-path-points).
 
 ```ts title="dispatch.ts"
 import { model } from "./bus";
@@ -140,7 +141,7 @@ import { model } from "./bus";
 const message = '{ "command": "series.hide", "payload": { "seriesId": "profit" } }';
 
 const result = model.dispatch(JSON.parse(message), { meta: { source: "server" } });
-// { ok: false, error: { code: "not_found", message: 'No series "profit"', path: "/seriesId" } }
+// { ok: false, error: { code: "not_found", message: 'No series "profit"', path: "/payload/seriesId" } }
 if (result.ok || result.error.code !== "not_found") {
     throw new Error("expected not_found");
 }
@@ -152,18 +153,24 @@ is the app's, given as the option.
 ### `can` and `check`
 
 ```ts
-can<C extends CommandName>(command: C, payload: PayloadOf<C, T>): boolean;
+can<C extends CommandName>(
+    command: C,
+    payload: PayloadOf<C, T>,
+    options?: RunOptions,
+): boolean;
 check<C extends CommandName>(
     command: C,
     payload: PayloadOf<C, T>,
+    options?: RunOptions,
 ): CommandResult<ResultOf<C, T>>;
 ```
 
-Both are a dry run: the lookup, the middleware, the validation and the command's rules all run,
+Both are a dry run: the lookup, the validation, the middleware and the command's rules all run,
 and nothing is committed or emitted. `can` answers the question its name asks, with a `boolean`;
 `check` returns the whole result the command would have: its value, or the `error` that says why
 it is refused. Middleware sees `context.dryRun` set to `true` and must not cause side effects
-then. A dry run has no options: its `meta` is `{}` and it is never transient.
+then. A dry run takes the same `RunOptions` as `run`, so a middleware that reads `meta` or
+`transient` answers the dry run as it would answer the run.
 
 Use `can` to enable a button or a menu item, and `check` when you show why something is not
 allowed, or to read where a move would land before making it:
@@ -198,7 +205,7 @@ type CommandResult<R = unknown> =
 | --- | --- | --- |
 | `code` | `CommandErrorCode` | why the command did not apply (below) |
 | `message` | `string` | a sentence for a developer or an assistant; an app writes its own text for its users from `code` and `path` |
-| `path` | `string` | the JSON Pointer of the payload field at fault, when there is one (`/seriesId`, `/points/0/index`; inside a batch, `/commands/1/axisId`) |
+| `path` | `string` | the JSON Pointer of the field at fault, when there is one: [where a path points](#where-a-path-points) |
 | `issues` | `readonly ValidationIssue[]` | every problem found, each a `path` and a `message`: the schema's for `invalid_payload`, the document's for a `refused` descriptor edit |
 
 `CommandErrorCode`:
@@ -214,9 +221,29 @@ type CommandResult<R = unknown> =
 
 Nothing is committed when a command fails, at any step.
 
+### Where a path points
+
+An error's `path` is a JSON Pointer into what the caller gave: the payload for `run`, `can` and
+`check`, the envelope for `dispatch`. `issues` of an `invalid_payload` point the same way; the
+`issues` of a `refused` descriptor edit are the document's (`/series/0/stack`).
+
+| at fault | `run`, `can`, `check` | `dispatch` |
+| --- | --- | --- |
+| the envelope itself, or one of its keys | | `/`, `/command`, `/transient`, `/meta` |
+| the command's name | no path | `/command` |
+| a payload that is not an object | `/` | `/payload` |
+| a field of the payload | `/seriesId` | `/payload/seriesId` |
+| the name of a batch's command | `/commands/1/command` | `/payload/commands/1/command` |
+| the payload of a batch's command | `/commands/1/payload` | `/payload/commands/1/payload` |
+| a field of a batch's command | `/commands/1/payload/axisId` | `/payload/commands/1/payload/axisId` |
+
+The bus works in this order, and stops at the first failure: the envelope (`dispatch` only),
+the command's name, the payload's schema, the middleware chain, the schema again when a
+middleware replaced the payload, the command's own rules.
+
 ## `RunOptions`
 
-The third argument of `run` and the second of `dispatch`:
+The third argument of `run`, `can` and `check`, and the second of `dispatch`:
 
 | field | type | description |
 | --- | --- | --- |
@@ -263,12 +290,15 @@ and `payload`, so checking `context.command` narrows `context.payload`.
 | field | type | description |
 | --- | --- | --- |
 | `command` | `CommandName` | the command's name |
-| `payload` | `PayloadOf<C, T>` | the payload. A middleware may replace it: the bus validates it after the chain, so a rewritten payload is checked like any other |
+| `payload` | `PayloadOf<C, T>` | the payload, already validated against the command's schema. A middleware may assign a new one: the bus validates it again before the command runs, so a rewritten payload is checked like any other |
 | `state` | `ChartState<T>` | the state the command applies to (inside a batch: the batch's working state) |
 | `get` | `ChartModel<T>["get"]` | the model's `get`, reading that same state |
 | `meta` | `Readonly<Record<string, unknown>>` | the `meta` of the run (`{}` when none was given) |
 | `transient` | `boolean` | the command is a step of a gesture |
 | `dryRun` | `boolean` | the run is a `can` or a `check`: cause no side effects |
+
+A middleware never runs for an unknown command or a payload that does not match its schema:
+those are answered before the chain.
 
 `veto` is `(message: string) => CommandResult<never>`: `{ ok: false, error: { code: "vetoed", message } }`.
 
@@ -394,8 +424,8 @@ if (steps.length !== 3) throw new Error("the batch event lists its three command
 | `BatchStep` | `{ command, payload, result }` | one command of a batch as its event reports it: its name, its payload and the value it returned |
 
 Each command runs on the state the one before it left. When one fails, the batch fails with
-that command's error, its `path` prefixed with the command's place in the batch
-(`/commands/1/axisId`), and the state is as it was. A batch cannot hold a batch (`refused`).
+that command's error, its `path` under the command's place in the batch
+(`/commands/1/payload/axisId`), and the state is as it was. A batch cannot hold a batch (`refused`).
 The batch's result is `{ results }`, typed `readonly unknown[]`.
 
 ## Restoring a view

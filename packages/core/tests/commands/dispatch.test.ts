@@ -325,16 +325,33 @@ describe("dispatch: the whole catalogue", () => {
                         !result?.ok && result?.error.issues?.length,
                     ).toBeGreaterThan(0);
                     expect(model.get("chart-state")).toBe(before);
-                    // `run`, `can` and `check` validate the same way
+                    // `run`, `can` and `check` validate the same way; their paths are
+                    // from the payload, where `dispatch` points into the envelope
                     expect(model.can(name as never, payload as never)).toBe(
                         false,
                     );
-                    expect(
-                        model.check(name as never, payload as never),
-                    ).toEqual(result);
-                    expect(model.run(name as never, payload as never)).toEqual(
-                        result,
+                    const checked = model.check(
+                        name as never,
+                        payload as never,
                     );
+                    expect(model.run(name as never, payload as never)).toEqual(
+                        checked,
+                    );
+                    const fromPayload = (path: string | undefined) =>
+                        path === "/payload" ? "/" : path?.slice(8);
+                    expect(checked).toMatchObject({
+                        ok: false,
+                        error: {
+                            code: "invalid_payload",
+                            path: fromPayload(
+                                result?.ok ? undefined : result?.error.path,
+                            ),
+                        },
+                    });
+                    expect(
+                        !result?.ok &&
+                            result?.error.path?.startsWith("/payload"),
+                    ).toBe(true);
                 }
             });
         });
@@ -421,6 +438,7 @@ describe("dispatch: the envelope", () => {
                 error: {
                     code: "unknown_command",
                     message: `No command "${command}"`,
+                    path: "/command",
                 },
             });
             expect(model.can(command as never, {} as never)).toBe(false);
@@ -459,7 +477,10 @@ describe("dispatch: the envelope", () => {
             }),
         ).toMatchObject({
             ok: false,
-            error: { code: "invalid_payload", path: "/commands/1/by" },
+            error: {
+                code: "invalid_payload",
+                path: "/payload/commands/1/payload/by",
+            },
         });
         expect(
             model.dispatch({

@@ -375,7 +375,7 @@ describe("the bus", () => {
         });
         expect(!failed.ok && failed.error).toMatchObject({
             code: "not_found",
-            path: "/commands/1/seriesId",
+            path: "/commands/1/payload/seriesId",
         });
         expect(model.is("series-hidden", { seriesId: "a" })).toBe(false);
         expect(events).toEqual([]);

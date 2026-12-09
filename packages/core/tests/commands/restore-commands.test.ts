@@ -84,7 +84,10 @@ describe("restoreCommands", () => {
         );
         expect(result).toMatchObject({
             ok: false,
-            error: { code: "not_found", path: "/commands/1/axisId" },
+            error: {
+                code: "not_found",
+                path: "/payload/commands/1/payload/axisId",
+            },
         });
         expect(model.get("chart-state")).toBe(before);
     });

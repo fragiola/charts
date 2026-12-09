@@ -46,8 +46,8 @@ committed state itself (the same object while nothing changes: compare it by ide
 | Verb | Does | Returns |
 | --- | --- | --- |
 | `run(command, payload)` | Runs a command: the only way the state changes | A result |
-| `can(command, payload)` | Asks whether `run` would apply, changing nothing | A boolean |
-| `check(command, payload)` | A dry run: what `run` would return, with the reason when it would not apply | A result |
+| `can(command, payload, options?)` | Asks whether `run` would apply, changing nothing | A boolean |
+| `check(command, payload, options?)` | A dry run: what `run` would return, with the reason when it would not apply | A result |
 | `get(key, payload?)` | Reads a value: `"viewport"`, `"selection"`, `"focus"`, `"series-by"`, … | The value |
 | `is(key, payload?)` | Asks a yes-or-no question: `"series-hidden"`, `"axis-zoomed"`, `"point-selected"`, … | A boolean |
 
@@ -91,7 +91,7 @@ path to handle.
 | --- | --- |
 | `code` | `"unknown_command"`, `"invalid_payload"`, `"not_found"`, `"refused"`, `"vetoed"` or `"middleware_error"` |
 | `message` | A sentence for a developer or an assistant: which rule, which id |
-| `path` | The JSON Pointer of the payload field at fault, when there is one (`"/axisId"`) |
+| `path` | The JSON Pointer of the field at fault, when there is one: from the payload for `run`, `can` and `check` (`"/axisId"`), from the envelope for `dispatch` (`"/payload/axisId"`) |
 | `issues` | Every validation issue, each with its own `path` and `message`, when a schema or the document's rules failed |
 
 ```ts title="errors.ts"
@@ -143,8 +143,8 @@ if (unknown.ok || unknown.error.code !== "unknown_command") throw new Error("unk
 
 const malformed = model.dispatch({ command: "series.hide", payload: { seriesId: 3 } });
 if (malformed.ok || malformed.error.code !== "invalid_payload") throw new Error("invalid");
-malformed.error.path; // "/seriesId"
-malformed.error.message; // "/seriesId must be a string"
+malformed.error.path; // "/payload/seriesId": `dispatch` points into the envelope
+malformed.error.message; // "/payload/seriesId must be a string"
 ```
 
 An envelope with no `payload` runs the command with an empty one; `null` is not a payload. An
@@ -154,8 +154,9 @@ envelope may also carry `transient: true`.
 
 `model.use(middleware)` puts a function around every command, `can` and `check` included. It
 receives a context and `next`, and returns a result: call `next()` to let the command through,
-return `veto(message)` to refuse it, or change `context.payload` first (it is validated again
-after the chain).
+return `veto(message)` to refuse it, or assign a new `context.payload` first. The payload a
+middleware receives already matches the command's schema, and one it replaces is validated
+again before the command runs.
 
 | `context` field | Holds |
 | --- | --- |
@@ -249,7 +250,7 @@ const failed = model.run("batch", {
         { command: "series.hide", payload: { seriesId: "hydro" } },
     ],
 });
-if (failed.ok || failed.error.path !== "/commands/1/seriesId") throw new Error("the path");
+if (failed.ok || failed.error.path !== "/commands/1/payload/seriesId") throw new Error("the path");
 if (!model.is("series-hidden", { seriesId: "wind" })) throw new Error("still hidden");
 
 stop();

@@ -47,7 +47,7 @@ export const batch = defineCommand({
             const outcome = context.runInBatch(
                 entry.command,
                 entry.payload === undefined ? {} : entry.payload,
-                `/commands/${i}`,
+                i,
                 working,
             );
             if (!outcome.ok) {

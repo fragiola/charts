@@ -217,7 +217,7 @@ describe("axis commands", () => {
             });
             expect(!added.ok && added.error).toMatchObject({
                 code: "refused",
-                path: "/id",
+                path: "/payload/id",
             });
             expect(model.get("chart-state").axes).toEqual([]);
             expect(

@@ -57,8 +57,8 @@ Every member is one verb, and each verb takes a key and a payload, the way a com
 | member | does |
 | --- | --- |
 | `run(command, payload, options?)` | **changes** the chart: runs a command through the middleware chain. The only way the state changes; never throws on bad input |
-| `can(command, payload)` | **answers** whether `run` would apply now: a `boolean`. The same rules and middleware, nothing changed |
-| `check(command, payload)` | returns what `run` would return (its value, or the reason it is refused), without changing anything |
+| `can(command, payload, options?)` | **answers** whether `run` would apply now: a `boolean`. The same rules and middleware, nothing changed |
+| `check(command, payload, options?)` | returns what `run` would return (its value, or the reason it is refused), without changing anything |
 | `get(key, payload?)` | **reads** something: a descriptor, the viewport, the focus, the document ([Reading](#reading-get)) |
 | `is(key, payload?)` | **asks** a yes/no question ([Asking](#asking-is)) |
 | `dispatch(envelope, options?)` | `run` for a command given as untrusted JSON `{ command, payload }`: the envelope and the payload are validated first |
@@ -97,7 +97,6 @@ are typed by it.
 | option | type | description |
 | --- | --- | --- |
 | `createId` | `(kind: "axis" \| "series") => string` | the id of an axis or a series that a document or a command (`axis.add`, `series.add`) leaves without one. Default: the first free `axis-<n>` / `series-<n>`. An answer already taken (or empty) is asked for again, up to 64 times |
-| `now` | `() => number` | the clock, injectable as in every Fragiola model. No rule of the model reads the current time: ticks, domains and formats come from the data and the viewport |
 | `data` | `ChartData` | the chart's data store. The model keeps no values: it reads the store when a `focus.*` command walks a series' points, and for the axes' extents unless `extentOf` says otherwise. Without it the `focus.*` commands are refused |
 | `navigation` | `NavigationOptions` | how the `focus.*` commands move: whether they wrap, whether `focus.in` remembers ([Navigation](/docs/api/navigation)) |
 | `extentOf` | `(axisId: string, state: ChartState) => Range \| undefined` | an axis' full domain when its descriptor has no `extent`. Default: the data's extent (`dataExtentOf(data)`) when the model has `data`. Without either, such an axis has no bounds |
