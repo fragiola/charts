@@ -1,11 +1,14 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { chartFormat } from "../src/format.ts";
 import {
     Chart,
     type ChartContextValue,
+    type ChartFormat,
     createChartModel,
     dataExtentOf,
+    type SeriesSpec,
     type SeriesView,
     type Tick,
 } from "../src/index.ts";
@@ -211,6 +214,122 @@ function Bare(props: { into?: { current: ChartContextValue | null } }) {
     );
 }
 
+const DEFAULT_ROWS = [
+    { month: "Jan", revenue: 1200, cost: 800, units: 30, rate: 410 },
+    { month: "Feb", revenue: 1800, cost: 950, units: 45, rate: 380 },
+    { month: "Mar", revenue: 1500, cost: 1100, units: 38, rate: 520 },
+    { month: "Apr", revenue: 2100, cost: 1000, units: 52, rate: 470 },
+];
+const DEFAULT_SERIES: readonly SeriesSpec[] = [
+    { kind: "bar", x: "month", y: "cost" },
+    { kind: "area", x: "month", y: "units" },
+    { kind: "line", x: "month", y: "revenue" },
+    { kind: "scatter", x: "month", y: "rate" },
+];
+/** What the parts with no children render, with or without a format. */
+const DEFAULT_PARTS = [
+    "series",
+    "bar",
+    "area",
+    "line",
+    "point",
+    "axis",
+    "axis-line",
+    "axis-tick",
+    "axis-tick-mark",
+    "legend",
+    "legend-item",
+    "legend-marker",
+    "legend-label",
+    "tooltip",
+    "tooltip-item",
+    "tooltip-marker",
+    "tooltip-label",
+];
+/** The inline style properties a part may write: structure, never look. */
+const STRUCTURAL_STYLE = [
+    "position",
+    "inset",
+    "top",
+    "right",
+    "bottom",
+    "left",
+    "width",
+    "height",
+    "overflow",
+    "overflow-x",
+    "overflow-y",
+    "touch-action",
+    "transform",
+    "pointer-events",
+];
+
+/** A chart from rows with every part that draws default structure, and no children. */
+function Defaults(props: {
+    into: { current: ChartContextValue | null };
+    format?: ChartFormat;
+}) {
+    return (
+        <Chart.Root
+            rows={DEFAULT_ROWS}
+            series={DEFAULT_SERIES}
+            host={fakeHost()}
+            format={props.format}
+        >
+            <Capture into={props.into} />
+            <Chart.Plot>
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+            <Chart.Legend />
+            <Chart.Tooltip scope="axis" />
+        </Chart.Root>
+    );
+}
+
+/** Every element is a marked part with no class, no name and no cosmetic inline style. */
+function expectBare(container: Element) {
+    const elements = [...container.querySelectorAll("*")];
+    expect(elements.length).toBeGreaterThan(10);
+    expect(
+        elements
+            .filter((element) => !element.hasAttribute("data-charts-part"))
+            .map((element) => element.outerHTML.slice(0, 80)),
+    ).toEqual([]);
+    expect(container.querySelectorAll("[class]")).toHaveLength(0);
+    expect(
+        container.querySelectorAll(
+            "[aria-label], [aria-labelledby], [aria-roledescription], [title], title, desc",
+        ),
+    ).toHaveLength(0);
+    const styled = elements.flatMap((element) =>
+        [...(element as HTMLElement).style]
+            .filter((name) => !STRUCTURAL_STYLE.includes(name))
+            .map(
+                (name) =>
+                    `${element.getAttribute("data-charts-part")}: ${name}`,
+            ),
+    );
+    expect(styled).toEqual([]);
+}
+
+/** Every text an element writes itself: its part, and the series its element belongs to. */
+function textsOf(container: Element) {
+    return [...container.querySelectorAll("*")].flatMap((element) =>
+        [...element.childNodes]
+            .filter((node) => node.nodeType === 3 && node.textContent !== "")
+            .map((node) => ({
+                part: element.getAttribute("data-charts-part") ?? "",
+                text: node.textContent ?? "",
+                seriesId:
+                    element
+                        .closest("[data-series-id]")
+                        ?.getAttribute("data-series-id") ?? undefined,
+            })),
+    );
+}
+
 describe("the primitive contract", () => {
     it("marks every element it renders with data-charts-part, and renders no text or name", () => {
         const into = { current: null as ChartContextValue | null };
@@ -255,6 +374,87 @@ describe("the primitive contract", () => {
                 "[aria-label], [aria-labelledby], [title]",
             ),
         ).toHaveLength(0);
+    });
+
+    it("the default structure keeps it: marked, unstyled, and its only text is the series' ids", () => {
+        const into = { current: null as ChartContextValue | null };
+        const { container } = render(<Defaults into={into} />);
+        act(() => {
+            into.current?.engine.run("hover-at", { x: 400, y: 200 });
+        });
+        for (const part of DEFAULT_PARTS) {
+            expect(
+                container.querySelector(`[data-charts-part="${part}"]`),
+                part,
+            ).not.toBeNull();
+        }
+        expectBare(container);
+        // no format: structure and the app's own strings, no value
+        const written = textsOf(container);
+        expect(written.length).toBeGreaterThan(0);
+        for (const { part, text, seriesId } of written) {
+            expect(["legend-label", "tooltip-label"], text).toContain(part);
+            expect(text).toBe(seriesId);
+        }
+        for (const part of [
+            "axis-tick-label",
+            "tooltip-title",
+            "tooltip-value",
+        ]) {
+            expect(
+                container.querySelector(`[data-charts-part="${part}"]`),
+                part,
+            ).toBeNull();
+        }
+    });
+
+    it("with a format, the default structure adds only Intl values and categories, each in its part", () => {
+        const into = { current: null as ChartContextValue | null };
+        const { container } = render(
+            <Defaults into={into} format={chartFormat({ locale: "en-US" })} />,
+        );
+        act(() => {
+            into.current?.engine.run("hover-at", { x: 400, y: 200 });
+        });
+        for (const part of [
+            ...DEFAULT_PARTS,
+            "axis-tick-label",
+            "tooltip-title",
+            "tooltip-value",
+        ]) {
+            expect(
+                container.querySelector(`[data-charts-part="${part}"]`),
+                part,
+            ).not.toBeNull();
+        }
+        expectBare(container);
+        const categories = DEFAULT_ROWS.map((row) => row.month);
+        const number = new Intl.NumberFormat("en-US", {
+            maximumFractionDigits: 20,
+        });
+        const seen = new Set<string>();
+        for (const { part, text, seriesId } of textsOf(container)) {
+            seen.add(part);
+            if (part === "legend-label" || part === "tooltip-label") {
+                expect(text).toBe(seriesId);
+                continue;
+            }
+            // a value is written only in a value part: a category of the rows, or a number
+            // exactly as `Intl` writes it in the format's locale
+            expect(
+                ["axis-tick-label", "tooltip-title", "tooltip-value"],
+                text,
+            ).toContain(part);
+            if (categories.includes(text)) continue;
+            expect(number.format(Number(text.replaceAll(",", "")))).toBe(text);
+        }
+        expect([...seen].sort()).toEqual([
+            "axis-tick-label",
+            "legend-label",
+            "tooltip-label",
+            "tooltip-title",
+            "tooltip-value",
+        ]);
     });
 
     it("writes booleans as present or absent data attributes", () => {

@@ -3,18 +3,24 @@
 // The second chart covers the parts the first does not draw: bars, points, the canvas, a layer
 // under it and the selected points. The third one is the stacked, horizontal bars with a brush
 // on their band axis and the tick labels of `/format` (the one text the adapter writes); the
-// fourth has no data, so the empty state renders.
+// fourth has no data, so the empty state renders. The last two are a chart from rows whose parts
+// have no children (the default structure of decision 177), without and with a `format`: the
+// only text there is the series' ids, the rows' categories and the values `Intl` writes.
 import {
     Chart,
     type ChartData,
     type ChartDocument,
     createChartData,
     type SeriesDescriptor,
+    type SeriesSpec,
     type SeriesView,
     type Tick,
 } from "@fragiola/charts-react";
 import { ChartCanvas } from "@fragiola/charts-react/canvas";
-import { ChartAxisTickLabels } from "@fragiola/charts-react/format";
+import {
+    ChartAxisTickLabels,
+    chartFormat,
+} from "@fragiola/charts-react/format";
 import * as React from "react";
 import { dataset } from "../../kit/dataset/dataset.ts";
 
@@ -115,6 +121,40 @@ const drawBars = () => <Chart.Bars />;
 // the app's text is what a live region and a data table hold: here, none
 const silent = () => "";
 const noCells = () => null;
+
+const ROWS = [
+    { month: "Jan", revenue: 1200, cost: 800, units: 300, rate: 410 },
+    { month: "Feb", revenue: 1800, cost: 950, units: 450, rate: 380 },
+    { month: "Mar", revenue: 1500, cost: 1100, units: 380, rate: 520 },
+    { month: "Apr", revenue: 2100, cost: 1000, units: 520, rate: 470 },
+];
+const ROW_SERIES: readonly SeriesSpec[] = [
+    { kind: "bar", x: "month", y: "cost" },
+    { kind: "area", x: "month", y: "units" },
+    { kind: "line", x: "month", y: "revenue" },
+    { kind: "scatter", x: "month", y: "rate" },
+];
+const FORMAT = chartFormat({ locale: "en-US" });
+
+/** A chart from rows drawn by the parts' default structure: no children, no class. */
+function Defaults(props: { format?: typeof FORMAT }) {
+    return (
+        <Chart.Root
+            rows={ROWS}
+            series={ROW_SERIES}
+            format={props.format}
+            className="h-[240px]"
+        >
+            <Chart.Plot>
+                <Chart.Series />
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+            <Chart.Legend />
+            <Chart.Tooltip scope="axis" />
+        </Chart.Root>
+    );
+}
 
 /** The documents this scenario mounts (tests/playground-documents.test.ts validates them). */
 export const DOCUMENTS: readonly ChartDocument[] = [DOCUMENT, SMALL, STACKED];
@@ -222,6 +262,15 @@ export default function ContractBare() {
                     </Chart.Plot>
                     <Chart.Empty />
                 </Chart.Root>
+            </div>
+            <div data-testid="contract-default" className="h-[240px] w-[600px]">
+                <Defaults />
+            </div>
+            <div
+                data-testid="contract-default-format"
+                className="h-[240px] w-[600px]"
+            >
+                <Defaults format={FORMAT} />
             </div>
         </>
     );

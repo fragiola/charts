@@ -111,6 +111,63 @@ function inlineStyles(root: Locator) {
     );
 }
 
+/** The parts that hold a series' id, and the parts that hold a value (decision 177). */
+const ID_PARTS = ["legend-label", "tooltip-label"];
+const VALUE_PARTS = ["axis-tick-label", "tooltip-title", "tooltip-value"];
+/** The categories of the contract page's rows: the app's own strings. */
+const CATEGORIES = ["Jan", "Feb", "Mar", "Apr"];
+
+/**
+ * Every text under `root` the default structure may not write, as `part: text`. Allowed, and
+ * nothing else: in an id part, the id of the series the element belongs to (`data-series-id`
+ * on it or around it); in a value part, a category of the rows or a number exactly as `Intl`
+ * writes it in the format's locale (en-US).
+ */
+function foreignTexts(root: Locator) {
+    return root.evaluate(
+        (element, [idParts, valueParts, categories]) => {
+            const number = new Intl.NumberFormat("en-US", {
+                maximumFractionDigits: 20,
+            });
+            const found: string[] = [];
+            for (const node of [element, ...element.querySelectorAll("*")]) {
+                const part = node.getAttribute("data-charts-part") ?? "?";
+                for (const child of node.childNodes) {
+                    const text = child.textContent ?? "";
+                    if (child.nodeType !== 3 || text === "") continue;
+                    const seriesId = node
+                        .closest("[data-series-id]")
+                        ?.getAttribute("data-series-id");
+                    const allowed = idParts.includes(part)
+                        ? text === seriesId
+                        : valueParts.includes(part) &&
+                          (categories.includes(text) ||
+                              number.format(
+                                  Number(text.replaceAll(",", "")),
+                              ) === text);
+                    if (!allowed) found.push(`${part}: ${text}`);
+                }
+            }
+            return found;
+        },
+        [ID_PARTS, VALUE_PARTS, CATEGORIES] as const,
+    );
+}
+
+/** The parts under `root` that write a text of their own, sorted. */
+function writingParts(root: Locator) {
+    return root.evaluate((element) => {
+        const parts = new Set<string>();
+        for (const node of element.querySelectorAll("*")) {
+            const writes = [...node.childNodes].some(
+                (child) => child.nodeType === 3 && child.textContent !== "",
+            );
+            if (writes) parts.add(node.getAttribute("data-charts-part") ?? "?");
+        }
+        return [...parts].sort();
+    });
+}
+
 test.describe("the primitive contract", () => {
     test("bare parts: data-charts-part everywhere, no text, no name, structural style only", async ({
         page,
@@ -377,6 +434,74 @@ test.describe("the primitive contract", () => {
         expect(styles.filter((name) => !STRUCTURAL.includes(name))).toEqual([]);
         expect(await foreignAttributes(root)).toEqual([]);
     });
+
+    for (const [testId, parts] of [
+        ["contract-default", ID_PARTS],
+        ["contract-default-format", [...ID_PARTS, ...VALUE_PARTS].sort()],
+    ] as const) {
+        test(`${testId}: parts with no children draw structure, the series' ids and Intl values only`, async ({
+            page,
+        }) => {
+            await page.goto(`${PLAYGROUND}/contract-bare`);
+            const root = page
+                .getByTestId(testId)
+                .locator('[data-charts-part="root"]');
+            await expect(root.locator('[data-charts-part="bar"]')).toHaveCount(
+                4,
+            );
+            // the page's last charts: the pointer reaches only what is in the viewport
+            await root.scrollIntoViewIfNeeded();
+            const box = await root
+                .locator('[data-charts-part="plot"]')
+                .boundingBox();
+            if (!box) throw new Error("no plot box");
+            // hover, so the default tooltip renders an item per series at that month
+            await page.mouse.move(
+                box.x + box.width / 2,
+                box.y + box.height / 2,
+            );
+            await expect(
+                root.locator('[data-charts-part="tooltip-item"]'),
+            ).not.toHaveCount(0);
+            for (const part of [
+                "series",
+                "area",
+                "line",
+                "point",
+                "axis-line",
+                "axis-tick-mark",
+                "legend-item",
+                "legend-marker",
+                "tooltip-marker",
+            ]) {
+                await expect(
+                    root.locator(`[data-charts-part="${part}"]`),
+                    part,
+                ).not.toHaveCount(0);
+            }
+
+            const unmarked = await root.evaluate((element) =>
+                [element, ...element.querySelectorAll("*")]
+                    .filter((node) => !node.hasAttribute("data-charts-part"))
+                    .map((node) => node.outerHTML.slice(0, 80)),
+            );
+            expect(unmarked).toEqual([]);
+            // the only text: the series' ids, and with a format the categories and values
+            expect(await foreignTexts(root)).toEqual([]);
+            expect(await writingParts(root)).toEqual([...parts].sort());
+            await expect(
+                root.locator(
+                    "[aria-label], [aria-labelledby], [aria-roledescription], [title], title, desc",
+                ),
+            ).toHaveCount(0);
+            await expect(root.locator("[class]")).toHaveCount(0);
+            const styles = await inlineStyles(root);
+            expect(styles.filter((name) => !STRUCTURAL.includes(name))).toEqual(
+                [],
+            );
+            expect(await foreignAttributes(root)).toEqual([]);
+        });
+    }
 
     for (const scenario of [
         "a11y-line",
