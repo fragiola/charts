@@ -83,6 +83,9 @@ export interface WebglPainterOptions {
  * series is left out (`drawn` false) for another renderer of the chart (SVG or the canvas
  * painter draw every one).
  *
+ * - `"color"`: a series whose colour is not one the page parses (an invalid value, a gradient's
+ *   name): never drawn in a colour it was not given. A `light-dark()` colour is resolved by the
+ *   canvas' colour scheme first, and is not listed.
  * - `"point-size"`: a scatter whose points are larger, in device pixels, than the largest point
  *   the driver draws (`ALIASED_POINT_SIZE_RANGE`).
  * - `"dash"`: a line or an area whose `dash` token asks for a dashed stroke. This painter's
@@ -90,7 +93,7 @@ export interface WebglPainterOptions {
  */
 export interface WebglUnsupported {
     readonly seriesId: string;
-    readonly reason: "point-size" | "dash";
+    readonly reason: "color" | "point-size" | "dash";
     /** whether the series is drawn all the same, without the part named */
     readonly drawn: boolean;
 }
@@ -371,7 +374,11 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
 
     const readTokens = (ids: readonly string[]) => {
         const started = host.now();
-        tokens = readChartTokens(host.readStyle(canvas), ids);
+        tokens = readChartTokens(
+            host.readStyle(canvas),
+            ids,
+            host.colorScheme?.(canvas),
+        );
         tokenIds = ids.join("\u0000");
         colors.clear();
         stats = {
@@ -1249,6 +1256,14 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
         const ratio = host.pixelRatio();
         for (const entry of engine.get("view").series) {
             if (!ofKinds(entry.kind)) continue;
+            if (!colorOf(current, entry.seriesId)) {
+                next.push({
+                    seriesId: entry.seriesId,
+                    reason: "color",
+                    drawn: false,
+                });
+                continue;
+            }
             if (entry.kind === "line" || entry.kind === "area") {
                 // a dashed line is drawn solid: said, never silent
                 if ((current.series[entry.seriesId]?.dash.length ?? 0) > 0) {

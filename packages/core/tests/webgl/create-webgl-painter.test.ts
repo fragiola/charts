@@ -12,7 +12,11 @@ const T0 = Date.UTC(2025, 0, 1);
 
 /** A time-axis line `l` (1000 points a minute apart) and a scatter `s` (500 points). */
 function setup(
-    options: { webgl?: boolean; style?: Record<string, string> } = {},
+    options: {
+        webgl?: boolean;
+        style?: Record<string, string>;
+        scheme?: "light" | "dark";
+    } = {},
 ) {
     const data = createChartData();
     const model = createChartModel(
@@ -58,11 +62,12 @@ function setup(
         options.webgl === false ? null : gl.gl,
     );
     const canvas = fakeWebglCanvas();
+    const scheme = options.scheme;
     const painter = createWebglPainter({
         engine,
         model,
         canvas,
-        host: host.host,
+        host: scheme ? { ...host.host, colorScheme: () => scheme } : host.host,
     });
     return { data, model, engine, gl, host, canvas, painter };
 }
@@ -114,6 +119,33 @@ describe("the WebGL painter", () => {
             { seriesId: "l", reason: "dash", drawn: true },
         ]);
         expect(setup().painter.get("unsupported")).toEqual([]);
+    });
+
+    it("draws a light-dark() colour by the canvas' scheme, and lists a colour it cannot parse, never drawing it", () => {
+        const colors = (gl: ReturnType<typeof fakeGl>) =>
+            gl
+                .named("uniform4f")
+                .filter(
+                    (call) =>
+                        (call.args[0] as { uniform?: string }).uniform ===
+                        "u_color",
+                )
+                .map((call) => call.args.slice(1));
+        const style = { "--charts-series-l-color": "light-dark(red, green)" };
+        const light = setup({ style, scheme: "light" });
+        expect(colors(light.gl)[0]).toEqual([1, 0, 0, 1]);
+        const dark = setup({ style, scheme: "dark" });
+        expect(colors(dark.gl)[0]).toEqual([0, 128 / 255, 0, 1]);
+        expect(dark.painter.get("unsupported")).toEqual([]);
+        // a colour the page does not parse: left out, and said
+        const bogus = setup({
+            style: { "--charts-series-l-color": "not-a-colour" },
+        });
+        expect(bogus.gl.named("drawArraysInstanced")).toHaveLength(0);
+        expect(colors(bogus.gl)).toEqual([[0, 0, 1, 1]]);
+        expect(bogus.painter.get("unsupported")).toEqual([
+            { seriesId: "l", reason: "color", drawn: false },
+        ]);
     });
 
     it("zooms by uniforms only: no upload, the axis' line in the uniforms", () => {

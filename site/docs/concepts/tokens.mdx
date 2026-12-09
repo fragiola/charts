@@ -74,7 +74,7 @@ Written here in their chart-wide form. Each also exists per series, as
 
 | Token | Value | Default | Used by |
 | --- | --- | --- | --- |
-| `--charts-color` | Any CSS colour the canvas accepts (`oklch()`, a system colour, a `var()`) | The canvas element's `color` | Every mark |
+| `--charts-color` | Any CSS colour the canvas accepts (`oklch()`, a system colour, a `var()`, `light-dark()`) | The canvas element's `color` | Every mark |
 | `--charts-line-width` | CSS pixels, unitless (`1.5`) | `1` | A line, and an area's edge |
 | `--charts-dash` | Dash lengths in CSS pixels (`6 3` or `6, 3`); `none` for solid | Solid | A line, and an area's edge |
 | `--charts-point-size` | A point's side or diameter in CSS pixels | `2` | Scatter |
@@ -138,7 +138,17 @@ when it mounts, caches them, and reads them again only when the theme may have c
 - `prefers-color-scheme`, `forced-colors` or `prefers-contrast` changes.
 
 A colour reaches the painter as the browser resolves it, so `oklch()`, a `var()` chain and the
-system colours of a forced-colours theme all work.
+system colours of a forced-colours theme all work. A custom property keeps `light-dark()` as it
+was written, and no canvas context knows which scheme its element is in, so the painters take
+its branch themselves: by the canvas element's computed `color-scheme` (`dark`: the second;
+`light dark`: the page's `prefers-color-scheme`; anything else: the first), read with the tokens.
+A `color-scheme` set on the page through a `<meta>` tag alone is not the element's: set it in
+CSS (`:root { color-scheme: light dark; }`).
+
+A colour no painter can parse (a typo, a gradient's name) is never drawn as another series'
+colour: the canvas painter draws that series in the canvas element's own `color`, as an SVG mark
+with an invalid colour inherits it; the WebGL and worker painters leave it out and list it in
+`painter.get("unsupported")` with the reason `"color"`.
 
 When your theme switch touches none of those (a token set from script, an ancestor's inline
 `style`, a rule that depends on a sibling's state), either write a `[data-theme]` attribute on

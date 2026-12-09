@@ -4,6 +4,7 @@
 // frame.
 import { type PointShape, pointShapeOf } from "../geometry/point-shape.ts";
 import type { TokenSource } from "./canvas-host.ts";
+import { type ColorScheme, resolveLightDark } from "./resolve-light-dark.ts";
 
 export type { PointShape } from "../geometry/point-shape.ts";
 
@@ -76,13 +77,16 @@ function numberOr(value: string, fallback: number): number {
 
 /**
  * Reads the tokens of these series from a computed style (the canvas element's). `seriesIds` are
- * the document's series in order: a series' index is its place in them, from 1.
+ * the document's series in order: a series' index is its place in them, from 1. A colour written
+ * with `light-dark()` takes its branch for `scheme` (the element's colour scheme; default light).
  */
 export function readChartTokens(
     style: TokenSource,
     seriesIds: readonly string[],
+    scheme: ColorScheme = "light",
 ): ChartTokens {
-    const read = (name: string) => style.getPropertyValue(name).trim();
+    const read = (name: string) =>
+        resolveLightDark(style.getPropertyValue(name).trim(), scheme);
     const chart = (token: string) => read(TOKEN_NAMES.chart(token));
     const defaults = {
         color: chart("color") || read("color") || INHERITED_COLOR,

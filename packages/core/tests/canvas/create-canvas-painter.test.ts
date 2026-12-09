@@ -57,6 +57,45 @@ function setup(options: { paint?: boolean } = {}) {
     };
 }
 
+describe("the canvas painter's colours", () => {
+    it("paints a light-dark() colour by the canvas' scheme, and a colour the context refuses in the element's own", () => {
+        const { model, data } = createFixture();
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        engine.adapter.attach(fakeElement());
+        const canvas = fakeCanvas();
+        // a context that refuses what is not a colour: it keeps the style set before
+        const refusing = new Proxy(canvas.context, {
+            set(target, key, value) {
+                if (String(value).startsWith("not-")) return true;
+                return Reflect.set(target, key, value);
+            },
+        });
+        const painter = createCanvasPainter({
+            engine,
+            model,
+            canvas: { ...canvas.canvas, getContext: () => refusing },
+            host: {
+                ...fakeCanvasHost({
+                    ...STYLE,
+                    "--charts-series-a-color": "light-dark(red, maroon)",
+                    "--charts-series-b-color": "not-a-colour",
+                }).host,
+                colorScheme: () => "dark",
+            },
+        });
+        // never the series before's colour: the canvas element's
+        expect(canvas.named("stroke").map((call) => call.strokeStyle)).toEqual([
+            "maroon",
+            "currentColor",
+            "blue",
+        ]);
+        // drawn all the same, as SVG draws it: nothing to list
+        expect(painter.get("unsupported")).toEqual([]);
+    });
+});
+
 describe("the canvas painter", () => {
     it("sizes the backing store to the view times the pixel ratio, and draws each series", () => {
         const { canvas, painter } = setup();

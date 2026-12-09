@@ -163,6 +163,24 @@ describe("the crosshair painter", () => {
         expect(plain.painter.get("tokens").color).toBe("navy");
     });
 
+    it("takes a light-dark() colour's branch by the canvas' scheme", () => {
+        const { model, data } = createFixture();
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.attach(fakeElement());
+        const painter = createCrosshairPainter({
+            engine,
+            canvas: fakeCanvas().canvas,
+            host: {
+                ...fakeCanvasHost({
+                    "--charts-crosshair-color": "light-dark(red, blue)",
+                }).host,
+                colorScheme: () => "dark",
+            },
+        });
+        expect(painter.get("tokens").color).toBe("blue");
+    });
+
     it("follows the device pixel ratio: a new backing store and the same CSS pixels", () => {
         const { engine, canvas, canvasHost } = setup();
         engine.run("hover-at", { x: 520, y: 190 });

@@ -1,6 +1,6 @@
 ---
-"@fragiola/charts": patch
-"@fragiola/charts-react": patch
+"@fragiola/charts": minor
+"@fragiola/charts-react": minor
 ---
 
 Painters never skip silently, and do not leak.
@@ -10,3 +10,5 @@ Painters never skip silently, and do not leak.
 - The engine forgets a deleted series' dropped head: what it kept per series id to move the focused point and the selection (`points.shift`) no longer outlives `data.delete`.
 - The WebGL painter finishes a stream's uploads. A series it derives (a monotone or step curve, `connectGaps`, a stack, a log axis) compares its new values with the slots it has and writes from the first that changed, into the same buffer, a dropped head kept in place, instead of uploading the whole series at every append: a big series fed a point a frame is whole after a few frames instead of never. Without the data store, a big series keeps its last whole upload drawn while the next one arrives.
 - An update that lowers the last x no longer marks a WebGL line's x as unsorted until the next full upload (it drew every segment, and no level of detail, meanwhile).
+- A `light-dark()` colour token is resolved by the canvas element's colour scheme (its computed `color-scheme`, and `prefers-color-scheme` where it allows both) on the canvas, WebGL, worker and crosshair painters: `CanvasHost.colorScheme(element)` (optional; `canvasHostOf` gives it) and `readChartTokens(style, seriesIds, scheme?)`. WebGL and the worker left such a series out silently, and the canvas painted it in another series' colour.
+- A colour no painter can parse is never silent: the WebGL and worker painters list the series in `painter.get("unsupported")` with the new reason `"color"` (`drawn: false`); the canvas painter draws it in the canvas element's own colour, never in the colour the context held before.

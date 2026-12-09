@@ -12,6 +12,7 @@ import type { ChartTypes } from "../model/chart-types.ts";
 import { type CanvasHost, canvasHostOf } from "./canvas-host.ts";
 import type { PainterCanvas } from "./create-canvas-painter.ts";
 import { INHERITED_COLOR, TOKEN_NAMES } from "./read-chart-tokens.ts";
+import { resolveLightDark } from "./resolve-light-dark.ts";
 
 /** The crosshair's look on the canvas. */
 export interface CrosshairTokens {
@@ -132,8 +133,12 @@ export function createCrosshairPainter<T extends ChartTypes = ChartTypes>(
 
     const readTokens = (): CrosshairTokens => {
         const style = host.readStyle(canvas);
+        const scheme = host.colorScheme?.(canvas) ?? "light";
         const read = (name: string) =>
-            style.getPropertyValue(TOKEN_NAMES.chart(name)).trim();
+            resolveLightDark(
+                style.getPropertyValue(TOKEN_NAMES.chart(name)).trim(),
+                scheme,
+            );
         const color =
             read("crosshair-color") ||
             read("color") ||

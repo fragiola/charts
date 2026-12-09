@@ -103,7 +103,7 @@ A `CanvasPainter` has `get`, `run` and `destroy`. `PainterGetMap` types the keys
 | --- | --- | --- |
 | `"tokens"` | `ChartTokens` | the tokens as the painter read them last, for every series of the document |
 | `"paint-stats"` | `PaintStats` | what the last paints cost: a report for a performance harness |
-| `"unsupported"` | `readonly never[]` | always empty: the canvas painter draws every series of its kinds whole. The key the WebGL and worker painters answer, so code over any of the three reads the same one |
+| `"unsupported"` | `readonly never[]` | always empty: the canvas painter draws every series of its kinds whole (a series whose colour its context refuses in the canvas element's own colour, as an SVG mark inherits it). The key the WebGL and worker painters answer, so code over any of the three reads the same one |
 
 `PainterActionMap` types the actions (`PainterAction` is the union of their names). Each returns
 a `CommandResult<null>`; an unknown action is answered with `unknown_command`, never thrown.
@@ -248,10 +248,11 @@ In token mode a mark's look comes from CSS custom properties on the canvas eleme
 theme change only and never per frame. The names, the cascade and how a theme sets them are in
 [Tokens](/docs/concepts/tokens); these are the functions and types the painters read them with.
 
-`readChartTokens(style: TokenSource, seriesIds: readonly string[]): ChartTokens` reads the tokens
-of these series from a computed style. `seriesIds` are the document's series in order: a series'
-index is its place in them, from 1. A series' token is looked up by its id, then by its index,
-then chart-wide.
+`readChartTokens(style: TokenSource, seriesIds: readonly string[], scheme?: "light" | "dark"): ChartTokens`
+reads the tokens of these series from a computed style. `seriesIds` are the document's series in
+order: a series' index is its place in them, from 1. A series' token is looked up by its id, then
+by its index, then chart-wide. A value written with `light-dark()` takes its branch for `scheme`
+(the canvas element's colour scheme, `CanvasHost.colorScheme`; default `"light"`).
 
 `ChartTokens`:
 
@@ -297,6 +298,7 @@ from globals, and a test passes its own. `canvasHostOf(element)` is the default 
 | `parseColor(value)` | optional: any CSS colour as an `Rgba`, or `undefined` |
 | `reducedMotion()` | optional: whether the page asks for reduced motion; the exact frame then replaces a gesture's sampled step at once instead of blending in |
 | `readStyle(element)` | the element's computed style, as a `TokenSource` (read on a theme change only) |
+| `colorScheme(element)` | optional: the scheme the element is drawn in, `"light"` or `"dark"` (its computed `color-scheme`, and `prefers-color-scheme` where it allows both): the branch of a `light-dark()` token the painters take. Without it, the light one |
 | `createCanvas(width, height)` | optional: an `OffPageCanvas` for the painter's copy of its last exact frame. Without it the painter never previews |
 
 | type | what it is |
@@ -372,7 +374,7 @@ without the part named, for the app to give to another renderer.
 | field | type | description |
 | --- | --- | --- |
 | `seriesId` | `string` | the series |
-| `reason` | `"point-size" \| "dash"` | `"point-size"`: a scatter whose points are larger, in device pixels, than the largest point the driver draws; the series is left out. `"dash"`: a line or an area whose `dash` token asks for a dashed stroke; the series is drawn solid |
+| `reason` | `"color" \| "point-size" \| "dash"` | `"color"`: a series whose colour is not one the page parses (an invalid value, a gradient's name); the series is left out, never drawn in a colour it was not given. `"point-size"`: a scatter whose points are larger, in device pixels, than the largest point the driver draws; the series is left out. `"dash"`: a line or an area whose `dash` token asks for a dashed stroke; the series is drawn solid |
 | `drawn` | `boolean` | whether the series is drawn all the same, without the part named |
 
 `WebglPainterActionMap` (`WebglPainterAction` is the union of its names) has the canvas
@@ -466,7 +468,7 @@ export function dispose() {
 | --- | --- | --- |
 | `"tokens"` | `ChartTokens` | the tokens as read last |
 | `"paint-stats"` | `WorkerPaintStats` | what the last paints cost, and where they ran |
-| `"unsupported"` | `readonly WorkerUnsupported[]` | the series of the painter's kinds it does not draw, as the view is now: a `WorkerUnsupported` (`{ seriesId, reason: "bars", drawn: false }`) for each bar series. The same array while nothing about them changes |
+| `"unsupported"` | `readonly WorkerUnsupported[]` | the series of the painter's kinds it does not draw, as the view is now: a `WorkerUnsupported` (`{ seriesId, reason, drawn: false }`) for each bar series (`"bars"`) and each series whose colour is not one the page parses (`"color"`, never drawn in a colour it was not given). The same array while nothing about them changes |
 
 `WorkerPainterActionMap` (`WorkerPainterAction` is the union of its names) has `"repaint"` and
 `"refresh-tokens"`, each with no payload. `destroy()` stops listening and terminates the worker
