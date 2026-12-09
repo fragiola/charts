@@ -127,4 +127,79 @@ describe("a brush handle", () => {
             [...handle.listening.values()].every((set) => set.size === 0),
         ).toBe(true);
     });
+    it("is a slider: Home is the axis' lowest value and Up raises the value, wherever they are drawn", () => {
+        const { model, data } = createFixture();
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        engine.adapter.attach(fakeElement());
+        const y = engine.get("view").axisBy.y;
+        if (!y || y.scale.kind === "band") throw new Error("no axis");
+        const [low, high] = y.domain;
+        const span = high - low;
+        model.run("brush.set", {
+            ranges: [
+                {
+                    axisId: "y",
+                    range: [low + span * 0.4, low + span * 0.6],
+                },
+            ],
+        });
+        const ends = () => model.get("brush")?.ranges[0]?.range ?? [0, 0];
+        const start = fakeElement();
+        engine.adapter.attachBrushHandle(start, { axisId: "y", edge: "start" });
+        const end = fakeElement();
+        engine.adapter.attachBrushHandle(end, { axisId: "y", edge: "end" });
+        // a y axis grows upwards: its lowest value is at the plot's bottom
+        start.dispatchEvent(input("keydown", { key: "Home" }));
+        expect(ends()[0]).toBeCloseTo(low, 6);
+        end.dispatchEvent(input("keydown", { key: "End" }));
+        expect(ends()[1]).toBeCloseTo(high, 6);
+        end.dispatchEvent(input("keydown", { key: "ArrowDown" }));
+        const lowered = ends()[1];
+        expect(lowered).toBeLessThan(high);
+        // across the axis, Right raises and Left lowers, as on any slider
+        end.dispatchEvent(input("keydown", { key: "ArrowRight" }));
+        expect(ends()[1]).toBeCloseTo(high, 6);
+        end.dispatchEvent(input("keydown", { key: "ArrowLeft" }));
+        expect(ends()[1]).toBeCloseTo(lowered, 6);
+
+        // on an x axis, Up raises and Down lowers
+        const x = setup("end");
+        const before = range(x.model)?.[1] as number;
+        x.send("keydown", { key: "ArrowUp" });
+        expect(range(x.model)?.[1]).toBeGreaterThan(before);
+        x.send("keydown", { key: "ArrowDown" });
+        expect(range(x.model)?.[1]).toBeCloseTo(before, 3);
+    });
+
+    it("ends its drag when the pointer's capture is lost", () => {
+        const { model, engine, events, send, axis } = setup("end");
+        const from = axisPixel(axis, 400_000);
+        send("pointerdown", { clientX: from, clientY: 100, pointerId: 7 });
+        send("pointermove", {
+            clientX: from + 100,
+            clientY: 100,
+            pointerId: 7,
+        });
+        expect(engine.is("brushing")).toBe(true);
+        // no pointerup comes: the capture went elsewhere
+        send("lostpointercapture", { pointerId: 7 });
+        expect(engine.is("brushing")).toBe(false);
+        expect(events.at(-1)?.transient).toBe(false);
+        const kept = range(model)?.[1];
+        // the handle takes the next press
+        send("pointerdown", {
+            clientX: from + 100,
+            clientY: 100,
+            pointerId: 8,
+        });
+        send("pointermove", {
+            clientX: from + 150,
+            clientY: 100,
+            pointerId: 8,
+        });
+        send("pointerup", { clientX: from + 150, clientY: 100, pointerId: 8 });
+        expect(range(model)?.[1]).toBeGreaterThan(kept as number);
+    });
 });

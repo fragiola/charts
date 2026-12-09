@@ -1666,21 +1666,34 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             const low =
                 axis.dimension === "x" ? current.plot.x : current.plot.y;
             const step = Math.max(1, length * (event.shiftKey ? 0.1 : 0.01));
+            // a slider's keys: along its axis an arrow moves the handle the way it points;
+            // across it Up and Right raise the value, and Home is the lowest value, wherever
+            // the axis draws it (a y axis' is at the bottom, a mirrored x axis' at the right)
+            const rising =
+                (axis.scale.invert(low + length) as number) >=
+                (axis.scale.invert(low) as number)
+                    ? 1
+                    : -1;
+            const horizontal = axis.dimension === "x";
             let pixel: number;
             switch (event.key) {
                 case "ArrowLeft":
-                case "ArrowUp":
-                    pixel = at - step;
+                    pixel = at - step * (horizontal ? 1 : rising);
                     break;
                 case "ArrowRight":
+                    pixel = at + step * (horizontal ? 1 : rising);
+                    break;
+                case "ArrowUp":
+                    pixel = at - step * (horizontal ? -rising : 1);
+                    break;
                 case "ArrowDown":
-                    pixel = at + step;
+                    pixel = at + step * (horizontal ? -rising : 1);
                     break;
                 case "Home":
-                    pixel = low;
+                    pixel = rising > 0 ? low : low + length;
                     break;
                 case "End":
-                    pixel = low + length;
+                    pixel = rising > 0 ? low + length : low;
                     break;
                 default:
                     return;
@@ -1699,6 +1712,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         element.addEventListener("pointermove", onMove as EventListener);
         element.addEventListener("pointerup", onUp as EventListener);
         element.addEventListener("pointercancel", onUp as EventListener);
+        // a capture that goes elsewhere ends the drag: no pointerup comes to this element
+        element.addEventListener("lostpointercapture", onUp as EventListener);
         element.addEventListener("dblclick", stop);
         element.addEventListener("keydown", onKey as EventListener);
         const detach = () => {
@@ -1707,6 +1722,10 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             element.removeEventListener("pointermove", onMove as EventListener);
             element.removeEventListener("pointerup", onUp as EventListener);
             element.removeEventListener("pointercancel", onUp as EventListener);
+            element.removeEventListener(
+                "lostpointercapture",
+                onUp as EventListener,
+            );
             element.removeEventListener("dblclick", stop);
             element.removeEventListener("keydown", onKey as EventListener);
             if (pointerId !== undefined) {
