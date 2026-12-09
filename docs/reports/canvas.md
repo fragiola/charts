@@ -231,9 +231,17 @@ per point. They now go through it: beyond the plot's pixels the points are count
 sampled gesture step scales its counts by the sample's rate, so a translucent cloud keeps its
 density while it moves. What it is not: the per-point order across series inside one cell (the
 last series is on top), and the round outline of a point where points pile up (below one point
-a cell, points are still drawn with their own shape). Not measured against the opaque path in
-this Issue (no scenario draws 300 k round points yet); the unit tests hold the counts and the
-blend.
+a cell, points are still drawn with their own shape). 
+
+One look in a real browser (`scatter-1m` with its canvas restyled from the page: 5 px circles,
+two of the six series translucent, one of them in `oklch`; no perf scenario draws it, so these
+are single paints, unthrottled): the exact frame is 54–58 ms against 24–28 ms for the opaque
+2 px squares, and a wheel step is drawn from a sample of the points as for squares (level 8
+against level 5, 35 ms against 12 ms a step). Two limits seen there: a sampled step weighs each
+point it draws by the sample's rate, so a translucent cloud is drawn as fewer, solid dots until
+the exact frame blends in (the opaque path's step thins the cloud the same way); and at 300 k
+points, fewer than the plot's pixels, round translucent points are still stamped one by one
+(122 ms a frame against 13 ms for squares). The unit tests hold the counts and the blend.
 
 ### Tokens: forced colours, other colour spaces, bars
 
