@@ -81,6 +81,42 @@ A `TableColumn` is one series as a column of the join:
 
 A key that is not a number (a point with no x) sorts last, and its row keeps the key as it is.
 
+## `appendJoin`
+
+```ts
+function appendJoin(
+    join: SeriesJoin,
+    columns: readonly TableColumn[],
+    from: readonly number[],
+): SeriesJoin | undefined;
+```
+
+Extends a join with the points appended to its columns since it was made (`from`: each column's
+length then), at a cost in proportion to what was appended: the join's arrays keep spare room,
+doubled when it runs out, so an append writes only its own rows. It answers `undefined` when the
+new points do not simply follow, and you join again with `joinSeries`: a column joined through
+an order (`indexAt`) or by index, a column shorter than before, a new key not past the join's last
+one, or a join whose last key is not a number (the points with no x stay last). The join you give
+stays valid; extend it once. `Chart.DataTable` extends its join this way while a stream only
+appends, and joins again on any other change.
+
+```ts title="append-join.ts"
+import { appendJoin, createChartData, joinSeries, storedColumn } from "@fragiola/charts";
+
+const data = createChartData();
+data.set("web", { x: [1, 2, 3], y: [10, 12, 9] });
+const columns = () => {
+    const web = data.get("web");
+    if (!web) throw new Error("the series is stored");
+    return [storedColumn(web)];
+};
+
+const join = joinSeries(columns());
+data.append("web", { x: [4, 5], y: [14, 11] });
+const longer = appendJoin(join, columns(), [join.rowCount]) ?? joinSeries(columns());
+if (longer.rowCount !== 5 || longer.keys[4] !== 5) throw new Error("unexpected join");
+```
+
 ## `storedColumn`
 
 ```ts
@@ -123,7 +159,7 @@ function orderRows(join: SeriesJoin, direction: SortDirection, by?: RowOrderBy):
 ```
 
 Orders a join's rows. Without `by`, by key: ascending is the join's own order (no work),
-descending its reverse. With `by`, by one column's values: rows where the column has no point,
+descending its reverse, with the rows that have no key (a point with no x) still last. With `by`, by one column's values: rows where the column has no point,
 or a value that is not a number, come last in both directions, and equal values keep their key
 order. `SortDirection` is `"ascending" | "descending"`.
 

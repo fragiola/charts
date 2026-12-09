@@ -119,3 +119,69 @@ export function joinSeries(columns: readonly TableColumn[]): SeriesJoin {
     });
     return Object.freeze({ columnCount, rowCount, keys, indexes });
 }
+
+/**
+ * Extends a join with the points appended to its columns since it was made (`from`: each
+ * column's length then), at a cost in proportion to what was appended: the join's arrays keep
+ * spare room (doubled when it runs out), so an append writes only its own rows. Undefined when
+ * the new points do not simply follow: a column joined through an order (`indexAt`) or by index,
+ * a column shorter than before, a new key not past the join's last one, or a join whose last key
+ * is not finite (the points with no x stay last). Then the caller joins again. The given join
+ * stays valid; extend it once (a second extension of it writes into the same spare room).
+ */
+export function appendJoin(
+    join: SeriesJoin,
+    columns: readonly TableColumn[],
+    from: readonly number[],
+): SeriesJoin | undefined {
+    const { columnCount, rowCount } = join;
+    if (columns.length !== columnCount || from.length !== columnCount) {
+        return undefined;
+    }
+    const last =
+        rowCount > 0
+            ? (join.keys[rowCount - 1] as number)
+            : Number.NEGATIVE_INFINITY;
+    if (rowCount > 0 && !Number.isFinite(last)) return undefined;
+    const tails: TableColumn[] = [];
+    for (let c = 0; c < columnCount; c++) {
+        const column = columns[c] as TableColumn;
+        const start = from[c] as number;
+        if (column.indexAt || !column.keys || start > column.length) {
+            return undefined;
+        }
+        if (start < column.length && keyAt(column, start) <= last) {
+            return undefined;
+        }
+        tails.push({
+            keys: column.keys.subarray(start, column.length),
+            length: column.length - start,
+        });
+    }
+    const tail = joinSeries(tails);
+    if (tail.rowCount === 0) return join;
+    const count = rowCount + tail.rowCount;
+    // the room the join's arrays have past their rows, as made by an earlier extension
+    let keys = new Float64Array(join.keys.buffer, join.keys.byteOffset);
+    let indexes = new Int32Array(join.indexes.buffer, join.indexes.byteOffset);
+    if (keys.length < count || indexes.length < count * columnCount) {
+        const room = Math.max(count, rowCount * 2);
+        keys = new Float64Array(room);
+        keys.set(join.keys);
+        indexes = new Int32Array(room * columnCount);
+        indexes.set(join.indexes);
+    }
+    keys.set(tail.keys, rowCount);
+    const base = rowCount * columnCount;
+    for (let i = 0; i < tail.indexes.length; i++) {
+        const index = tail.indexes[i] as number;
+        indexes[base + i] =
+            index < 0 ? -1 : index + (from[i % columnCount] as number);
+    }
+    return Object.freeze({
+        columnCount,
+        rowCount: count,
+        keys: keys.subarray(0, count),
+        indexes: indexes.subarray(0, count * columnCount),
+    });
+}
