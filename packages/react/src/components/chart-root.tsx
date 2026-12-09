@@ -547,6 +547,13 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         if (last && (last.width > 0 || last.height > 0)) {
             engine.run("measure", { width: last.width, height: last.height });
         } else if (firstSize) engine.run("measure", firstSize);
+        // and, over the same model, with the pointer where it was: a gesture option that
+        // changed is no reason for the tooltip to go (a new chart starts with no hover)
+        const hover =
+            previous?.context.model === model
+                ? previous?.context.engine.get("hover")
+                : null;
+        if (hover) engine.run("hover-at", { x: hover.x, y: hover.y });
         held.current = {
             context: { model: model as ChartModel, engine, data },
             modelKey,

@@ -162,6 +162,42 @@ describe("what Chart.Root follows", () => {
         expect(into.current?.model).toBe(first?.model);
         expect(into.current?.engine.get("view").width).toBe(1000);
     });
+
+    it("keeps the hover and the plot's focus across a new engine", () => {
+        const into: Into = { current: null };
+        const { rerender, container } = render(
+            <Root into={into}>
+                <Chart.Tooltip>{() => null}</Chart.Tooltip>
+            </Root>,
+        );
+        const plot = container.querySelector<SVGElement>(
+            '[data-charts-part="plot"]',
+        );
+        act(() => {
+            plot?.focus();
+            into.current?.engine.run("hover-at", { x: 500, y: 190 });
+        });
+        const hovered = into.current?.engine.get("hover")?.target;
+        expect(hovered).not.toBeNull();
+        expect(plot?.hasAttribute("data-focused")).toBe(true);
+        const first = into.current?.engine;
+        // the pointer and the focus are where they were: only a gesture option changed
+        rerender(
+            <Root into={into} dragAction="brush">
+                <Chart.Tooltip>{() => null}</Chart.Tooltip>
+            </Root>,
+        );
+        expect(into.current?.engine).not.toBe(first);
+        expect(into.current?.engine.get("hover")?.target).toMatchObject({
+            seriesId: hovered?.seriesId,
+            index: hovered?.index,
+        });
+        expect(
+            container.querySelector('[data-charts-part="tooltip"]'),
+        ).not.toBeNull();
+        expect(into.current?.engine.is("focused")).toBe(true);
+        expect(plot?.hasAttribute("data-focused")).toBe(true);
+    });
 });
 
 describe("controlled and uncontrolled props are commands", () => {
