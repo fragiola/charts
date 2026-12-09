@@ -97,7 +97,7 @@ are typed by it.
 | option | type | description |
 | --- | --- | --- |
 | `createId` | `(kind: "axis" \| "series") => string` | the id of an axis or a series that a document or a command (`axis.add`, `series.add`) leaves without one. Default: the first free `axis-<n>` / `series-<n>`. An answer already taken (or empty) is asked for again, up to 64 times. `can` and `check` never call it (a read has no side effects): their answer carries the default id |
-| `data` | `ChartData` | the chart's data store. The model keeps no values: it reads the store when a `focus.*` command walks a series' points, and for the axes' extents unless `extentOf` says otherwise. Without it the `focus.*` commands are refused |
+| `data` | `ChartData` | the chart's data store. The model keeps no values: it reads the store when a `focus.*` command walks a series' points, and for the axes' extents unless `extentOf` says otherwise. Without it the `focus.*` commands are refused, and `point.focus` takes any index; with it, `point.focus` refuses an index past the series' points |
 | `navigation` | `NavigationOptions` | how the `focus.*` commands move: whether they wrap, whether `focus.in` remembers ([Navigation](/docs/api/navigation)) |
 | `extentOf` | `(axisId: string, state: ChartState) => Range \| undefined` | an axis' full domain when its descriptor has no `extent`. Default: the data's extent (`dataExtentOf(data)`) when the model has `data`. Without either, such an axis has no bounds |
 
@@ -151,7 +151,7 @@ unknown id reads `undefined`.
 | `"commands"` | none | `readonly CommandInfo[]` | every command with its description and JSON Schemas ([Listing the commands](#listing-the-commands)) |
 | `"series-by"` | `{ id }` | `SeriesDescriptor<T> \| undefined` | a series by its id |
 | `"axis-by"` | `{ id }` | `AxisDescriptor<T> \| undefined` | an axis by its id |
-| `"axis-extent-by"` | `{ axisId }` | `Range \| undefined` | an axis' whole domain, what zooming and panning stay within: its `extent`, else its data's (the `extentOf` option); a band axis' is its bands, `[0, count]`. `undefined`: no such axis, or no data |
+| `"axis-extent-by"` | `{ axisId }` | `Range \| undefined` | an axis' whole domain, what zooming and panning stay within: its `extent`, else its data's (the `extentOf` option); a band axis' is its bands, `[0, count]` (at least `[0, 1]`). `undefined`: no such axis, or no data |
 | `"visible-series"` | none | `readonly SeriesDescriptor<T>[]` | the series that are not hidden, in the document's order; the same array while the series do not change |
 | `"time-zone"` | none | `string` | the chart's time zone as a name `Intl` takes: the document's, else the host's (`"local"` resolved) |
 | `"viewport"` | none | `Viewport` | the zoomed domains, by axis id |
@@ -383,7 +383,7 @@ every read.
 
 ## `RunOptions`
 
-The third argument of `run` and the second of `dispatch`
+The third argument of `run`, `can` and `check`, and the second of `dispatch`
 ([The command bus](/docs/api/command-bus#runoptions)):
 
 | field | type | description |

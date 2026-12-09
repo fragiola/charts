@@ -189,6 +189,23 @@ export function applyTheme(theme: ThemeName): void {
 For a change the painter cannot see (an ancestor's inline `style`, a property set from script),
 `painterRef` gives the painter, and `painter.run("refresh-tokens")` reads them again.
 
+### `light-dark()` in a token
+
+A colour token may be written once for both schemes, `--charts-series-1-color:
+light-dark(#2563eb, #60a5fa)`. No canvas context knows which scheme its element is in, so the
+painters pick the branch themselves (canvas, WebGL, worker and the crosshair painter), from the
+**canvas element's computed `color-scheme`**: `dark` alone is dark, `light dark` follows the
+system's `prefers-color-scheme`, anything else is light. Set `color-scheme` in CSS on the chart
+or on an ancestor (it inherits), as the themes above do on their root. A
+`<meta name="color-scheme">` in the page does not reach it: it changes how the browser draws the
+page, not the property an element computes. The scheme is read with the tokens, so a switch of
+scheme reaches a painted chart the same way a theme switch does (`applyTheme` above writes it on
+`html` as an inline style, which the painters watch).
+
+The marks painters (`createMarksPainter` and `createMarksWebglPainter`, or `ChartMarksCanvas`
+and `ChartMarksWebgl`) read no token:
+their colours are the `MarkStyle` values your code passes, so resolve a scheme there yourself.
+
 ## Writing your own theme
 
 A theme for your app needs less than the examples': they carry five looks and seven palettes.

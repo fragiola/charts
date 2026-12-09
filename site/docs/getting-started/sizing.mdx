@@ -44,9 +44,9 @@ export function Visits() {
 ```
 
 It is the CSS `aspect-ratio` property, written on the root's `style`, and it behaves as CSS does.
-In a flex row an item with no width shrinks to its content, and the root's content is an
-absolutely placed `svg`, so the chart collapses to 0 by 0. Give the root a width there:
-`width="100%"`, or `flex: 1` and `min-width: 0` on its class.
+In a flex row, a root with `aspect` and no width collapses to 0 by 0 (a flex item with no width
+shrinks to its content, and the root's only content is an absolutely placed `svg`), so give it a
+width there: `width="100%"` on the root, or `flex: 1` with `min-width: 0` in your CSS.
 
 ## A width and a height
 
@@ -135,7 +135,7 @@ export function Totals() {
 
 What you pass is merged over the defaults, side by side: `insets={{ end: 44 }}` on a chart from
 rows keeps the other three. The library does not measure your labels: when they are wider, give
-more room. Keep the object at module level or in state.
+more room. The sides are followed by value, so a new object with the same numbers changes nothing.
 
 ## Server rendering
 

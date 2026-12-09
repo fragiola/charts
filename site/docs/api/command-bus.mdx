@@ -170,7 +170,10 @@ and nothing is committed or emitted. `can` answers the question its name asks, w
 `check` returns the whole result the command would have: its value, or the `error` that says why
 it is refused. Middleware sees `context.dryRun` set to `true` and must not cause side effects
 then. A dry run takes the same `RunOptions` as `run`, so a middleware that reads `meta` or
-`transient` answers the dry run as it would answer the run.
+`transient` answers the dry run as it would answer the run. A dry run never calls the model's
+`createId` either: a checked `axis.add` or `series.add` without an id answers with the default id
+(`axis-<n>`, `series-<n>`), which may not be the one `run` gets
+([Model](/docs/api/model#chartmodeloptions)).
 
 Use `can` to enable a button or a menu item, and `check` when you show why something is not
 allowed, or to read where a move would land before making it:
@@ -366,7 +369,7 @@ the listener.
 | field | type | description |
 | --- | --- | --- |
 | `command` | `CommandName` | the command that was committed |
-| `payload` | `PayloadOf<C, T>` | its payload, as the bus applied it |
+| `payload` | `PayloadOf<C, T>` | its payload, as the caller gave it (a payload a middleware replaced is not this one) |
 | `result` | `CommandResult<ResultOf<C, T>>` | its result: always `ok` |
 | `before` | `ChartState<T>` | the state before the commit |
 | `after` | `ChartState<T>` | the state after it; compare its parts with `before`'s by `===` to see what moved |
@@ -449,7 +452,9 @@ them. What counts as a step, and where it is kept, stays the app's
 ([Undo and redo](/docs/guides/undo-redo), [Saving and restoring](/docs/guides/persistence)).
 
 `ChartInteraction<T>` is the interaction state an app saves, shares or rewinds. A field left out
-is left as it is, and a `ChartState` is one, so a state kept from an event restores as it is. A
+is left as it is, and a `ChartState` is one, so a state kept from an event restores its zoom,
+brush and selection. A state has no `hidden` list (each series carries its own flag): to restore
+the hidden series too, give `hidden: state.series.filter((s) => s.hidden).map((s) => s.id)`. A
 state carries `follow` only while an axis follows: to restore "following nothing" too, give
 `follow: state.follow ?? []`.
 
@@ -544,7 +549,7 @@ The same list is published as a file, `@fragiola/charts/schema/commands.json`
 | `PayloadOf<C, T>` | the payload of command `C` |
 | `ResultOf<C, T>` | the value a successful run of `C` returns |
 | `CommandEnvelope` | one command as JSON, `{ command, payload? }`: what `dispatch` takes and a batch holds |
-| `Empty` | an empty payload or result object, `{}`: what `brush.clear`, `selection.clear`, `point.blur` and most `focus.*` commands take |
+| `Empty` | an empty payload or result object, `{}`: what `brush.clear`, `selection.clear`, `point.blur`, `focus.next`, `focus.previous`, `focus.in` and `focus.out` take |
 | `AxisPatch` | what `axis.set` changes: any field of an axis but its id and its dimension. A field left out stays as it is; `null` removes an optional one (the axis goes back to its default) |
 | `SeriesPatch<T>` | what `series.set` changes: a series' `kind`, its axes and its options (`stack`, `curve`, `connectGaps`, `orientation`). A field left out stays as it is; `null` removes an option |
 | `SelectionPayload<T>` | `{ points }`: the points `selection.set`, `selection.add`, `selection.remove` and `selection.toggle` take |

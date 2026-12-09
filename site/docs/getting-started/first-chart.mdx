@@ -425,6 +425,10 @@ chart, a series, a point.
 | Enter, Space | Open the series: its points | Select the point, or add it to the selection |
 | Escape | Back to the chart | Back to the series |
 
+Escape clears the brush first, when there is one. Left and Right are mirrored in a right-to-left
+page. On a chart whose shown series are all horizontal bars, Up and Down walk the categories in
+screen order and Left and Right move across the series.
+
 `+` and `-` zoom, Shift with an arrow pans, and `?` gives the keys as a record for you to say or
 show. Every key runs a command
 (`focus.next`, `focus.in`, `focus.out`, ...), so a script or an assistant moves the focus the same

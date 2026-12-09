@@ -19,7 +19,10 @@ view ([Engine](/docs/api/engine)), built from the document as
 
 A scale maps a **domain** (data units) to a **range** (pixels). Both are a `Range`: a closed
 interval `readonly [number, number]`, in either order. A reversed range (`[300, 0]`) is how a y
-axis grows upwards and how an x axis reads right to left.
+axis grows upwards and how an x axis reads right to left. An axis' `reversed` field
+([Axis](/docs/api/axis)) flips the range the engine gives its scale (a band y axis runs top-down
+unless reversed, every other axis the usual way unless reversed); the scales themselves only see
+the two ends.
 
 ```ts title="scale.ts"
 import { createLinearScale, linearTicks } from "@fragiola/charts";
@@ -184,9 +187,11 @@ mirror; a position is always a band's lower coordinate.
 | `invert(pixel)` | the band place of a pixel: band `i` starts at `i` |
 
 A bar is placed by its band. A point of a line, an area or a scatter series on a band axis sits in
-the **middle** of its band, and `pointScale(scale)` gives the map that puts it there: a
-`PointScale` (`map(value)`, `invert(pixel)`), where category `i` is the value `i`. For a linear,
-time or log scale it is the scale itself; for a band scale it is one object per scale, kept.
+the **middle** of its band as drawn, and `pointScale(scale)` gives the map that puts it there: a
+`PointScale` (`map(value)`, `invert(pixel)`), where category `i` is the value `i`. The middle is
+the band's start plus half its `bandwidth`: in band places `i + (1 - paddingInner) / 2`, so the
+inner padding after a band is not counted. For a linear, time or log scale it is the scale itself;
+for a band scale it is one object per scale, kept.
 
 ```ts title="bands.ts"
 import { createBandScale, pointScale } from "@fragiola/charts";
@@ -206,7 +211,9 @@ if (start !== 100 || under !== 2 || dot !== 150) throw new Error("bands of 100 p
 ## Linear ticks
 
 `linearTicks(start, end, count)` returns about `count` tick values inside the domain, ascending
-whatever the order of the ends, on steps of 1, 2 or 5 times a power of ten.
+whatever the order of the ends, on steps of 1, 2 or 5 times a power of ten: the step is the span
+divided by `count`, moved to the nearest 1-2-5 step, so a domain gets roughly 0.7 to 1.4 times
+`count` ticks.
 `linearTickStep(start, end, count)` returns that step alone (`0` for a domain with no width, a
 count that is not positive, or a span that is not finite).
 
@@ -422,8 +429,8 @@ functions take a sorted series (`{ x, y }`, two `Float64Array`s of the same leng
 | `from` | `number` | required | the start of the visible x-range |
 | `to` | `number` | required | its end |
 | `buckets` | `number` | required | min-max: the buckets across the range, one per pixel column; LTTB: the points to keep |
-| `margin` | `number` | `1` | the points kept past each end of the range, so the segment entering the plot is drawn. Use 2 for a `"monotone"` curve, whose shape there depends on one point more |
-| `connectGaps` | `boolean` | `false` | the line runs over its missing points, so a gap past an end does not count as the point kept there |
+| `margin` | `number` | `1` | the points kept past each end of the range, so the segment entering the plot is drawn. Use 2 for a `"monotone"` curve, whose shape there depends on one point more. Both downsamplers read it |
+| `connectGaps` | `boolean` | `false` | the line runs over its missing points, so a gap past an end does not count as the point kept there. Both downsamplers read it |
 
 `Downsampled`:
 

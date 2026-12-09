@@ -41,7 +41,8 @@ export const styles = {
     tickLabel: "fill-zinc-600 text-[11px] tabular-nums",
     crosshairLine: "stroke-zinc-400 [stroke-dasharray:3_3]",
     crosshairMarker: "fill-white stroke-zinc-900 stroke-2 [r:4px]",
-    brush: "fill-blue-600/10 stroke-blue-600",
+    // the body takes the pointer: a drag on it moves the region
+    brush: "cursor-grab fill-blue-600/10 stroke-blue-600 data-brushing:cursor-grabbing",
     focus: "fill-none stroke-blue-600 stroke-2 data-[level=point]:[r:7px]",
     tooltip: "flex flex-col gap-0.5 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs shadow-md",
     legend: "absolute end-3 top-2 flex gap-1",

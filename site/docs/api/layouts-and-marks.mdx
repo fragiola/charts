@@ -1,21 +1,24 @@
 ---
 title: Layouts and mark buffers
-description: A chart family is a layout the one engine runs. The ChartLayout contract, marks as typed-array buffers, and the viewport as a transform.
+description: Marks as typed-array buffers, the viewport as a transform, and the ChartLayout contract. What the cartesian series are made of and what painters draw.
 ---
 
-A **layout** is a chart family: the code that says where the marks of a chart go. The engine
-stays one. It measures the element, takes the pointer and the keys and runs commands; a layout
-answers what depends on a coordinate system or an algorithm: where the marks are, and optionally
-what a key or a gesture does. The package ships the cartesian family (lines, areas, bars and
-scatter on two axes), which the engine runs when it is given no layout. This page is the contract
-for writing another.
+v1 draws the **cartesian family**: line, area, bar and scatter series on time, linear, log and
+band scales. The engine places them itself. Each series of its view carries its marks as **mark
+buffers**, typed arrays in the data space of its two axes, and a **view transform** that maps that
+space to pixels (`SeriesView.buffers` and `SeriesView.transform`, [Engine](/docs/api/engine)): a
+scatter is a run of circles, a line or an area one polyline, a bar series a run of rectangles. The
+painters draw from those buffers, and a zoom or a pan changes only the transform. This page is the
+reference for those pieces: the buffers, the buffer view with its hit index, the transforms and the
+coordinate system.
 
-A layout hands the engine **mark buffers**: its marks as typed arrays, in a space of the layout's
-own, with a **view transform** that maps that space to pixels. The library gives the contract, the
-buffers, the hit index and the transforms. The placement algorithm, the styles of the marks and
-every label are the app's.
+The engine also runs a **layout** when it is given one (`createChartEngine({ layout })`, or
+`Chart.Root`'s `layout`): an object that places a chart's marks in place of the cartesian
+placement. v1 ships no layout of its own; the other families come later, each as an opt-in
+subpath. The contract is public and an app may write one, as below. The placement, the look of the
+marks and every label are then the app's.
 
-## A layout of your own
+## A layout given to the engine
 
 A layout is an object with a `family` name and a `buffers` function. This one draws a lollipop
 per point of every visible series: a stem (a rectangle) and a head (a circle, the part `"head"`),
@@ -93,52 +96,10 @@ export function createLollipopLayout(): ChartLayout {
 ```
 
 A series a layout places has the kind `"layout"` in the document and names no axes. Give the
-layout to `Chart.Root`, and draw its marks with [Chart.Marks](/docs/api/marks) and its guides with
-`Chart.Guides`:
-
-```css title="lollipop.css"
-.chart {
-    height: 240px;
-}
-.chart [data-charts-part="mark"] {
-    fill: var(--charts-series-1-color);
-}
-```
-
-```tsx title="lollipop-chart.tsx"
-import { Chart, type ChartDocument, createChartData } from "@fragiola/charts-react";
-import { useMemo } from "react";
-import { createLollipopLayout } from "./lollipop-layout";
-import "./lollipop.css";
-
-const document: ChartDocument = {
-    version: 1,
-    axes: [],
-    series: [{ id: "visits", kind: "layout" }],
-};
-
-const data = createChartData();
-data.set("visits", { x: [0, 1, 2, 3], y: [12, 30, 21, 26] });
-
-export function LollipopChart() {
-    // one layout per chart: two roots never share one
-    const layout = useMemo(createLollipopLayout, []);
-    return (
-        <Chart.Root document={document} data={data} layout={layout} className="chart">
-            <Chart.Plot aria-label="Visits per week">
-                <Chart.Guides />
-                <Chart.Marks />
-            </Chart.Plot>
-        </Chart.Root>
-    );
-}
-```
-
-Hover, focus, selection, the tooltip's anchor and the keyboard work on these marks as on a
-cartesian series: each mark carries the point it stands for. Outside React, pass the layout to the
-engine: `createChartEngine({ layout })` ([Engine](/docs/api/engine)). To paint the marks on a
-canvas or with WebGL instead of SVG, see
-[Painter components](/docs/api/painter-components).
+layout to `Chart.Root` (one layout per chart: two roots never share one) and draw its marks with
+[Chart.Marks and Chart.Guides](/docs/api/marks). Hover, focus, selection, the tooltip's anchor and
+the keyboard work on these marks as on a cartesian series: each mark carries the point it stands
+for. To paint them on a canvas or with WebGL, see [Painter components](/docs/api/painter-components).
 
 A layout runs without an element, so it is tested as a function:
 
@@ -180,13 +141,13 @@ cartesian behaviour.
 
 | member | description |
 | --- | --- |
-| `family` | the family's name, for the app (`"lollipop"`) |
+| `family` | the layout's name, for the app (`"lollipop"`) |
 | `buffers(input)` | the marks as a `BufferLayout`, in the layout's own space. Called again only when the series, the axes, the data, the plot, the direction, `revision()` or `layoutKey()` change: never on a viewport step |
 | `layoutKey(input)` | what else makes `buffers` run again, as a list of values compared by identity: the **discrete** values that change the marks (a level of detail), never a continuous one such as the viewport's bounds. Called on every view computation: keep it to arithmetic |
 | `transform(input)` | the viewport as a `ViewTransform` from the layout's space to pixels (default: the identity, the layout draws in pixels) |
 | `keymap(direction)` | the family's keys, as `KeymapEntry`s (default: the cartesian keymap). See [Navigation](/docs/api/navigation) |
 | `key(context)` | a key's action: the point to focus, `null` when the key was handled and moves no focus, `undefined` to let the engine do its own |
-| `announce(event, data)` | the announcement of a commit the engine cannot word by itself, as data; `undefined` for the engine's own, `null` for none |
+| `announce(event, data)` | the announcement record of a commit, as data (the app's formatter turns it into words); `undefined` for the engine's own, `null` for none |
 | `extent(axisId, state, data)` | an axis' full domain when the data's extent is not it |
 | `wheel(context, x, y, delta)` | the wheel, once a frame with the delta gathered since; `true` when taken (no cartesian zoom then) |
 | `wheelEnd(context)` | the wheel gesture ended: commit its last step |
@@ -218,7 +179,7 @@ a command (`context.run`).
 | field | type | default | description |
 | --- | --- | --- | --- |
 | `buffers` | `MarkBuffers` | required | the marks, as runs in drawing order: the last is on top |
-| `frame` | `LayoutFrame` | required | the space the layout drew in: the plot, and a radial layout's centre and radii (zeros otherwise) |
+| `frame` | `LayoutFrame` | required | the space the layout drew in: the plot, and a centre and radii a later radial family fills (zeros for a layout on the plot) |
 | `guides` | `readonly Guide[]` | none | what is drawn around the marks and stands for no point |
 | `slop` | `number` | `4` | how far from a thin mark a pixel still hits it, in pixels |
 | `hittable` | `(run, i) => boolean` | every mark | whether a mark answers a hit |
@@ -269,28 +230,26 @@ view makes a mark as an object when something reads it.
 | `value` | `number` | what a tooltip says and a colour scale reads |
 | `part` | `string` | optional: the part of its series it draws, when a point has several marks |
 | `depth` | `number` | optional: its depth in a hierarchy (the root's children are 1) |
-| `tone` | `number` | optional: its place on a sequential colour scale, 0 to 1 |
+| `tone` | `number` | optional: a place from 0 to 1 the app may colour by (the library picks no colour) |
 | `fields` | `{ [name]: number }` | optional: more named values, for the tooltip and the announcement |
 
-`MarkShape` is a union by `type`. Angles are radians, clockwise from 12 o'clock.
+`MarkShape` is a union by `type`. The shapes the cartesian family and a layout on the plot draw:
 
 | `type` | fields | draws |
 | --- | --- | --- |
-| `"rect"` | `x`, `y`, `width`, `height` | a rectangle |
-| `"circle"` | `cx`, `cy`, `r` | a circle |
-| `"arc"` | `cx`, `cy`, `innerRadius`, `outerRadius`, `startAngle`, `endAngle` | a sector or a ring's slice |
-| `"polygon"` | `rings` | closed rings `[x0, y0, x1, y1, ...]`, filled even-odd: a hole is a ring |
-| `"polyline"` | `points`, `width` | an open line `[x0, y0, ...]` of a width |
-| `"ribbon"` | `x0`, `y0`, `x1`, `y1`, `thickness` | a band between two vertical edges, joined by curves with horizontal tangents |
-| `"candle"` | `x`, `width`, `open`, `high`, `low`, `close`, `style` | a body from open to close and a wick from high to low; `style: "ohlc"` draws ticks instead of a body |
-| `"box"` | `x`, `width`, `min`, `q1`, `median`, `q3`, `max` | a box from `q1` to `q3`, a median line and whiskers |
+| `"rect"` | `x`, `y`, `width`, `height` | a rectangle (a bar) |
+| `"circle"` | `cx`, `cy`, `r` | a circle (a point) |
+| `"polyline"` | `points`, `width` | an open line `[x0, y0, ...]` of a width (a line, a guide) |
+
+The union also has `"arc"`, `"polygon"`, `"ribbon"`, `"candle"` and `"box"`: members reserved for
+the families after v1, which no v1 chart draws.
 
 A `Guide` is what a layout draws around its marks that stands for no data point: `kind` (a name
 for the app's styling), `index`, `shape`, `x` and `y` (where a label for it goes), `value` (the
 value it marks) and an optional `seriesId`.
 
-`LayoutFrame` is `{ x, y, width, height, cx, cy, radius, innerRadius }`: the plot, and for a
-radial layout its centre and radii.
+`LayoutFrame` is `{ x, y, width, height, cx, cy, radius, innerRadius }`: the plot, and a centre
+and radii that are zeros for every v1 chart.
 
 `markPath(shape)` returns the SVG path data of any shape (`""` for an empty one): what
 `Chart.Mark` writes as `d`.
@@ -316,7 +275,7 @@ Every run (`MarkRun`) carries, beside its geometry, the columns of a `MarkRunBas
 
 | column | description |
 | --- | --- |
-| `kind` | the run's `MarkKind`: `"rect"`, `"circle"`, `"arc"`, `"polygon"`, `"polyline"`, `"ribbon"`, `"candle"` or `"box"` |
+| `kind` | the run's `MarkKind`, a shape type: `"rect"`, `"circle"` or `"polyline"` in v1 (the other members of `MarkShape` are reserved) |
 | `length` | how many marks |
 | `series` | each mark's series, an index into `seriesIds` |
 | `index` | each mark's data index; as a number, the first mark's, the others following it |
@@ -332,12 +291,10 @@ Its geometry, by run type:
 | --- | --- |
 | `RectRun` | `x`, `y`, `width`, `height` |
 | `CircleRun` | `cx`, `cy`, `r` (pixels) |
-| `ArcRun` | `cx`, `cy`, `innerRadius`, `outerRadius`, `startAngle`, `endAngle` |
-| `PolygonRun` | `xs`, `ys` (every ring's vertices), `ringStart` (ring `j` is vertices `ringStart[j]` to `ringStart[j + 1]`), `markStart` (mark `i` is rings `markStart[i]` to `markStart[i + 1]`) |
 | `PolylineRun` | `xs`, `ys`, `markStart` (mark `i` is vertices `markStart[i]` to `markStart[i + 1]`), `width` (pixels). A cartesian series' run also sets `curve`, `connectGaps` and `base` (an area's lower edge); a layout's polylines are straight and set none of the three |
-| `RibbonRun` | `x0`, `y0`, `x1`, `y1`, `thickness` |
-| `CandleRun` | `x`, `width`, `open`, `high`, `low`, `close`, `ohlc` (0: a body, 1: ticks) |
-| `BoxRun` | `x`, `width`, `min`, `q1`, `median`, `q3`, `max` |
+
+`ArcRun`, `PolygonRun`, `RibbonRun`, `CandleRun` and `BoxRun` are the runs of the reserved shape
+kinds.
 
 **Sizes.** A circle's radius and a polyline's width are pixels: a point stays a point when
 zoomed. Every other length is in layout units and scales with the transform.
@@ -354,8 +311,8 @@ zoomed. Every other length is in layout units and scales with the transform.
 `MarkExtras` is the optional values of a mark: `part`, `depth`, `tone`, `fields`, and `yInPixels`
 (the mark's y values are pixels, as the run's column of that name says). The `MarkShapeWriter` has a method per shape, with
 the shape's fields as arguments in the order of the table above (`rect(x, y, width, height)`,
-`circle(cx, cy, r)`, `arc(…)`, `polygon(rings)`, `polyline(points, width)`, `ribbon(…)`,
-`candle(…)`, `box(…)`), and `shape(shape)` for a `MarkShape` as it is.
+`circle(cx, cy, r)`, `polyline(points, width)`, and one for each reserved kind), and
+`shape(shape)` for a `MarkShape` as it is.
 
 A run is as long as the marks written one after the other with the same shape kind and the same
 optional columns (`depth`, `tone`, the names of `fields`, `yInPixels`); a different `part` does
@@ -382,7 +339,7 @@ The hit index measures marks with these, and they are exported for a hit test of
 | function | returns |
 | --- | --- |
 | `shapeBounds(shape)` | the shape's bounding box as `[left, top, right, bottom]` |
-| `shapeDistance(shape, x, y)` | how far `(x, y)` is from the shape in pixels: 0 inside or on it. Sectors by angle and radius, polygons by even-odd crossing, polylines by the distance to their segments less half their width |
+| `shapeDistance(shape, x, y)` | how far `(x, y)` is from the shape in pixels: 0 inside or on it. A polyline by the distance to its segments less half its width |
 
 ## The buffer view
 
@@ -543,12 +500,13 @@ opaque square, series after series.
 
 | name | what it is |
 | --- | --- |
-| `ChartLayout`, `BufferLayout`, `LayoutInput` | the contract, what it returns and what it receives |
+| `ChartLayout`, `BufferLayout`, `LayoutInput` | the layout contract, what it returns and what it receives |
 | `LayoutKeyContext`, `LayoutGestureContext`, `LayoutPress` | what a layout's key and gesture handlers get and give |
 | `LayoutView`, `LayoutFrame` | a layout's view, and the space it drew in |
 | `Mark`, `MarkShape`, `Guide` | a mark, its geometry, and a guide |
 | `MarkBuffers`, `MarkRun`, `MarkKind`, `Column` | the buffers, a run, its kind and a column |
-| `RectRun`, `CircleRun`, `ArcRun`, `PolygonRun`, `PolylineRun`, `RibbonRun`, `CandleRun`, `BoxRun` | the run of each shape kind |
+| `RectRun`, `CircleRun`, `PolylineRun` | the runs of v1's shape kinds |
+| `ArcRun`, `PolygonRun`, `RibbonRun`, `CandleRun`, `BoxRun` | the runs of the reserved shape kinds |
 | `MarkBuffersBuilder`, `MarkShapeWriter`, `MarkExtras` | the builder, its shape methods and a mark's optional values |
 | `BufferView`, `BufferViewOptions` | the view over buffers, and its options |
 | `MarkCursor` | the reusable mark of `createMarkCursor` |

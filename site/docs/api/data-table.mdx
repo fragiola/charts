@@ -185,10 +185,11 @@ Their text is written by the `format` of `Chart.Root`, and by nothing else: with
 beside a chart, the default cells are empty, and a cell with no point or with a gap is empty with
 one. With no `header`, inside `Chart.Root`, each column gets a `Chart.DataTableHeader` holding a
 `Chart.DataTableSort`, labelled with your own strings: each series' id, and for the x column the x
-field of a chart made from rows, else the x axis' id when your document gave it one. An axis your
-document left with no `id` has one the model made up, which is no name of yours: its header is a
-nameless `td` (`data-charts-part="data-table-header"`, no sort button, no `aria-sort`); pass
-`header` to name it. Beside a chart there is no default header: pass `header`.
+field of a chart made from rows, else the x axis' id when your document gave it one (or always,
+when the root takes your `model`). An axis your document left with no `id` has one the model made
+up, which is no name of yours: its header is a nameless `td` (`data-charts-part="data-table-header"`
+with `data-axis-id` and `data-sorted`, but no sort button and no `aria-sort`); pass `header` to
+name it. Beside a chart there is no default header: pass `header`.
 
 ```tsx title="default-table.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -301,7 +302,8 @@ the attributes of a `th`.
 ## Chart.DataTableSort
 
 The `button` (`type="button"`) in a `Chart.DataTableHeader` that sorts the table by that column:
-ascending on the first press, descending on the next, then ascending again. Its content is the
+a press sorts it ascending, or descending when the table is sorted ascending by that column
+already (as the x column is at first), so presses take turns. Its content is the
 column's name, which is the button's accessible name. The header says the order to a screen
 reader; the button carries `data-sorted` for your arrow. Outside a `Chart.DataTableHeader` it
 throws.

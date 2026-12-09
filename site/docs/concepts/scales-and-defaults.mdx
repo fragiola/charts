@@ -15,7 +15,7 @@ anything you would read: no label, no format, no colour.
 | --- | --- | --- | --- |
 | `"time"` | Instants in epoch milliseconds | A `Date` field | Ticks follow the wall clock of the chart's time zone |
 | `"linear"` | Numbers | A number field | `nice` widens the domain to tick steps |
-| `"log"` | Numbers of one sign | Never by inference: you ask for it | Equal ratios at equal distances; only values above zero have a place |
+| `"log"` | Numbers of one sign | Never by inference: you ask for it | Equal ratios at equal distances; only values above zero have a place; a drag or Shift+arrow pans it by a ratio |
 | `"band"` | Categories, as equal bands | A string field | Its `categories` are in the document; a point sits at its band's centre |
 
 The scale is the `scale` field of an axis. A series names an x axis and a y axis, and several
@@ -157,7 +157,8 @@ What was decided, and by which rule:
 - **Extents.** Written from the values, by the zero rule below. `nice` is set on every linear axis
   something is measured on, and not on the axis a line runs along.
 - **Bars.** A bar series reads one category field and one value field; its `orientation` comes
-  from where the category is (`x` a category: vertical; `y`: horizontal).
+  from where the category is (`x` a category: vertical; `y`: horizontal). Horizontal bars read
+  top-down in the order of their rows ([Direction](#direction)).
 - **Stacks.** Nothing stacks by default. `stack: true` is the stack named `"stack"`; a string
   names another.
 - **Overrides.** `x`, `y` and `axes` in the spec are set over what was inferred for an axis:
@@ -261,8 +262,9 @@ On the root it is the `extents` prop, beside `rows`.
 
 Ticks are computed by the engine for the pixels there are, so they are never in the document:
 
-- **Density.** About one tick per 80 px along x and one per 40 px along y, and never fewer than
-  two. A wider chart shows more ticks; you write no breakpoint.
+- **Density.** The engine asks for one tick per 80 px along x and one per 40 px along y, and
+  never fewer than two; the round steps then give about that many (on a linear axis, between 0.7
+  and 1.4 times the count asked). A wider chart shows more ticks; you write no breakpoint.
 - **`tickCount`** on an axis asks for about that many instead.
 - **Linear ticks** are round values (1, 2 or 5 times a power of ten), exact decimals.
 - **Time ticks** fall on an interval chosen for the span shown, from milliseconds to years, on the wall
@@ -271,7 +273,7 @@ Ticks are computed by the engine for the pixels there are, so they are never in 
   Monday.
 - **Log ticks** are powers of the base, with 2 and 5 times them when the domain spans few
   decades.
-- **A band axis** ticks every category.
+- **A band axis** ticks every category whose band's middle is in view.
 
 `nice: true` widens the unzoomed domain outward to tick steps, so the first and the last tick sit
 on the plot's edges. It applies to the whole extent, not to a zoomed view.

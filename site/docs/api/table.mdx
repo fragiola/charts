@@ -3,10 +3,10 @@ title: Table functions
 description: The pure functions under Chart.DataTable. Join several series into rows by their x values, sort the rows and window them for a virtualised table.
 ---
 
-A data table is the same chart as text: one row per x value, one column per series. Four pure
+A data table is the same chart as text: one row per x value, one column per series. Five pure
 functions do the work under `Chart.DataTable`, and they are exported for an app that renders its
 own table: a different grid component, an export to CSV, a server-rendered summary. `joinSeries`
-makes the rows, `orderRows` sorts them, `windowRows` says which ones to render for a scroll
+makes the rows, `appendJoin` extends them after an append, `orderRows` sorts them, `windowRows` says which ones to render for a scroll
 position, and `storedColumn` turns a stored series into a column of the join. They hold indexes,
 never values: a cell is read from the series' own typed arrays, so nothing is copied per row.
 The markup, the headers' words and every cell's format stay yours.
@@ -96,7 +96,7 @@ length then), at a cost in proportion to what was appended: the join's arrays ke
 doubled when it runs out, so an append writes only its own rows. It answers `undefined` when the
 new points do not simply follow, and you join again with `joinSeries`: a column joined through
 an order (`indexAt`) or by index, a column shorter than before, a new key not past the join's last
-one, or a join whose last key is not a number (the points with no x stay last). The join you give
+one, or a join whose last key is not finite (the points with no x stay last). The join you give
 stays valid; extend it once. `Chart.DataTable` extends its join this way while a stream only
 appends, and joins again on any other change.
 
@@ -184,7 +184,8 @@ function windowRows(options: RowWindowOptions): RowWindow;
 ```
 
 The rows of a virtualised table that are rendered for a scroll position: the rows the view
-reaches, and `overscan` more past each edge. Row heights are fixed, so the window is a division,
+reaches, and `overscan` more past each edge. The window ends at the last row the view reaches: a
+row that starts at the view's bottom edge is not in it. Row heights are fixed, so the window is a division,
 with no measuring. Browsers cap an element's height: a table taller
 than `maxHeight` keeps that height and maps its scroll range onto all of its rows, so a table of
 any size scrolls from its first row to its last.
@@ -236,6 +237,8 @@ export function visibleRows(scrollTop: number, viewHeight: number) {
 }
 
 const first = visibleRows(0, 56);
-first.rows.map((row) => row.key); // [5, 4, 3, 2]: two rows in view, one more, one of overscan
-if (first.before !== 0 || first.rows[0]?.key !== 5) throw new Error("unexpected window");
+first.rows.map((row) => row.key); // [5, 4, 3]: two rows in view, one of overscan
+if (first.before !== 0 || first.rows.length !== 3 || first.rows[0]?.key !== 5) {
+    throw new Error("unexpected window");
+}
 ```

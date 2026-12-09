@@ -349,17 +349,22 @@ keyboard.
 
 ## The brush and the gestures
 
-The brush is a `rect` over the brushed range. The plot's gesture state sets the cursor.
+The brush is a `rect` over the brushed range. Its body takes the pointer (a drag on it moves the
+region), so give it a cursor of its own. A handle whose end is outside a zoomed view is drawn at
+the plot's edge with `data-outside`. The plot's gesture state sets the cursor.
 
 ```css title="brush.css"
 .chart [data-charts-part="brush"] {
     fill: rgb(37 99 235 / 0.1);
     stroke: var(--ring);
+    cursor: grab;
 }
+.chart [data-charts-part="brush"][data-brushing] { cursor: grabbing; }
 .chart [data-charts-part="brush-handle"] {
     fill: var(--ring);
     cursor: ew-resize;
 }
+.chart [data-charts-part="brush-handle"][data-outside] { fill-opacity: 0.4; }
 .chart [data-charts-part="brush-handle"]:focus-visible {
     outline: 2px solid var(--ring);
 }

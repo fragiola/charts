@@ -64,7 +64,9 @@ per row, a row header with the x value and a cell per series. The text follows t
 the default legend and tooltip:
 
 - the **column names** are your own strings: each series' id, and for the x column the x field of
-  a chart made from rows (`day` above), else the x axis' id;
+  a chart made from rows (`day` above), else the x axis' id when your document named it. An axis
+  you gave no id has one the model made up, which is not a name of yours: its header is an empty
+  `td`, with no sort button. Pass `header` to name it;
 - the **values** are written by the root's `format`, and left empty without one.
 
 The table has no height of its own. Its outer `div` scrolls (`overflow: auto` is structural):
@@ -241,7 +243,8 @@ ascending on the first press, descending on the next.
 - The **button** carries `data-sorted` for your arrow. Its accessible name is its content: the
   column's name. Keep the arrow `aria-hidden`.
 - Rows with no point in the sorted column, or with a gap, come **last in both directions**. Rows
-  with equal values keep their x order.
+  with equal values keep their x order. Sorted by x, the rows of a point with no x come last in
+  both directions too.
 
 The table starts sorted by x, ascending (descending when the axis its first series is laid
 along is `reversed`, so the rows read as the chart does). `defaultSort` starts it otherwise, and
@@ -276,8 +279,10 @@ export function SortedTable() {
 }
 ```
 
-A sort is `{ seriesId?, direction }`: no `seriesId` means the x column. Sorting is state of the
-table, not of the chart: it changes nothing in the model.
+A sort is `{ seriesId?, direction }`: no `seriesId` means the x column. A sort naming a series
+that is not one of the table's columns is read as a sort by x in its direction: the state's
+`sort` and the x header say so. Sorting is state of the table, not of the chart: it changes
+nothing in the model.
 
 ## The scroll region
 

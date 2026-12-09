@@ -63,7 +63,7 @@ A store starts empty. `T` types the series ids ([Typed ids](/docs/concepts/typed
 | `update(seriesId, point)` | `CommandResult<{ seriesId, revision }>` | replaces values of a series' last point (a bar still forming) |
 | `get(seriesId)` | `StoredSeries \| undefined` | the series as stored; `undefined` when the store has none under that id |
 | `delete(seriesId)` | `boolean` | removes a series' values; `false` when there were none |
-| `revision(seriesId?)` | `number` | a series' revision, the count of its changes (0 while the store does not have it); the store's own, the count of every change, when no id is given |
+| `revision(seriesId?)` | `number` | a series' revision, the count of its own changes (0 while the store does not have it; set again after `delete`, it goes on from its count); the store's own, the count of every change, when no id is given |
 | `subscribe(listener)` | `() => void` | calls `listener(seriesId, change)` after every change; returns the function that removes it |
 
 The three writes return a `CommandResult`, as a command does
@@ -165,8 +165,8 @@ dates, the columns have different lengths, or the fields are not exactly the ser
 | `fields` | `{ [name: string]: number \| null }` | new values of the series' fields, by name; a field left out is unchanged |
 
 It is refused with `not_found` when the series is unknown or empty, `refused` when the x would
-be older than the point before (a sorted series), and `invalid_payload` for a field the series
-does not have.
+be older than the point before (a sorted series), and `invalid_payload` for an `x` that is not a
+number or a date, or a field the series does not have.
 
 ```ts title="stream.ts"
 import { createChartData, createChartModel } from "@fragiola/charts";
@@ -322,7 +322,7 @@ hiding a series does not move the axis.
 
 | axis | its extent |
 | --- | --- |
-| a band axis | its categories, `[0, count]` |
+| a band axis | its categories, `[0, count]` (at least `[0, 1]`) |
 | a linear or time axis | the data's own ends for lines and scatters; bars and areas also reach zero on the axis they are measured on |
 | a value axis with stacks | the stacks count by their layers (the sums, or 0 to 1 when expanded), and reach zero |
 | a log axis | only the values above zero count, and bars and areas do not reach zero |

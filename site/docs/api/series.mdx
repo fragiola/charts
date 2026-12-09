@@ -221,7 +221,8 @@ and `data-selected`.
 A bar series' bars: one `Chart.Bar`, or what your function returns, per category that has a
 value. It renders no element of its own. Grouped, stacked and horizontal bars are the same part:
 the document decides, with the band axis' `barMode`, the series' `stack`, and which of the two
-axes is the band axis. See [Bars and stacking](/docs/guides/bars-and-stacking).
+axes is the band axis. Horizontal bars read top-down, the first category on top, unless their
+band axis is `reversed`. See [Bars and stacking](/docs/guides/bars-and-stacking).
 
 ```tsx title="bars.tsx"
 import { type BarRect, Chart } from "@fragiola/charts-react";

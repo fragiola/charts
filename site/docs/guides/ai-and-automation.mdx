@@ -148,6 +148,9 @@ export const EXPOSED: ReadonlySet<CommandName> = new Set<CommandName>([
     "viewport.fit",
     "viewport.reset",
     "selection.set",
+    "selection.add",
+    "selection.remove",
+    "selection.toggle",
     "selection.clear",
     "batch",
 ]);
@@ -502,6 +505,9 @@ export const policy: Middleware = (ctx, next) => {
         case "viewport.fit":
         case "viewport.reset":
         case "selection.set":
+        case "selection.add":
+        case "selection.remove":
+        case "selection.toggle":
         case "selection.clear":
         case "batch": // each command inside it passes this middleware too, with the same meta
             return next();
@@ -517,8 +523,9 @@ model.use(policy);
   to, so a rule reads `ctx.payload.seriesId` and `ctx.get("visible-series")` without a cast.
 - The model checks the payload against the command's schema before the chain runs, so a rule
   never meets a payload of the wrong shape, whatever an assistant sent. A middleware may replace
-  the payload, and the model validates the new one again. A middleware that throws is answered
-  as `middleware_error`, and nothing changes.
+  `ctx.payload` or change it in place: whenever a middleware ran, the model validates the payload
+  again before the command applies (`invalid_payload` otherwise). A middleware that throws is
+  answered as `middleware_error`, and nothing changes.
 - A veto is a result like any other (`code: "vetoed"` and your message), so the assistant learns
   why, and can tell the user.
 - A batch cannot slip past it: the batch itself and every command inside it run the chain, and
@@ -630,13 +637,16 @@ if (model.is("viewport-zoomed") === false || refusals.length !== before) {
 `check` and `can` take a command, a payload and the same options as `run`: without a `meta` they
 ask as the app, and `model.check(command, payload, { meta: ASSISTANT })` asks as the assistant,
 so a rule for the assistant alone answers a dry run too. Their paths are from the payload, where
-`dispatch` points into the envelope.
+`dispatch` points into the envelope. A dry run has no side effects: `can` and `check` never call
+the model's `createId` option, so a `series.add` or `axis.add` checked without an `id` answers
+with the default generator's id (`series-1`), which `run` may then replace with yours.
 
 ### A plan is a batch
 
 A `batch` is atomic: every command applies or none does, and listeners get one event. A plan of
 several steps is therefore one tool call, and one answer. When a step fails, the error's `path`
-goes through the step's place in the batch:
+goes through the step's place in the batch (a middleware that throws on a step answers
+`middleware_error` at that step, `/payload/commands/<i>` from `dispatch`):
 
 ```ts title="plan.ts"
 import "./guarded";

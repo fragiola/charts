@@ -196,7 +196,7 @@ stop();
 | Method | Does |
 | --- | --- |
 | `get(seriesId)` | The stored series, or `undefined` |
-| `revision(seriesId?)` | A series' revision, the count of its own changes (0 when it has none), or the store's own |
+| `revision(seriesId?)` | A series' revision, the count of its own changes (0 while the store does not have it; a series set again after `delete` goes on from its count, so a revision never repeats), or the store's own |
 | `subscribe(listener)` | Calls back with the series id and `{ kind, appended, dropped }`; returns the function that stops it |
 | `delete(seriesId)` | Removes a series' values; `true` when there was one |
 

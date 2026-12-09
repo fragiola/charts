@@ -169,7 +169,7 @@ on this page except `ChartCrosshairCanvas`.
 | field | type | description |
 | --- | --- | --- |
 | `panning` | `boolean` | a pan drag is under way |
-| `brushing` | `boolean` | a brush drag is under way |
+| `brushing` | `boolean` | a brush drag, or a drag of the brush's body or of a handle, is under way |
 | `zooming` | `boolean` | a wheel or pinch zoom is under way |
 | `pressing` | `boolean` | a drag that the chart's layout took is under way |
 
@@ -190,7 +190,7 @@ network, a dense heatmap. It is the painted counterpart of
 [`Chart.Marks`](/docs/api/marks#chartmarks), and goes in the same place in the layer order: before
 `Chart.Plot`.
 
-The look is your `markStyle`: a function from a mark to its fill, stroke, line width and
+The look is your `markStyle`: a function from a mark to its fill, stroke, line width, dash and
 opacity, or `null` to skip the mark. The hovered, selected and focused marks stay in SVG over the
 canvas, with `Chart.Marks hovered`, `Chart.Marks selected` and `Chart.FocusIndicator`.
 
@@ -229,7 +229,7 @@ attributes of a `canvas`.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `markStyle` | `(mark: Mark) => MarkStyle \| null` | required | a mark's look (`{ fill?, stroke?, lineWidth?, opacity? }`), or `null` to skip it. A new function repaints, a stable one never does |
+| `markStyle` | `(mark: Mark) => MarkStyle \| null` | required | a mark's look (`{ fill?, stroke?, lineWidth?, dash?, opacity? }`: colours are your values, used as given, so a `light-dark()` is not resolved here), or `null` to skip it. A new function repaints, a stable one never does |
 | `host` | `CanvasHost` | the canvas' window | frames and pixel ratio. Read on mount |
 | `painterRef` | `Ref<MarksPainter \| null>` | none | receives the painter, and `null` on unmount: `painter.get("paint-stats")` reports what the last paints did |
 
@@ -354,8 +354,10 @@ export function WebglLayers() {
 
 The WebGL painter never draws a series wrong. It draws a line's dash; a `dash` token of more than
 16 lengths is drawn solid and listed in `painter.get("unsupported")` with the reason `"dash"`; a
-scatter whose points are larger than the driver's largest point is left out, with the reason
-`"point-size"`, for another renderer of the chart to draw. See [Painters](/docs/api/painters).
+series whose colour the page cannot parse is left out with the reason `"color"` (a `light-dark()`
+colour is resolved by the canvas' colour scheme first, and is not listed); a scatter whose points
+are larger than the driver's largest point is left out, with the reason `"point-size"`, for
+another renderer of the chart to draw. See [Painters](/docs/api/painters).
 
 ### Props
 
@@ -472,12 +474,13 @@ export function WorkerLayers() {
   either way.
 - **Bars stay with another renderer.** The worker painter draws scatter, line and area series; a
   bar series is listed in `painter.get("unsupported")` with the reason `"bars"`. Draw it with
-  `Chart.Series kind="bar"` in the plot.
+  `Chart.Series kind="bar"` in the plot. A series whose colour the page cannot parse is left out
+  too, with the reason `"color"`.
 - **A canvas is handed to a worker once**, so the painter belongs to its element: it is kept when
   React detaches and attaches the same element again in the same task (Strict Mode), and the
-  worker is stopped when the canvas unmounts. When you replace the chart under a mounted root
-  (another `document`, `model` or `data`), the part renders a new canvas for a new worker and
-  stops the old one, so a `ref` to the element changes with the chart.
+  worker is stopped when the canvas unmounts. When the root makes another engine (another
+  `document`, `model` or `data`, or a gesture option such as `dragAction`), the part renders a
+  new canvas for a new worker and stops the old one, so a `ref` to the element changes with it.
 
 ### Props
 

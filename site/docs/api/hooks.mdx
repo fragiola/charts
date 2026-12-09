@@ -14,7 +14,7 @@ that read the series. Pick the narrowest hook for what the component shows.
 
 | hook | returns | re-renders when |
 | --- | --- | --- |
-| [`useChart`](/docs/api/hooks#usechart) | the model, the engine, the data | the root gets another chart |
+| [`useChart`](/docs/api/hooks#usechart) | the model, the engine, the data | the root gets another model, engine or data store |
 | [`useChartSelector`](/docs/api/hooks#usechartselector) | a value selected from the model's state | the selected value changes |
 | [`useChartRef`](/docs/api/hooks#usechartref) | a handle to a chart, for components outside its root | the chart mounts, is replaced or unmounts |
 | [`useChartView`](/docs/api/hooks#usechartview) | the whole computed view | every view change: a zoom frame, a resize, new data |
@@ -147,8 +147,8 @@ With the `chart` option the result is `V | undefined`: `undefined` until that ch
 - inside a root without `chart`, it reads the enclosing chart. Outside a root without `chart`, it
   throws.
 
-The state holds what the model knows: the document, the viewport, the brush, the selection, the
-focus. The hover, the pixels and the ticks are the engine's: read them with `useChartHover`,
+The state holds what the model knows: the document, the viewport (and `follow`, the zoomed axes
+that follow a stream's end), the brush, the selection, the focus. The hover, the pixels and the ticks are the engine's: read them with `useChartHover`,
 `useChartView` or `useChartAxis`.
 
 ## useChartRef
@@ -207,7 +207,7 @@ function useChartRef<T extends ChartTypes = ChartTypes>(): ChartRef<T>
 
 The handle is the same object for the component's life. The component that called `useChartRef`
 re-renders when the chart mounts, when it is replaced (a new `document`, `model` or `data` on the
-root) and when it unmounts, so `chart.current` read during render is current. Nothing else
+root, or a gesture option that makes a new engine) and when it unmounts, so `chart.current` read during render is current. Nothing else
 re-renders it: for the chart's state, pass the handle to `useChartSelector`.
 
 `chartRef` also takes an ordinary React ref (`useRef<ChartContextValue>(null)`, or a callback
@@ -566,8 +566,8 @@ function useChartBrush<T extends ChartTypes = ChartTypes>(): ChartBrushView<T> |
 | `axisId` | `T["axisId"]` | the range's axis |
 | `dimension` | `"x" \| "y"` | the axis' dimension |
 | `range` | `readonly [number, number]` | the range in the axis' units (a band axis: band places), ascending |
-| `start` | `number` | the pixel of the range's lower value, along the axis' dimension |
-| `end` | `number` | the pixel of its higher value |
+| `start` | `number` | the pixel of the range's lower value, along the axis' dimension; outside the plot when the range runs past a zoomed view (a handle is then drawn at the plot's edge) |
+| `end` | `number` | the pixel of its higher value, outside the plot in the same case |
 
 It is null when the model has no brush, and when none of its ranges is on an axis of the view.
 The component re-renders when the brush changes or its pixels do (a zoom under a brush moves
@@ -600,13 +600,14 @@ function useChartGesture(): ChartGesture
 | field | type | description |
 | --- | --- | --- |
 | `panning` | `boolean` | a pan drag is under way |
-| `brushing` | `boolean` | a brush drag on the plot, or a brush handle's drag, is under way |
+| `brushing` | `boolean` | a brush drag on the plot, or a drag of the brush's body or of a handle, is under way |
 | `zooming` | `boolean` | a zoom gesture (a wheel, a pinch) is under way: `engine.is("zooming")` |
 | `pressing` | `boolean` | a layout's own drag is under way (a map's pan, a globe's turn): `engine.is("pressing")` |
 
 The component re-renders only when a gesture starts or ends, not on its moves; while nothing is
-under way the result is one frozen object. `Chart.Root` writes the same four as `data-panning`,
-`data-brushing`, `data-zooming` and `data-pressing`, which is enough for a cursor in CSS.
+under way the result is one frozen object. `Chart.Root` writes the first three as `data-panning`,
+`data-brushing` and `data-zooming`, which is enough for a cursor in CSS; `pressing` has no
+attribute of its own.
 
 ## useChartEmpty
 

@@ -155,8 +155,8 @@ envelope may also carry `transient: true`.
 `model.use(middleware)` puts a function around every command, `can` and `check` included. It
 receives a context and `next`, and returns a result: call `next()` to let the command through,
 return `veto(message)` to refuse it, or assign a new `context.payload` first. The payload a
-middleware receives already matches the command's schema, and one it replaces is validated
-again before the command runs.
+middleware receives already matches the command's schema, and whenever a middleware ran the
+payload is validated again before the command runs, whether it was replaced or changed in place.
 
 | `context` field | Holds |
 | --- | --- |
@@ -263,7 +263,8 @@ In React, the root's `onCommit` and the `on…Change` props receive the same eve
 
 The axes and the series are state too, so a chart can be built and edited with nothing but
 commands: start from an empty document and add to it. An id left out is generated (the first free
-`axis-<n>` or `series-<n>`) and returned.
+`axis-<n>` or `series-<n>`, or what the model's `createId` option gives) and returned. `can` and
+`check` never call your `createId`: their answer carries the default id.
 
 ```ts title="build.ts"
 import { createChartModel } from "@fragiola/charts";
@@ -302,7 +303,7 @@ if (removed.ok || removed.error.code !== "refused") throw new Error("refused");
 | Command | Changes |
 | --- | --- |
 | `chart.set` | What belongs to the whole chart: its `timeZone` |
-| `axis.add`, `axis.set`, `axis.remove` | An axis. `id` and `dimension` cannot be set; a change of `scale` resets that axis' zoom, follow and brush range |
+| `axis.add`, `axis.set`, `axis.remove` | An axis. `id` and `dimension` cannot be set; a change of `scale` resets that axis' zoom, follow and brush range; a new `extent`, `categories` or `minSpan` keeps its zoom inside the axis' rules (moved inside the extent, widened to the minimum span, reset when it covers everything) |
 | `series.add`, `series.set`, `series.move`, `series.remove` | A series: its kind, its axes, its options, its place in the order |
 | `viewport.fit` | Several axes at once, to given ranges or `{ to: "brush" }` |
 
