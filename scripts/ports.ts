@@ -21,3 +21,14 @@ export const SITE_DEV_PORT = 5201;
 
 export const PLAYGROUND = `http://localhost:${PORTS.playground}`;
 export const BASELINE = `http://localhost:${PORTS.perf}`;
+
+/**
+ * Whether a Playwright run reuses a server already answering on its port: only when asked
+ * (`E2E_REUSE_SERVER=1`), never by default. A port of this repository is the same in every
+ * worktree, so a silent reuse would test another checkout's build, and pass or fail for it.
+ * The visual layer asks for it: the Playwright image has no pnpm, so the host serves the embed
+ * (examples/shared/scripts/visual.ts).
+ */
+export function reuseServer(env: NodeJS.ProcessEnv = process.env): boolean {
+    return env.E2E_REUSE_SERVER === "1";
+}

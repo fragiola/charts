@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PORTS, SITE_DEV_PORT } from "../scripts/ports.ts";
+import { PORTS, reuseServer, SITE_DEV_PORT } from "../scripts/ports.ts";
 import { DEV_PORT } from "../site/dev-proxy.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -44,6 +44,26 @@ describe("the apps' ports", () => {
             );
             expect(config, app).toContain("scripts/ports.ts");
             expect(config, app).not.toMatch(/port:\s*\d/);
+        }
+    });
+
+    it("are reused by Playwright only when asked: another worktree serves on the same port", () => {
+        expect(reuseServer({})).toBe(false);
+        expect(reuseServer({ CI: "1" })).toBe(false);
+        expect(reuseServer({ E2E_REUSE_SERVER: "1" })).toBe(true);
+        for (const config of [
+            "apps/playground/e2e/playwright.config.ts",
+            "apps/perf/harness/playwright.config.ts",
+            "examples/shared/e2e/config.ts",
+        ]) {
+            const source = readFileSync(join(root, config), "utf8");
+            const reuses = [
+                ...source.matchAll(/reuseExistingServer: (.+),/g),
+            ].map(([, value]) => value);
+            expect(reuses.length, config).toBeGreaterThan(0);
+            for (const value of reuses) {
+                expect(value, config).toBe("reuseServer()");
+            }
         }
     });
 });

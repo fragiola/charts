@@ -4,7 +4,7 @@ import {
     devices,
     type PlaywrightWorkerOptions,
 } from "@playwright/test";
-import { BASELINE, PLAYGROUND } from "../../../scripts/ports.ts";
+import { BASELINE, PLAYGROUND, reuseServer } from "../../../scripts/ports.ts";
 
 // the repository's root: the apps are built and served from there
 const root = join(import.meta.dirname, "..", "..", "..");
@@ -92,14 +92,14 @@ export default defineConfig({
             command: `pnpm --filter playground exec vite build${buildMode} && pnpm --filter playground preview`,
             cwd: root,
             url: PLAYGROUND,
-            reuseExistingServer: !process.env.CI,
+            reuseExistingServer: reuseServer(),
             timeout: 180_000,
         },
         {
             command: `pnpm --filter perf exec vite build${buildMode} && pnpm --filter perf preview`,
             cwd: root,
             url: BASELINE,
-            reuseExistingServer: !process.env.CI,
+            reuseExistingServer: reuseServer(),
             timeout: 180_000,
         },
     ],

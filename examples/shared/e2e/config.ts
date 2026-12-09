@@ -6,7 +6,7 @@ import {
     devices,
     type PlaywrightTestConfig,
 } from "@playwright/test";
-import { PORTS } from "../../../scripts/ports.ts";
+import { PORTS, reuseServer } from "../../../scripts/ports.ts";
 import { FRAMEWORKS, type Framework } from "../src/framework.ts";
 import { embedBase } from "./available.ts";
 import { screenshotsDir } from "./visual-examples.ts";
@@ -68,7 +68,8 @@ export function examplesE2eConfig(framework: Framework): PlaywrightTestConfig {
                 EMBED_OUT_DIR: `.e2e/dist-${port}`,
             },
             url: `http://localhost:${port}${base}index.html`,
-            reuseExistingServer: !CI,
+            // only when asked (the visual layer's script): it may be another worktree's server
+            reuseExistingServer: reuseServer(),
             timeout: 180_000,
         },
     });
