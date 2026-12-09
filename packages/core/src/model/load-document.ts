@@ -62,6 +62,14 @@ export function loadDocument(
         axes,
         series,
         viewport: input.viewport ?? {},
+        // only the zoomed axes follow: one that is not shows its whole extent anyway
+        ...(input.follow?.some((id) => input.viewport?.[id])
+            ? {
+                  follow: [...new Set(input.follow)].filter(
+                      (id) => input.viewport?.[id],
+                  ),
+              }
+            : {}),
         brush: input.brush ?? null,
         selection: input.selection ?? [],
         focusedPoint: input.focusedPoint ?? null,

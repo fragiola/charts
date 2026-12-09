@@ -20,6 +20,7 @@ export type {
 } from "./commands/command-types.ts";
 export type { CommandDefinition } from "./commands/define-command.ts";
 export { pointBlur, pointFocus } from "./commands/point.ts";
+export { pointsShift } from "./commands/points.ts";
 export {
     selectionAdd,
     selectionClear,
@@ -27,6 +28,7 @@ export {
 } from "./commands/selection.ts";
 export { seriesHide, seriesShow, seriesToggle } from "./commands/series.ts";
 export {
+    viewportFollow,
     viewportPan,
     viewportReset,
     viewportZoom,
@@ -48,8 +50,12 @@ export {
 } from "./coord/view-transform.ts";
 export { CURVES, type Curve } from "./curve/curve.ts";
 export {
+    type AppendResult,
     type ChartData,
+    type ChartDataOptions,
     createChartData,
+    type DataChange,
+    type PointInput,
     type SeriesInput,
     type SetOptions,
     type StoredSeries,
@@ -88,7 +94,9 @@ export type {
     DownsampleOptions,
 } from "./downsample/downsampled.ts";
 export {
+    createGrowingMinMaxIndex,
     createMinMaxIndex,
+    type GrowingMinMaxIndex,
     MIN_MAX_BLOCK,
     type MinMaxIndex,
 } from "./downsample/min-max-index.ts";
@@ -150,8 +158,10 @@ export type { Hit } from "./hit/hit.ts";
 export { nearestByX } from "./hit/nearest-by-x.ts";
 export {
     type AnnouncedChange,
+    type AnnouncedSeriesData,
     type AnnounceFormatter,
     type ChartAnnouncement,
+    DATA_META,
     KEYBOARD_META,
 } from "./keyboard/announcement.ts";
 export {
@@ -298,6 +308,7 @@ export {
     brushSchema,
     cameraSchema,
     chartSchema,
+    followSchema,
     pinnedNodeSchema,
     pointRefSchema,
     rangeSchema,

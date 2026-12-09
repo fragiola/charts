@@ -15,7 +15,9 @@ import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
 import type { SeriesData } from "../data/series-data.ts";
 import { downsampleMinMax } from "../downsample/downsample-min-max.ts";
 import {
+    createGrowingMinMaxIndex,
     createMinMaxIndex,
+    type GrowingMinMaxIndex,
     type MinMaxIndex,
 } from "../downsample/min-max-index.ts";
 import { areaPath } from "../geometry/area-path.ts";
@@ -113,6 +115,8 @@ interface AxisEntry {
 interface SeriesEntry {
     readonly key: readonly unknown[];
     readonly view: SeriesView;
+    /** the values the view was made from */
+    readonly stored: StoredSeries | undefined;
 }
 
 const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
@@ -122,19 +126,68 @@ const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
 /** Series at least this long get a min-max block index (built once, on first use). */
 const INDEXED_LENGTH = 100_000;
 /**
- * By columns (a stored series, a new object on every `data.set`, or a stacked series' edge);
- * null: the series has gaps.
+ * By columns that are not a stored series (a stacked series' edge, new with its stack); null:
+ * the series has gaps.
  */
 const minMaxIndexes = new WeakMap<SeriesData, MinMaxIndex | null>();
+/** By a stored series' lineage: its index grows with the series, a `set` starts a new one. */
+const growingIndexes = new WeakMap<object, GrowingMinMaxIndex>();
 
-function minMaxIndexOf(stored: SeriesData): MinMaxIndex | undefined {
-    if (stored.x.length < INDEXED_LENGTH) return undefined;
-    let index = minMaxIndexes.get(stored);
+function minMaxIndexOf(source: SeriesData): MinMaxIndex | undefined {
+    if (source.x.length < INDEXED_LENGTH) return undefined;
+    if ("lineage" in source) {
+        const stored = source as StoredSeries;
+        let growing = growingIndexes.get(stored.lineage);
+        if (!growing) {
+            growing = createGrowingMinMaxIndex();
+            growingIndexes.set(stored.lineage, growing);
+        }
+        return growing.of(stored.y, stored.first);
+    }
+    let index = minMaxIndexes.get(source);
     if (index === undefined) {
-        index = createMinMaxIndex(stored) ?? null;
-        minMaxIndexes.set(stored, index);
+        index = createMinMaxIndex(source) ?? null;
+        minMaxIndexes.set(source, index);
     }
     return index ?? undefined;
+}
+
+/**
+ * Whether a line's or an area's picture is the same after its series grew: the points appended
+ * (and a last point that `update` may have changed) are past the shown x range, which already
+ * ended inside the series. Its view is then kept as it is: an append costs a chart that is
+ * scrolled back nothing.
+ */
+function untouched(
+    previous: SeriesEntry,
+    key: readonly unknown[],
+    stored: StoredSeries | undefined,
+    xAxis: AxisView,
+): boolean {
+    const before = previous.stored;
+    const [descriptor, , , , , , stack] = key as [
+        SeriesDescriptor,
+        ...unknown[],
+    ];
+    if (
+        !before ||
+        !stored ||
+        stack !== undefined ||
+        (descriptor.kind !== "line" && descriptor.kind !== "area") ||
+        xAxis.scale.kind === "band" ||
+        !stored.sorted ||
+        before.lineage !== stored.lineage ||
+        before.first !== stored.first ||
+        before.length < 2 ||
+        stored.length < before.length
+    ) {
+        return false;
+    }
+    // every part of the key but the revision is the same
+    if (!key.every((value, i) => i === 2 || Object.is(value, previous.key[i])))
+        return false;
+    const [from, to] = xAxis.domain;
+    return (before.x[before.length - 2] as number) > Math.max(from, to);
 }
 
 function buildAxis(
@@ -754,22 +807,32 @@ export function createViewComputer(
             const previous = seriesCache.get(descriptor.id);
             let entry = previous;
             if (!previous || !sameKey(previous.key, key)) {
-                recomputed++;
-                entry = {
-                    key,
-                    view: buildSeries(
-                        descriptor,
-                        index,
-                        data.get(descriptor.id),
-                        xAxis,
-                        yAxis,
-                        plot,
-                        bars,
-                        stack,
-                        timed,
-                        buffersOf,
-                    ),
-                };
+                const stored = data.get(descriptor.id);
+                if (previous && untouched(previous, key, stored, xAxis)) {
+                    entry = {
+                        key,
+                        view: previous.view,
+                        stored: previous.stored,
+                    };
+                } else {
+                    recomputed++;
+                    entry = {
+                        key,
+                        stored,
+                        view: buildSeries(
+                            descriptor,
+                            index,
+                            stored,
+                            xAxis,
+                            yAxis,
+                            plot,
+                            bars,
+                            stack,
+                            timed,
+                            buffersOf,
+                        ),
+                    };
+                }
             }
             nextSeries.set(descriptor.id, entry as SeriesEntry);
             series.push((entry as SeriesEntry).view);

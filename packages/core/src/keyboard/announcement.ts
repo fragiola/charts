@@ -1,6 +1,6 @@
-// Announcements as data: each focus, selection or keyboard viewport change becomes a record the
-// app turns into a sentence with its own formatter (Intl for numbers and dates). The library
-// writes no text (AGENTS.md rule 3).
+// Announcements as data: each focus, selection or keyboard viewport change, and the data a
+// stream appended, becomes a record the app turns into a sentence with its own formatter (Intl
+// for numbers and dates). The library writes no text (AGENTS.md rule 4).
 import type { ChartData } from "../data/create-chart-data.ts";
 import type { PointRef } from "../model/chart-types.ts";
 import type { CommandEvent } from "../model/create-chart-model.ts";
@@ -52,6 +52,15 @@ export type AnnouncedChange =
           readonly domain: Range | null;
       }
     | {
+          /**
+           * a stream changed the data (`data.append`, `data.update`): what happened to each
+           * series since the last such announcement. At most one per interval (the engine's
+           * `announceData`): the newest replaces the one that waits
+           */
+          readonly kind: "data";
+          readonly series: readonly AnnouncedSeriesData[];
+      }
+    | {
           /** the keyboard cleared something: the brush, or the focus */
           readonly kind: "clear";
           readonly what: "brush" | "focus";
@@ -71,11 +80,32 @@ export type AnnouncedChange =
           readonly distance: number;
       };
 
+/** What a stream did to one series since the last data announcement. */
+export interface AnnouncedSeriesData {
+    readonly seriesId: string;
+    /** the points appended */
+    readonly appended: number;
+    /** the points dropped from the head (the series' `maxLength`) */
+    readonly dropped: number;
+    /** the series' length now */
+    readonly length: number;
+    /** its last point's values now (absent when the series is empty) */
+    readonly x?: number;
+    readonly y?: number;
+}
+
 /** Turns an announcement into the app's text (the app's formatter, `Intl` and all). */
 export type AnnounceFormatter = (announcement: ChartAnnouncement) => string;
 
 /** The meta a keyboard command carries, so its commit is announced. */
 export const KEYBOARD_META = Object.freeze({ source: "keyboard" });
+
+/**
+ * The meta of what the engine does because the data changed: the commands that keep the
+ * viewport and the point references right (`viewport.follow`, `points.shift`), and the data
+ * announcement. An undo stack or a URL writer skips these commits.
+ */
+export const DATA_META = Object.freeze({ source: "data" });
 
 const samePoint = (a: PointRef | null, b: PointRef | null) =>
     a === b ||
@@ -105,7 +135,8 @@ function changeOf(
         | undefined,
 ): AnnouncedChange | null {
     const { before, after } = event;
-    if (event.transient) return null;
+    // the references moved with the data: the same points, nothing to say
+    if (event.transient || event.command === "points.shift") return null;
     const keyboard = event.meta.source === KEYBOARD_META.source;
     if (!samePoint(before.focusedPoint, after.focusedPoint)) {
         const point = after.focusedPoint;

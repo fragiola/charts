@@ -3,9 +3,15 @@ import { brushClear, brushSet } from "./brush.ts";
 import type { CommandName } from "./command-types.ts";
 import type { CommandDefinition } from "./define-command.ts";
 import { pointBlur, pointFocus } from "./point.ts";
+import { pointsShift } from "./points.ts";
 import { selectionAdd, selectionClear, selectionSet } from "./selection.ts";
 import { seriesHide, seriesShow, seriesToggle } from "./series.ts";
-import { viewportPan, viewportReset, viewportZoom } from "./viewport.ts";
+import {
+    viewportFollow,
+    viewportPan,
+    viewportReset,
+    viewportZoom,
+} from "./viewport.ts";
 
 /** Every command, by name. */
 export const COMMANDS: ReadonlyMap<string, CommandDefinition> = new Map(
@@ -17,6 +23,7 @@ export const COMMANDS: ReadonlyMap<string, CommandDefinition> = new Map(
             viewportZoom,
             viewportPan,
             viewportReset,
+            viewportFollow,
             brushSet,
             brushClear,
             selectionSet,
@@ -24,6 +31,7 @@ export const COMMANDS: ReadonlyMap<string, CommandDefinition> = new Map(
             selectionClear,
             pointFocus,
             pointBlur,
+            pointsShift,
             batch,
         ] as unknown as CommandDefinition[]
     ).map((definition) => [definition.name as CommandName, definition]),

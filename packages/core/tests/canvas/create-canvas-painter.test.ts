@@ -8,6 +8,7 @@ import { createChartData } from "../../src/data/create-chart-data.ts";
 import { dataExtentOf } from "../../src/data/data-extent-of.ts";
 import { createChartEngine } from "../../src/engine/chart-engine.ts";
 import { createChartModel } from "../../src/model/create-chart-model.ts";
+import type { LinearScale } from "../../src/scale/create-linear-scale.ts";
 import { createFixture } from "../fixtures/chart.ts";
 import { fakeCanvas, fakeCanvasHost } from "../fixtures/fake-canvas.ts";
 import { createFakeHost, fakeElement, input } from "../fixtures/fake-host.ts";
@@ -318,6 +319,61 @@ describe("the canvas painter", () => {
         });
         expect(canvas.named("moveTo")).toHaveLength(2);
         expect(canvas.named("lineTo")).toHaveLength(2);
+    });
+
+    it("draws an appended series as the SVG renderer does: the view's points, after every append", () => {
+        const { engine, model, data, painted, painter } = setup({
+            paint: true,
+        });
+        const more = (from: number) => ({
+            x: [from, from + 1000, from + 2000],
+            y: [3, -4, 5],
+        });
+        // not zoomed, then pinned to the data's end
+        for (const [step, domain] of [
+            [0, undefined],
+            [1, [900_000, 1_002_000]],
+        ] as const) {
+            if (domain) model.run("viewport.zoom", { axisId: "x", domain });
+            const paints = painter.get("paint-stats").paints;
+            painted.length = 0;
+            data.append("a", more(1_000_000 + step * 3000));
+            expect(painter.get("paint-stats").paints).toBeGreaterThan(paints);
+            const view = engine.get("view");
+            const drawn = painted.filter(
+                (entry) => entry.mark.seriesId === "a",
+            );
+            const last = drawn.at(-1)?.mark;
+            expect(last?.points).toBe(view.series[0]?.points);
+            expect(last?.length).toBe(view.series[0]?.length);
+            // the path the SVG renderer writes ends where the canvas' points do
+            const end = (view.series[0]?.length ?? 0) * 2;
+            const [px, py] = [
+                view.series[0]?.points[end - 2] as number,
+                view.series[0]?.points[end - 1] as number,
+            ];
+            const tail = view.series[0]?.path.split("L").at(-1)?.split(",");
+            expect(Number(tail?.[0])).toBeCloseTo(px, 1);
+            expect(Number(tail?.[1])).toBeCloseTo(py, 1);
+        }
+        // scrolled back: nothing drawn changed, nothing is painted again
+        model.run("viewport.zoom", { axisId: "x", domain: [100_000, 300_000] });
+        const paints = painter.get("paint-stats").paints;
+        data.append("a", more(1_006_000));
+        expect(painter.get("paint-stats").paints).toBe(paints);
+        // pinned: the appended points are in the picture
+        model.run("viewport.zoom", {
+            axisId: "x",
+            domain: [900_000, 1_008_000],
+        });
+        data.append("a", more(1_009_000));
+        const series = engine.get("view").series[0];
+        const xScale = engine.get("view").axisBy.x?.scale as LinearScale;
+        expect(series?.points[(series.length - 1) * 2]).toBeCloseTo(
+            xScale.map(1_011_000),
+            3,
+        );
+        expect(model.get("viewport").x).toEqual([903_000, 1_011_000]);
     });
 
     it("repaints on request, and stops listening when destroyed", () => {

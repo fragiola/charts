@@ -159,6 +159,13 @@ export interface ChartState {
     readonly axes: readonly AxisDescriptor[];
     readonly series: readonly SeriesDescriptor[];
     readonly viewport: Viewport;
+    /**
+     * the zoomed axes whose domain follows the end of their extent as it grows (a stream): a
+     * viewport command that brings an axis' domain to the end of its extent adds it, one that
+     * moves it away removes it, and `viewport.follow` sets it. Absent: none. An axis that is not
+     * zoomed shows its whole extent, so it follows without being listed
+     */
+    readonly follow?: readonly string[];
     readonly brush: Brush | null;
     readonly selection: readonly PointRef[];
     readonly focusedPoint: PointRef | null;
@@ -191,6 +198,8 @@ export interface ChartDocument {
         readonly yAxisId?: string;
     })[];
     readonly viewport?: Viewport;
+    /** the zoomed axes whose domain follows the end of their extent (`ChartState.follow`) */
+    readonly follow?: readonly string[];
     readonly brush?: Brush | null;
     readonly selection?: readonly PointRef[];
     readonly focusedPoint?: PointRef | null;

@@ -169,3 +169,35 @@ describe("dataExtentOf with bars", () => {
         expect(extentOf("y")).toEqual([0, 1]);
     });
 });
+
+describe("a log axis' extent over a series that grows", () => {
+    it("counts the appended and updated values, as a scan of the series would", () => {
+        const data = createChartData();
+        const document: ChartDocument = {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                { id: "y", dimension: "y", scale: "log" },
+            ],
+            series: [{ id: "a", kind: "line", xAxisId: "x", yAxisId: "y" }],
+        };
+        const model = createChartModel(document);
+        const extentOf = dataExtentOf(data);
+        const extent = () => extentOf("y", model.get("chart-state"));
+        data.set("a", { x: [0, 1, 2], y: [-5, 10, 100] }, { maxLength: 5 });
+        expect(extent()).toEqual([10, 100]);
+        data.append("a", { x: [3], y: [1000] });
+        expect(extent()).toEqual([10, 1000]);
+        // the last point is the highest, then not
+        data.update("a", { y: 50 });
+        expect(extent()).toEqual([10, 100]);
+        data.append("a", { x: [4], y: [2] });
+        expect(extent()).toEqual([2, 100]);
+        // the head leaves: 10 with it
+        data.append("a", { x: [5, 6], y: [20, 30] });
+        expect([...(data.get("a")?.y ?? [])]).toEqual([100, 50, 2, 20, 30]);
+        expect(extent()).toEqual([2, 100]);
+        data.append("a", { x: [7, 8, 9], y: [40, 40, 40] });
+        expect(extent()).toEqual([20, 40]);
+    });
+});

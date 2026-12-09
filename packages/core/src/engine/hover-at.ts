@@ -5,6 +5,7 @@
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
 import {
     createScatterIndex,
+    type IndexScale,
     type ScatterIndex,
 } from "../hit/create-scatter-index.ts";
 import { nearestByX } from "../hit/nearest-by-x.ts";
@@ -21,7 +22,7 @@ const SCATTER_RADIUS = 24;
  */
 export const DEFERRED_INDEX_LENGTH = 500_000;
 
-/** By stored series (a new object on every `data.set`). */
+/** By stored series (a new object on every change of its data). */
 const indexes = new WeakMap<StoredSeries, ScatterIndex>();
 
 /** A stored series' scatter index (made, not built: it builds on a query or by `prepare`). */
@@ -32,6 +33,73 @@ export function scatterIndexOf(stored: StoredSeries): ScatterIndex {
         indexes.set(stored, index);
     }
     return index;
+}
+
+/**
+ * A grid is of the points of one snapshot. A series that only grew since (no dropped head)
+ * keeps the grid of an earlier snapshot for the hover, with the points after it checked one by
+ * one; past this many of them (or a 64th of the series, if more), the hover takes a new grid.
+ */
+const HIT_TAIL = 4096;
+/** By a stored series' lineage: the snapshot whose grid answers the hover. */
+const hitBases = new WeakMap<object, StoredSeries>();
+
+/** The snapshot whose grid answers the hover for `stored`: itself, or an earlier one it grew from. */
+function hitBaseOf(stored: StoredSeries): StoredSeries {
+    const base = hitBases.get(stored.lineage);
+    const last = (base?.length ?? 0) - 1;
+    if (
+        base &&
+        base.first === stored.first &&
+        base.length <= stored.length &&
+        stored.length - base.length <= Math.max(HIT_TAIL, base.length / 64) &&
+        // its points are still what the series holds (an `update` of its last point may have
+        // been written to other arrays than the ones the grid reads)
+        (last < 0 ||
+            (Object.is(base.x[last], stored.x[last]) &&
+                Object.is(base.y[last], stored.y[last])))
+    ) {
+        return base;
+    }
+    hitBases.set(stored.lineage, stored);
+    return stored;
+}
+
+/** The scatter point of a stored series nearest a pixel, within the hover's radius. */
+function nearestScatter(
+    stored: StoredSeries,
+    xScale: IndexScale,
+    yScale: IndexScale,
+    px: number,
+    py: number,
+): { readonly index: number; readonly distance: number } | undefined {
+    const base = hitBaseOf(stored);
+    const hit = scatterIndexOf(base).nearest(
+        xScale,
+        yScale,
+        px,
+        py,
+        SCATTER_RADIUS,
+    );
+    if (base === stored) return hit;
+    let best = hit?.index ?? -1;
+    let bestDistance = hit ? hit.distance * hit.distance : SCATTER_RADIUS ** 2;
+    // the points after the grid's, and its last one (which `update` may have moved since)
+    for (let i = Math.max(0, base.length - 1); i < stored.length; i++) {
+        const dx = xScale.map(stored.x[i] as number) - px;
+        const dy = yScale.map(stored.y[i] as number) - py;
+        const distance = dx * dx + dy * dy;
+        if (
+            distance < bestDistance ||
+            (distance === bestDistance && (best < 0 || i < best))
+        ) {
+            bestDistance = distance;
+            best = i;
+        }
+    }
+    return best < 0
+        ? undefined
+        : { index: best, distance: Math.sqrt(bestDistance) };
 }
 
 /** The visible scatter series' indexes that are deferred and not built yet. */
@@ -52,7 +120,7 @@ export function pendingIndexes(
     if (total < DEFERRED_INDEX_LENGTH) return [];
     const pending: ScatterIndex[] = [];
     for (const entry of stored) {
-        const index = scatterIndexOf(entry);
+        const index = scatterIndexOf(hitBaseOf(entry));
         if (!index.built) pending.push(index);
     }
     return pending;
@@ -113,13 +181,7 @@ export function hoverAt(
         if (xAxis.scale.kind === "band" || yAxis.scale.kind === "band")
             continue;
         if (series.kind === "scatter") {
-            const hit = scatterIndexOf(stored).nearest(
-                xAxis.scale,
-                yAxis.scale,
-                x,
-                y,
-                SCATTER_RADIUS,
-            );
+            const hit = nearestScatter(stored, xAxis.scale, yAxis.scale, x, y);
             if (hit && hit.distance < bestDistance) {
                 const valueX = stored.x[hit.index] as number;
                 const valueY = stored.y[hit.index] as number;

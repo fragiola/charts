@@ -27,6 +27,13 @@ export const viewportSchema = {
     additionalProperties: rangeSchema,
 } as const;
 
+export const followSchema = {
+    type: "array",
+    description:
+        "the ids of the zoomed axes whose domain follows the end of their extent as the data grows",
+    items: { type: "string", minLength: 1 },
+} as const;
+
 export const brushSchema = {
     type: "object",
     properties: {
@@ -177,6 +184,7 @@ export const chartSchema = {
         axes: { type: "array", items: axisSchema },
         series: { type: "array", items: seriesSchema },
         viewport: viewportSchema,
+        follow: followSchema,
         brush: { oneOf: [brushSchema, { type: "null" }] },
         selection: { type: "array", items: pointRefSchema },
         focusedPoint: { oneOf: [pointRefSchema, { type: "null" }] },

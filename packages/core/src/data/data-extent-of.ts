@@ -7,36 +7,62 @@ import {
     valueAxisIdOf,
 } from "../stack/series-stacks.ts";
 import type { ChartData, StoredSeries } from "./create-chart-data.ts";
+import { streamWork } from "./stream-work.ts";
 
-/** By stored series: the extents of its values above zero (a log axis' extent). */
-const positives = new WeakMap<
-    StoredSeries,
-    { x?: Range | null; y?: Range | null }
->();
+/**
+ * By a stored series' lineage and dimension: the extent of its values above zero (a log axis'
+ * extent), of every point but the last (which `update` may change), so a series that grows
+ * reads only its new points.
+ */
+interface Positive {
+    first: number;
+    /** the points counted */
+    length: number;
+    low: number;
+    high: number;
+}
+const positives = new WeakMap<object, { x?: Positive; y?: Positive }>();
 
 /** The extent of a stored series' positive values on a dimension (gaps left out). */
 function positiveExtent(
     stored: StoredSeries,
     dimension: "x" | "y",
 ): Range | undefined {
-    let known = positives.get(stored);
+    let known = positives.get(stored.lineage);
     if (!known) {
         known = {};
-        positives.set(stored, known);
+        positives.set(stored.lineage, known);
     }
-    if (known[dimension] === undefined) {
-        const values = stored[dimension];
-        let low = Number.POSITIVE_INFINITY;
-        let high = Number.NEGATIVE_INFINITY;
-        for (let i = 0; i < stored.length; i++) {
-            const value = values[i] as number;
-            if (!(value > 0) || Number.isNaN(stored.y[i] as number)) continue;
-            if (value < low) low = value;
-            if (value > high) high = value;
+    let counted = known[dimension];
+    if (
+        !counted ||
+        counted.first !== stored.first ||
+        counted.length > stored.length - 1
+    ) {
+        counted = {
+            first: stored.first,
+            length: 0,
+            low: Number.POSITIVE_INFINITY,
+            high: Number.NEGATIVE_INFINITY,
+        };
+        known[dimension] = counted;
+    }
+    const values = stored[dimension];
+    let { low, high } = counted;
+    for (let i = counted.length; i < stored.length; i++) {
+        // the last point is counted for this answer only
+        if (i === stored.length - 1) {
+            counted.low = low;
+            counted.high = high;
+            counted.length = i;
         }
-        known[dimension] = low <= high ? [low, high] : null;
+        const value = values[i] as number;
+        if (!(value > 0) || Number.isNaN(stored.y[i] as number)) continue;
+        if (value < low) low = value;
+        if (value > high) high = value;
     }
-    return known[dimension] ?? undefined;
+    streamWork.read += (stored.length - counted.length) * 2;
+    return low <= high ? [low, high] : undefined;
 }
 
 /**

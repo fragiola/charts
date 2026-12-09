@@ -1,4 +1,4 @@
-import type { ChartState } from "../model/chart-types.ts";
+import type { ChartState, Viewport } from "../model/chart-types.ts";
 import type { Range } from "../scale/range.ts";
 import { rangeSchema } from "../schema/chart-schema.ts";
 import type { ViewportResult } from "./command-types.ts";
@@ -6,7 +6,6 @@ import {
     applied,
     defineCommand,
     fail,
-    nextState,
     type ReduceContext,
 } from "./define-command.ts";
 
@@ -39,16 +38,44 @@ function wholeDomain(
     return context.extentOf(axisId, state);
 }
 
+/** The state with a viewport, and an axis in or out of the axes that follow their extent's end. */
+function withViewport(
+    state: ChartState,
+    viewport: Viewport,
+    axisId: string | undefined,
+    following: boolean,
+): ChartState {
+    const { follow: current = [], ...rest } = state;
+    const follow =
+        axisId === undefined
+            ? []
+            : current.includes(axisId) === following
+              ? current
+              : following
+                ? [...current, axisId]
+                : current.filter((id) => id !== axisId);
+    return Object.freeze({
+        ...rest,
+        viewport,
+        ...(follow.length > 0
+            ? { follow: follow === current ? current : Object.freeze(follow) }
+            : {}),
+    });
+}
+
 /**
  * Applies a requested domain to an axis under its rules: at least its minimum span (a band
  * axis: one band), kept inside its extent (shifted in when it overlaps an end; the whole extent
- * means "not zoomed"), and never reaching zero on a log axis.
+ * means "not zoomed"), and never reaching zero on a log axis. A domain that moved follows its
+ * extent's end from then on when it reaches it, and stops when it leaves it (`follow` says so
+ * instead, when given).
  */
 function applyDomain(
     state: ChartState,
     axisId: string,
     requested: Range,
     context: ReduceContext,
+    follow?: boolean,
 ) {
     const axis = state.axes.find((entry) => entry.id === axisId);
     if (!axis) {
@@ -103,19 +130,35 @@ function applyDomain(
     }
     const current = state.viewport[axisId];
     const viewport = { ...state.viewport };
+    const moved =
+        !domain ||
+        !current ||
+        current[0] !== domain[0] ||
+        current[1] !== domain[1];
     if (domain) {
-        viewport[axisId] =
-            current && current[0] === domain[0] && current[1] === domain[1]
-                ? current
-                : Object.freeze(domain);
+        viewport[axisId] = moved ? Object.freeze(domain) : (current as Range);
     } else {
         delete viewport[axisId];
     }
-    const result: ViewportResult = { axisId, domain: viewport[axisId] ?? null };
+    const following =
+        domain !== null &&
+        (follow ??
+            (moved
+                ? extent !== undefined && domain[1] >= extent[1]
+                : (state.follow?.includes(axisId) ?? false)));
+    const result = { axisId, domain: viewport[axisId] ?? null, following };
     return applied(
         result,
-        nextState(state, { viewport: Object.freeze(viewport) }),
+        withViewport(state, Object.freeze(viewport), axisId, following),
     );
+}
+
+/** A viewport command's result, without what only `viewport.follow` answers. */
+function plain<S>(outcome: ReturnType<typeof applyDomain> & S) {
+    if (!outcome.ok) return outcome;
+    const { axisId, domain } = outcome.value;
+    const value: ViewportResult = { axisId, domain };
+    return applied(value, outcome.state);
 }
 
 export const viewportZoom = defineCommand({
@@ -148,7 +191,9 @@ export const viewportZoom = defineCommand({
     resultSchema,
     reduce: (state, payload, context) => {
         if ("domain" in payload) {
-            return applyDomain(state, payload.axisId, payload.domain, context);
+            return plain(
+                applyDomain(state, payload.axisId, payload.domain, context),
+            );
         }
         const current =
             state.viewport[payload.axisId] ??
@@ -166,20 +211,22 @@ export const viewportZoom = defineCommand({
                 "log" &&
             around > 0 &&
             current[0] > 0;
-        return applyDomain(
-            state,
-            payload.axisId,
-            // a log axis zooms by ratios: the value under the pointer keeps its place
-            log
-                ? [
-                      around * (current[0] / around) ** factor,
-                      around * (current[1] / around) ** factor,
-                  ]
-                : [
-                      around + (current[0] - around) * factor,
-                      around + (current[1] - around) * factor,
-                  ],
-            context,
+        return plain(
+            applyDomain(
+                state,
+                payload.axisId,
+                // a log axis zooms by ratios: the value under the pointer keeps its place
+                log
+                    ? [
+                          around * (current[0] / around) ** factor,
+                          around * (current[1] / around) ** factor,
+                      ]
+                    : [
+                          around + (current[0] - around) * factor,
+                          around + (current[1] - around) * factor,
+                      ],
+                context,
+            ),
         );
     },
 });
@@ -210,11 +257,13 @@ export const viewportPan = defineCommand({
             }
             return applied({ axisId: payload.axisId, domain: null }, state);
         }
-        return applyDomain(
-            state,
-            payload.axisId,
-            [current[0] + payload.by, current[1] + payload.by],
-            context,
+        return plain(
+            applyDomain(
+                state,
+                payload.axisId,
+                [current[0] + payload.by, current[1] + payload.by],
+                context,
+            ),
         );
     },
 });
@@ -246,12 +295,70 @@ export const viewportReset = defineCommand({
             const { [payload.axisId]: _removed, ...rest } = state.viewport;
             return applied(
                 { axisIds: [payload.axisId] },
-                nextState(state, { viewport: Object.freeze(rest) }),
+                withViewport(state, Object.freeze(rest), payload.axisId, false),
             );
         }
         return applied(
             { axisIds: Object.keys(state.viewport) },
-            nextState(state, { viewport: Object.freeze({}) }),
+            withViewport(state, Object.freeze({}), undefined, false),
+        );
+    },
+});
+
+export const viewportFollow = defineCommand({
+    name: "viewport.follow",
+    description:
+        "Make a zoomed axis follow the end of its extent as the data grows (a live feed): its domain moves to the end, keeping its span, and stays there on every append until a zoom or a pan takes it away. `follow: false` leaves the domain where it is and stops following. An axis that is not zoomed shows its whole extent and needs no following. Panning or zooming a domain to the end of the extent follows too.",
+    payloadSchema: {
+        type: "object",
+        properties: {
+            axisId: { type: "string", minLength: 1 },
+            follow: { type: "boolean" },
+        },
+        required: ["axisId"],
+        additionalProperties: false,
+    },
+    resultSchema: {
+        type: "object",
+        properties: {
+            axisId: { type: "string" },
+            domain: { oneOf: [rangeSchema, { type: "null" }] },
+            following: { type: "boolean" },
+        },
+        required: ["axisId", "domain", "following"],
+        additionalProperties: false,
+    },
+    reduce: (state, payload, context) => {
+        const { axisId } = payload;
+        if (!state.axes.some((axis) => axis.id === axisId)) {
+            return fail("not_found", `No axis "${axisId}"`, "/axisId");
+        }
+        const current = state.viewport[axisId];
+        if (!current) {
+            return applied({ axisId, domain: null, following: false }, state);
+        }
+        if (payload.follow === false) {
+            return applied(
+                { axisId, domain: current, following: false },
+                state.follow?.includes(axisId)
+                    ? withViewport(state, state.viewport, axisId, false)
+                    : state,
+            );
+        }
+        const extent = wholeDomain(state, axisId, context);
+        if (!extent) {
+            return fail(
+                "refused",
+                `Axis "${axisId}" has no extent to follow`,
+                "/axisId",
+            );
+        }
+        return applyDomain(
+            state,
+            axisId,
+            [extent[1] - (current[1] - current[0]), extent[1]],
+            context,
+            true,
         );
     },
 });

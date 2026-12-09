@@ -5,12 +5,14 @@
 // (fragiola/flow and fragiola/calendar, packages/core/src/engine/), written fresh.
 
 import type { CommandResult } from "../commands/command-types.ts";
-import type { ChartData } from "../data/create-chart-data.ts";
+import type { ChartData, DataChange } from "../data/create-chart-data.ts";
 import { dataExtentOf } from "../data/data-extent-of.ts";
 import type { Direction } from "../geometry/inline-range.ts";
 import {
+    type AnnouncedSeriesData,
     announcementOf,
     type ChartAnnouncement,
+    DATA_META,
     KEYBOARD_META,
 } from "../keyboard/announcement.ts";
 import {
@@ -32,7 +34,7 @@ import type {
 } from "../marks/chart-layout.ts";
 import { isBufferView } from "../marks/create-buffer-view.ts";
 import type { Mark } from "../marks/mark.ts";
-import type { PointRef } from "../model/chart-types.ts";
+import type { ChartState, PointRef } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
 import { type ChartHost, hostOf, type Size } from "./chart-host.ts";
 import type {
@@ -62,6 +64,16 @@ const CLICK_SLOP = 3;
 const KEY_ZOOM = 0.8;
 /** Shift with an arrow pans by this share of the span. */
 const KEY_PAN = 0.1;
+/** At most one data announcement per this many milliseconds, unless the engine is told otherwise. */
+const ANNOUNCE_DATA_MS = 5000;
+/**
+ * By model: how many points had left each series' head when its references were last moved
+ * (`points.shift`). Several engines may show one model: the first to hear of a drop moves them.
+ */
+const shifted = new WeakMap<
+    ChartModel,
+    Map<string, { readonly lineage: object; readonly first: number }>
+>();
 const NO_INSETS: Insets = Object.freeze({
     top: 0,
     bottom: 0,
@@ -151,6 +163,12 @@ export interface ChartEngineOptions {
      * and gestures for them. Without one, the chart is cartesian.
      */
     readonly layout?: ChartLayout;
+    /**
+     * Appended and updated data is announced (a record of kind `"data"`) at most once per this
+     * many milliseconds: the first change at once, then the newest state when the interval
+     * ends. Default 5000; `false`: never.
+     */
+    readonly announceData?: number | false;
 }
 
 interface Drag {
@@ -177,14 +195,16 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
     let host = options.host;
     const listeners = new Set<(change: EngineChange) => void>();
     const extentOf = dataExtentOf(data);
+    /** an axis' whole domain: its own extent, else its layout's, else its data's */
+    const wholeExtent = (axisId: string, state: ChartState) =>
+        state.axes.find((axis) => axis.id === axisId)?.extent ??
+        chartLayout?.extent?.(axisId, state, data) ??
+        extentOf(axisId, state);
     const viewComputer = createViewComputer(
         model,
         data,
         () => host?.now() ?? 0,
-        (axisId, state) =>
-            state.axes.find((axis) => axis.id === axisId)?.extent ??
-            chartLayout?.extent?.(axisId, state, data) ??
-            extentOf(axisId, state),
+        wholeExtent,
         chartLayout,
     );
 
@@ -444,6 +464,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         setGesture(() => {
             zooming = false;
         });
+        settleViewport();
         if (pointer) schedule();
     };
 
@@ -477,6 +498,132 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
         startStepping();
         warmIndexes();
     };
+
+    // ---- a stream: the viewport, the point references and the announcement follow the data ----
+    /** the data changed during a gesture: the viewport waits for its end */
+    let unsettled = false;
+    /**
+     * Applies the viewport policy to the data as it is now. A zoomed axis that follows its
+     * extent's end (`ChartState.follow`) is moved to it; one that does not stays where it is,
+     * and is only brought back inside the extent when the data under it is gone. Never during a
+     * gesture: a drag or a zoom keeps the picture under the pointer, and the policy is applied
+     * when it ends.
+     */
+    const settleViewport = () => {
+        if (drag || zooming || touches.size > 1) return;
+        if (!unsettled) return;
+        unsettled = false;
+        const state = model.get("chart-state");
+        for (const axisId of Object.keys(state.viewport)) {
+            const domain = state.viewport[axisId];
+            const extent = wholeExtent(axisId, state);
+            if (!domain || !extent) continue;
+            if (state.follow?.includes(axisId)) {
+                if (domain[1] !== extent[1]) {
+                    model.run(
+                        "viewport.follow",
+                        { axisId },
+                        { meta: DATA_META },
+                    );
+                }
+            } else if (domain[0] < extent[0] || domain[1] > extent[1]) {
+                model.run(
+                    "viewport.pan",
+                    { axisId, by: 0 },
+                    { meta: DATA_META },
+                );
+            }
+        }
+    };
+    /**
+     * A series lost points at its head, so every index into it moved down: the focused point
+     * and the selection are moved with their points, once per model (`points.shift`).
+     */
+    const shiftPoints = (seriesId: string, dropped: number) => {
+        const stored = data.get(seriesId);
+        if (!stored) return;
+        let known = shifted.get(model);
+        if (!known) {
+            known = new Map();
+            shifted.set(model, known);
+        }
+        const last = known.get(seriesId);
+        const sameSeries = last?.lineage === stored.lineage;
+        if (sameSeries && last.first >= stored.first) return;
+        known.set(seriesId, { lineage: stored.lineage, first: stored.first });
+        const by = sameSeries ? last.first - stored.first : -dropped;
+        const state = model.get("chart-state");
+        if (
+            state.focusedPoint?.seriesId === seriesId ||
+            state.selection.some((point) => point.seriesId === seriesId)
+        ) {
+            model.run("points.shift", { seriesId, by }, { meta: DATA_META });
+        }
+    };
+    /** what the stream did to each series since the last data announcement */
+    const streamed = new Map<string, { appended: number; dropped: number }>();
+    let dataTimer: number | undefined;
+    let lastDataAnnouncement = Number.NEGATIVE_INFINITY;
+    const announceInterval = options.announceData ?? ANNOUNCE_DATA_MS;
+    const announceData = () => {
+        if (dataTimer !== undefined) host?.clearTimer(dataTimer);
+        dataTimer = undefined;
+        if (streamed.size === 0) return;
+        const series: AnnouncedSeriesData[] = [];
+        for (const [seriesId, change] of streamed) {
+            const stored = data.get(seriesId);
+            if (!stored) continue;
+            const last = stored.length - 1;
+            series.push({
+                seriesId,
+                ...change,
+                length: stored.length,
+                ...(last >= 0
+                    ? {
+                          x: stored.x[last] as number,
+                          y: stored.y[last] as number,
+                      }
+                    : {}),
+            });
+        }
+        streamed.clear();
+        if (series.length === 0) return;
+        lastDataAnnouncement = host?.now() ?? 0;
+        announcement = { kind: "data", series, meta: DATA_META };
+        emit("announcement");
+    };
+    const stopAnnouncingData = () => {
+        if (dataTimer !== undefined) host?.clearTimer(dataTimer);
+        dataTimer = undefined;
+        streamed.clear();
+    };
+    const onDataChange = (seriesId: string, change: DataChange) => {
+        if (change.dropped > 0) shiftPoints(seriesId, change.dropped);
+        unsettled = true;
+        settleViewport();
+        if (
+            announceInterval !== false &&
+            (change.kind === "append" || change.kind === "update")
+        ) {
+            const known = streamed.get(seriesId);
+            streamed.set(seriesId, {
+                appended: (known?.appended ?? 0) + change.appended,
+                dropped: (known?.dropped ?? 0) + change.dropped,
+            });
+            // the first change is said at once, then the newest state when the interval ends
+            const wait = host
+                ? lastDataAnnouncement + announceInterval - host.now()
+                : 0;
+            if (wait <= 0) announceData();
+            else dataTimer ??= host?.setTimer(announceData, wait);
+        }
+        // the point under a resting pointer, found again in the data as it is now: the hover
+        // never names an index of the data as it was
+        if (hover && pointer && !drag && !zooming) {
+            setHover(hoverOf(pointer.x, pointer.y));
+        }
+        onSourceChange();
+    };
     /** bumped by `destroy`: releases handed out before it are spent */
     let epoch = 0;
     const retain = () => {
@@ -502,7 +649,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                     emit("announcement");
                 }
             });
-            const stopData = data.subscribe(onSourceChange);
+            const stopData = data.subscribe(onDataChange);
             stopSources = () => {
                 stopModel();
                 stopData();
@@ -519,6 +666,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 // nobody reads the hover any more: no idle work for it
                 stopWarming?.();
                 stopWarming = undefined;
+                stopAnnouncingData();
             }
         };
     };
@@ -904,6 +1052,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
             setGesture(() => {
                 drag = null;
             });
+            settleViewport();
             schedule();
         };
         const onPointerLeave = () => {
@@ -1146,6 +1295,7 @@ export function createChartEngine(options: ChartEngineOptions): ChartEngine {
                 emit("view");
             },
             destroy: () => {
+                stopAnnouncingData();
                 stopStepping();
                 stopWarming?.();
                 stopWarming = undefined;

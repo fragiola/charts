@@ -144,6 +144,7 @@ const envelopeSchema = {
 } as const;
 
 const EMPTY_POINTS: readonly PointRef[] = Object.freeze([]);
+const EMPTY_IDS: readonly string[] = Object.freeze([]);
 const EMPTY_PINNED: readonly PinnedNode[] = Object.freeze([]);
 
 /** The state as a document: a copy, without the empty axis ids of a layout's series. */
@@ -228,6 +229,8 @@ export function createChartModel(
                 return resolveTimeZone(current.timeZone ?? LOCAL_TIME_ZONE);
             case "viewport":
                 return current.viewport;
+            case "follow":
+                return current.follow ?? EMPTY_IDS;
             case "brush":
                 return current.brush;
             case "selection":
@@ -276,6 +279,13 @@ export function createChartModel(
                 return input.axisId === undefined
                     ? Object.keys(current.viewport).length > 0
                     : (input.axisId as string) in current.viewport;
+            case "viewport-following":
+                return (
+                    !((input.axisId as string) in current.viewport) ||
+                    (current.follow ?? EMPTY_IDS).includes(
+                        input.axisId as string,
+                    )
+                );
             default:
                 return false;
         }

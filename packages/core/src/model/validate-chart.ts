@@ -48,6 +48,7 @@ export function validateChart(json: unknown): ValidationIssue[] {
             yAxisId?: string;
         }[];
         viewport?: Record<string, number[]>;
+        follow?: string[];
         brush?: { axisId: string; range: number[] } | null;
         selection?: { seriesId: string }[];
         focusedPoint?: { seriesId: string } | null;
@@ -149,6 +150,11 @@ export function validateChart(json: unknown): ValidationIssue[] {
             });
         }
     }
+    input.follow?.forEach((axisId, index) => {
+        if (!axes.has(axisId)) {
+            issues.push({ path: `/follow/${index}`, message: "names no axis" });
+        }
+    });
     if (input.brush && !axes.has(input.brush.axisId)) {
         issues.push({ path: "/brush/axisId", message: "names no axis" });
     }
