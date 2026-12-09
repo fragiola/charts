@@ -98,15 +98,17 @@ export interface PolylineRun extends RunBase {
     /** pixels */
     readonly width: Column;
     /**
-     * how the vertices are joined, in pixels (absent: straight). A painter with no program for
-     * a curve does not draw the run as a straight line: it says it draws none of it
+     * A cartesian series' run only (`seriesBuffers`): how its vertices are joined, in pixels
+     * (absent: straight). A series painter with no program for a curve leaves the series out
+     * and says so, never a straight line in its place; a layout's polylines are straight (the
+     * marks painters draw them so) and set none of these three.
      */
     readonly curve?: Curve;
-    /** the line runs over its missing vertices (`NaN`) instead of breaking at them */
+    /** a series' run: the line runs over its missing vertices (`NaN`) instead of breaking at them */
     readonly connectGaps?: boolean;
     /**
-     * an area's lower edge at each vertex, in layout units (a stacked area: the top of the layer
-     * below); absent: the line alone, or an area down to its axis' zero
+     * a series' run: an area's lower edge at each vertex, in layout units (a stacked area: the
+     * top of the layer below); absent: the line alone, or an area down to its axis' zero
      */
     readonly base?: Float64Array | Float32Array;
 }

@@ -17,6 +17,7 @@ export {
     type WebglPainterGetMap,
     type WebglPainterOptions,
     type WebglPaintStats,
+    type WebglUnsupported,
 } from "./webgl/create-webgl-painter.ts";
 export {
     type GeometryBatch,
