@@ -449,6 +449,17 @@ describe("the engine's keyboard", () => {
         expect(directions).toEqual(["ltr", "rtl"]);
     });
 
+    it("leaves a key alone while an input method composes with it", () => {
+        const { model, element } = setup();
+        const event = Object.assign(
+            new Event("keydown", { cancelable: true }),
+            { key: "Enter", isComposing: true },
+        );
+        element.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+        expect(model.get("focus")).toEqual({ level: "chart" });
+    });
+
     it("wraps and remembers when the model is told to", () => {
         const { model, press } = setup({
             navigation: { wrap: true, remember: true },

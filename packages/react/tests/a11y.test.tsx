@@ -131,6 +131,36 @@ describe("Chart.Plot with the keyboard", () => {
         expect(plot.getAttribute("data-focus-level")).toBe("point");
     });
 
+    it("leaves the keys of a control inside the plot to that control", () => {
+        const into = { current: null as ChartContextValue | null };
+        const { container } = render(
+            <Chart.Root
+                document={LINES}
+                data={createData()}
+                host={fakeHost()}
+                insets={{ start: 40, bottom: 20 }}
+            >
+                <Chart.Plot aria-label="Temperature">
+                    <foreignObject>
+                        <button type="button">Reset</button>
+                    </foreignObject>
+                </Chart.Plot>
+                <Capture into={into} />
+            </Chart.Root>,
+        );
+        const button = container.querySelector("button") as HTMLButtonElement;
+        act(() => button.focus());
+        // Space, Enter, an arrow and PageDown on the app's button: not the plot's keys
+        for (const key of [" ", "Enter", "ArrowRight", "PageDown"]) {
+            let prevented = true;
+            act(() => {
+                prevented = !fireEvent.keyDown(button, { key });
+            });
+            expect(prevented, key).toBe(false);
+        }
+        expect(into.current?.model.get("focus")).toEqual({ level: "chart" });
+    });
+
     it("marks the legend item of the focused series, and the legend is a group", () => {
         const { container } = render(
             <A11yChart>

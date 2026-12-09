@@ -113,6 +113,19 @@ describe("a brush handle", () => {
         expect(other.defaultPrevented).toBe(false);
     });
 
+    it("leaves an arrow with Alt, Ctrl or Command to the browser", () => {
+        const { model, send } = setup("end");
+        for (const modifier of ["altKey", "ctrlKey", "metaKey"]) {
+            const event = send("keydown", {
+                key: "ArrowLeft",
+                [modifier]: true,
+            });
+            // Alt+ArrowLeft is the browser's Back
+            expect(event.defaultPrevented, modifier).toBe(false);
+        }
+        expect(range(model)).toEqual([200_000, 400_000]);
+    });
+
     it("does nothing without a brush, and detaches", () => {
         const { model, handle, detach, events, send } = setup("end");
         model.run("brush.clear", {});

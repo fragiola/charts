@@ -1556,8 +1556,11 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             model.run("viewport.reset", {});
         };
         const onKeyDown = (event: KeyboardEvent) => {
-            // Alt belongs to the browser and to screen readers
-            if (event.altKey) return;
+            // a key on a control inside the plot (a brush handle, the app's button) is that
+            // control's; Alt belongs to the browser and to screen readers; a key that composes
+            // text is the input method's
+            if (event.target !== element || event.altKey || event.isComposing)
+                return;
             const entry = bindingOf({
                 key: event.key,
                 shift: event.shiftKey,
@@ -1780,6 +1783,8 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
         const onKey = (event: KeyboardEvent) => {
             // the handle's keys are its own: the plot does not navigate its points for them
             event.stopPropagation();
+            // a slider has no key with Alt, Ctrl or Command: those are the browser's
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
             const current = view();
             const axis = current.axisBy[handle.axisId];
             const at = pixelNow();
