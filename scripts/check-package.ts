@@ -19,8 +19,7 @@
 //   6, its pins the Svelte package's). Each app draws a chart from every entry (`/canvas`, `/webgl`,
 //   `/worker`, with labels from `/format`) and starts its own worker script, which serves the
 //   worker painter: the build must emit that worker as a chunk of its own, with no framework in
-//   it (the Svelte app: the main entry only, until its opt-in entries come, #49). The core's
-//   schema files (`@fragiola/charts/schema/chart.json`, `/commands.json`) are read from the
+//   it. The core's schema files (`@fragiola/charts/schema/chart.json`, `/commands.json`) are read from the
 //   install too, by their package paths.
 //
 // The Svelte package publishes its components as `.svelte` files (`@sveltejs/package`) under the
@@ -1113,11 +1112,13 @@ async function angularSmoke(
 }
 
 // The Svelte package only, the core's names included: a Svelte app installs that one only. A typed
-// chart (`typedChart`) in SVG with its axes, crosshair, tooltip, legend and keyboard parts, from
-// a model of the app's; `bind:hiddenSeries`, a chart ref and a selector outside the root, runes
-// inside it, a part's `render` snippet and a collection part's `children` snippet. Checked by
-// svelte-check, warnings failing it. The opt-in entries (`/canvas`, `/webgl`, `/worker`,
-// `/format`) are #49's.
+// chart (`typedChart`) in SVG with its axes, crosshair, tooltip, legend, keyboard parts and data
+// table (`bind:sort`), from a model of the app's; `bind:hiddenSeries`, a chart ref and a selector
+// outside the root, runes inside it, a part's `render` snippet and a collection part's `children`
+// snippet; the same data on a canvas (with its crosshair, `bind:painter`), with WebGL and in a
+// worker, from the three opt-in painter entries, with tick labels and the root's format from the
+// format entry. The worker is the app's own script (src/paint-worker.ts), started the way a
+// bundler understands. Checked by svelte-check, warnings failing it.
 const SVELTE_SMOKE_MAIN = `import { mount } from "svelte";
 import App from "./app.svelte";
 
@@ -1143,10 +1144,15 @@ const SVELTE_SMOKE_APP = `<script lang="ts">
         type ChartState,
         createChartData,
         createChartModel,
+        type ChartTableSort,
         typedChart,
         useChartRef,
         useChartSelector,
     } from "@fragiola/charts-svelte";
+    import { type CanvasPainter, ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-svelte/canvas";
+    import { ChartAxisTickLabels, chartFormat } from "@fragiola/charts-svelte/format";
+    import { ChartWebgl } from "@fragiola/charts-svelte/webgl";
+    import { ChartWorkerCanvas } from "@fragiola/charts-svelte/worker";
     import Readout from "./readout.svelte";
 
     type Types = { seriesId: "a" | "b"; axisId: "x" | "y" };
@@ -1168,7 +1174,13 @@ const SVELTE_SMOKE_APP = `<script lang="ts">
     data.set("b", { x, y: x.map((value) => Math.cos(value / 10)) }, { sorted: false });
     const model = createChartModel<Types>(DOCUMENT);
 
+    const format = chartFormat({ locale: "en" });
+    const startWorker = () =>
+        new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
+
     let hiddenSeries: readonly ("a" | "b")[] = $state([]);
+    let sort: ChartTableSort<Types> | undefined = $state();
+    let painter: CanvasPainter | null = $state(null);
     const chart = useChartRef<Types>();
     const zoomed = useChartSelector(
         (state: ChartState<Types>) => Object.keys(state.viewport).length > 0,
@@ -1176,7 +1188,8 @@ const SVELTE_SMOKE_APP = `<script lang="ts">
     );
 </script>
 
-<Chart.Root {model} {data} bind:hiddenSeries chartRef={chart} insets={{ start: 40, bottom: 24 }} style="height: 240px">
+<Chart.Root {model} {data} {format} bind:hiddenSeries chartRef={chart} insets={{ start: 40, bottom: 24 }} style="height: 240px">
+    <ChartCanvas kind="scatter" bind:painter />
     <Chart.Plot aria-label="Two series">
         <Chart.Gridlines axisId="y" />
         <Chart.Series>
@@ -1193,10 +1206,13 @@ const SVELTE_SMOKE_APP = `<script lang="ts">
             {/snippet}
         </Chart.Series>
         <Chart.Axis axisId="x" />
-        <Chart.Axis axisId="y" />
+        <Chart.Axis axisId="y">
+            <ChartAxisTickLabels locale="en" />
+        </Chart.Axis>
         <Chart.Crosshair />
         <Chart.FocusIndicator />
     </Chart.Plot>
+    <ChartCrosshairCanvas lines="both" />
     <Chart.Tooltip>
         {#snippet children(target)}{target.index}{/snippet}
     </Chart.Tooltip>
@@ -1204,9 +1220,28 @@ const SVELTE_SMOKE_APP = `<script lang="ts">
         {#snippet children(series)}<Readout seriesId={series.id} />{/snippet}
     </Chart.Legend>
     <Chart.LiveRegion format={(announcement) => announcement.kind} />
+    <Chart.DataTable rowHeight={24} caption="Two series" style="height: 120px" bind:sort />
 </Chart.Root>
-<p>{hiddenSeries.length} hidden</p>
+<Chart.Root document={DOCUMENT} {data} style="height: 240px">
+    <ChartWebgl />
+    <Chart.Plot aria-label="WebGL" />
+</Chart.Root>
+<Chart.Root document={DOCUMENT} {data} style="height: 240px">
+    <ChartWorkerCanvas worker={startWorker} />
+    <Chart.Plot aria-label="Worker" />
+</Chart.Root>
+<p>{hiddenSeries.length} hidden, sorted {sort?.direction ?? "by x"}</p>
 <button type="button" disabled={!zoomed.current} onclick={() => chart.current?.model.run("viewport.reset", {})}>Reset</button>
+<button type="button" onclick={() => painter?.run("refresh-tokens")}>Refresh</button>
+`;
+
+// The app's worker script: the worker side of the worker painter, from the one package the app
+// installs. In a build it is a chunk of its own, with no Svelte in it.
+const SVELTE_SMOKE_WORKER = `import { serveWorkerPainter } from "@fragiola/charts-svelte/worker";
+
+serveWorkerPainter(self, {
+    now: () => performance.now(),
+});
 `;
 
 /**
@@ -1241,9 +1276,12 @@ function writeSvelteSmokeApp(dir: string, core: string, svelte: string): void {
         join(dir, "pnpm-workspace.yaml"),
         `overrides:\n  "@fragiola/charts": "file:${core}"\n`,
     );
+    // the worker is bundled on its own, with `worker.plugins`: its import of the `/worker` entry
+    // reaches `ChartWorkerCanvas`'s `.svelte` file, which only the Svelte plugin parses (the
+    // component is tree-shaken away: the chunk carries no Svelte)
     writeFileSync(
         join(dir, "vite.config.js"),
-        `import { svelte } from "@sveltejs/vite-plugin-svelte";\nimport { defineConfig } from "vite";\n\nexport default defineConfig({ plugins: [svelte()] });\n`,
+        `import { svelte } from "@sveltejs/vite-plugin-svelte";\nimport { defineConfig } from "vite";\n\nexport default defineConfig({ plugins: [svelte()], worker: { plugins: () => [svelte()] } });\n`,
     );
     writeFileSync(
         join(dir, "index.html"),
@@ -1272,12 +1310,13 @@ function writeSvelteSmokeApp(dir: string, core: string, svelte: string): void {
     writeFileSync(join(dir, "src/main.ts"), SVELTE_SMOKE_MAIN);
     writeFileSync(join(dir, "src/app.svelte"), SVELTE_SMOKE_APP);
     writeFileSync(join(dir, "src/readout.svelte"), SVELTE_SMOKE_READOUT);
+    writeFileSync(join(dir, "src/paint-worker.ts"), SVELTE_SMOKE_WORKER);
 }
 
 /**
  * The Svelte smoke test: the scratch Vite + Svelte app installs the Svelte tarball, typechecks
- * (svelte-check, warnings failing it), builds and loads its dev server; the core's schema files
- * are read from the adapter's install.
+ * (svelte-check, warnings failing it), builds (its worker a chunk of its own) and loads its dev
+ * server; the core's schema files are read from the adapter's install.
  */
 async function svelteSmoke(
     app: string,
@@ -1297,6 +1336,7 @@ async function svelteSmoke(
         app,
     );
     run("pnpm", ["exec", "vite", "build"], app);
+    checkBuiltWorker(app, "svelte");
     const fromAdapter = createRequire(
         realpathSync(
             join(app, "node_modules/@fragiola/charts-svelte/package.json"),
