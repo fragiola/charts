@@ -1,12 +1,12 @@
 ---
 title: Installation
-description: Install the React, Vue or Angular package, which brings the core and re-exports it, and import each canvas, WebGL or worker painter from its own entry.
+description: Install the React, Vue, Angular or Svelte package, which brings the core and re-exports it, and import each canvas, WebGL or worker painter from its own entry.
 ---
 
 An app installs one package: `@fragiola/charts-react` for React, `@fragiola/charts-vue` for Vue,
-or `@fragiola/charts-angular` for Angular. Each depends on the core `@fragiola/charts` (at the
+`@fragiola/charts-angular` for Angular or `@fragiola/charts-svelte` for Svelte. Each depends on the core `@fragiola/charts` (at the
 exact same version) and re-exports all of it: the parts (`Chart.*`; directives in Angular), the
-part hooks (the composables in Vue, the injection functions in Angular), the model, the data store
+part hooks (the composables in Vue, the injection functions in Angular, the runes in Svelte), the model, the data store
 and every core type come from the same import.
 
 ## Install the package
@@ -101,6 +101,33 @@ bootstrapApplication(App, {
 
 </Framework>
 
+<Framework name="svelte">
+
+<Tabs items={["pnpm", "npm", "yarn"]}>
+    <Tab value="pnpm">
+        ```sh
+        pnpm add @fragiola/charts-svelte svelte
+        ```
+    </Tab>
+    <Tab value="npm">
+        ```sh
+        npm install @fragiola/charts-svelte svelte
+        ```
+    </Tab>
+    <Tab value="yarn">
+        ```sh
+        yarn add @fragiola/charts-svelte svelte
+        ```
+    </Tab>
+</Tabs>
+
+`svelte` (`^5.29`) is a peer dependency: your app provides it. The package has no other runtime
+dependency, and ships ES modules and its `.svelte` components, with their type declarations,
+under the `svelte` export condition your bundler's Svelte plugin reads. Its parts use runes
+([Svelte](/docs/api/svelte)).
+
+</Framework>
+
 ## The entries
 
 <Framework name="react">
@@ -164,6 +191,29 @@ add `CHART` (and each painter you use) to your component's `imports`.
 
 </Framework>
 
+<Framework name="svelte">
+
+```ts title="imports.ts"
+// the parts, the runes, and the whole core
+import { Chart, createChartData, useChart } from "@fragiola/charts-svelte";
+import type { ChartDocument, Tick } from "@fragiola/charts-svelte";
+
+// the Intl formats and the default tick labels
+import { chartFormat, ChartAxisTickLabels } from "@fragiola/charts-svelte/format";
+
+// the painters: each one is its own entry, so an SVG chart never downloads them
+import { ChartCanvas } from "@fragiola/charts-svelte/canvas";
+import { ChartWebgl } from "@fragiola/charts-svelte/webgl";
+import { ChartWorkerCanvas } from "@fragiola/charts-svelte/worker";
+```
+
+In markup the parts are written with their namespace, `<Chart.Root>`, `<Chart.Plot>`: import
+`Chart` in the component's `<script>` and it is in scope. The worker entry also holds a
+component: give the worker the Svelte plugin too (`worker: { plugins: () => [svelte()] }` in
+your Vite config, [Svelte](/docs/api/svelte#the-renderer-and-format-entries)).
+
+</Framework>
+
 | Entry | Gives |
 | --- | --- |
 | `@fragiola/charts-react` | The `Chart.*` parts, `typedChart`, the part hooks (`useChart`, `useChartAxis`, `useChartHover`, …) and everything the core's main entry exports |
@@ -176,10 +226,12 @@ The table names the React entries; the Vue ones are the same paths of `@fragiola
 the same names (the hooks are composables of the same names), and the Angular ones the same paths
 of `@fragiola/charts-angular`, with the parts as directives (`CHART`, `ChartCanvas`, …) and the
 hooks as injection functions (`injectChart`, `injectChartAxis`, …; [Angular](/docs/api/angular)).
+The Svelte ones are the same paths of `@fragiola/charts-svelte`, with the same names (the hooks
+are runes of the same names; [Svelte](/docs/api/svelte)).
 
 Each sub-entry also re-exports the core entry of the same name, so `createCanvasPainter` comes
 from `@fragiola/charts-react/canvas` (`@fragiola/charts-vue/canvas`,
-`@fragiola/charts-angular/canvas`) and `formatNumber` from
+`@fragiola/charts-angular/canvas`, `@fragiola/charts-svelte/canvas`) and `formatNumber` from
 `/format`.
 The main entry imports none of them: a chart drawn in SVG ships no painter and no formatter.
 
@@ -190,7 +242,7 @@ entry: accessibility is not an option to turn on.
 
 There is nothing else to import: the package ships no CSS. A part renders an element with
 `data-charts-part` and its state as `data-*` attributes, and takes your class and style
-(`className` and `style` in React, `class` and `style` in Vue and Angular).
+(`className` and `style` in React, `class` and `style` in Vue, Angular and Svelte).
 
 ## The core alone
 
@@ -198,7 +250,8 @@ There is nothing else to import: the package ships no CSS. A part renders an ele
 its commands (`createChartModel`), the data store (`createChartData`), the inference from rows
 (`createDataTable`, `inferChart`) and the engine (`createChartEngine`). Install it by itself for a
 server, a worker or a test that only needs the model; in an app, import the same names from
-`@fragiola/charts-react`, `@fragiola/charts-vue` or `@fragiola/charts-angular`.
+`@fragiola/charts-react`, `@fragiola/charts-vue`, `@fragiola/charts-angular` or
+`@fragiola/charts-svelte`.
 
 ```sh
 pnpm add @fragiola/charts

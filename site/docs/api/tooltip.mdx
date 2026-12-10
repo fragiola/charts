@@ -104,6 +104,33 @@ export class AxisTooltip {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="axis-tooltip.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+    const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+    const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+</script>
+
+<!-- inside Chart.Root, after Chart.Plot: every series at the pointer's day, the day once, then a
+     line per series -->
+<Chart.Tooltip scope="axis" side="top" offset={12} class="tooltip">
+    {#snippet children(target, state)}
+        <strong>{day.format(target.x)}</strong>
+        {#each state.points as point (point.seriesId)}
+            <span data-series-id={point.seriesId}>
+                {names[point.seriesId]}: {number.format(point.y)} MWh
+            </span>
+        {/each}
+    {/snippet}
+</Chart.Tooltip>
+```
+
+</Framework>
+
 ```css title="tooltip.css"
 .tooltip {
     display: grid;
@@ -158,6 +185,15 @@ A pointer move re-renders the tooltip and the crosshair, and no other part.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Tooltip />
+<Chart.Tooltip scope="axis" side="top" align="start" offset={12} class="tooltip" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartTooltipProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -169,7 +205,7 @@ attributes of a `div`.
 | `side` | `TooltipSide` | `"right"` | the side of the anchor it opens on: `"top"`, `"right"`, `"bottom"` or `"left"`. Physical sides: they do not mirror in RTL |
 | `align` | `TooltipAlign` | `"center"` | where it sits along that side: `"start"`, `"center"` or `"end"` |
 | `offset` | `number` | `8` | the gap between the anchor and the tooltip, in pixels |
-| `children` | `(target: HoverTarget<T>, state: ChartTooltipState<T>) => ReactNode`; in Vue the default slot, with the state (its `target` included) as its scope; in Angular your content, reading `#tooltip="chartTooltip"` | the default structure | the tooltip's content: your text for the point, or for `state.points`. Pass a stable function |
+| `children` | `(target: HoverTarget<T>, state: ChartTooltipState<T>) => ReactNode`; in Vue the default slot, with the state (its `target` included) as its scope; in Angular your content, reading `#tooltip="chartTooltip"`; in Svelte the `children` snippet, `(target, state)` | the default structure | the tooltip's content: your text for the point, or for `state.points`. Pass a stable function |
 
 ### Placement
 
@@ -204,7 +240,7 @@ carries a `data-charts-part` name for your CSS:
 | `tooltip-title` | `div` | the place's value along the axis the series are laid on (a date, a category), written by the root's `format`. Rendered only when the root has a `format` |
 | `tooltip-item` | `div` | one per point of `state.points`, with `data-series-id`, `data-series-index`, `data-kind` (the series' kind) and `data-target` on the item of the target (the point under the pointer, or the first of `points`) |
 | `tooltip-marker` | `span` | an empty swatch for your CSS, hidden from assistive technology (`aria-hidden`) |
-| `tooltip-label` | `span` | the series' id, your own string. Name the series in a children function (a slot; your content in Angular) when its id is not its name |
+| `tooltip-label` | `span` | the series' id, your own string. Name the series in a children function (a slot; your content in Angular; a snippet in Svelte) when its id is not its name |
 | `tooltip-value` | `span` | the point's value, written by the root's `format`. Rendered only when the root has a `format` |
 
 The values come from the `format` of `Chart.Root` and from nothing else: without one, the default
@@ -324,11 +360,47 @@ export class SalesChart {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="sales-chart.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    interface Sale {
+        month: Date;
+        revenue: number;
+        cost: number;
+    }
+
+    let { sales }: { sales: readonly Sale[] } = $props();
+
+    const series = [
+        { kind: "line", x: "month", y: "revenue" },
+        { kind: "line", x: "month", y: "cost" },
+    ] as const;
+    const format = chartFormat({ locale: "en" });
+</script>
+
+<Chart.Root rows={sales} {series} {format} aspect={2}>
+    <Chart.Plot aria-label="Revenue and cost per month" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Crosshair scope="axis" />
+    </Chart.Plot>
+    <Chart.Tooltip scope="axis" class="tooltip" />
+</Chart.Root>
+```
+
+</Framework>
+
 ### State
 
 `ChartTooltipState<T>`: what `className`, `style`, `render` and the children function receive
 (in Vue, the default slot's and the `#render` slot's scope; in Angular, the part's `state` signal,
-`#tooltip="chartTooltip"`, null while there is no point).
+`#tooltip="chartTooltip"`, null while there is no point; in Svelte, the `children` snippet's second
+argument and the `render` snippet's `state`).
 
 | field | type | description |
 | --- | --- | --- |

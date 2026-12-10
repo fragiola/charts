@@ -79,6 +79,19 @@ export class Marks {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="marks.svelte"
+<script lang="ts">
+    import { ChartCanvas } from "@fragiola/charts-svelte/canvas";
+    import "./chart.css";
+</script>
+
+<ChartCanvas class="points" />
+```
+
+</Framework>
+
 Custom properties inherit, so a token set on the root, on a theme's wrapper or on `:root` reaches
 the canvas too. That is how one theme file styles every chart of an app: see
 [Theming](/docs/guides/theming).
@@ -200,6 +213,19 @@ export class Crosshair {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="crosshair.svelte"
+<script lang="ts">
+    import { ChartCrosshairCanvas } from "@fragiola/charts-svelte/canvas";
+    import "./crosshair.css";
+</script>
+
+<ChartCrosshairCanvas lines="both" class="crosshair" />
+```
+
+</Framework>
+
 ## Read once per theme change
 
 Reading a computed style is not free, so a painter never does it per frame. It reads the tokens
@@ -311,6 +337,31 @@ export class Marks {
         return `accent-${this.accent()}`;
     }
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="theme-switch.svelte"
+<script lang="ts">
+    import { type CanvasPainter, ChartCanvas } from "@fragiola/charts-svelte/canvas";
+    import { untrack } from "svelte";
+
+    let { accent }: { accent: string } = $props();
+    let painter = $state<CanvasPainter | null>(null);
+
+    // the wrapper's class changed: read the tokens again and repaint (an effect runs after the
+    // DOM is updated)
+    $effect(() => {
+        void accent;
+        untrack(() => painter?.run("refresh-tokens"));
+    });
+</script>
+
+<div class={`accent-${accent}`}>
+    <ChartCanvas bind:painter />
+</div>
 ```
 
 </Framework>
@@ -481,6 +532,44 @@ const paintRings: PaintFunction = (context, mark, state) => {
 export class Marks {
     readonly paintRings = paintRings;
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="rings.svelte"
+<script lang="ts">
+    import {
+        ChartCanvas,
+        type PaintFunction,
+        paintMark,
+    } from "@fragiola/charts-svelte/canvas";
+
+    // stable: a new function repaints, the same one never does
+    const paintRings: PaintFunction = (context, mark, state) => {
+        // every other kind as token mode draws it
+        if (mark.kind !== "scatter") {
+            paintMark(context, mark, state);
+            return;
+        }
+        const radius = state.tokens.pointSize;
+        context.strokeStyle = state.tokens.color;
+        context.globalAlpha =
+            state.selecting && !state.selected ? state.chartTokens.unselectedOpacity : 1;
+        context.beginPath();
+        for (let index = 0; index < mark.length; index++) {
+            const x = mark.points[index * 2] ?? Number.NaN;
+            const y = mark.points[index * 2 + 1] ?? Number.NaN;
+            if (Number.isNaN(y)) continue;
+            context.moveTo(x + radius, y);
+            context.arc(x, y, radius, 0, Math.PI * 2);
+        }
+        context.stroke();
+    };
+</script>
+
+<ChartCanvas paint={paintRings} class="points" />
 ```
 
 </Framework>

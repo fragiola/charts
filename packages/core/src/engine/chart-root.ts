@@ -2,9 +2,18 @@
 // model it creates (with the uncontrolled seeds), the engine it creates over it (its layout, and
 // the size and hover of the engine it replaces), the controlled values it brings to the model by
 // commands, and what a commit changed for its change callbacks. Moved from packages/react's root
-// (Epic #43), so the adapters render and wire only.
-import type { ChartData } from "../data/create-chart-data.ts";
+// (Epic #43), so the adapters render and wire only; what a root holds between renders (`next`:
+// the table of its rows, its own store, the keys of its model and engine) moved from the React,
+// Vue and Angular roots in Epic #51, before a fourth adapter wrote it again.
+import { type ChartData, createChartData } from "../data/create-chart-data.ts";
+import {
+    type Cell,
+    createDataTable,
+    type DataTable,
+} from "../data/create-data-table.ts";
 import { dataExtentOf } from "../data/data-extent-of.ts";
+import { type ChartSource, chartSource } from "../defaults/chart-source.ts";
+import type { AxisSpec, SeriesSpec } from "../defaults/chart-spec.ts";
 import type { Direction } from "../geometry/inline-range.ts";
 import type { ChartLayout } from "../marks/chart-layout.ts";
 import type {
@@ -22,13 +31,19 @@ import {
     createChartModel,
 } from "../model/create-chart-model.ts";
 import type { NavigationOptions } from "../navigation/navigate.ts";
+import type { ValidationIssue } from "../schema/json-schema.ts";
+import {
+    type ChartTableNames,
+    chartDataTable,
+} from "../table/chart-data-table.ts";
 import {
     type ChartEngine,
     type ChartEngineOptions,
     createChartEngine,
 } from "./chart-engine.ts";
-import type { Size } from "./chart-host.ts";
+import type { ChartHost, Size } from "./chart-host.ts";
 import type { Insets } from "./engine-types.ts";
+import type { TouchAction } from "./structural-style.ts";
 
 /**
  * The values a root controls (each one given is brought to the model when it differs from the
@@ -91,6 +106,100 @@ export interface ChartRootSizing {
     readonly height?: number | string | undefined;
     readonly aspect?: number | undefined;
 }
+
+/** A root's chart: what every part of it reaches. */
+export interface ChartRootChart<T extends ChartTypes = ChartTypes> {
+    readonly model: ChartModel<T>;
+    readonly engine: ChartEngine<T>;
+    readonly data: ChartData<T>;
+}
+
+/** What is read only when a root makes a model or an engine (never followed). */
+export interface ChartRootMade<T extends ChartTypes = ChartTypes>
+    extends ChartRootSizing {
+    /** the uncontrolled seeds of a model the root creates */
+    readonly defaults?: ChartRootControlled<T> | undefined;
+    readonly host?: ChartHost | undefined;
+    readonly announceData?: number | false | undefined;
+    /** the reading direction an engine is made with (default `ltr`) */
+    readonly direction?: Direction | undefined;
+}
+
+/** What a root is given, as `chartRoot.next` reads it. */
+export interface ChartRootInput<T extends ChartTypes = ChartTypes> {
+    /** the app's document, or `undefined` for none */
+    readonly document: ChartDocument<T> | undefined;
+    readonly model?: ChartModel<T> | undefined;
+    readonly data?: ChartData<T> | undefined;
+    readonly rows?: readonly object[] | undefined;
+    readonly columns?:
+        | { readonly [field: string]: ArrayLike<Cell> }
+        | undefined;
+    readonly table?: DataTable | undefined;
+    readonly series?: readonly SeriesSpec[] | undefined;
+    readonly axes?: { readonly [axisId: string]: AxisSpec } | undefined;
+    readonly timeZone?: string | undefined;
+    readonly extents?: "fixed" | "data" | undefined;
+    readonly layout?: ChartLayout | undefined;
+    readonly navigation?: NavigationOptions | undefined;
+    readonly insets?: Partial<Insets> | undefined;
+    readonly zoomAxisId?: T["axisId"] | undefined;
+    readonly brushAxisIds?: readonly T["axisId"][] | undefined;
+    readonly dragAction?: "pan" | "brush" | undefined;
+    readonly touchAction?: TouchAction | undefined;
+    readonly keymap?: ChartEngineOptions<T>["keymap"] | undefined;
+    /** what is read only when a model or an engine is made (an adapter reads it unfollowed) */
+    readonly made: () => ChartRootMade<T>;
+}
+
+/**
+ * What a root holds of its chart between renders (`chartRoot.next`): the same `chart` while
+ * nothing it is made from changed, and each other member the same object while it says the same.
+ */
+export interface ChartRootHeld<T extends ChartTypes = ChartTypes> {
+    readonly chart: ChartRootChart<T>;
+    /** the chart is made from `rows`, `columns` or `table` (no `model`, no `document`) */
+    readonly fromRows: boolean;
+    /** the chart inferred from the rows: `chartSource.commit` brings the chart to it */
+    readonly source: ChartSource | undefined;
+    /** the space kept around the plot (`chartRoot.insets`) */
+    readonly insets: Insets;
+    /** why the rows cannot draw the series; empty when they can */
+    readonly issues: readonly ValidationIssue[];
+    /** the app's own names, for the parts that label a column with them (`chartDataTable.names`) */
+    readonly names: ChartTableNames | null;
+}
+
+/** What `next` compares and keeps, beside a held chart. */
+interface Basis {
+    readonly modelKey: readonly unknown[];
+    readonly engineKey: readonly unknown[];
+    /** the last document compared, and the content of the one the model was made from */
+    readonly document: ChartDocument | undefined;
+    readonly documentJson: string | undefined;
+    readonly tableFrom: unknown;
+    readonly table: DataTable | undefined;
+    /** the store of a chart given none (empty unless made from rows) */
+    readonly ownData: ChartData | undefined;
+    readonly namesOf: unknown;
+}
+
+const bases = new WeakMap<ChartRootHeld, Basis>();
+
+/** What stands for the document in the model's key while the chart is made from rows. */
+const FROM_ROWS = "\u0000rows";
+const EMPTY_DOCUMENT: ChartDocument = { version: 1, axes: [], series: [] };
+const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
+
+const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
+    a.length === b.length &&
+    a.every((value, index) => Object.is(value, b[index]));
+
+const sameInsets = (a: Insets, b: Insets) =>
+    a.top === b.top &&
+    a.bottom === b.bottom &&
+    a.start === b.start &&
+    a.end === b.end;
 
 const NO_INSETS: Insets = { top: 0, bottom: 0, start: 0, end: 0 };
 /** Room for the default axes of a chart made from rows. */
@@ -335,5 +444,165 @@ export const chartRoot = {
             return { width, height: width / aspect };
         }
         return undefined;
+    },
+
+    /**
+     * What a root holds now, from what it held (`last`): its rows' table and inferred chart
+     * (`chartSource.next`), its own store when given none, and the model and the engine, made
+     * again only for a change of what they are made from. A model is made from the `model`, else
+     * the document's content (another object with the same content is the same chart), the store,
+     * the layout and the navigation; an engine from the model and the gesture options. Making
+     * them has no effect outside them (an engine subscribes to nothing until something reads it),
+     * so a render a framework throws away leaves nothing behind.
+     */
+    next<T extends ChartTypes>(
+        input: ChartRootInput<T>,
+        last: ChartRootHeld<T> | undefined,
+    ): ChartRootHeld<T> {
+        const given = input as unknown as ChartRootInput;
+        const previous = last as unknown as ChartRootHeld | undefined;
+        const was = previous ? bases.get(previous) : undefined;
+        const givenModel = given.model;
+        const givenDocument = given.document;
+
+        // The few-lines path: a table of the app's rows, and the chart inferred from it.
+        const rowsInput = given.table ?? given.rows ?? given.columns;
+        const fromRows =
+            rowsInput !== undefined &&
+            !givenModel &&
+            givenDocument === undefined;
+        let tableFrom = was?.tableFrom;
+        let table = was?.table;
+        let source: ChartSource | undefined;
+        if (fromRows) {
+            if (!table || tableFrom !== rowsInput) {
+                tableFrom = rowsInput;
+                table =
+                    given.table ??
+                    createDataTable(rowsInput as readonly object[]);
+            }
+            source = chartSource.next(
+                {
+                    table,
+                    series: given.series,
+                    axes: given.axes,
+                    timeZone: given.timeZone,
+                    extents: given.extents,
+                },
+                previous?.source,
+            );
+        }
+        let ownData = was?.ownData;
+        if (!source && !given.data) ownData ??= createChartData();
+        const data = (source?.data ?? given.data ?? ownData) as ChartData;
+
+        const sides = chartRoot.insets(given.insets, fromRows);
+        const insets =
+            previous && sameInsets(previous.insets, sides)
+                ? previous.insets
+                : sides;
+        const issues = source?.issues ?? NO_ISSUES;
+        // the rows' fields, and the axis ids the document gave (not the ones the model made up)
+        const namedBy = givenModel ? undefined : (source ?? givenDocument);
+        const names =
+            previous && was?.namesOf === namedBy
+                ? previous.names
+                : chartDataTable.names(
+                      givenModel
+                          ? undefined
+                          : (source?.document ?? givenDocument),
+                      source,
+                  );
+
+        // a document is another chart when it is another object with another content: the
+        // content is compared once per object, never for the same object as before
+        let documentJson = was?.documentJson;
+        if (source) documentJson = FROM_ROWS;
+        else if (!givenModel && (!was || givenDocument !== was.document)) {
+            documentJson = JSON.stringify(givenDocument ?? EMPTY_DOCUMENT);
+        }
+        const { layout, navigation } = given;
+        const modelKey = [
+            givenModel,
+            givenModel ? undefined : documentJson,
+            data,
+            layout,
+            givenModel ? undefined : (navigation?.wrap ?? false),
+            givenModel ? undefined : (navigation?.remember ?? false),
+        ];
+        const engineKey = [
+            given.zoomAxisId,
+            given.brushAxisIds?.join("\u0000"),
+            given.dragAction,
+            given.touchAction,
+            given.keymap,
+        ];
+        const sameModel = was !== undefined && sameKey(was.modelKey, modelKey);
+        let chart = previous?.chart;
+        if (!chart || !sameModel || !sameKey(was?.engineKey ?? [], engineKey)) {
+            const made = given.made();
+            const model =
+                sameModel && chart
+                    ? chart.model
+                    : (givenModel ??
+                      chartRoot.createModel(
+                          source?.document ?? givenDocument ?? EMPTY_DOCUMENT,
+                          {
+                              data,
+                              layout,
+                              navigation,
+                              defaults: made.defaults,
+                          },
+                      ));
+            const engine = chartRoot.createEngine({
+                model,
+                data,
+                host: made.host,
+                zoomAxisId: given.zoomAxisId,
+                brushAxisIds: given.brushAxisIds,
+                dragAction: given.dragAction,
+                touchAction: given.touchAction,
+                layout,
+                announceData: made.announceData,
+                keymap: given.keymap,
+                insets,
+                direction: made.direction ?? "ltr",
+                initialSize: chartRoot.initialSize(made),
+                previous: chart,
+            });
+            chart = { model, engine, data };
+        }
+        if (
+            previous &&
+            chart === previous.chart &&
+            source === previous.source &&
+            insets === previous.insets &&
+            names === previous.names &&
+            fromRows === previous.fromRows &&
+            was !== undefined &&
+            was.document === givenDocument &&
+            was.tableFrom === tableFrom
+        ) {
+            return last as ChartRootHeld<T>;
+        }
+        const held: ChartRootHeld = {
+            chart,
+            fromRows,
+            source,
+            insets,
+            issues,
+            names,
+        };
+        bases.set(held, {
+            modelKey,
+            engineKey,
+            document: givenDocument,
+            documentJson,
+            tableFrom,
+            table,
+            ownData,
+            namesOf: namedBy,
+        });
+        return held as unknown as ChartRootHeld<T>;
     },
 };

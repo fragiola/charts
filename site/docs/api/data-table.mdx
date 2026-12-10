@@ -155,6 +155,47 @@ export class TemperatureTable {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="data-table.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
+    const seriesIds = ["lisbon", "porto"] as const;
+    const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+    const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+</script>
+
+<!-- inside Chart.Root, after Chart.Plot -->
+<Chart.DataTable
+    {seriesIds}
+    rowHeight={28}
+    caption="Daily mean temperature in Lisbon and Porto in 2025"
+    class="table"
+>
+    {#snippet header()}
+        <Chart.DataTableHeader>
+            <Chart.DataTableSort class="sort">Day</Chart.DataTableSort>
+        </Chart.DataTableHeader>
+        {#each seriesIds as id (id)}
+            <Chart.DataTableHeader seriesId={id}>
+                <Chart.DataTableSort class="sort">{names[id]}</Chart.DataTableSort>
+            </Chart.DataTableHeader>
+        {/each}
+    {/snippet}
+    <!-- a row's cells: rendered for the rows in view only -->
+    {#snippet children(row)}
+        <th scope="row">{day.format(row.key)}</th>
+        {#each row.cells as cell (cell.seriesId)}
+            <td>{cell.index === undefined ? "" : `${number.format(cell.value)} °C`}</td>
+        {/each}
+    {/snippet}
+</Chart.DataTable>
+```
+
+</Framework>
+
 ```css title="data-table.css"
 /* the scrolling region needs a height: the rows in view are the ones rendered */
 .table {
@@ -240,6 +281,18 @@ follows both. Beside a chart, give it the same store through `data` and the seri
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.DataTable rowHeight={28} caption="Revenue per month" class="table" />
+<Chart.DataTable {data} seriesIds={["revenue", "cost"]} rowHeight={28}>
+    {#snippet header()}...{/snippet}
+    {#snippet children(row)}...{/snippet}
+</Chart.DataTable>
+```
+
+</Framework>
+
 ### Props
 
 `ChartDataTableProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -277,6 +330,15 @@ In Angular, `sort` is `[(sort)]` (`[sort]` with `(sortChange)`), `defaultSort` t
 
 </Framework>
 
+<Framework name="svelte">
+
+In Svelte, `sort` is `bind:sort` (or `sort` with `onsortchange`), `defaultSort` the first one;
+`caption` is a string or a snippet; `header` is the `header` snippet, and `header={null}` is no
+header row; `children` is the `children` snippet, `(row)`
+([Svelte](/docs/api/svelte#the-data-table)).
+
+</Framework>
+
 `ChartTableSort<T>` is how a table is sorted:
 
 | field | type | description |
@@ -284,7 +346,7 @@ In Angular, `sort` is `[(sort)]` (`[sort]` with `(sortChange)`), `defaultSort` t
 | `seriesId` | `T["seriesId"]` | the series whose values order the rows; absent: the x column |
 | `direction` | `SortDirection` | `"ascending"` or `"descending"` |
 
-The children function (Vue: the default slot's `row`; Angular: the row template's `let-row`) gets a `ChartDataTableRow<T>`:
+The children function (Vue: the default slot's `row`; Angular: the row template's `let-row`; Svelte: the `children` snippet's argument) gets a `ChartDataTableRow<T>`:
 
 | field | type | description |
 | --- | --- | --- |
@@ -315,7 +377,7 @@ The part renders the table's skeleton, and each element carries a `data-charts-p
 | `data-table-spacer` | `tr` | two rows with no cell, hidden from assistive technology (`aria-hidden`): one before and one after the rendered rows, as tall as the rows that are not rendered |
 | `data-table-row` | `tr` | a rendered row, with `data-row`, `aria-rowindex` and a `height` of `rowHeight` |
 
-With no `children` (no default slot in Vue, no row template in Angular), a row's cells are:
+With no `children` (no default slot in Vue, no row template in Angular, no `children` snippet in Svelte), a row's cells are:
 
 | part | element | what it is |
 | --- | --- | --- |
@@ -438,6 +500,39 @@ export class DefaultTable {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="default-table.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    interface Sale {
+        month: Date;
+        revenue: number;
+        cost: number;
+    }
+
+    let { sales }: { sales: readonly Sale[] } = $props();
+
+    const series = [
+        { kind: "line", x: "month", y: "revenue" },
+        { kind: "line", x: "month", y: "cost" },
+    ] as const;
+    const format = chartFormat({ locale: "en" });
+</script>
+
+<!-- headers "month", "revenue" and "cost"; dates and numbers written by `format` -->
+<Chart.Root rows={sales} {series} {format} aspect={2}>
+    <Chart.Plot aria-label="Revenue and cost per month" aria-roledescription="line chart">
+        <Chart.Series />
+    </Chart.Plot>
+    <Chart.DataTable rowHeight={28} caption="Revenue and cost per month" class="table" />
+</Chart.Root>
+```
+
+</Framework>
+
 ### State
 
 `ChartDataTableState<T>`:
@@ -509,6 +604,17 @@ is. Leave `seriesId` out for the x column. Outside the `header` of a `Chart.Data
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.DataTableHeader>Day</Chart.DataTableHeader>
+<Chart.DataTableHeader seriesId="lisbon" class="numeric">
+    <Chart.DataTableSort>Lisbon</Chart.DataTableSort>
+</Chart.DataTableHeader>
+```
+
+</Framework>
+
 ### Props
 
 `ChartDataTableHeaderProps<T>` extends the [common part props](/docs/api/root#common-props) and
@@ -517,7 +623,7 @@ the attributes of a `th`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `seriesId` | `T["seriesId"]` | none: the x column | the series this column holds |
-| `children` | `ReactNode` | none | your column name, and a `Chart.DataTableSort` around it to sort by it (Vue: the default slot; Angular: the element's content) |
+| `children` | `ReactNode` | none | your column name, and a `Chart.DataTableSort` around it to sort by it (Vue: the default slot; Angular: the element's content; Svelte: the `children` snippet) |
 
 ### State
 
@@ -551,7 +657,7 @@ column's name, which is the button's accessible name. The header says the order 
 reader; the button carries `data-sorted` for your arrow. Outside a `Chart.DataTableHeader` it
 throws.
 
-A press calls the table's `onSortChange` (Vue: emits `update:sort`; Angular: `sortChange`) with the sort it asks for. It runs no command: the order
+A press calls the table's `onSortChange` (Vue: emits `update:sort`; Angular: `sortChange`; Svelte: writes `bind:sort` back and calls `onsortchange`) with the sort it asks for. It runs no command: the order
 of a table's rows is the table's view, not the chart's state.
 
 <Framework name="react">
@@ -578,6 +684,14 @@ of a table's rows is the table's view, not the chart's state.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.DataTableSort class="sort">Lisbon</Chart.DataTableSort>
+```
+
+</Framework>
+
 ### Props
 
 `ChartDataTableSortProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -585,7 +699,7 @@ attributes of a `button`.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `ReactNode` | none | your column name: the button's accessible name (Vue: the default slot; Angular: the element's content) |
+| `children` | `ReactNode` | none | your column name: the button's accessible name (Vue: the default slot; Angular: the element's content; Svelte: the `children` snippet) |
 
 ### State
 
@@ -684,6 +798,21 @@ export class SortedTable {
         direction: "descending",
     });
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="sorted-table.svelte"
+<script lang="ts">
+    import { Chart, type ChartTableSort } from "@fragiola/charts-svelte";
+
+    // by one series' values, the highest first
+    let sort: ChartTableSort | undefined = $state({ seriesId: "lisbon", direction: "descending" });
+</script>
+
+<Chart.DataTable bind:sort rowHeight={28} caption="Daily mean temperature, sorted" class="table" />
 ```
 
 </Framework>

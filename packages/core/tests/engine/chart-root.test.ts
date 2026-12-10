@@ -164,3 +164,146 @@ describe("chartRoot.insets and chartRoot.initialSize", () => {
         ).toEqual({ width: 1, height: 2 });
     });
 });
+
+describe("chartRoot.next", () => {
+    const host = createFakeHost().host;
+    const made = () => ({ host, initialSize: { width: 400, height: 200 } });
+
+    it("keeps what it holds while the input says the same", () => {
+        const first = chartRoot.next({ document: DOCUMENT, made }, undefined);
+        expect(first.fromRows).toBe(false);
+        expect(first.names?.axes).toEqual(new Set(["x", "y", "y2"]));
+        expect(first.chart.engine.get("view").width).toBe(400);
+        // the same object again: the same held chart
+        expect(chartRoot.next({ document: DOCUMENT, made }, first)).toBe(first);
+        // another object with the same content: the same chart
+        const copy = structuredClone(DOCUMENT);
+        const same = chartRoot.next({ document: copy, made }, first);
+        expect(same.chart).toBe(first.chart);
+        expect(chartRoot.next({ document: copy, made }, same)).toBe(same);
+        // another content: another chart
+        const other = chartRoot.next(
+            { document: { ...DOCUMENT, series: [] }, made },
+            same,
+        );
+        expect(other.chart.model).not.toBe(first.chart.model);
+        // the store a chart given none keeps
+        expect(other.chart.data).toBe(first.chart.data);
+    });
+
+    it("makes another engine over the same model for other gesture options", () => {
+        const first = chartRoot.next({ document: DOCUMENT, made }, undefined);
+        const next = chartRoot.next(
+            { document: DOCUMENT, dragAction: "brush", made },
+            first,
+        );
+        expect(next.chart.model).toBe(first.chart.model);
+        expect(next.chart.engine).not.toBe(first.chart.engine);
+        expect(next.chart.engine.get("view").width).toBe(400);
+        const brushes = chartRoot.next(
+            {
+                document: DOCUMENT,
+                dragAction: "brush",
+                brushAxisIds: ["x"],
+                made,
+            },
+            next,
+        );
+        // the same axes in a new array: the same engine
+        expect(
+            chartRoot.next(
+                {
+                    document: DOCUMENT,
+                    dragAction: "brush",
+                    brushAxisIds: ["x"],
+                    made,
+                },
+                brushes,
+            ).chart,
+        ).toBe(brushes.chart);
+    });
+
+    it("reads what a model and an engine are made with only when it makes them", () => {
+        let reads = 0;
+        const counted = () => {
+            reads += 1;
+            return {
+                ...made(),
+                defaults: { hiddenSeries: ["b"] },
+            };
+        };
+        const first = chartRoot.next(
+            { document: DOCUMENT, made: counted },
+            undefined,
+        );
+        chartRoot.next({ document: DOCUMENT, made: counted }, first);
+        expect(reads).toBe(1);
+        expect(
+            first.chart.model
+                .get("chart-state")
+                .series.filter((entry) => entry.hidden)
+                .map((entry) => entry.id),
+        ).toEqual(["b"]);
+    });
+
+    it("draws rows, keeping the store while only values change", () => {
+        const series = [{ kind: "line" as const, x: "t", y: "v" }];
+        const first = chartRoot.next(
+            {
+                document: undefined,
+                rows: [
+                    { t: 1, v: 2 },
+                    { t: 2, v: 3 },
+                ],
+                series,
+                made,
+            },
+            undefined,
+        );
+        expect(first.fromRows).toBe(true);
+        expect(first.insets).toEqual({
+            top: 8,
+            end: 16,
+            bottom: 28,
+            start: 48,
+        });
+        expect(first.issues).toEqual([]);
+        expect(first.names?.fields?.size).toBe(1);
+        const values = chartRoot.next(
+            {
+                document: undefined,
+                rows: [
+                    { t: 1, v: 5 },
+                    { t: 2, v: 3 },
+                ],
+                series,
+                made,
+            },
+            first,
+        );
+        expect(values.chart).toBe(first.chart);
+        expect(values.source).not.toBe(first.source);
+        expect(values.insets).toBe(first.insets);
+        const wrong = chartRoot.next(
+            {
+                document: undefined,
+                rows: [{ t: 1, v: 5 }],
+                series: [{ kind: "line", x: "t", y: "nope" }],
+                made,
+            },
+            values,
+        );
+        expect(wrong.issues.length).toBeGreaterThan(0);
+    });
+
+    it("takes a model the app gives as it is, with no names", () => {
+        const { model, data } = createFixture();
+        const held = chartRoot.next(
+            { document: undefined, model, data, made },
+            undefined,
+        );
+        expect(held.chart.model).toBe(model);
+        expect(held.chart.data).toBe(data);
+        expect(held.names).toBeNull();
+    });
+});

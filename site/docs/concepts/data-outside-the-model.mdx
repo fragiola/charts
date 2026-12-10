@@ -271,7 +271,8 @@ engine.adapter.destroy();
 ## In a component
 
 A chart given as a `document` or a `model` takes your store as the root's `data` prop; keep it in
-state or at module level (in Vue, in `<script setup>`; in Angular, in a field of the component). A chart made from `rows` keeps a store of its own, which
+state or at module level (in Vue, in `<script setup>`; in Angular, in a field of the component; in Svelte, in the
+component's `<script>`). A chart made from `rows` keeps a store of its own, which
 `useChart().data` returns (`injectChart().data` in Angular). Either way the parts redraw when the store changes: there is no state
 to set and nothing to re-render by hand.
 
@@ -368,6 +369,33 @@ export class LiveChart {
         inject(DestroyRef).onDestroy(stop);
     }
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="live-chart.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartDocument, createChartData } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare function subscribeToLoad(listener: (time: number, value: number) => void): () => void;
+</script>
+
+<script lang="ts">
+    // one store for the component's life, keeping the last ten thousand points
+    const data = createChartData({ maxLength: 10_000 });
+
+    // subscribed while mounted: the effect's cleanup unsubscribes
+    $effect(() => subscribeToLoad((time, value) => data.append("load", { x: [time], y: [value] })));
+</script>
+
+<Chart.Root {document} {data} aspect={3}>
+    <Chart.Plot aria-label="Server load, live">
+        <Chart.Series />
+    </Chart.Plot>
+</Chart.Root>
 ```
 
 </Framework>

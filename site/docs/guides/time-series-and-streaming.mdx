@@ -163,8 +163,36 @@ export class LoadChart {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="load-chart.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { ChartAxisTickLabels, chartFormat } from "@fragiola/charts-svelte/format";
+    import { data, document } from "./chart";
+
+    const format = chartFormat({ locale: "pt-PT" });
+    const insets = { top: 16, bottom: 44, start: 48, end: 16 };
+</script>
+
+<Chart.Root {document} {data} {format} {insets} height={320}>
+    <Chart.Plot aria-label="Carga da rede, por minuto" aria-roledescription="gráfico de linhas">
+        <Chart.Series />
+        <Chart.Axis axisId="time">
+            <Chart.AxisLine />
+            <ChartAxisTickLabels locale="pt-PT" />
+        </Chart.Axis>
+        <Chart.Axis axisId="load" />
+        <Chart.Crosshair />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
 For your own tick markup (a children function in React, the `Chart.AxisTicks` slot in Vue, `*chartAxisTicks` in
-Angular), pick
+Angular, the `Chart.AxisTicks` snippet in Svelte), pick
 an `Intl.DateTimeFormat` from the axis' interval, or call `formatDate` of the same entry, which
 writes an instant down to the unit you name:
 
@@ -251,6 +279,33 @@ export class TimeTicks {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="time-ticks.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { formatDate } from "@fragiola/charts-svelte/format";
+</script>
+
+<!-- inside a Chart.Axis -->
+<Chart.AxisTicks>
+    {#snippet children(tick, axis)}
+        <Chart.AxisTick {tick}>
+            <Chart.AxisTickMark />
+            <Chart.AxisTickLabel>
+                {formatDate(tick.value, {
+                    locale: "pt-PT",
+                    timeZone: "Europe/Lisbon",
+                    unit: axis.interval?.unit === "day" ? "day" : "minute",
+                })}
+            </Chart.AxisTickLabel>
+        </Chart.AxisTick>
+    {/snippet}
+</Chart.AxisTicks>
+```
+
+</Framework>
+
 ## Appending data
 
 `data.append` adds points to the end of a series, and creates the series when the store does not
@@ -315,7 +370,7 @@ store as it grows and as the window slides. That is the case of every axis of th
 
 The rows path writes each value axis' extent from the rows it was given. Pass `extents="data"`
 when the store will grow, and append to the root's own store, which `useChart().data` gives (in
-Vue too, and `injectChart().data` in Angular, from a component inside the root):
+Vue and Svelte too, and `injectChart().data` in Angular, from a component inside the root):
 
 <Framework name="react">
 
@@ -441,6 +496,49 @@ export class PriceChart {
     protected readonly history = history;
     protected readonly series = series;
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="feed.svelte"
+<script lang="ts" module>
+    import { useChart } from "@fragiola/charts-svelte";
+
+    declare function onPrice(listener: (at: Date, price: number) => void): () => void;
+</script>
+
+<script lang="ts">
+    // inside the root: the store the root keeps for its rows
+    const chart = useChart();
+    // in the browser only; the returned stop runs when the component goes away
+    $effect(() => onPrice((at, price) => chart.data.append("price", { x: [at], y: [price] })));
+</script>
+
+<!-- it draws nothing: it only feeds the store -->
+```
+
+```svelte title="price-chart.svelte"
+<script lang="ts" module>
+    import { Chart } from "@fragiola/charts-svelte";
+    import Feed from "./feed.svelte";
+
+    declare const history: readonly { at: Date; price: number }[];
+</script>
+
+<script lang="ts">
+    const series = [{ kind: "line", x: "at", y: "price" }] as const;
+</script>
+
+<Chart.Root rows={history} {series} extents="data" timeZone="UTC" height={320}>
+    <Chart.Plot aria-label="Price, live" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+    <Feed />
+</Chart.Root>
 ```
 
 </Framework>
@@ -601,6 +699,28 @@ export class LiveButton {
         this.chart.model.run("viewport.follow", { axisId: "time" });
     }
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="live-button.svelte"
+<script lang="ts">
+    import { useChart, useChartSelector } from "@fragiola/charts-svelte";
+
+    // inside Chart.Root: read again on every commit of the model
+    const chart = useChart();
+    const following = useChartSelector(() => chart.model.is("axis-following", { axisId: "time" }));
+</script>
+
+<button
+    type="button"
+    disabled={following.current}
+    onclick={() => chart.model.run("viewport.follow", { axisId: "time" })}
+>
+    {following.current ? "Live" : "Go live"}
+</button>
 ```
 
 </Framework>

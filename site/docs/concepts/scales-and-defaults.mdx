@@ -472,6 +472,45 @@ export class OrdersAndConversion {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="mixed-axes.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    const months = [
+        { month: "Jan", Orders: 420, Conversion: 2.1 },
+        { month: "Feb", Orders: 480, Conversion: 2.4 },
+        { month: "Mar", Orders: 610, Conversion: 2.9 },
+    ];
+    const series = [
+        { kind: "bar", x: "month", y: "Orders" },
+        { kind: "line", x: "month", y: "Conversion", yAxisId: "rate" },
+    ] as const;
+    const format = chartFormat({ locale: "en" });
+    // room for the legend over the plot and for the second axis at its end
+    const insets = { top: 40, end: 44 };
+</script>
+
+<Chart.Root rows={months} {series} {format} {insets} aspect={2}>
+    <Chart.Plot
+        aria-label="Orders as bars and conversion rate as a line, January to March 2025"
+        aria-roledescription="bar and line chart"
+    >
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Axis axisId="rate" edge="end" />
+    </Chart.Plot>
+    <Chart.Tooltip scope="axis" />
+    <Chart.Legend aria-label="Series" />
+</Chart.Root>
+```
+
+</Framework>
+
 The bars' axis reaches zero and the line's keeps its own ends: the zero rule, per axis. The
 line's points sit in the middle of each month's band, over the bars.
 

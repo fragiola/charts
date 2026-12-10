@@ -147,6 +147,40 @@ SVG parts on `svg:` elements inside it. React's one `Chart.FocusIndicator` is tw
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="revenue.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    const sales = [
+        { month: "Jan", revenue: 42 },
+        { month: "Feb", revenue: 48 },
+        { month: "Mar", revenue: 45 },
+        { month: "Apr", revenue: 57 },
+        { month: "May", revenue: 63 },
+        { month: "Jun", revenue: 61 },
+    ];
+    const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+    const format = chartFormat({ locale: "en" });
+</script>
+
+<Chart.Root rows={sales} {series} {format} aspect={2}>
+    <Chart.Plot aria-label="Revenue per month in 2025" aria-roledescription="line chart">
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Crosshair />
+        <Chart.FocusIndicator r={6} />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
 Three things in it are yours, and stay yours on every path:
 
 - **The size.** The root fills its container's width, and **you give it a size**: a chart has no
@@ -161,7 +195,7 @@ Three things in it are yours, and stay yours on every path:
   [Accessible names](/docs/getting-started/accessible-names) lists the other parts that need one.
 
 Keep `sales`, `series` and `format` at module level or in state (in Vue, in `<script setup>`; in
-Angular, in fields of the component),
+Angular, in fields of the component; in Svelte, in the component's `<script>`),
 so that a render does not make new ones. Rows are followed: other values for the same series update the chart in place and keep
 its zoom and selection; other series start a new chart.
 
@@ -172,7 +206,7 @@ and answers the keyboard.
 
 Every element carries `data-charts-part`, and a series' elements carry `data-series-index` (its
 place in the document, from 1) and `data-series-id`. Select them from your stylesheet, or give
-any part a class (`className` in React, `class` in Vue and Angular).
+any part a class (`className` in React, `class` in Vue, Angular and Svelte).
 
 ```css title="revenue.css"
 [data-charts-part="line"] {
@@ -198,7 +232,7 @@ any part a class (`className` in React, `class` in Vue and Angular).
 
 ## Replace one part at a time
 
-A part with no children draws its default structure. Give it children (in Vue, its slot; in Angular, your content) and it
+A part with no children draws its default structure. Give it children (in Vue, its slot; in Angular, your content; in Svelte, its `children` snippet) and it
 draws yours instead; the parts around it do not change. Here the value axis writes its ticks as currency and the tooltip
 writes a sentence, while the x axis, the gridlines and the line stay the defaults.
 
@@ -399,6 +433,65 @@ content of yours reads its state through its `exportAs` (`#tooltip="chartTooltip
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="revenue-composed.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    interface Sale {
+        month: string;
+        revenue: number;
+    }
+
+    const sales: readonly Sale[] = [
+        { month: "Jan", revenue: 42 },
+        { month: "Feb", revenue: 48 },
+        { month: "Mar", revenue: 45 },
+    ];
+    const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+    const format = chartFormat({ locale: "en" });
+    const dollars = new Intl.NumberFormat("en", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 0,
+    });
+</script>
+
+<Chart.Root rows={sales} {series} {format} aspect={2}>
+    <Chart.Plot aria-label="Revenue per month in 2025" aria-roledescription="line chart">
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y">
+            <!-- the snippet is rendered once per tick -->
+            <Chart.AxisTicks>
+                {#snippet children(tick)}
+                    <Chart.AxisTick {tick}>
+                        <Chart.AxisTickLabel>{dollars.format(tick.value)}</Chart.AxisTickLabel>
+                    </Chart.AxisTick>
+                {/snippet}
+            </Chart.AxisTicks>
+        </Chart.Axis>
+        <Chart.Crosshair />
+        <Chart.FocusIndicator r={6} />
+    </Chart.Plot>
+    <Chart.Tooltip offset={12}>
+        {#snippet children(target)}
+            <span>{sales[target.index]?.month}: {dollars.format(target.y)}</span>
+        {/snippet}
+    </Chart.Tooltip>
+</Chart.Root>
+```
+
+A point of a series made from rows keeps its row's index, so `target.index` reads the row back.
+Every part that repeats takes a `children` snippet, rendered once per tick, series or point in a
+keyed block of its own: an entity the core keeps is not rendered again, so a hover or a zoom
+renders only what changed.
+
+</Framework>
+
 The same series list draws the other kinds. Change `kind`, add a `stack`, or name a second value
 axis with `yAxisId`:
 
@@ -448,7 +541,8 @@ export const document: ChartDocument = {
 ```
 
 The document and the data store are the core's (`@fragiola/charts`); in an app the same names
-come from the adapter, `@fragiola/charts-react`, `@fragiola/charts-vue` or `@fragiola/charts-angular`. `nice` widens the axis
+come from the adapter, `@fragiola/charts-react`, `@fragiola/charts-vue`, `@fragiola/charts-angular`
+or `@fragiola/charts-svelte`. `nice` widens the axis
 to round tick values. A time axis reads its `x` values as milliseconds
 since the epoch, in the `timeZone` you name.
 
@@ -560,8 +654,31 @@ which interval its ticks are on, and the template picks the format from it.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Axis axisId="day">
+    <Chart.AxisTicks>
+        {#snippet children(tick, axis)}
+            <Chart.AxisTick {tick}>
+                <Chart.AxisTickMark class="tick-mark" />
+                <Chart.AxisTickLabel class="tick">
+                    {(axis.interval?.unit === "month" ? month : dayOfMonth).format(tick.value)}
+                </Chart.AxisTickLabel>
+            </Chart.AxisTick>
+        {/snippet}
+    </Chart.AxisTicks>
+</Chart.Axis>
+```
+
+The formats are module values (`formats.ts`, below): a time axis says which interval its ticks are
+on, and the snippet picks the format from it.
+
+</Framework>
+
 `Chart.Tooltip` is a `div` placed on the point under the pointer, and its content is a function of
-that point (its slot's scope in Vue, its `state` signal in Angular). `Chart.Legend` calls its child once per series of the document, and
+that point (its slot's scope in Vue, its `state` signal in Angular, its snippet's arguments in
+Svelte). `Chart.Legend` calls its child once per series of the document, and
 `Chart.LegendItem` is a toggle `button`: a click hides or shows the series, and it carries
 `aria-pressed` and, while the series is hidden, `data-hidden`.
 
@@ -629,6 +746,27 @@ export const legendItem = (series: SeriesDescriptor) => (
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Tooltip offset={12} class="tooltip">
+    {#snippet children(target)}
+        <strong>{names[target.seriesId]}</strong>
+        <span>{date.format(target.x)}</span>
+        <span>{number.format(target.y)} MWh</span>
+    {/snippet}
+</Chart.Tooltip>
+<Chart.Legend aria-label="Series" class="legend">
+    {#snippet children(series)}
+        <Chart.LegendItem seriesId={series.id} class="legend-item">
+            {names[series.id]}
+        </Chart.LegendItem>
+    {/snippet}
+</Chart.Legend>
+```
+
+</Framework>
+
 ## The whole chart
 
 `Chart.Root` is a `div` that creates the model and the engine and gives them to its parts. It is
@@ -636,7 +774,8 @@ the positioning context for the tooltip. `Chart.Plot` is the `svg` over it, whic
 pointer and the keyboard. `insets` is the room your axis labels take around the plot area: the
 rows path has defaults for it, a document has none.
 
-`Chart.Series` calls its child (its slot in Vue, its `chartSeriesTemplate` in Angular) once per
+`Chart.Series` calls its child (its slot in Vue, its `chartSeriesTemplate` in Angular, its
+`children` snippet in Svelte) once per
 visible series, inside a `g` that carries
 `data-series-id` and `data-series-index`. `Chart.Line` renders that series' `path`. It is never
 filled (`fill="none"`, an attribute your CSS can override) and has no stroke of its own.
@@ -872,6 +1011,94 @@ class that follows a part's state is bound where that state is.
 
 </Framework>
 
+<Framework name="svelte">
+
+```ts title="formats.ts"
+export const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+export const dayOfMonth = new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+});
+export const number = new Intl.NumberFormat("en");
+export const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+export const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+```
+
+```svelte title="output-chart.svelte"
+<script lang="ts">
+    import { Chart, type ChartSeriesState } from "@fragiola/charts-svelte";
+    import { document } from "./chart";
+    import "./chart.css";
+    import { data } from "./data";
+    import { date, dayOfMonth, month, names, number } from "./formats";
+
+    // the room your axis labels take around the plot area, in pixels
+    const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+    const seriesClass = (state: ChartSeriesState) => `series-${state.seriesId}`;
+</script>
+
+<Chart.Root {document} {data} {insets} class="chart">
+    <Chart.Plot
+        aria-label="Daily output of the solar and wind farms in 2025"
+        aria-roledescription="line chart"
+    >
+        <Chart.Gridlines axisId="output" lineClass="gridline" />
+        <Chart.Series itemClass={seriesClass}>
+            {#snippet children()}
+                <Chart.Line class="line" />
+            {/snippet}
+        </Chart.Series>
+        <Chart.Axis axisId="day">
+            <Chart.AxisLine class="axis-line" />
+            <Chart.AxisTicks>
+                {#snippet children(tick, axis)}
+                    <Chart.AxisTick {tick}>
+                        <Chart.AxisTickMark class="tick-mark" />
+                        <Chart.AxisTickLabel class="tick">
+                            {(axis.interval?.unit === "month" ? month : dayOfMonth).format(tick.value)}
+                        </Chart.AxisTickLabel>
+                    </Chart.AxisTick>
+                {/snippet}
+            </Chart.AxisTicks>
+        </Chart.Axis>
+        <Chart.Axis axisId="output">
+            <Chart.AxisTicks>
+                {#snippet children(tick)}
+                    <Chart.AxisTick {tick}>
+                        <Chart.AxisTickLabel class="tick">{number.format(tick.value)}</Chart.AxisTickLabel>
+                    </Chart.AxisTick>
+                {/snippet}
+            </Chart.AxisTicks>
+        </Chart.Axis>
+        <Chart.Crosshair>
+            <Chart.CrosshairLine class="crosshair" />
+            <Chart.CrosshairMarker class="marker" />
+        </Chart.Crosshair>
+        <Chart.FocusIndicator r={6} class="focus" />
+    </Chart.Plot>
+    <Chart.Tooltip offset={12} class="tooltip">
+        {#snippet children(target)}
+            <strong>{names[target.seriesId]}</strong>
+            <span>{date.format(target.x)}</span>
+            <span>{number.format(target.y)} MWh</span>
+        {/snippet}
+    </Chart.Tooltip>
+    <Chart.Legend aria-label="Series" class="legend">
+        {#snippet children(series)}
+            <Chart.LegendItem seriesId={series.id} class="legend-item">
+                {names[series.id]}
+            </Chart.LegendItem>
+        {/snippet}
+    </Chart.Legend>
+</Chart.Root>
+```
+
+The series' class is on its `g` here (`series-solar`), as in React: `itemClass` is a function of
+the series' state.
+
+</Framework>
+
 ```css title="chart.css"
 .chart {
     height: 320px;
@@ -889,7 +1116,7 @@ class that follows a part's state is bound where that state is.
 ```
 
 Keep `document` and `data` outside the component, or in state (in Vue, in `<script setup>`; in
-Angular, in fields). The
+Angular, in fields; in Svelte, in the component's `<script>`). The
 root follows both: another data
 store, or a document with other content, starts a new chart (its viewport and selection reset). A
 new object with the same content changes nothing.

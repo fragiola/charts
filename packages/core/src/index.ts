@@ -100,6 +100,11 @@ export {
 export { visibleRange } from "./downsample/visible-range.ts";
 export { axisPixel } from "./engine/axis-pixel.ts";
 export {
+    type AxisValueTextFormat,
+    type AxisValueTextOptions,
+    axisValueText,
+} from "./engine/axis-value-text.ts";
+export {
     type BrushHandle,
     type ChartEngine,
     type ChartEngineOptions,
@@ -118,8 +123,12 @@ export {
 } from "./engine/chart-host.ts";
 export {
     type ChartRootChanges,
+    type ChartRootChart,
     type ChartRootControlled,
     type ChartRootEngineOptions,
+    type ChartRootHeld,
+    type ChartRootInput,
+    type ChartRootMade,
     type ChartRootModelOptions,
     type ChartRootSizing,
     chartRoot,

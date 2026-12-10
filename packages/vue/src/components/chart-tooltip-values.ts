@@ -1,4 +1,4 @@
-import { type AxisView, type HoverTarget, pointValues } from "@fragiola/charts";
+import { axisValueText, type HoverTarget, pointValues } from "@fragiola/charts";
 import { defineComponent, h, type PropType } from "vue";
 import { useEngineValue, useModelValue } from "../composables/internal.ts";
 import {
@@ -25,15 +25,8 @@ export const ChartTooltipValues = defineComponent({
             axisId: string | undefined,
             value: number,
             by: ChartFormat,
-        ): string => {
-            const axis: AxisView | undefined =
-                axisId === undefined ? undefined : view.value.axisBy[axisId];
-            if (!axis) return "";
-            const categories = axes.value.find(
-                (entry) => entry.id === axisId,
-            )?.categories;
-            return by.value(axis, value, categories ? { categories } : {});
-        };
+        ): string =>
+            axisValueText(by, view.value.axisBy, axes.value, axisId, value);
         const seriesOf = (point: HoverTarget) =>
             view.value.series.find(
                 (entry) => entry.seriesId === point.seriesId,

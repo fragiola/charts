@@ -58,6 +58,7 @@ const ROOT = join(import.meta.dirname, "../..");
 const REACT_SRC = join(ROOT, "packages/react/src");
 const VUE_SRC = join(ROOT, "packages/vue/src");
 const ANGULAR_SRC = join(ROOT, "packages/angular/src");
+const SVELTE_SRC = join(ROOT, "packages/svelte/src");
 const CORE_SRC = join(ROOT, "packages/core/src");
 const EXAMPLES = join(ROOT, "examples/react/src/examples");
 const META = join(ROOT, "examples/shared/src/meta");
@@ -119,6 +120,17 @@ const ENTRIES: Record<string, Set<string>> = {
             ]),
         ]),
     ),
+    ...Object.fromEntries(
+        ["index", "canvas", "webgl", "worker", "format"].map((entry) => [
+            entry === "index"
+                ? "@fragiola/charts-svelte"
+                : `@fragiola/charts-svelte/${entry}`,
+            new Set([
+                ...exportedNames(read(join(SVELTE_SRC, `${entry}.ts`))),
+                ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
+            ]),
+        ]),
+    ),
 };
 const REACT = new Set(
     Object.entries(ENTRIES)
@@ -131,6 +143,11 @@ const VUE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
     (entry) => exportedNames(read(join(VUE_SRC, `${entry}.ts`))),
 );
 const VUE_PARTS = new Set(exportedNames(read(join(VUE_SRC, "parts.ts"))));
+/** The Svelte package's own exports: every entry's, the core's names aside. */
+const SVELTE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
+    (entry) => exportedNames(read(join(SVELTE_SRC, `${entry}.ts`))),
+);
+const SVELTE_PARTS = new Set(exportedNames(read(join(SVELTE_SRC, "parts.ts"))));
 /**
  * The Angular package's own exports: every entry's, the core's names aside, and the `ɵ` names its
  * opt-in entries build on (no app's API).
@@ -247,7 +264,8 @@ describe("what the pages name", () => {
             expect(
                 REACT.has(name) ||
                     VUE_OWN.includes(name) ||
-                    ANGULAR_OWN.includes(name),
+                    ANGULAR_OWN.includes(name) ||
+                    SVELTE_OWN.includes(name),
                 `${path}: ${name}`,
             ).toBe(true);
         }
@@ -600,6 +618,57 @@ describe("the reference's coverage: the Angular package", () => {
         expect(
             injections.filter((name) => !page.includes(`\`${name}(`)),
         ).toEqual([]);
+    });
+});
+
+describe("the reference's coverage: the Svelte package", () => {
+    it("names every export of @fragiola/charts-svelte on an API page", () => {
+        const names = SVELTE_OWN.filter((name) => name !== "Chart");
+        expect(names.length).toBeGreaterThan(60);
+        expect(
+            names.filter((name) => !mentions(apiSource, name)),
+            "exports no API page names",
+        ).toEqual([]);
+    });
+
+    it("renders every part of the React package, each named on the Svelte page", () => {
+        const page = pageOf("svelte");
+        expect(SVELTE_PARTS.size).toBeGreaterThan(30);
+        expect([...PARTS].filter((name) => !SVELTE_PARTS.has(name))).toEqual(
+            [],
+        );
+        expect([...SVELTE_PARTS].filter((name) => !PARTS.has(name))).toEqual(
+            [],
+        );
+        expect(
+            [...SVELTE_PARTS].filter(
+                (name) => !page.includes(`\`Chart.${name}\``),
+            ),
+        ).toEqual([]);
+    });
+
+    it("has every component and function of the React package's opt-in entries, in the same entry", () => {
+        for (const entry of ["canvas", "webgl", "worker", "format"] as const) {
+            const svelte = ENTRIES[`@fragiola/charts-svelte/${entry}`];
+            const react = reactExports(entry).filter((name) =>
+                /^(?:Chart[A-Z]\w*|chartFormat)$/.test(name),
+            );
+            expect(react.length, entry).toBeGreaterThan(0);
+            expect(
+                react.filter((name) => !svelte?.has(name)),
+                entry,
+            ).toEqual([]);
+        }
+    });
+
+    it("gives every React hook its rune, each named on the Svelte page", () => {
+        const page = pageOf("svelte");
+        const hooks = reactExports("").filter((name) => /^use[A-Z]/.test(name));
+        expect(hooks.length).toBeGreaterThan(10);
+        expect(hooks.filter((name) => !SVELTE_OWN.includes(name))).toEqual([]);
+        expect(hooks.filter((name) => !page.includes(`\`${name}(`))).toEqual(
+            [],
+        );
     });
 });
 

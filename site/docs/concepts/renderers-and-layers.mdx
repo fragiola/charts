@@ -23,7 +23,8 @@ picture from each of them, and one DOM layer on top that is the same on all four
 | Worker | `/worker` | `ChartWorkerCanvas` | a canvas handed to a worker of yours, off the main thread |
 
 The entries are the adapter's: `@fragiola/charts-react/canvas` in React,
-`@fragiola/charts-vue/canvas` in Vue, `@fragiola/charts-angular/canvas` in Angular, and so on.
+`@fragiola/charts-vue/canvas` in Vue, `@fragiola/charts-angular/canvas` in Angular,
+`@fragiola/charts-svelte/canvas` in Svelte, and so on.
 In Angular each painter is a directive on a `canvas` of yours (`<canvas chartCanvas>`).
 
 The main entry never imports a painter: an app that draws in SVG never downloads one. The three
@@ -260,6 +261,68 @@ export class Measurements {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="measurements.svelte"
+<script lang="ts">
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+    import { ChartCanvas } from "@fragiola/charts-svelte/canvas";
+
+    // the app's store: two `Float64Array`s per series
+    let { data }: { data: ChartData } = $props();
+
+    const document: ChartDocument = {
+        version: 1,
+        axes: [
+            { id: "x", dimension: "x", scale: "linear", nice: true },
+            { id: "y", dimension: "y", scale: "linear", nice: true },
+        ],
+        series: [
+            { id: "north", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+            { id: "south", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+        ],
+    };
+
+    const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+    const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+</script>
+
+<Chart.Root {document} {data} {insets} class="chart">
+    <!-- 1. under the marks -->
+    <Chart.Layer>
+        <Chart.Gridlines axisId="x" lineClass="gridline" />
+        <Chart.Gridlines axisId="y" lineClass="gridline" />
+    </Chart.Layer>
+    <!-- 2. the marks -->
+    <ChartCanvas class="points" />
+    <!-- 3. everything a person reads and touches -->
+    <Chart.Plot
+        aria-label="Measurements in the North and South regions"
+        aria-roledescription="scatter plot"
+    >
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Brush class="brush" />
+        <Chart.SelectedPoints>
+            {#snippet children(point)}
+                <Chart.Point {point} r={5} class="selected-point" />
+            {/snippet}
+        </Chart.SelectedPoints>
+        <Chart.Crosshair>
+            <Chart.CrosshairMarker r={5} class="marker" />
+        </Chart.Crosshair>
+        <Chart.FocusIndicator r={7} class="focus" />
+    </Chart.Plot>
+    <Chart.Tooltip class="tooltip">
+        {#snippet children(target)}
+            <span>{number.format(target.x)}, {number.format(target.y)}</span>
+        {/snippet}
+    </Chart.Tooltip>
+</Chart.Root>
+```
+
+</Framework>
+
 The canvas has no element per point to put a class on. Its look comes from CSS custom properties
 on the canvas element, set by the class you give it (`points` above): see
 [Tokens for canvas and WebGL](/docs/concepts/tokens).
@@ -406,6 +469,29 @@ export class MixedLayers {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="mixed.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { ChartWorkerCanvas } from "@fragiola/charts-svelte/worker";
+    import { startWorker } from "./start-worker";
+
+    const painted = ["line", "area"] as const;
+</script>
+
+<Chart.Layer>
+    <Chart.Series kind="bar" class="bars" />
+</Chart.Layer>
+<ChartWorkerCanvas kind={painted} worker={startWorker} />
+<Chart.Plot aria-label="Orders and revenue per day">
+    <Chart.Axis axisId="x" />
+    <Chart.Axis axisId="y" />
+</Chart.Plot>
+```
+
+</Framework>
+
 `kind` is read when the painter mounts.
 
 ## The worker painter
@@ -445,6 +531,21 @@ import { serveWorkerPainter } from "@fragiola/charts-angular/worker";
 // the worker's own scope is the port the page posts to
 serveWorkerPainter(self);
 ```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts title="paint-worker.ts"
+import { serveWorkerPainter } from "@fragiola/charts-svelte/worker";
+
+// the worker's own scope is the port the page posts to
+serveWorkerPainter(self);
+```
+
+The `/worker` entry also holds `ChartWorkerCanvas`, a component, and Vite bundles a worker
+without the app's plugins: give the worker the Svelte plugin too, in `vite.config.ts`
+(`worker: { plugins: () => [svelte()] }`). The worker's chunk carries no Svelte.
 
 </Framework>
 
@@ -511,6 +612,19 @@ renders your `canvas` again.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="worker-chart.svelte"
+<script lang="ts">
+    import { ChartWorkerCanvas } from "@fragiola/charts-svelte/worker";
+    import { startWorker } from "./start-worker";
+</script>
+
+<ChartWorkerCanvas worker={startWorker} class="points" />
+```
+
+</Framework>
+
 The page posts each scatter series' values once (then only the tail of an append), and one small
 message per view change; a newer view replaces a frame that is still waiting, so a slow paint
 drops stale frames instead of queueing them. The engine, the hit-testing and the DOM layer stay
@@ -525,7 +639,7 @@ which (`"worker"` or `"main-thread"`).
 Each painter component takes a `painterRef` (`painter-ref` in Vue: a function, or a ref whose
 `value` is set): it receives the core painter while the canvas is mounted, and `null` after. In
 Angular the directive's `painter` signal is that painter (`viewChild(ChartWebgl)`, or
-`#webgl="chartWebgl"` in the template). A painter has the model API's verbs: `get` reads, `run` acts and never
+`#webgl="chartWebgl"` in the template); in Svelte it is `bind:painter`. A painter has the model API's verbs: `get` reads, `run` acts and never
 throws.
 
 <Framework name="react">
@@ -614,6 +728,27 @@ export class Points {
         );
     }
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="painter-ref.svelte"
+<script lang="ts">
+    import { ChartWebgl, type WebglPainter } from "@fragiola/charts-svelte/webgl";
+
+    let { onleftout }: { onleftout: (seriesIds: string[]) => void } = $props();
+    let painter = $state<WebglPainter | null>(null);
+
+    const check = () => {
+        const unsupported = painter?.get("unsupported") ?? [];
+        onleftout(unsupported.filter((entry) => !entry.drawn).map((entry) => entry.seriesId));
+    };
+</script>
+
+<ChartWebgl bind:painter class="points" />
+<button type="button" onclick={check}>Check the painter</button>
 ```
 
 </Framework>

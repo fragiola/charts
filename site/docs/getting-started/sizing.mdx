@@ -113,6 +113,33 @@ export class Visits {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="aspect.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    const visits = [
+        { day: "Mon", visits: 310 },
+        { day: "Tue", visits: 420 },
+        { day: "Wed", visits: 380 },
+    ];
+    const series = [{ kind: "bar", x: "day", y: "visits" }] as const;
+    const format = chartFormat({ locale: "en" });
+</script>
+
+<Chart.Root rows={visits} {series} {format} aspect={16 / 9}>
+    <Chart.Plot aria-label="Visits per day" aria-roledescription="bar chart">
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 It is the CSS `aspect-ratio` property, written on the root's `style`, and it behaves as CSS does.
 In a flex row, a root with `aspect` and no width collapses to 0 by 0 (a flex item with no width
 shrinks to its content, and the root's only content is an absolutely placed `svg`), so give it a
@@ -209,6 +236,30 @@ export class Requests {
     readonly document = document;
     readonly data = data;
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="sparkline.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<Chart.Root {document} {data} width={160} height={40}>
+    <Chart.Plot aria-label="Requests in the last hour">
+        <Chart.Series />
+    </Chart.Plot>
+</Chart.Root>
+<Chart.Root {document} {data} height="20rem">
+    <Chart.Plot aria-label="Requests per minute today">
+        <Chart.Series />
+    </Chart.Plot>
+</Chart.Root>
 ```
 
 </Framework>
@@ -340,6 +391,34 @@ export class Totals {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="insets.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    const format = chartFormat({ locale: "en" });
+    // 56 px at the start for labels such as "1,250,000"
+    const insets = { top: 16, bottom: 32, start: 56, end: 16 };
+</script>
+
+<Chart.Root {document} {data} {format} {insets} aspect={2}>
+    <Chart.Plot aria-label="Total per month">
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 | Chart given as | Default insets |
 | --- | --- |
 | `rows`, `columns` or `table` | top 8, end 16, bottom 28, start 48: room for one line of tick labels under the plot and a value axis at its start |
@@ -351,8 +430,9 @@ more room. The sides are followed by value, so a new object with the same number
 
 ## Server rendering
 
-The React and Vue packages render on a server; the Angular package does not. On a server there is no element to measure, so the chart needs to be told a size to draw for.
-`initialSize` (`initial-size` in a Vue template, `[initialSize]` in Angular) is that size: the server renders the whole structure at it (the ticks, the series'
+The React, Vue and Svelte packages render on a server; the Angular package does not. On a server there is no element to measure, so the chart needs to be told a size to draw for.
+`initialSize` (`initial-size` in a Vue template, `[initialSize]` in Angular, `initialSize` in
+Svelte) is that size: the server renders the whole structure at it (the ticks, the series'
 paths, the legend), the first client render draws the same picture, and the measured size replaces
 it once the element is observed.
 
@@ -468,6 +548,34 @@ export class Orders {
 
 The Angular package does not render on a server: `[initialSize]` is the size the chart's first
 render in the browser draws at, until its element is measured.
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="server-chart.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    const format = chartFormat({ locale: "en-GB", timeZone: "Europe/London" });
+    const initialSize = { width: 640, height: 320 };
+    const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+</script>
+
+<Chart.Root {document} {data} {format} {insets} aspect={2} {initialSize}>
+    <Chart.Plot aria-label="Orders per day">
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+</Chart.Root>
+```
 
 </Framework>
 
@@ -601,6 +709,33 @@ export class Signups {
     readonly series = series;
     readonly format = format;
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="server-rows.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    const signups = [
+        { day: new Date("2025-03-01T00:00:00Z"), signups: 31 },
+        { day: new Date("2025-03-02T00:00:00Z"), signups: 44 },
+        { day: new Date("2025-03-03T00:00:00Z"), signups: 39 },
+    ];
+    const series = [{ kind: "line", x: "day", y: "signups" }] as const;
+    const format = chartFormat({ locale: "pt-PT" });
+</script>
+
+<Chart.Root rows={signups} {series} {format} timeZone="Europe/Lisbon" width={640} height={320}>
+    <Chart.Plot aria-label="Registos por dia" aria-roledescription="gráfico de linhas">
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+</Chart.Root>
 ```
 
 </Framework>

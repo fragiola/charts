@@ -19,6 +19,7 @@ const PLAYWRIGHT_APPS = [
     "examples/react",
     "examples/vue",
     "examples/angular",
+    "examples/svelte",
 ];
 
 /** The `@playwright/test` versions the apps pin (an app that does not exist pins none). */

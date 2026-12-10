@@ -180,6 +180,50 @@ export class Orders {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="orders.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+    import "./chart.css";
+
+    const rows = [
+        { month: "Jan", orders: 310, returns: 24, target: 300 },
+        { month: "Feb", orders: 420, returns: 31, target: 350 },
+        { month: "Mar", orders: 390, returns: 28, target: 400 },
+        { month: "Apr", orders: 560, returns: 40, target: 450 },
+        { month: "May", orders: 640, returns: 37, target: 500 },
+    ];
+    const series = [
+        { kind: "bar", x: "month", y: "orders" },
+        { kind: "bar", x: "month", y: "returns" },
+        { kind: "line", x: "month", y: "target" },
+    ] as const;
+    const format = chartFormat({ locale: "en" });
+    const insets = { top: 40 };
+</script>
+
+<Chart.Root {rows} {series} {format} {insets} class="chart">
+    <Chart.Plot
+        aria-label="Orders and returns per month against the target"
+        aria-roledescription="bar chart"
+    >
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Brush />
+        <Chart.Crosshair scope="axis" />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+    <Chart.Tooltip scope="axis" />
+    <Chart.Legend aria-label="Series" />
+</Chart.Root>
+```
+
+</Framework>
+
 ## The root: a size and the values
 
 The root is a `div` with `position: relative` and no size of its own. Give it one, and declare
@@ -389,7 +433,7 @@ else. `data-side` says which side of the point it ended on.
 ```
 
 When you give `Chart.Tooltip` your own content (a children function in React, its slot in Vue,
-your elements inside `[chartTooltip]` in Angular), the inner elements are yours and take your own classes.
+your elements inside `[chartTooltip]` in Angular, its `children` snippet in Svelte), the inner elements are yours and take your own classes.
 
 ## The legend
 
@@ -491,7 +535,7 @@ the plot's edge with `data-outside`. The plot's gesture state sets the cursor.
 ## With your own classes
 
 Attribute selectors are what styles a default structure. When you compose the parts yourself,
-each takes a class (`className` in React, `class` in Vue and Angular), and the state attributes work the same
+each takes a class (`className` in React, `class` in Vue, Angular and Svelte), and the state attributes work the same
 on it:
 
 <Framework name="react">
@@ -563,6 +607,27 @@ import { CHART } from "@fragiola/charts-angular";
     `,
 })
 export class Series {}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+A Svelte `itemClass` is React's: a value, or a function of the series' state.
+
+```svelte title="classes.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<Chart.Gridlines axisId="y" lineClass="gridline" />
+<Chart.Series itemClass={(state) => `series series-${state.seriesId}`}>
+    <Chart.Bars>
+        {#snippet children(bar)}
+            <Chart.Bar {bar} class="bar" />
+        {/snippet}
+    </Chart.Bars>
+</Chart.Series>
 ```
 
 </Framework>

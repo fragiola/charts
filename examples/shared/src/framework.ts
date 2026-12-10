@@ -6,7 +6,7 @@
 // this package. `site/project.json`'s `frameworks` says which ones the site export ships. Another
 // framework adds its name and its three entries here.
 
-export const FRAMEWORKS = ["react", "vue", "angular"] as const;
+export const FRAMEWORKS = ["react", "vue", "angular", "svelte"] as const;
 
 export type Framework = (typeof FRAMEWORKS)[number];
 
@@ -15,6 +15,7 @@ export const ENTRY_FILES: Record<Framework, string> = {
     react: "index.tsx",
     vue: "index.vue",
     angular: "index.ts",
+    svelte: "index.svelte",
 };
 
 /** The adapter package an example of that framework installs (it brings the core). */
@@ -22,6 +23,7 @@ export const ADAPTER_PACKAGES: Record<Framework, string> = {
     react: "@fragiola/charts-react",
     vue: "@fragiola/charts-vue",
     angular: "@fragiola/charts-angular",
+    svelte: "@fragiola/charts-svelte",
 };
 
 /**
@@ -32,6 +34,7 @@ export const ICON_PACKAGES: Record<Framework, string> = {
     react: "lucide-react",
     vue: "@lucide/vue",
     angular: "@lucide/angular",
+    svelte: "@lucide/svelte",
 };
 
 export function isFramework(value: unknown): value is Framework {

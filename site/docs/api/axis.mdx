@@ -162,6 +162,54 @@ export class Axes {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="axes.svelte"
+<script lang="ts">
+    import { Chart, type ChartAxisState } from "@fragiola/charts-svelte";
+
+    const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+    const day = new Intl.DateTimeFormat("en", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+    });
+    const number = new Intl.NumberFormat("en");
+
+    // a time axis says which interval its ticks are on: pick the format from it
+    const dayLabel = (value: number, axis: ChartAxisState) =>
+        (axis.interval?.unit === "month" ? month : day).format(value);
+</script>
+
+<Chart.Gridlines axisId="output" lineClass="gridline" />
+<Chart.Axis axisId="day">
+    <Chart.AxisLine class="axis-line" />
+    <Chart.AxisTicks>
+        {#snippet children(tick, axis)}
+            <Chart.AxisTick {tick}>
+                <Chart.AxisTickMark class="tick-mark" />
+                <Chart.AxisTickLabel class="tick-label">
+                    {dayLabel(tick.value, axis)}
+                </Chart.AxisTickLabel>
+            </Chart.AxisTick>
+        {/snippet}
+    </Chart.AxisTicks>
+</Chart.Axis>
+<Chart.Axis axisId="output" edge="end">
+    <Chart.AxisTicks>
+        {#snippet children(tick)}
+            <Chart.AxisTick {tick}>
+                <Chart.AxisTickLabel class="tick-label">
+                    {number.format(tick.value)}
+                </Chart.AxisTickLabel>
+            </Chart.AxisTick>
+        {/snippet}
+    </Chart.AxisTicks>
+</Chart.Axis>
+```
+
+</Framework>
+
 ```css title="axes.css"
 .axis-line,
 .tick-mark {
@@ -217,6 +265,14 @@ one they are marks only.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Axis axisId="x" />
+```
+
+</Framework>
+
 An axis has no title of its own. Render yours as a child (an SVG `text`) or beside the chart.
 
 ### Props
@@ -228,7 +284,7 @@ a `g`.
 | --- | --- | --- | --- |
 | `axisId` | `T["axisId"]` | required | the axis of the document to draw |
 | `edge` | `"top" \| "bottom" \| "start" \| "end"` | `"bottom"` for an x axis, `"start"` for a y axis | the edge of the plot area it is drawn on (`AxisEdge`) |
-| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `g`'s content) | a `Chart.AxisLine` and the default `Chart.AxisTicks` | the axis' parts: `Chart.AxisLine`, `Chart.AxisTicks`, your own title |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `g`'s content; in Svelte, the `children` snippet) | a `Chart.AxisLine` and the default `Chart.AxisTicks` | the axis' parts: `Chart.AxisLine`, `Chart.AxisTicks`, your own title |
 
 ### State
 
@@ -275,6 +331,14 @@ The axis' `line` along its edge of the plot area, from one end of the plot to th
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.AxisLine class="axis-line" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisLineProps<T>` are the [common props](/docs/api/root#common-props) and the attributes of
@@ -295,7 +359,8 @@ a `line`, except `x1`, `x2`, `y1` and `y2`. It has no prop of its own.
 ## Chart.AxisTicks
 
 An axis' ticks, inside `Chart.Axis`. It renders no element of its own: a `Chart.AxisTick` per
-tick, yours (the children function; the default slot in Vue; your element, repeated, in Angular)
+tick, yours (the children function; the default slot in Vue; your element, repeated, in Angular; the
+`children` snippet in Svelte)
 or the default one.
 
 **With a children function**, it calls the function once per tick with the tick and the axis'
@@ -305,7 +370,8 @@ pixel along the axis. Pass a stable function, declared at module level or with `
 tick is then rendered again only when it or its axis changes, where an inline function calls
 every tick again on each render of the app. In Vue the default slot gets `{ tick, axis }`, and
 each tick is a component of its own. In Angular `*chartAxisTicks="let tick; let axis = axis"` is
-on your element, rendered once per tick and keyed by its value.
+on your element, rendered once per tick and keyed by its value. In Svelte the `children` snippet
+gets `(tick, axis)`, each tick in a keyed block of its own.
 
 **Without children**, every tick is a `Chart.AxisTick` holding a `Chart.AxisTickMark` and, when
 `format` is given, a `Chart.AxisTickLabel` with its value.
@@ -396,6 +462,26 @@ In Angular a tick is always your element: `format` fills the `lines` of each tic
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="share-axis.svelte"
+<script lang="ts">
+    import { Chart, type ChartTickFormatter } from "@fragiola/charts-svelte";
+
+    const percent = new Intl.NumberFormat("en", { style: "percent" });
+
+    const percentTicks: ChartTickFormatter = (axis) =>
+        axis.ticks.map((tick) => ({ lines: [percent.format(tick.value)] }));
+</script>
+
+<Chart.Axis axisId="share">
+    <Chart.AxisLine />
+    <Chart.AxisTicks format={percentTicks} />
+</Chart.Axis>
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTicksProps<T>` are the part's own props: it renders no element, so it takes none of the
@@ -403,7 +489,7 @@ common props.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `(tick: Tick, axis: ChartAxisState<T>) => ReactNode`; in Vue the default slot, `{ tick, axis }`; in Angular your element, `*chartAxisTicks="let tick; let axis = axis; let lines = lines"` | the default tick | called per tick; return a `Chart.AxisTick` with your mark and text |
+| `children` | `(tick: Tick, axis: ChartAxisState<T>) => ReactNode`; in Vue the default slot, `{ tick, axis }`; in Angular your element, `*chartAxisTicks="let tick; let axis = axis; let lines = lines"`; in Svelte the `children` snippet, `(tick, axis)` | the default tick | called per tick; return a `Chart.AxisTick` with your mark and text |
 | `format` | `ChartTickFormatter<T>` | none | the default ticks' labels. Not used with `children`; in Angular (`format: formatter` in the microsyntax) it fills each tick's `lines` |
 
 `ChartTickFormatter<T>` is
@@ -421,7 +507,7 @@ common props.
 
 A `g` moved to the tick, on the axis' edge: its `transform` is the tick's position along the axis
 and the edge's pixel across it. Inside `Chart.Axis`, usually returned by the children function (the slot; in Angular, the element
-of `*chartAxisTicks`) of `Chart.AxisTicks`.
+of `*chartAxisTicks`; in Svelte, the snippet) of `Chart.AxisTicks`.
 
 Draw the tick's mark and text from `0, 0` yourself (the axis' `data-edge` says which way is
 out), or use `Chart.AxisTickMark` and `Chart.AxisTickLabel`, which point away from the plot by
@@ -501,6 +587,32 @@ export class PlainTicks {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="plain-ticks.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const number = new Intl.NumberFormat("en");
+</script>
+
+<!-- the ticks of a bottom axis, drawn with plain SVG -->
+<Chart.Axis axisId="x">
+    <Chart.AxisTicks>
+        {#snippet children(tick)}
+            <Chart.AxisTick {tick}>
+                <line y2={5} class="tick-mark" />
+                <text y={18} text-anchor="middle" class="tick-label">
+                    {number.format(tick.value)}
+                </text>
+            </Chart.AxisTick>
+        {/snippet}
+    </Chart.AxisTicks>
+</Chart.Axis>
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTickProps<T>` extends the [common props](/docs/api/root#common-props) and the
@@ -509,7 +621,7 @@ attributes of a `g`, except `transform`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `tick` | `Tick` | required | the tick, as `Chart.AxisTicks` gives it |
-| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `g`'s content) | none | the tick's mark and label: `Chart.AxisTickMark`, `Chart.AxisTickLabel`, your own SVG |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `g`'s content; in Svelte, the `children` snippet) | none | the tick's mark and label: `Chart.AxisTickMark`, `Chart.AxisTickLabel`, your own SVG |
 
 ### State
 
@@ -555,6 +667,14 @@ right-to-left chart. Inside `Chart.AxisTick`. It has no stroke until you give on
 
 ```html
 <svg:line chartAxisTickMark length="4" class="tick-mark" />
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.AxisTickMark length={4} class="tick-mark" />
 ```
 
 </Framework>
@@ -611,6 +731,16 @@ you give it, and no text of its own.
 
 ```html
 <svg:text chartAxisTickLabel offset="10" class="tick-label">{{ number.format(tick.value) }}</svg:text>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.AxisTickLabel offset={10} class="tick-label">
+    {number.format(tick.value)}
+</Chart.AxisTickLabel>
 ```
 
 </Framework>
@@ -729,6 +859,33 @@ export class TimeAxis {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="time-axis.svelte"
+<script lang="ts">
+    import { Chart, useChartAxis } from "@fragiola/charts-svelte";
+    import { formatAxisTicks } from "@fragiola/charts-svelte/format";
+
+    const options = { locale: "en" };
+
+    const axis = useChartAxis("time");
+    // one entry per tick of the axis, in order
+    const labels = $derived(axis.state.axis ? formatAxisTicks(axis.state.axis, options) : []);
+</script>
+
+<!-- your own tick markup around the formatted lines -->
+<Chart.Axis axisId="time">
+    <Chart.AxisLine />
+    {#each axis.state.ticks as tick, index (tick.value)}
+        <Chart.AxisTick {tick}>
+            <Chart.AxisTickLabel lines={labels[index]?.lines ?? []} class="tick-label" />
+        </Chart.AxisTick>
+    {/each}
+</Chart.Axis>
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTickLabelProps<T>` extends the [common props](/docs/api/root#common-props) and the
@@ -738,7 +895,7 @@ attributes of a `text`, except `x` and `y`.
 | --- | --- | --- | --- |
 | `offset` | `number` | `8` | its distance from the axis' edge, away from the plot, in pixels |
 | `lines` | `readonly string[]` | none | the label as lines, one under the other: a tick's formatted value |
-| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `text`'s content) | none | your own label, instead of `lines` |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `text`'s content; in Svelte, the `children` snippet) | none | your own label, instead of `lines` |
 
 ### State
 
@@ -787,7 +944,15 @@ lines are under them, or in a [`Chart.Layer`](/docs/api/plot#chartlayer) under a
 
 </Framework>
 
-The lines have no stroke until you give one, through `lineClassName` (`line-class` in Vue, `lineClass` in Angular) or a
+<Framework name="svelte">
+
+```svelte
+<Chart.Gridlines axisId="output" lineClass="gridline" />
+```
+
+</Framework>
+
+The lines have no stroke until you give one, through `lineClassName` (`line-class` in Vue, `lineClass` in Angular and Svelte) or a
 selector on `data-charts-part`.
 
 ### Props
@@ -798,7 +963,7 @@ attributes of a `g`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `axisId` | `T["axisId"]` | required | the axis whose ticks the lines follow |
-| `lineClassName` | `string \| ((state: ChartGridlineState<T>) => string \| undefined)` | none | each gridline's class name, or a function of its state. In Vue `line-class`, in Angular `lineClass`: a plain value |
+| `lineClassName` | `string \| ((state: ChartGridlineState<T>) => string \| undefined)` | none | each gridline's class name, or a function of its state. In Vue `line-class`, in Angular `lineClass`: a plain value; in Svelte `lineClass`, a value or a function |
 
 ### State
 
@@ -885,6 +1050,22 @@ import { CHART } from "@fragiola/charts-angular";
     `,
 })
 export class Grid {}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="zero-line.svelte"
+<script lang="ts">
+    import { Chart, type ChartGridlineState } from "@fragiola/charts-svelte";
+
+    // a stronger line at zero: a class from each gridline's state
+    const lineClass = (state: ChartGridlineState) =>
+        state.tick.value === 0 ? "gridline gridline-zero" : "gridline";
+</script>
+
+<Chart.Gridlines axisId="output" {lineClass} />
 ```
 
 </Framework>

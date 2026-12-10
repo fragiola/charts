@@ -7,7 +7,7 @@
 // `EXAMPLES_FRAMEWORK`, and a spec that opens an example the framework does not have is skipped,
 // not failed: a framework may ship a subset of the examples (contract §5) while it is being
 // written. A framework of `COMPLETE_FRAMEWORKS` ships every example: a missing one fails. React,
-// Vue (Epic #43) and Angular (Epic #47) are.
+// Vue (Epic #43), Angular (Epic #47) and Svelte (Epic #51) are.
 
 import { FRAMEWORKS, type Framework, isFramework } from "../src/framework.ts";
 
@@ -16,6 +16,7 @@ export const COMPLETE_FRAMEWORKS: readonly Framework[] = [
     "react",
     "vue",
     "angular",
+    "svelte",
 ];
 
 /** The framework of `EXAMPLES_FRAMEWORK`; anything else throws (a config that forgot to set it). */

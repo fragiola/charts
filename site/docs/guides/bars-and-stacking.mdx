@@ -151,6 +151,45 @@ export class Revenue {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="grouped.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    const sales = [
+        { quarter: "Q1", Core: 120, Cloud: 64, Support: 38 },
+        { quarter: "Q2", Core: 132, Cloud: 81, Support: 41 },
+        { quarter: "Q3", Core: 128, Cloud: 97, Support: 47 },
+        { quarter: "Q4", Core: 151, Cloud: 118, Support: 52 },
+    ];
+    const series = [
+        { kind: "bar", x: "quarter", y: "Core" },
+        { kind: "bar", x: "quarter", y: "Cloud" },
+        { kind: "bar", x: "quarter", y: "Support" },
+    ] as const;
+    const format = chartFormat({ locale: "en" });
+</script>
+
+<Chart.Root rows={sales} {series} {format} aspect={2}>
+    <Chart.Plot
+        aria-label="Revenue per quarter for the Core, Cloud and Support lines"
+        aria-roledescription="bar chart"
+    >
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+    <Chart.Tooltip scope="axis" />
+    <Chart.Legend aria-label="Product lines" />
+</Chart.Root>
+```
+
+</Framework>
+
 `scope="axis"` on the tooltip lists every bar of the band under the pointer, not only the nearest
 one.
 
@@ -325,6 +364,33 @@ export class StackedRevenue {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="stacked.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const sales = [
+        { quarter: "Q1", Core: 120, Cloud: 64, Support: 38 },
+        { quarter: "Q2", Core: 132, Cloud: 81, Support: 41 },
+    ];
+    const series = [
+        { kind: "bar", x: "quarter", y: "Core", stack: true },
+        { kind: "bar", x: "quarter", y: "Cloud", stack: true },
+        { kind: "bar", x: "quarter", y: "Support", stack: true },
+    ] as const;
+</script>
+
+<Chart.Root rows={sales} {series} aspect={2}>
+    <Chart.Plot aria-label="Revenue per quarter, the three lines stacked">
+        <Chart.Series />
+    </Chart.Plot>
+    <Chart.Legend reversed aria-label="Product lines" />
+</Chart.Root>
+```
+
+</Framework>
+
 `reversed` on the legend lists the last series first, so a column legend reads like the stack,
 whose last series is on top. A stacked bar carries `data-stacked`, and its legend item
 `data-stack` with the stack's name.
@@ -462,6 +528,37 @@ export class Visits {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="horizontal.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    const visits = [
+        { country: "Brazil", visits: 4210 },
+        { country: "Portugal", visits: 3180 },
+        { country: "Germany", visits: 2740 },
+    ];
+    const series = [{ kind: "bar", x: "visits", y: "country" }] as const;
+    const format = chartFormat({ locale: "en" });
+    // the country names are longer than a number: more room at the start
+    const insets = { start: 72 };
+</script>
+
+<Chart.Root rows={visits} {series} {format} {insets} height={240}>
+    <Chart.Plot aria-label="Visits by country" aria-roledescription="bar chart">
+        <Chart.Gridlines axisId="x" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
 In a document, a horizontal bar's values are its `x`, one per category, and its `y` the category
 indexes. `orientation: "horizontal"` or `"vertical"` on the series says it outright when the axes
 do not. Grouping and stacking work the same along the other dimension, and a bar carries
@@ -583,6 +680,33 @@ export class BandOptions {
     // wider groups, and air between the two bars of a group
     readonly axes = { x: { bandPadding: 0.3, barGap: 0.1 } };
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="band-options.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const sales = [
+        { quarter: "Q1", Core: 120, Cloud: 64 },
+        { quarter: "Q2", Core: 132, Cloud: 81 },
+    ];
+    const series = [
+        { kind: "bar", x: "quarter", y: "Core" },
+        { kind: "bar", x: "quarter", y: "Cloud" },
+    ] as const;
+    // wider groups, and air between the two bars of a group
+    const axes = { x: { bandPadding: 0.3, barGap: 0.1 } };
+</script>
+
+<Chart.Root rows={sales} {series} {axes} aspect={2}>
+    <Chart.Plot aria-label="Revenue per quarter">
+        <Chart.Series />
+    </Chart.Plot>
+</Chart.Root>
 ```
 
 </Framework>
@@ -766,6 +890,39 @@ export class Plans {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="stacked-area.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const rows = [
+        { week: new Date(Date.UTC(2025, 0, 6)), Free: 1200, Team: 430, Business: 120 },
+        { week: new Date(Date.UTC(2025, 0, 13)), Free: 1260, Team: 455, Business: 131 },
+        { week: new Date(Date.UTC(2025, 0, 20)), Free: 1310, Team: 490, Business: 150 },
+    ];
+    const series = [
+        { kind: "area", x: "week", y: "Free", stack: true },
+        { kind: "area", x: "week", y: "Team", stack: true },
+        { kind: "area", x: "week", y: "Business", stack: true },
+    ] as const;
+</script>
+
+<Chart.Root {rows} {series} timeZone="UTC" aspect={2}>
+    <Chart.Plot aria-label="Active users per week by plan, stacked">
+        <Chart.Series>
+            <Chart.Area class="area" />
+            <Chart.Line class="edge" />
+        </Chart.Series>
+        <Chart.Crosshair scope="axis" />
+    </Chart.Plot>
+    <Chart.Tooltip scope="axis" />
+    <Chart.Legend reversed aria-label="Plans" />
+</Chart.Root>
+```
+
+</Framework>
+
 `scope="axis"` on the crosshair puts a marker on every layer at the pointer's x.
 
 ## Curves and gaps
@@ -879,6 +1036,36 @@ export class Tank {
     readonly readings = readings;
     readonly series = series;
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="curves.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const readings = [
+        { hour: 0, level: 3.2, setpoint: 3 },
+        { hour: 1, level: 3.9, setpoint: 3 },
+        { hour: 2, level: Number.NaN, setpoint: 4 },
+        { hour: 3, level: 4.4, setpoint: 4 },
+        { hour: 4, level: 4.1, setpoint: 4 },
+    ];
+    const series = [
+        // smooth, and drawn across the missing reading
+        { kind: "area", x: "hour", y: "level", curve: "monotone", connectGaps: true },
+        // a value that holds until it changes
+        { kind: "line", x: "hour", y: "setpoint", curve: "step-after" },
+    ] as const;
+</script>
+
+<Chart.Root rows={readings} {series} aspect={2}>
+    <Chart.Plot aria-label="Tank level against its setpoint, per hour">
+        <Chart.Series />
+    </Chart.Plot>
+</Chart.Root>
 ```
 
 </Framework>
@@ -1021,6 +1208,44 @@ export class SelectableRevenue {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="selectable.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartData, type ChartDocument, type PointRef } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    let { onpick }: { onpick: (points: readonly PointRef[]) => void } = $props();
+    let selection: readonly PointRef[] = $state([]);
+</script>
+
+<Chart.Root
+    {document}
+    {data}
+    bind:selection
+    onselectionchange={(points) => onpick(points)}
+    class="chart"
+>
+    <Chart.Plot aria-label="Revenue by month and product line">
+        <Chart.Series itemClass="series">
+            <!-- no handler on the bar: hover and selection are its data attributes -->
+            <Chart.Bars>
+                {#snippet children(bar)}
+                    <Chart.Bar {bar} class="bar" />
+                {/snippet}
+            </Chart.Bars>
+        </Chart.Series>
+        <Chart.FocusIndicator class="focus" />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 ```css title="selectable.css"
 .bar { fill: currentColor; fill-opacity: 0.85; }
 .bar[data-hovered] { fill-opacity: 1; }
@@ -1031,7 +1256,7 @@ export class SelectableRevenue {
 ```
 
 The selection is controlled here (`selection` with `onSelectionChange`; `v-model:selection` in
-Vue, `[(selection)]` in Angular); leave both out and the root keeps it, or seed it with
+Vue, `[(selection)]` in Angular, `bind:selection` in Svelte); leave both out and the root keeps it, or seed it with
 `defaultSelection` (`default-selection` in Vue). Commands change it from anywhere:
 `"selection.set"`, `"selection.add"`, `"selection.remove"`, `"selection.toggle"` and
 `"selection.clear"`.

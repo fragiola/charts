@@ -82,6 +82,28 @@ export class SeriesLegend {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="series-legend.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+</script>
+
+<!-- inside Chart.Root, after Chart.Plot: the snippet is rendered once per series -->
+<Chart.Legend aria-label="Series" class="legend">
+    {#snippet children(entry)}
+        <Chart.LegendItem seriesId={entry.id} class="legend-item">
+            <span aria-hidden="true" class="swatch"></span>
+            {names[entry.id] ?? entry.id}
+        </Chart.LegendItem>
+    {/snippet}
+</Chart.Legend>
+```
+
+</Framework>
+
 ```css title="legend.css"
 .legend {
     display: flex;
@@ -144,10 +166,20 @@ With no children, each series is a `Chart.LegendItem` holding a marker and the s
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Legend aria-label="Series" />
+<Chart.Legend reversed aria-label="Series" class="legend-column" />
+```
+
+</Framework>
+
 The children function is called per series and memoised on the series' descriptor: with a stable
 function, hiding one series calls it again for that series only. In Vue the default slot is called
 the same way, each series in a component of its own; in Angular the `chartLegendTemplate` is
-rendered once per series, keyed by it.
+rendered once per series, keyed by it; in Svelte the `children` snippet is rendered per series in a
+keyed block of its own.
 
 ### Props
 
@@ -157,7 +189,7 @@ attributes of a `div`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `reversed` | `boolean` | `false` | the last series first: a column legend then reads like a stack, whose last series is on top |
-| `children` | `(series: SeriesDescriptor<T>) => ReactNode`; in Vue the default slot, `{ series }`; in Angular `*chartLegendTemplate="let series"` | a `Chart.LegendItem` with a marker and the id | called per series, shown or hidden: put a `Chart.LegendItem` in it. Pass a stable function (declared at module level, or `useCallback`) |
+| `children` | `(series: SeriesDescriptor<T>) => ReactNode`; in Vue the default slot, `{ series }`; in Angular `*chartLegendTemplate="let series"`; in Svelte the `children` snippet, `(series)` | a `Chart.LegendItem` with a marker and the id | called per series, shown or hidden: put a `Chart.LegendItem` in it. Pass a stable function (declared at module level, or `useCallback`) |
 
 ### State
 
@@ -213,6 +245,14 @@ title, a row of a table). For another element than a `button`, the same state an
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.LegendItem seriesId="solar" class="legend-item">Solar</Chart.LegendItem>
+```
+
+</Framework>
+
 ### Props
 
 `ChartLegendItemProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -221,7 +261,7 @@ attributes of a `button`, less `aria-pressed`, which the part writes.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `seriesId` | `T["seriesId"]` | required | the series it toggles |
-| `children` | `ReactNode` (in Vue, the default slot; in Angular, the button's content) | none | your label: the series' name, a swatch |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the button's content; in Svelte, the `children` snippet) | none | your label: the series' name, a swatch |
 
 ### State
 

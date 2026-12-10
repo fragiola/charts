@@ -1,10 +1,10 @@
 ---
 title: Hooks
-description: The hooks and composables under the parts. useChart gives the model, engine and data, useChartSelector reads a slice of state, the rest wire your elements.
+description: The hooks, composables and runes under the parts. useChart gives the model, engine and data, useChartSelector reads state, the rest wire your elements.
 ---
 
-The `Chart.*` parts are built on hooks (composables in Vue, with the same names; injection
-functions in Angular, `injectChart…`), and they are exported as the lower layer. Use them
+The `Chart.*` parts are built on hooks (composables in Vue and runes in Svelte, with the same
+names; injection functions in Angular, `injectChart…`), and they are exported as the lower layer. Use them
 when a part's element does not fit your markup, or when a component of yours needs something the
 chart knows: the hovered point for a readout, the zoom for a reset button, the plot's rectangle
 for a drawing of your own.
@@ -33,6 +33,16 @@ means the signal changes, and so the templates and computeds that read it run ag
 
 </Framework>
 
+<Framework name="svelte">
+
+In Svelte each hook is a rune of the same name, called in a component's script: it returns an
+object read through getters, `current` (`useChartHover().current`), or `{ state, props }`; an
+argument (an axis id, a series id) may be a value or a getter. "Re-renders" below means the value
+behind the getter changes, and so the markup and the `$derived` that read it run again
+([Svelte](/docs/api/svelte#runes)).
+
+</Framework>
+
 | hook | returns | re-renders when |
 | --- | --- | --- |
 | [`useChart`](/docs/api/hooks#usechart) | the model, the engine, the data | the root gets another model, engine or data store |
@@ -56,7 +66,8 @@ it. `useChartSelector` works inside `Chart.Root`, and outside it with the `chart
 `useChartFormat` returns `undefined` outside a root. Every other hook must be called under
 `Chart.Root` and throws outside one; `useChartSeries` also needs a `Chart.Series` around it, or a
 series as its argument. The Angular injection functions work in the same places: inside
-`[chartRoot]`, and `injectChartSeries` inside a `[chartSeries]` item.
+`[chartRoot]`, and `injectChartSeries` inside a `[chartSeries]` item. The Svelte runes are called
+in the script of a component under `Chart.Root`, as the hooks are.
 
 **Typed ids.** A hook that returns ids takes the app's registry as a type argument
 (`useChart<Types>()`, `injectChart<Types>()` in Angular), which types the series and axis ids of what it returns. A child cannot infer it through context: the
@@ -154,6 +165,32 @@ export class ShowAll {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="show-all.svelte"
+<script lang="ts">
+    import { useChart } from "@fragiola/charts-svelte";
+
+    // inside Chart.Root: one undo step for the whole change
+    const chart = useChart();
+
+    function showAll() {
+        const commands = chart.model
+            .get("chart-state")
+            .series.filter((series) => series.hidden)
+            .map((series) => ({
+                command: "series.show" as const,
+                payload: { seriesId: series.id },
+            }));
+        if (commands.length > 0) chart.model.run("batch", { commands });
+    }
+</script>
+
+<button type="button" onclick={showAll}>Show all</button>
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -183,6 +220,19 @@ function injectChart<T extends ChartTypes = ChartTypes>(): ChartContextValue<T>
 Call it in an injection context. Its fields are read when used: the root makes another model and
 engine for another `document`, `model` or `data`, and a template or a computed that reads
 `chart.model` follows it, so do not keep `chart.model` in a field of its own.
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChart<T extends ChartTypes = ChartTypes>(): ChartContextValue<T>
+```
+
+Call it in a component's script. Its fields are getters, read when used: the root makes another
+model and engine for another `document`, `model` or `data`, and the markup or a `$derived` that
+reads `chart.model` follows it, so do not destructure it once in the script when the root's model
+can change.
 
 </Framework>
 
@@ -291,6 +341,33 @@ export class Status {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="hidden-count.svelte"
+<script lang="ts">
+    import { type ChartState, useChartSelector } from "@fragiola/charts-svelte";
+
+    const isZoomed = (state: ChartState) => Object.keys(state.viewport).length > 0;
+    const hiddenIds = (state: ChartState) =>
+        state.series.filter((series) => series.hidden).map((series) => series.id);
+
+    // the selector builds a new array each time: compare its content
+    const sameIds = (a: readonly string[], b: readonly string[]) =>
+        a.length === b.length && a.every((id, index) => id === b[index]);
+
+    const zoomed = useChartSelector(isZoomed);
+    const hidden = useChartSelector(hiddenIds, { equal: sameIds });
+</script>
+
+<output>
+    {zoomed.current ? "Zoomed. " : ""}{hidden.current.length > 0
+        ? `${hidden.current.length} series hidden.`
+        : ""}
+</output>
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -335,6 +412,26 @@ A signal of the selected value: `zoomed()` in a class and in a template. Outside
 
 </Framework>
 
+<Framework name="svelte">
+
+```ts
+function useChartSelector<V, T extends ChartTypes = ChartTypes>(
+    select: (state: ChartState<T>) => V,
+    options?: ChartSelectorOptions<V, T>,
+): ChartValue<V>
+function useChartSelector<V, T extends ChartTypes = ChartTypes>(
+    select: (state: ChartState<T>) => V,
+    options: ChartSelectorOptions<V, T> & {
+        chart: MaybeGetter<ChartRef<T> | ChartContextValue<T> | null>;
+    },
+): ChartValue<V | undefined>
+```
+
+`current` is the selected value, in the script and in the markup. Outside the root, with
+`{ chart }`, it is `undefined` until that chart is mounted.
+
+</Framework>
+
 With the `chart` option the result is `V | undefined`: `undefined` until that chart is mounted.
 
 `ChartSelectorOptions<V, T>`:
@@ -345,8 +442,8 @@ With the `chart` option the result is `V | undefined`: `undefined` until that ch
 | `equal` | `(a: V, b: V) => boolean` | whether two selected values are the same (default `Object.is`): while they are, the last one is kept and the component does not re-render |
 
 `useChartSelector(select, { equal })` subscribes to a slice. It is `useSyncExternalStore` over
-`model.subscribe` in React, and a computed over the same subscription in Vue and in Angular (a
-computed signal), so:
+`model.subscribe` in React, and a computed over the same subscription in Vue, in Angular (a
+computed signal) and in Svelte (a `$derived`), so:
 
 - `select` runs after every commit of the model, transient ones included (a drag commits on each
   move): keep it cheap and pure;
@@ -356,7 +453,8 @@ computed signal), so:
   builds an array or an object on each call needs an `equal` that compares contents, or the
   component re-renders on every commit;
 - pass a stable `select` (React: an inline closure works and costs one more run per render; Vue's
-  `setup` runs once, and so does an Angular field's initialiser, so it is stable);
+  `setup` runs once, and so do an Angular field's initialiser and a Svelte component's script, so
+  it is stable);
 - inside a root without `chart`, it reads the enclosing chart. Outside a root without `chart`, it
   throws.
 
@@ -367,7 +465,7 @@ that follow a stream's end), the brush, the selection, the focus. The hover, the
 ## useChartRef
 
 A handle to a chart for the components outside its `Chart.Root`: a toolbar, a side panel, another
-chart. Give it to the root's `chartRef` (`chart-ref` in Vue, `[chartRef]` in Angular) and read the chart from wherever the
+chart. Give it to the root's `chartRef` (`chart-ref` in Vue, `[chartRef]` in Angular, `chartRef` in Svelte) and read the chart from wherever the
 handle goes. It is the one hook that needs no root around it.
 
 <Framework name="react">
@@ -497,6 +595,44 @@ export class Dashboard {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="dashboard.svelte"
+<script lang="ts">
+    import {
+        Chart,
+        type ChartData,
+        type ChartDocument,
+        type ChartState,
+        useChartRef,
+        useChartSelector,
+    } from "@fragiola/charts-svelte";
+
+    let { document, data }: { document: ChartDocument; data: ChartData } = $props();
+
+    const isZoomed = (state: ChartState) => Object.keys(state.viewport).length > 0;
+
+    const chart = useChartRef();
+    // undefined until the chart is mounted
+    const zoomed = useChartSelector(isZoomed, { chart });
+</script>
+
+<button
+    type="button"
+    disabled={!zoomed.current}
+    onclick={() => chart.current?.model.run("viewport.reset", {})}
+>
+    Reset zoom
+</button>
+<Chart.Root chartRef={chart} {document} {data} class="chart">
+    <Chart.Plot aria-label="Daily output in 2025" aria-roledescription="line chart">
+        <Chart.Series />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -530,6 +666,20 @@ a template, a computed or an effect that reads `chart.current` follows the chart
 rendered, replaced and destroyed. It needs no injection context: a field of the component that
 holds both the root and the controls is the usual place. `[chartRef]` also takes a function,
 called with the chart and then with `null`.
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartRef<T extends ChartTypes = ChartTypes>(): ChartRef<T>
+```
+
+`ChartRef<T>` is `{ readonly current: ChartContextValue<T> | null }`: `current` is reactive, so the
+markup, a `$derived` or an `$effect` that reads `chart.current` follows the chart as it mounts, is
+replaced and unmounts. It needs no root around it: the component that holds both the root and the
+controls is the usual place. `chartRef` also takes a function, called with the chart and then
+with `null`.
 
 </Framework>
 
@@ -659,6 +809,35 @@ export class PlotFrame {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="plot-frame.svelte"
+<script lang="ts">
+    import { useChartView } from "@fragiola/charts-svelte";
+
+    // inside Chart.Plot: a frame around the plot area, and the day axis' zoomed span as a note
+    const view = useChartView();
+    const plot = $derived(view.current.plot);
+    const day = $derived(view.current.axisBy.day);
+</script>
+
+<rect
+    x={plot.x}
+    y={plot.y}
+    width={plot.width}
+    height={plot.height}
+    fill="none"
+    class="plot-frame"
+/>
+{#if day?.zoomed}
+    <text x={plot.x + plot.width} y={plot.y - 4} text-anchor="end">
+        {Math.round((day.domain[1] - day.domain[0]) / 86_400_000)} days
+    </text>
+{/if}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -679,6 +858,14 @@ function useChartView<T extends ChartTypes = ChartTypes>(): ComputedRef<ChartVie
 
 ```ts
 function injectChartView<T extends ChartTypes = ChartTypes>(): Signal<ChartView<T>>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartView<T extends ChartTypes = ChartTypes>(): ChartValue<ChartView<T>>
 ```
 
 </Framework>
@@ -783,6 +970,31 @@ export class AxisTitle {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="axis-title.svelte"
+<script lang="ts">
+    import { useChartAxis } from "@fragiola/charts-svelte";
+    import type { Snippet } from "svelte";
+
+    // inside Chart.Plot: a title centred under an x axis, in the bottom inset
+    let { axisId, children }: { axisId: string; children?: Snippet } = $props();
+    const axis = useChartAxis(() => axisId, "bottom");
+</script>
+
+<text
+    {...axis.props}
+    x={axis.state.plot.x + axis.state.plot.width / 2}
+    y={axis.state.edgePosition + 28}
+    text-anchor="middle"
+    class="axis-title"
+>
+    {@render children?.()}
+</text>
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -821,6 +1033,21 @@ on the host of the directive or component it is called in.
 
 </Framework>
 
+<Framework name="svelte">
+
+```ts
+function useChartAxis<T extends ChartTypes = ChartTypes>(
+    axisId: MaybeGetter<T["axisId"]>,
+    edge?: MaybeGetter<AxisEdge | undefined>,
+): { readonly state: ChartAxisState<T>; readonly props: Record<string, string> }
+```
+
+The id and the edge may be values or getters (`() => axisId`, to follow a prop). `state` and
+`props` are getters: read them where they are used (`axis.state.plot`), do not destructure them
+once.
+
+</Framework>
+
 `AxisEdge` is `"top" | "bottom" | "start" | "end"`: the plot edge an axis is drawn on, physical
 for an x axis (`top`, `bottom`) and logical for a y axis (`start` is the left in LTR and the right
 in RTL). `edge` defaults to `"bottom"` for an x axis and `"start"` for a y axis.
@@ -842,7 +1069,7 @@ in RTL). `edge` defaults to `"bottom"` for an x axis and `"start"` for a y axis.
 
 `props` holds `data-axis-id`, `data-dimension`, `data-edge` and, while the axis is zoomed,
 `data-zoomed`: spread it on your element so the same CSS selectors match (Angular binds it on the
-host for you).
+host for you; in Svelte, `{...axis.props}`).
 
 The result is the same object while the axis, the plot and the direction are: a pointer move, a
 selection or a zoom of another axis does not re-render the component.
@@ -991,6 +1218,50 @@ export class LabelledLines {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="end-label.svelte"
+<script lang="ts">
+    import { useChartSeries } from "@fragiola/charts-svelte";
+
+    const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+
+    // the series' name beside its last drawn point
+    const part = useChartSeries();
+    const drawn = $derived(part.state.series);
+</script>
+
+{#if drawn.length > 0}
+    <text
+        {...part.props}
+        x={drawn.points[(drawn.length - 1) * 2]}
+        y={drawn.points[(drawn.length - 1) * 2 + 1]}
+        dx={6}
+        dy="0.32em"
+        class="end-label"
+    >
+        {names[part.state.seriesId]}
+    </text>
+{/if}
+```
+
+```svelte title="labelled-lines.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import EndLabel from "./end-label.svelte";
+</script>
+
+<!-- the children snippet of Chart.Series: rendered once per series -->
+<Chart.Series>
+    {#snippet children()}
+        <Chart.Line class="line" />
+        <EndLabel />
+    {/snippet}
+</Chart.Series>
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1021,6 +1292,19 @@ function injectChartSeries<T extends ChartTypes = ChartTypes>(
 
 Inside a `[chartSeries]` item template it reads that item's series. `props` is bound on the host
 of the directive or component it is called in.
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartSeries<T extends ChartTypes = ChartTypes>(
+    series?: MaybeGetter<SeriesView<T> | undefined>,
+): { readonly state: ChartSeriesState<T>; readonly props: Record<string, string> }
+```
+
+Inside the `children` snippet of `Chart.Series` it reads that call's series; a series given may
+be a value or a getter.
 
 </Framework>
 
@@ -1122,6 +1406,27 @@ export class SeriesChip {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="series-chip.svelte"
+<script lang="ts">
+    import { useChartLegendItem } from "@fragiola/charts-svelte";
+
+    const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+
+    // inside Chart.Root: your own button, with the toggle's attributes and its click
+    let { seriesId }: { seriesId: string } = $props();
+    const item = useChartLegendItem(() => seriesId);
+</script>
+
+<button {...item.props} type="button" class={item.state.hidden ? "chip chip-off" : "chip"}>
+    <span aria-hidden="true" class={`swatch swatch-${item.state.kind}`}></span>
+    {names[seriesId]}
+</button>
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1162,6 +1467,19 @@ is the string `"true"` or `"false"`.
 
 </Framework>
 
+<Framework name="svelte">
+
+```ts
+function useChartLegendItem<T extends ChartTypes = ChartTypes>(
+    seriesId: MaybeGetter<T["seriesId"]>,
+): { readonly state: ChartLegendItemState<T>; readonly props: ChartLegendToggleProps }
+```
+
+Spread `props` on your element (`{...item.props}`): its `onclick` becomes the element's click
+handler.
+
+</Framework>
+
 `state` is a `ChartLegendItemState<T>`:
 
 | field | type | description |
@@ -1175,7 +1493,7 @@ is the string `"true"` or `"false"`.
 
 `props` is a `ChartLegendToggleProps`: `data-charts-part="legend-item"`, `data-series-id`, `data-series-index`,
 `data-kind`, `data-stack`, `data-hidden`, `data-focused` (each a string), `aria-pressed` (a
-boolean, true while the series is shown) and an `onClick` that runs `series.toggle`. Spread it before your own attributes. For a
+boolean, true while the series is shown) and an `onClick` (`onclick` in Svelte) that runs `series.toggle`. Spread it before your own attributes. For a
 control that is not pressed or released (a checkbox, a menu item), read `state.hidden` and run the
 command yourself with `useChart().model`.
 
@@ -1255,6 +1573,27 @@ export class Readout {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="readout.svelte"
+<script lang="ts">
+    import { useChartHover } from "@fragiola/charts-svelte";
+
+    const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+    const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+    // inside Chart.Root, beside the plot: the hovered point in a fixed place
+    const hover = useChartHover();
+    const target = $derived(hover.current?.target);
+</script>
+
+<output class="readout">
+    {target ? `${day.format(target.x)}: ${number.format(target.y)} MWh` : ""}
+</output>
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1275,6 +1614,14 @@ function useChartHover<T extends ChartTypes = ChartTypes>(): ComputedRef<Hover<T
 
 ```ts
 function injectChartHover<T extends ChartTypes = ChartTypes>(): Signal<Hover<T> | null>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartHover<T extends ChartTypes = ChartTypes>(): ChartValue<Hover<T> | null>
 ```
 
 </Framework>
@@ -1388,6 +1735,31 @@ export class HoverList {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="hover-list.svelte"
+<script lang="ts">
+    import { useChartHoverPoints } from "@fragiola/charts-svelte";
+
+    const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+    const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+    // inside Chart.Root: a row per series at the pointer's place
+    const points = useChartHoverPoints();
+</script>
+
+<dl class="hover-list">
+    {#each points.current as point (point.seriesId)}
+        <div data-series-id={point.seriesId}>
+            <dt>{names[point.seriesId]}</dt>
+            <dd>{number.format(point.y)} MWh</dd>
+        </div>
+    {/each}
+</dl>
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1408,6 +1780,14 @@ function useChartHoverPoints<T extends ChartTypes = ChartTypes>(): ComputedRef<r
 
 ```ts
 function injectChartHoverPoints<T extends ChartTypes = ChartTypes>(): Signal<readonly HoverTarget<T>[]>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartHoverPoints<T extends ChartTypes = ChartTypes>(): ChartValue<readonly HoverTarget<T>[]>
 ```
 
 </Framework>
@@ -1505,6 +1885,29 @@ export class BrushLabel {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="brush-label.svelte"
+<script lang="ts">
+    import { useChartBrush } from "@fragiola/charts-svelte";
+
+    const day = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" });
+
+    // inside Chart.Plot: the brushed days, written over the region
+    const brush = useChartBrush();
+    const region = $derived(brush.current);
+    const days = $derived(region?.ranges.find((range) => range.dimension === "x"));
+</script>
+
+{#if region && days}
+    <text x={region.x + region.width / 2} y={region.y + 14} text-anchor="middle">
+        {day.format(days.range[0])} to {day.format(days.range[1])}
+    </text>
+{/if}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1525,6 +1928,14 @@ function useChartBrush<T extends ChartTypes = ChartTypes>(): ComputedRef<ChartBr
 
 ```ts
 function injectChartBrush<T extends ChartTypes = ChartTypes>(): Signal<ChartBrushView<T> | null>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartBrush<T extends ChartTypes = ChartTypes>(): ChartValue<ChartBrushView<T> | null>
 ```
 
 </Framework>
@@ -1616,6 +2027,27 @@ export class GestureHint {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="gesture-hint.svelte"
+<script lang="ts">
+    import { useChartGesture } from "@fragiola/charts-svelte";
+
+    // inside Chart.Root: a hint while the user drags
+    const gesture = useChartGesture();
+</script>
+
+<output class="hint">
+    {gesture.current.panning
+        ? "Release to stop panning"
+        : gesture.current.brushing
+          ? "Release to set the range"
+          : ""}
+</output>
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1636,6 +2068,14 @@ function useChartGesture(): ComputedRef<ChartGesture>
 
 ```ts
 function injectChartGesture(): Signal<ChartGesture>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartGesture(): ChartValue<ChartGesture>
 ```
 
 </Framework>
@@ -1717,6 +2157,24 @@ export class LoadingNote {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="loading-note.svelte"
+<script lang="ts">
+    import { useChartEmpty } from "@fragiola/charts-svelte";
+
+    // inside Chart.Root
+    let { loading = false }: { loading?: boolean } = $props();
+    const empty = useChartEmpty();
+</script>
+
+{#if empty.current}
+    <p class="chart-note">{loading ? "Loading the readings" : "No readings yet"}</p>
+{/if}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1737,6 +2195,14 @@ function useChartEmpty(): ComputedRef<boolean>
 
 ```ts
 function injectChartEmpty(): Signal<boolean>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartEmpty(): ChartValue<boolean>
 ```
 
 </Framework>
@@ -1832,6 +2298,32 @@ export class Summary {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="summary.svelte"
+<script lang="ts">
+    import { useChartSummary } from "@fragiola/charts-svelte";
+
+    const number = new Intl.NumberFormat("en");
+
+    // inside Chart.Root; give the same id to aria-describedby on Chart.Plot
+    let { id }: { id: string } = $props();
+    const summary = useChartSummary();
+    const output = $derived(
+        summary.current.axes.find((axis) => axis.axisId === "output")?.extent,
+    );
+</script>
+
+<p {id}>
+    {summary.current.shown}
+    {summary.current.shown === 1 ? "line" : "lines"}, {number.format(summary.current.points)} points{output
+        ? `, between ${number.format(output[0])} and ${number.format(output[1])} MWh`
+        : ""}.
+</p>
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1852,6 +2344,14 @@ function useChartSummary<T extends ChartTypes = ChartTypes>(): ComputedRef<Chart
 
 ```ts
 function injectChartSummary<T extends ChartTypes = ChartTypes>(): Signal<ChartSummary<T>>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartSummary<T extends ChartTypes = ChartTypes>(): ChartValue<ChartSummary<T>>
 ```
 
 </Framework>
@@ -1954,6 +2454,28 @@ export class DonutTotal {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="donut-total.svelte"
+<script lang="ts">
+    import { useChartLayout } from "@fragiola/charts-svelte";
+    import type { Snippet } from "svelte";
+
+    // inside Chart.Plot: text in the hole of a donut
+    let { children }: { children?: Snippet } = $props();
+    const layout = useChartLayout();
+    const frame = $derived(layout.current?.frame);
+</script>
+
+{#if frame && frame.innerRadius !== 0}
+    <text x={frame.cx} y={frame.cy} text-anchor="middle" dy="0.32em" class="donut-total">
+        {@render children?.()}
+    </text>
+{/if}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1974,6 +2496,14 @@ function useChartLayout(): ComputedRef<BufferView | undefined>
 
 ```ts
 function injectChartLayout(): Signal<BufferView | undefined>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartLayout(): ChartValue<BufferView | undefined>
 ```
 
 </Framework>
@@ -2077,6 +2607,31 @@ export class FormattedReadout {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="formatted-readout.svelte"
+<script lang="ts">
+    import { useChartAxis, useChartFormat, useChartHover } from "@fragiola/charts-svelte";
+
+    // inside Chart.Root: the hovered value, written as the root's format writes the axis
+    let { axisId }: { axisId: string } = $props();
+    const format = useChartFormat();
+    const axis = useChartAxis(() => axisId);
+    const hover = useChartHover();
+    const text = $derived.by(() => {
+        const view = axis.state.axis;
+        const target = hover.current?.target;
+        return format.current && view && target ? format.current.value(view, target.y, {}) : "";
+    });
+</script>
+
+{#if text}
+    <output>{text}</output>
+{/if}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -2102,6 +2657,16 @@ function injectChartFormat<T extends ChartTypes = ChartTypes>(): Signal<ChartFor
 ```
 
 `chartFormat()` of `@fragiola/charts-angular/format` makes one, with the same `Intl` formats.
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts
+function useChartFormat<T extends ChartTypes = ChartTypes>(): ChartValue<ChartFormat<T> | undefined>
+```
+
+`chartFormat()` of `@fragiola/charts-svelte/format` makes one, with the same `Intl` formats.
 
 </Framework>
 
@@ -2201,7 +2766,35 @@ functions as their type argument. See [typed ids in Angular](/docs/api/angular#t
 
 </Framework>
 
-In React and Vue, a typo, `seriesId="revenu"`, is a compile error.
+<Framework name="svelte">
+
+```ts title="typed-chart.ts"
+import { type ChartTypes, typedChart } from "@fragiola/charts-svelte";
+
+export interface Types extends ChartTypes {
+    seriesId: "revenue" | "cost";
+    axisId: "time" | "amount";
+}
+
+export const Chart = typedChart<Types>();
+```
+
+```svelte title="typed-usage.svelte"
+<script lang="ts">
+    import { Chart } from "./typed-chart";
+</script>
+
+<Chart.Axis axisId="time" />
+<Chart.Gridlines axisId="amount" />
+<Chart.LegendItem seriesId="revenue">Revenue</Chart.LegendItem>
+```
+
+A template cannot pass a type argument, so `typedChart<Types>()` is how a Svelte chart is typed:
+a typo, `seriesId="revenu"`, is an error under `svelte-check`.
+
+</Framework>
+
+In React, Vue and Svelte, a typo, `seriesId="revenu"`, is a compile error.
 
 <Framework name="react">
 
@@ -2212,6 +2805,14 @@ function typedChart<T extends ChartTypes>(): TypedChart<T>
 </Framework>
 
 <Framework name="vue">
+
+```ts
+function typedChart<T extends ChartTypes>(): TypedChart<T>
+```
+
+</Framework>
+
+<Framework name="svelte">
 
 ```ts
 function typedChart<T extends ChartTypes>(): TypedChart<T>
@@ -2265,4 +2866,4 @@ of `Chart`, each with its props bound to `T`:
 The hooks take the same registry as their type argument: `useChart<Types>()`,
 `useChartLegendItem<Types>("revenue")`, `useChartAxis<Types>("time")`; in Angular,
 `injectChart<Types>()`, `injectChartLegendItem<Types>("revenue")`,
-`injectChartAxis<Types>("time")`.
+`injectChartAxis<Types>("time")`; in Svelte, the runes' names, as in React.

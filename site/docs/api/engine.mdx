@@ -116,7 +116,7 @@ engine.adapter.destroy();
 ```
 
 On a page, the engine takes its input from the element it is attached to. The element is yours
-(the React and Vue packages attach `Chart.Plot`'s); the renderer reads `engine.get("view")` on every
+(the adapters attach `Chart.Plot`'s: React, Vue, Angular and Svelte); the renderer reads `engine.get("view")` on every
 `"view"` change.
 
 ```ts title="attach.ts"
@@ -425,7 +425,7 @@ the element once, and a box with no size is not reported: the size the chart was
 ## For adapter authors: `engine.adapter`
 
 `engine.adapter` is an `EngineAdapter`: what a framework adapter calls, and an app never does. The
-React and the Vue packages call `attach` from `Chart.Plot`, `attachBrushHandle` from
+React, Vue, Angular and Svelte packages call `attach` from `Chart.Plot`, `attachBrushHandle` from
 `Chart.BrushHandle` and `setLayout` from `Chart.Root`.
 
 | member | description |
@@ -453,8 +453,8 @@ The adapter's side of a render:
 
 ### The rules every adapter shares
 
-What a part shows beyond the view itself is computed by the core, so the React and Vue parts
-render and wire only, and agree to the pixel. Each is a plain function of the engine's view and the
+What a part shows beyond the view itself is computed by the core, so the React, Vue, Angular and
+Svelte parts render and wire only, and agree to the pixel. Each is a plain function of the engine's view and the
 model's state; an app may use them for its own markup too.
 
 **The root.** `chartRoot` is what `Chart.Root` does in every adapter:
@@ -467,6 +467,7 @@ model's state; an app may use them for its own markup too.
 | `chartRoot.changes(event, model)` | what a commit changed among the values a root reports (`ChartRootChanges`): a key is present when its value changed |
 | `chartRoot.insets(given, fromRows)` | the space around the plot: the sides given, the others none, or room for the default axes of a chart made from rows |
 | `chartRoot.initialSize(sizing)` | the size a root is computed for before it is measured (`ChartRootSizing`: `initialSize`, else a `width` and a `height` in pixels, else a `width` and an `aspect`) |
+| `chartRoot.next(input, last)` | what a root holds now (`ChartRootHeld`: `chart` — a `ChartRootChart`, its `model`, `engine` and `data` —, `fromRows`, `source`, `insets`, `issues`, `names`) from what it held: its rows' table and inferred chart, its own store when given none, and a model and an engine made again only for a change of what they are made from (the `model`, else the document's content, the store, the layout, the navigation; the gesture options for the engine). The same `chart` while those say the same, each other member the same object while it says the same, and `last` itself when nothing changed |
 
 `ChartRootModelOptions` takes `data`, `layout`, `navigation` and `defaults`. `ChartRootControlled`
 and `ChartRootChanges` have the root's controlled values:
@@ -482,6 +483,11 @@ and `ChartRootChanges` have the root's controlled values:
 
 `ChartRootSizing` has `initialSize`, `width`, `height` and `aspect`; `ChartRootEngineOptions` adds
 `insets`, `direction`, `initialSize` and `previous` to `ChartEngineOptions`.
+`ChartRootInput` has the root's `document`, `model`, `data`, `rows`, `columns`, `table`, `series`,
+`axes`, `timeZone`, `extents`, `layout`, `navigation`, `insets`, `zoomAxisId`, `brushAxisIds`,
+`dragAction`, `touchAction`, `keymap`, and `made`: a function of what is read only when a model or
+an engine is made (`ChartRootMade`: `defaults`, `host`, `announceData`, `direction` and the
+sizing), which an adapter reads unfollowed.
 
 **A chart made from rows.** `chartSource.next(input, last)` is the source of a `ChartSourceInput`
 (`table`, `series`, `axes`, `timeZone`, `extents`): the same `ChartSource` while the table holds
@@ -507,6 +513,7 @@ changed is set by a command, so the zoom, the hidden series and the selection st
 | `selectedPoints(selection, view, data)` | the selected points' `ChartPointDatum` list, wherever their series is drawn |
 | `tooltipAnchor(scope, hover, target, series)` | the point a tooltip is placed beside |
 | `pointValues(point, series)` | a point's `PointValues` (`alongAxisId`, `along`, `valueAxisId`, `value`): its place along its series' axis and its measured value |
+| `axisValueText(format, axisBy, axes, axisId, value)` | one value of an axis as the app's formatter (`AxisValueTextFormat`: an adapter's `ChartFormat`) writes it, with the axis' categories when it has them (`AxisValueTextOptions`): a default tooltip value or data table cell; empty without a format, an axis id or a drawn axis |
 | `layoutStep(atRest, current, moving, pixelRuns)` | the one transform a marks or guides layer follows during a gesture, or undefined when it is drawn again |
 
 **The data table.** `chartDataTable` is what [`Chart.DataTable`](/docs/api/data-table) does in every

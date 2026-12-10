@@ -133,6 +133,42 @@ give it none.
 
 </Framework>
 
+<Framework name="svelte">
+
+**The `render` snippet**: its argument is `{ props, state, children }`. Spread `props` on your
+element and render `children` (the part's own content) inside it. It replaces the element, so it
+is also how a part renders another tag:
+
+```svelte title="legend-section.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<Chart.Legend class="legend">
+    {#snippet render({ props, children })}
+        <section {...props}>{@render children()}</section>
+    {/snippet}
+</Chart.Legend>
+```
+
+```svelte title="legend-item.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<Chart.LegendItem seriesId="cost">
+    {#snippet render({ props, state })}
+        <button {...props} title={state.hidden ? "Show cost" : "Hide cost"}>Cost</button>
+    {/snippet}
+</Chart.LegendItem>
+```
+
+The snippet must spread `props` (`{...props}`): they carry the part's attachments (its
+registration, `bind:ref`), the ARIA, the `data-*` attributes, the handlers and the structural
+style.
+
+</Framework>
+
 Keep the element's kind when the part has geometry: a `Chart.Bar` writes `x`, `y`, `width` and
 `height`, which mean something on a `rect` and nothing on a `div`.
 
@@ -215,10 +251,29 @@ export class Plot {
 
 </Framework>
 
+<Framework name="svelte">
+
+`bind:ref` on a part is the element it renders (the plot's `svg`), once mounted, registered with
+the engine by the part itself.
+
+```svelte title="plot-ref.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    let plot = $state<SVGSVGElement | null>(null);
+</script>
+
+<button type="button" onclick={() => plot?.focus()}>Go to the chart</button>
+<Chart.Plot bind:ref={plot} aria-label="Revenue per month" />
+```
+
+</Framework>
+
 ## Props are forwarded, internal handlers run first
 
 Anything else you pass lands on the element: `id`, `aria-*`, `data-*`, `title`, event handlers
-(listeners in Vue, bindings and event bindings on your element in Angular). A plain prop of yours wins over the part's. An event handler is **composed**
+(listeners in Vue, bindings and event bindings on your element in Angular, `on…` props in
+Svelte). A plain prop of yours wins over the part's. An event handler is **composed**
 with the part's own for the same event: the internal one runs first, then yours.
 
 <Framework name="react">
@@ -284,6 +339,25 @@ import { CHART } from "@fragiola/charts-angular";
 export class Plot {
     readonly key = output<string>();
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="plot-handlers.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    let { onkey }: { onkey: (key: string) => void } = $props();
+</script>
+
+<!-- the plot has already handled the key when this runs -->
+<Chart.Plot
+    aria-label="Revenue per month"
+    data-testid="revenue"
+    onkeydown={(event: KeyboardEvent) => onkey(event.key)}
+/>
 ```
 
 </Framework>
@@ -366,6 +440,28 @@ export class Bars {}
 
 </Framework>
 
+<Framework name="svelte">
+
+`class` and `style` take a value or a function of the part's state, as React's `className` and
+`style`, merged under the part's structural style:
+
+```svelte title="bar-state.svelte"
+<script lang="ts">
+    import { Chart, type ChartBarState } from "@fragiola/charts-svelte";
+
+    const barClass = (state: ChartBarState) => (state.selected ? "bar bar-selected" : "bar");
+    const barStyle = (state: ChartBarState) => ({ opacity: state.hovered ? 1 : 0.85 });
+</script>
+
+<Chart.Bars>
+    {#snippet children(bar)}
+        <Chart.Bar {bar} class={barClass} style={barStyle} />
+    {/snippet}
+</Chart.Bars>
+```
+
+</Framework>
+
 Each part's state is on its reference page. The same values are on the element as `data-*`
 attributes, so a static class with attribute selectors is usually simpler:
 [State and part attributes](/docs/concepts/state-attributes).
@@ -404,8 +500,8 @@ absent. [State and part attributes](/docs/concepts/state-attributes) lists them.
 
 A part renders only its children. It sets no `aria-label` of its own and writes no word: no
 "Legend", no "Loading", no unit, no summary. Every name comes from you, as an `aria-label`, as
-children (a slot in Vue, your content in Angular), or through `render` (`#render` in Vue, your own
-element in Angular).
+children (a slot in Vue, your content in Angular, a snippet in Svelte), or through `render`
+(`#render` in Vue, your own element in Angular, the `render` snippet in Svelte).
 
 Two things a part may write are **data**, not text of the library's:
 

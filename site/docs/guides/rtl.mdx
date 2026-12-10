@@ -132,6 +132,39 @@ export class Visits {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="visits.svelte"
+<script lang="ts">
+    import { Chart, type Direction } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    let { dir }: { dir: Direction } = $props();
+
+    const rows = [
+        { month: "يناير", visits: 4210 },
+        { month: "فبراير", visits: 3180 },
+        { month: "مارس", visits: 3740 },
+        { month: "أبريل", visits: 4960 },
+    ];
+    const series = [{ kind: "bar", x: "month", y: "visits" }] as const;
+    const format = chartFormat({ locale: "ar" });
+</script>
+
+<Chart.Root {rows} {series} {format} {dir} aspect={2}>
+    <Chart.Plot aria-label="الزيارات لكل شهر">
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
 The root also writes `dir` on its `div`, so the HTML inside it (the legend, the tooltip's text,
 your own controls) lays out in that direction.
 
@@ -184,6 +217,27 @@ import type { Direction } from "@fragiola/charts-angular";
 /** The direction of the page, as its root element says it (call it in an injection context). */
 export function injectPageDirection(): Direction {
     return inject(DOCUMENT).documentElement.dir === "rtl" ? "rtl" : "ltr";
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts title="page-direction.svelte.ts"
+import type { Direction } from "@fragiola/charts-svelte";
+
+/** The direction of the page, as its root element says it ("ltr" on the server). */
+export function usePageDirection(): { readonly current: Direction } {
+    let direction: Direction = $state("ltr");
+    $effect(() => {
+        direction = document.documentElement.dir === "rtl" ? "rtl" : "ltr";
+    });
+    return {
+        get current() {
+            return direction;
+        },
+    };
 }
 ```
 
@@ -274,6 +328,20 @@ export class Tooltip {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="tooltip-side.svelte"
+<script lang="ts">
+    import { Chart, type Direction } from "@fragiola/charts-svelte";
+
+    let { dir }: { dir: Direction } = $props();
+</script>
+
+<Chart.Tooltip side={dir === "rtl" ? "left" : "right"} />
+```
+
+</Framework>
+
 **The plot's rectangle.** `plot.x` in a part's state is in pixels from the left of the root, in
 both directions, as every pixel the view gives is.
 
@@ -325,12 +393,13 @@ direction, so one function can serve both.
   controls need no rule per direction.
 - **Values.** Tick labels and tooltip values are written by `Intl` in the locale you give
   `chartFormat`, or by your own tick and tooltip content (children functions in React, slots in
-  Vue, templates in Angular). The numerals, the calendar and the month
+  Vue, templates in Angular, snippets in Svelte). The numerals, the calendar and the month
   names are that locale's.
 - **Custom ticks.** A tick's children are placed in a `g` at the tick. `Chart.AxisTickMark` and
   `Chart.AxisTickLabel` mirror themselves; for SVG of your own, the axis' state (the tick
   function's second argument in React, `axis` in the `Chart.AxisTicks` slot's scope in Vue,
-  `let axis = axis` in `*chartAxisTicks` in Angular) has
+  `let axis = axis` in `*chartAxisTicks` in Angular, the `children` snippet's second argument in
+  Svelte) has
   its `direction` and its `edge`.
 
 <Cards>

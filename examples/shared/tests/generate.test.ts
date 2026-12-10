@@ -40,4 +40,12 @@ describe("the loader generator", () => {
         expect(source).toContain('import type { Type } from "@angular/core";');
         expect(source).toContain('import("../examples/live-feed/index")');
     });
+
+    it("imports a Svelte example by its component (index.svelte)", () => {
+        const source = loadersSource("svelte", [entry]);
+        expect(source).toContain('import type { Component } from "svelte";');
+        expect(source).toContain(
+            'import("../examples/live-feed/index.svelte")',
+        );
+    });
 });

@@ -245,7 +245,9 @@ describe("the MDX pages", () => {
         for (const [path, source] of site.pages) {
             expect(await mdxProblem(source), `${path}.mdx`).toBeUndefined();
         }
-    });
+        // every page compiled in turn, four frameworks' code on each: more than the default
+        // five seconds on a loaded machine (a test's time limit, not a budget)
+    }, 60_000);
 
     it("fails a page with an unclosed fence, inside a component or at the end", async () => {
         const closed = PAGE("```ts\nconst a = 1;\n```\n\nAfter.");
@@ -273,7 +275,7 @@ describe("project.json", () => {
             contract: 1,
             slug: "charts",
             title: "Charts",
-            frameworks: ["react", "vue", "angular"],
+            frameworks: ["react", "vue", "angular", "svelte"],
             defaultFramework: "react",
             repository: "https://github.com/fragiola/charts",
         });
@@ -515,7 +517,7 @@ describe("the sidebar", () => {
             "Getting started",
             "Concepts",
             "Guides",
-            "API: primitives (@fragiola/charts-react, @fragiola/charts-vue, @fragiola/charts-angular)",
+            "API: primitives (@fragiola/charts-react, @fragiola/charts-vue, @fragiola/charts-angular, @fragiola/charts-svelte)",
             "API: core (@fragiola/charts)",
             "More",
         ]);

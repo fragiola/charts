@@ -157,6 +157,43 @@ export class OutputChart {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="output-chart.svelte"
+<script lang="ts">
+    import { Chart, type ChartDocument, createChartData } from "@fragiola/charts-svelte";
+
+    const document: ChartDocument = {
+        version: 1,
+        axes: [
+            { id: "day", dimension: "x", scale: "linear" },
+            { id: "output", dimension: "y", scale: "linear", nice: true },
+        ],
+        series: [{ id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" }],
+    };
+
+    const data = createChartData();
+    data.set("solar", {
+        x: Float64Array.from({ length: 90 }, (_, day) => day),
+        y: Float64Array.from({ length: 90 }, (_, day) => 40 + 20 * Math.sin(day / 9)),
+    });
+
+    const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+</script>
+
+<Chart.Root {document} {data} {insets} class="chart">
+    <Chart.Plot aria-label="Daily output of the solar farm" aria-roledescription="line chart">
+        <Chart.Series>
+            <Chart.Line class="line" />
+        </Chart.Series>
+        <Chart.Axis axisId="day" />
+        <Chart.Axis axisId="output" />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 With **rows**, the root writes the document for you: give it your records and one entry per
 series, and it infers the scales, the axes (`"x"` and `"y"`), the domains and the categories, and
 keeps the values in a store of its own.
@@ -305,12 +342,49 @@ export class SalesChart {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="sales-chart.svelte"
+<script lang="ts">
+    import { Chart, type ValidationIssue } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    interface Sale {
+        month: string;
+        revenue: number;
+    }
+
+    let { sales }: { sales: readonly Sale[] } = $props();
+
+    const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+    const axes = { y: { tickCount: 4 } };
+    const format = chartFormat({ locale: "en" });
+
+    const report = (issues: readonly ValidationIssue[]) => {
+        for (const issue of issues) console.warn(issue.message);
+    };
+</script>
+
+<Chart.Root rows={sales} {series} {axes} {format} aspect={2} onissues={report}>
+    <Chart.Plot aria-label="Revenue per month" aria-roledescription="line chart">
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
 The root has **no height of its own**: give it one in CSS, or with `aspect` or `height`. See
 [Sizing the chart](/docs/getting-started/sizing).
 
 `Chart.Root` is generic over the chart's ids, as `ChartRootProps<T>`: with a typed document, the
 callbacks and the controlled values are typed by its series and axis ids (in Vue, through
-`typedChart<T>()`; in Angular, inferred from its `document` or `model`). See [Typed ids](/docs/concepts/typed-ids).
+`typedChart<T>()`; in Angular, inferred from its `document` or `model`; in Svelte, through
+`typedChart<T>()`). See [Typed ids](/docs/concepts/typed-ids).
 
 The props below are named as in React. In Vue a template writes them in kebab-case
 (`zoom-axis-id`, `default-viewport`), a callback is an event (`onIssues` is `@issues`,
@@ -318,7 +392,10 @@ The props below are named as in React. In Vue a template writes them in kebab-ca
 events are listed on the [Vue page](/docs/api/vue#the-roots-events). In Angular an input keeps
 its name (`[zoomAxisId]`), a callback is an output (`(issues)`, `(commit)`) and a controlled value
 is a two-way binding (`[(viewport)]`): the [Angular page](/docs/api/angular#the-roots-outputs)
-lists the outputs.
+lists the outputs. In Svelte a prop keeps its name (`zoomAxisId`), a callback is a lowercase callback prop
+(`onissues`, `oncommit`, `onviewportchange(viewport, event)`) and a controlled value is a `bind:`
+(`bind:viewport`): the [Svelte page](/docs/api/svelte#the-roots-bindings-and-callbacks) lists
+them.
 
 ### Props
 
@@ -394,10 +471,10 @@ The rest:
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `chartRef` | `ChartRef<T> \| Ref<ChartContextValue<T>>` | none | the chart, for the components outside this root: the handle of [`useChartRef`](/docs/api/hooks#usechartref), or a React ref (in Vue, a ref or a function called with the chart and then with `null`; in Angular, `[chartRef]` takes the handle of `injectChartRef` or such a function). It holds the model, the engine and the data while the root is mounted |
+| `chartRef` | `ChartRef<T> \| Ref<ChartContextValue<T>>` | none | the chart, for the components outside this root: the handle of [`useChartRef`](/docs/api/hooks#usechartref), or a React ref (in Vue, a ref or a function called with the chart and then with `null`; in Angular, `[chartRef]` takes the handle of `injectChartRef` or such a function; in Svelte, the handle of `useChartRef` or such a function). It holds the model, the engine and the data while the root is mounted |
 | `host` | `ChartHost` | the element's window | frames, timers and size. Read when the engine is created. A test gives a fake one |
 | `layout` | `ChartLayout` | none: the cartesian chart | a layout that places the chart's marks, drawn by [`Chart.Marks`](/docs/api/marks#chartmarks). One layout per chart: a layout keeps its chart's keyboard and hit state, so two roots never share one. Another layout is followed. See [Layouts and marks](/docs/api/layouts-and-marks) |
-| `children` | `ReactNode` (in Vue, the default slot; in Angular, the root element's content) | none | the chart's parts: a `Chart.Plot`, canvases and layers under it, a `Chart.Tooltip`, a `Chart.Legend`, and anything else |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the root element's content; in Svelte, the `children` snippet) | none | the chart's parts: a `Chart.Plot`, canvases and layers under it, a `Chart.Tooltip`, a `Chart.Legend`, and anything else |
 
 ### How the root follows its props
 
@@ -423,11 +500,13 @@ are made from changes.
 - **`host`** and **`announceData`** are read when an engine is created.
 - **`default*`** props seed only a model the root creates, once, before anything listens. A
   `model` of the app's is left as it is.
-- The callbacks (`onCommit`, `onViewportChange`, …; Vue's events, Angular's outputs) may be new functions on every
+- The callbacks (`onCommit`, `onViewportChange`, …; Vue's events, Angular's outputs, Svelte's
+  callback props) may be new functions on every
   render: the latest one is called.
 
 A controlled value is semi-controlled: a gesture commits to the model first and calls your
-callback (emits its `update:*` event in Vue, its `…Change` output in Angular), and the value you pass on the next render wins.
+callback (emits its `update:*` event in Vue, its `…Change` output in Angular, writes a `bind:`
+value back and calls its `on…change` in Svelte), and the value you pass on the next render wins.
 
 <Framework name="react">
 
@@ -557,10 +636,41 @@ export class ControlledChart {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="controlled-chart.svelte"
+<script lang="ts">
+    import {
+        Chart,
+        type ChartData,
+        type ChartDocument,
+        type Viewport,
+    } from "@fragiola/charts-svelte";
+
+    let { document, data }: { document: ChartDocument; data: ChartData } = $props();
+
+    let viewport: Viewport = $state({});
+    let hidden: readonly string[] = $state([]);
+</script>
+
+<button type="button" onclick={() => (viewport = {})}>Show the whole range</button>
+<Chart.Root bind:viewport bind:hiddenSeries={hidden} {document} {data} class="chart">
+    <Chart.Plot aria-label="Daily output">
+        <Chart.Series>
+            <Chart.Line class="line" />
+        </Chart.Series>
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 ### State
 
 `ChartRootState`, passed to the root's `render`, `className` and `style` functions (in Vue, the
-`state` of its `#render` slot; in Angular, the root's `state` signal, `#root="chartRoot"`).
+`state` of its `#render` slot; in Angular, the root's `state` signal, `#root="chartRoot"`; in
+Svelte, the `state` of its `render` snippet and the argument of its `class` and `style`
+functions).
 
 | field | type | description |
 | --- | --- | --- |
@@ -595,7 +705,7 @@ your `style`. Everything else, colours and spacing included, is yours.
 ### Behaviour
 
 - Provides the context the parts and the hooks (the composables in Vue, the injection functions
-  in Angular) read:
+  in Angular, the runes in Svelte) read:
   [`useChart`](/docs/api/hooks#usechart) gives the model, the engine and the data store.
 - Subscribes to the model once, and calls your callbacks from its commits.
 - With `announce`, renders one visually hidden `Chart.LiveRegion` after its children.
@@ -763,6 +873,52 @@ export class Parts {
 ```
 
 See [Angular](/docs/api/angular) for the whole contract in Angular.
+
+</Framework>
+
+<Framework name="svelte">
+
+In Svelte every part that renders an element takes the `render` snippet, `class` and `style`
+(each a value or a function of the part's state, as React's `className` and `style`) and
+`bind:ref`, and passes any other attribute (`aria-*`, `data-*`, `id`, event props) to its
+element. There is no `asChild`.
+
+| React | Svelte |
+| --- | --- |
+| `render` | the `render` snippet: `{ props, state, children }`. Spread `{...props}` on your element and `{@render children()}` inside it |
+| `className`, `style` | `class` (any of Svelte's forms), `style` (a CSS string or a record): values or functions of the state |
+| `ref` | `bind:ref`: the part's element, once mounted |
+| `onClick` and the other handlers | `onclick` and the other event props, after the part's own |
+
+The structural keys the part sets (position, size, `pointer-events`) always win, and a plain
+attribute you pass wins over the part's default (`role`, `tabindex`, `fill`), except the geometry a
+part owns (`d`, `x`, `cx`, `transform`).
+
+```svelte title="common-props.svelte"
+<script lang="ts">
+    import { Chart, type ChartPlotState } from "@fragiola/charts-svelte";
+
+    const plotClass = (state: ChartPlotState) =>
+        state.panning ? "plot plot-panning" : "plot";
+</script>
+
+<Chart.Root class="chart">
+    {#snippet render({ props, children })}
+        <section {...props} aria-label="Output">{@render children()}</section>
+    {/snippet}
+    <Chart.Plot aria-label="Daily output" class={plotClass}>
+        <Chart.Series>
+            <Chart.Line class="line">
+                {#snippet render({ props, state })}
+                    <path {...props} stroke-dasharray={state.selected ? undefined : "4 2"} />
+                {/snippet}
+            </Chart.Line>
+        </Chart.Series>
+    </Chart.Plot>
+</Chart.Root>
+```
+
+See [Svelte](/docs/api/svelte) for the whole contract in Svelte.
 
 </Framework>
 

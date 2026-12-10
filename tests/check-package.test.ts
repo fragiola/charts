@@ -8,6 +8,7 @@ import {
     SCHEMA_EXPORTS,
     schemaExportProblems,
     scratchRoot,
+    svelteAttwProblems,
     unlistedPackages,
 } from "../scripts/check-package.ts";
 
@@ -39,6 +40,13 @@ describe("the package check", () => {
         expect(
             exportProblems({ ".": { ...entry, require: "./dist/index.cjs" } }),
         ).toHaveLength(1);
+        // the Svelte package's components, under the condition Svelte's tooling reads
+        expect(
+            exportProblems(
+                { ".": { ...entry, svelte: "./dist/index.js" } },
+                files,
+            ),
+        ).toEqual([]);
         expect(exportProblems({ ".": "./src/index.ts" })).toEqual([
             'exports["."]: "./src/index.ts" is not in dist',
         ]);
@@ -86,18 +94,40 @@ describe("the package check", () => {
         ).toHaveLength(1);
     });
 
-    it("lists the React, Vue and Angular adapters, and refuses a package that is neither", () => {
+    it("lists the React, Vue, Angular and Svelte adapters, and refuses a package that is neither", () => {
         expect(ADAPTERS.map((adapter) => adapter.dir)).toEqual([
             "react",
             "vue",
             "angular",
-        ]);
-        expect(unlistedPackages(["core", "react", "vue", "angular"])).toEqual(
-            [],
-        );
-        expect(unlistedPackages(["core", "react", "svelte"])).toEqual([
             "svelte",
         ]);
+        expect(
+            unlistedPackages(["core", "react", "vue", "angular", "svelte"]),
+        ).toEqual([]);
+        expect(unlistedPackages(["core", "react", "solid"])).toEqual(["solid"]);
+    });
+
+    it("accepts of attw, for a Svelte package, only a .svelte import node16 cannot resolve", () => {
+        const svelteImport = {
+            kind: "InternalResolutionError",
+            moduleSpecifier: "./components/chart-root.svelte",
+            resolutionOption: "node16",
+        };
+        expect(svelteAttwProblems([svelteImport])).toEqual([]);
+        // what the esm-only profile ignores stays ignored
+        expect(
+            svelteAttwProblems([
+                { kind: "NoResolution", resolutionKind: "node10" },
+                { kind: "CJSResolvesToESM", resolutionKind: "node16-cjs" },
+            ]),
+        ).toEqual([]);
+        const kept = [
+            { ...svelteImport, resolutionOption: "bundler" },
+            { ...svelteImport, moduleSpecifier: "./utils/render.js" },
+            { kind: "NoResolution", resolutionKind: "node16-esm" },
+            { kind: "FalseCJS", resolutionKind: "bundler" },
+        ];
+        expect(svelteAttwProblems(kept)).toEqual(kept);
     });
 
     it("wants an adapter to pin the core at its exact version", () => {

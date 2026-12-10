@@ -122,8 +122,8 @@ if (model.can("series.hide", { seriesId: "revenue" })) throw new Error("vetoed")
 
 ## The parts and the hooks
 
-Every part, state and hook (a composable in Vue, an injection function in Angular) takes the same
-parameter. In React and Vue, `typedChart<Types>()` binds it once: it returns the `Chart` namespace
+Every part, state and hook (a composable in Vue, an injection function in Angular, a rune in
+Svelte) takes the same parameter. In React, Vue and Svelte, `typedChart<Types>()` binds it once: it returns the `Chart` namespace
 with the registry applied to every part, so no part needs a type argument. Angular has no
 `typedChart`; what it types is below.
 
@@ -344,7 +344,76 @@ export class Finance {
 
 </Framework>
 
-With it, these do not compile (under `vue-tsc` in Vue, under `ngc` with strict templates in Angular):
+<Framework name="svelte">
+
+```ts title="chart.ts"
+import { typedChart } from "@fragiola/charts-svelte";
+import type { Types } from "./types";
+
+// markup cannot pass type arguments: the parts are bound once, here
+export const Chart = typedChart<Types>();
+```
+
+```svelte title="cost-switch.svelte"
+<script lang="ts">
+    import { useChart, useChartLegendItem } from "@fragiola/charts-svelte";
+    import type { Types } from "./types";
+
+    // a rune with the registry: its argument is checked, and so is what it returns
+    const chart = useChart<Types>();
+    const item = useChartLegendItem<Types>("cost");
+</script>
+
+<button type="button" onclick={() => chart.model.run("series.toggle", { seriesId: "cost" })}>
+    {item.state.hidden ? "Show cost" : "Hide cost"}
+</button>
+```
+
+```svelte title="finance.svelte"
+<script lang="ts">
+    import { createChartData } from "@fragiola/charts-svelte";
+    import { Chart } from "./chart";
+    import CostSwitch from "./cost-switch.svelte";
+    import { document, type Types } from "./types";
+
+    const data = createChartData<Types>();
+
+    const names: Record<Types["seriesId"], string> = { revenue: "Revenue", cost: "Cost" };
+    const number = new Intl.NumberFormat("en");
+</script>
+
+<Chart.Root {document} {data} zoomAxisId="month" aspect={2}>
+    <Chart.Plot aria-label="Revenue and cost per month">
+        <Chart.Gridlines axisId="amount" />
+        <Chart.Series />
+        <Chart.Axis axisId="month" />
+        <Chart.Axis axisId="amount">
+            <!-- what a snippet receives is typed too -->
+            <Chart.AxisTicks>
+                {#snippet children(tick, axis)}
+                    <Chart.AxisTick {tick}>
+                        <Chart.AxisTickLabel>
+                            {axis.axisId === "amount" ? number.format(tick.value) : ""}
+                        </Chart.AxisTickLabel>
+                    </Chart.AxisTick>
+                {/snippet}
+            </Chart.AxisTicks>
+        </Chart.Axis>
+    </Chart.Plot>
+    <!-- names[id] is a string, not string | undefined: the record covers the registry -->
+    <Chart.Legend aria-label="Series">
+        {#snippet children({ id })}
+            <Chart.LegendItem seriesId={id}>{names[id]}</Chart.LegendItem>
+        {/snippet}
+    </Chart.Legend>
+    <CostSwitch />
+</Chart.Root>
+```
+
+</Framework>
+
+With it, these do not compile (under `vue-tsc` in Vue, under `ngc` with strict templates in Angular, under `svelte-check` in
+Svelte):
 
 <Framework name="react">
 
@@ -383,14 +452,25 @@ is found at run time, as without a registry.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Axis axisId="amuont" />
+<Chart.LegendItem seriesId="revenu" />
+<Chart.Root {document} {data} zoomAxisId="mnth" />
+```
+
+</Framework>
+
 `typedChart` wraps nothing: it returns the same components under another type, so
 `typedChart<Types>().Series` and `Chart.Series` are one function, and there is no extra element or
 render. Call it once per registry, at module level, and export the result for the files that draw
 that chart.
 
 In React you can also type one part at a time (`<Chart.Axis<Types> axisId="amount" />`), which is
-useful in a file that draws several charts with different registries. A Vue template cannot pass
-a type argument: call `typedChart` once per registry and use each result in its own template.
+useful in a file that draws several charts with different registries. A Vue template or Svelte
+markup cannot pass a type argument: call `typedChart` once per registry and use each result in
+its own template or component.
 
 ## Where it reaches
 
@@ -402,8 +482,8 @@ a type argument: call `typedChart` once per registry and use each result in its 
 | Middleware and events | `context.payload`, `event.payload`, `event.result`, the states before and after |
 | The data store | The series id of `set`, `append`, `update`, `get`, `delete` and of a listener |
 | The engine | The view's series and axes, the hover, the focused point, the keymap's own commands |
-| The parts | Every `seriesId`, `axisId`, `seriesIds`, `zoomAxisId`, `brushAxisIds`, the controlled props and their callbacks (in Vue, the `v-model`s and the events; in Angular, only the root's inputs, two-way bindings and outputs) |
-| States, hooks and composables | What a `className` function, a `render` function and a children function receive (in Vue, the `#render` slot's and every slot's scope; not in Angular, where a part's `state` signal and an item template's context use the plain `ChartTypes`); a hook's, composable's or injection function's argument and result |
+| The parts | Every `seriesId`, `axisId`, `seriesIds`, `zoomAxisId`, `brushAxisIds`, the controlled props and their callbacks (in Vue, the `v-model`s and the events; in Svelte, the `bind:`s and the `on…` callbacks; in Angular, only the root's inputs, two-way bindings and outputs) |
+| States, hooks and composables | What a `className` function, a `render` function and a children function receive (in Vue, the `#render` slot's and every slot's scope; in Svelte, the `render` snippet's and every snippet's arguments, and a `class` function's state; not in Angular, where a part's `state` signal and an item template's context use the plain `ChartTypes`); a hook's, composable's, rune's or injection function's argument and result |
 
 ## What stays a string
 
@@ -485,6 +565,26 @@ export type Types = {
 
 // a root given a value typed by it (a [(selection)] of PointRef<Types>[]) takes the registry,
 // and so does an injection function given it: injectChart<Types>()
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts title="rows-types.ts"
+import { type SeriesSpec, typedChart } from "@fragiola/charts-svelte";
+
+export const SERIES = [
+    { kind: "bar", x: "quarter", y: "online" },
+    { kind: "bar", x: "quarter", y: "stores" },
+] as const satisfies readonly SeriesSpec[];
+
+export type Types = {
+    seriesId: (typeof SERIES)[number]["y"]; // "online" | "stores"
+    axisId: "x" | "y";
+};
+
+export const Chart = typedChart<Types>();
 ```
 
 </Framework>

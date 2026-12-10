@@ -5,20 +5,16 @@ import {
     type Cell,
     type ChartData,
     type ChartDocument,
-    type ChartEngine,
     type ChartEngineOptions,
     type ChartFocus,
     type ChartHost,
     type ChartLayout,
     type ChartModel,
-    type ChartSource,
+    type ChartRootHeld,
     type ChartTypes,
     type CommandEvent,
-    chartDataTable,
     chartRoot,
     chartSource,
-    createChartData,
-    createDataTable,
     type DataTable,
     type Direction,
     type Insets,
@@ -283,24 +279,7 @@ export type ChartRootProps<T extends ChartTypes = ChartTypes> =
             keyof ChartRootOwnProps | "dir"
         >;
 
-/** What stands for the document in the model's key while the chart is made from rows. */
-const FROM_ROWS = "\u0000rows";
 const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
-const EMPTY_DOCUMENT: ChartDocument = { version: 1, axes: [], series: [] };
-
-/** What a model is made from, and what an engine is: a change of one makes a new one. */
-interface Held {
-    readonly context: ChartContextValue;
-    readonly modelKey: readonly unknown[];
-    readonly engineKey: readonly unknown[];
-    /** the last `document` prop compared, and the content of the one the model was made from */
-    readonly document: ChartDocument | undefined;
-    readonly documentJson: string | undefined;
-}
-
-const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
-    a.length === b.length &&
-    a.every((value, index) => Object.is(value, b[index]));
 
 /**
  * `Chart.Root`: a chart. Creates the model and the engine and gives them to every part. A `div`,
@@ -378,126 +357,51 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
 
     const direction = dir ?? "ltr";
 
-    // The few-lines path: a table of the app's rows, and the document and the store inferred
-    // from it. Held across renders, and made again only for another content (`chartSource`).
-    const rowsInput = givenTable ?? rows ?? columns;
-    const fromRows =
-        rowsInput !== undefined && !givenModel && input === undefined;
-    const tableOf = React.useRef<{ from: unknown; table: DataTable } | null>(
-        null,
-    );
-    const lastSource = React.useRef<ChartSource | undefined>(undefined);
-    let source: ChartSource | undefined;
-    if (fromRows) {
-        if (tableOf.current?.from !== rowsInput) {
-            tableOf.current = {
-                from: rowsInput,
-                table:
-                    givenTable ??
-                    createDataTable(rowsInput as readonly object[]),
-            };
-        }
-        source = chartSource.next(
-            { table: tableOf.current.table, series, axes, timeZone, extents },
-            lastSource.current,
-        );
-        lastSource.current = source;
-    }
-    // a chart with no store of the app's has one of its own (empty unless made from rows)
-    const ownData = React.useRef<ChartData | null>(null);
-    if (!source && !givenData) ownData.current ??= createChartData();
-    const data = (source?.data ?? givenData ?? ownData.current) as ChartData;
-
-    const { top, bottom, start, end } = chartRoot.insets(insets, fromRows);
-    // a size in pixels is the size a server draws at
-    const firstSize = chartRoot.initialSize({
-        initialSize,
-        width,
-        height,
-        aspect,
-    });
-
     // The model and the engine are held across renders and made again only for a change of
-    // what they are made from. Making them has no effect outside them (an engine subscribes to
-    // nothing until a part reads it), so a render React throws away leaves nothing behind.
-    const held = React.useRef<Held | null>(null);
-    const previous = held.current;
-    // a document is another chart when it is another object with another content: the content
-    // is compared once per object, never for a document that is the same object as before
-    let documentJson = previous?.documentJson;
-    if (source) {
-        // rows: the model is its store's, and other values are set on it (`chartSource.commit`)
-        documentJson = FROM_ROWS;
-    } else if (!givenModel && (!previous || input !== previous.document)) {
-        documentJson = JSON.stringify(input ?? EMPTY_DOCUMENT);
-    }
-    const modelKey = [
-        givenModel,
-        givenModel ? undefined : documentJson,
-        data,
-        layout,
-        givenModel ? undefined : (navigation?.wrap ?? false),
-        givenModel ? undefined : (navigation?.remember ?? false),
-    ];
-    const engineKey = [
-        zoomAxisId,
-        brushAxisIds?.join("\u0000"),
-        dragAction,
-        touchAction,
-        keymap,
-    ];
-    if (
-        !previous ||
-        !sameKey(previous.modelKey, modelKey) ||
-        !sameKey(previous.engineKey, engineKey)
-    ) {
-        let model = previous?.context.model;
-        if (!previous || !sameKey(previous.modelKey, modelKey)) {
-            model =
-                givenModel ??
-                chartRoot.createModel(
-                    source?.document ?? input ?? EMPTY_DOCUMENT,
-                    {
-                        data,
-                        layout,
-                        navigation,
-                        defaults: {
-                            viewport: defaultViewport,
-                            hiddenSeries: defaultHiddenSeries,
-                            selection: defaultSelection,
-                            brush: defaultBrush,
-                        },
-                    },
-                );
-        }
-        const engine: ChartEngine = chartRoot.createEngine({
-            model: model as ChartModel,
-            data,
-            host,
+    // what they are made from (`chartRoot.next`). Making them has no effect outside them (an
+    // engine subscribes to nothing until a part reads it), so a render React throws away leaves
+    // nothing behind.
+    const held = React.useRef<ChartRootHeld | undefined>(undefined);
+    held.current = chartRoot.next(
+        {
+            document: input,
+            model: givenModel,
+            data: givenData,
+            rows,
+            columns,
+            table: givenTable,
+            series,
+            axes,
+            timeZone,
+            extents,
+            layout,
+            navigation,
+            insets,
             zoomAxisId,
             brushAxisIds,
             dragAction,
             touchAction,
-            layout,
-            announceData,
-            keymap: keymap as ChartEngineOptions["keymap"],
-            insets: { top, bottom, start, end },
-            direction,
-            initialSize: firstSize,
-            previous: previous?.context,
-        });
-        held.current = {
-            context: { model: model as ChartModel, engine, data },
-            modelKey,
-            engineKey,
-            document: input,
-            documentJson,
-        };
-    } else if (previous.document !== input) {
-        // the same content in another object: remembered, so it is not compared again
-        held.current = { ...previous, document: input };
-    }
-    const context = (held.current as Held).context;
+            keymap,
+            made: () => ({
+                defaults: {
+                    viewport: defaultViewport,
+                    hiddenSeries: defaultHiddenSeries,
+                    selection: defaultSelection,
+                    brush: defaultBrush,
+                },
+                host,
+                announceData,
+                direction,
+                initialSize,
+                width,
+                height,
+                aspect,
+            }),
+        },
+        held.current,
+    );
+    const { chart: context, source, names, issues } = held.current;
+    const { top, bottom, start, end } = held.current.insets;
     const { model, engine } = context;
     // before the first paint, so the first view has its insets
     React.useLayoutEffect(() => {
@@ -512,14 +416,6 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     React.useLayoutEffect(() => {
         if (source) chartSource.commit(source, model);
     }, [source, model]);
-    // the app's own names, for the parts that label a column with them (the data table): the
-    // rows' fields, and the axis ids the document gave (not the ones the model made up)
-    const givenDocument = givenModel ? undefined : (source?.document ?? input);
-    const names = React.useMemo(
-        () => chartDataTable.names(givenDocument, source),
-        [source, givenDocument],
-    );
-    const issues = source?.issues ?? NO_ISSUES;
     const reported = React.useRef(NO_ISSUES);
     const onIssuesRef = React.useRef(onIssues);
     onIssuesRef.current = onIssues;

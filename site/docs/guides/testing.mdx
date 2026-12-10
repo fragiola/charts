@@ -446,8 +446,65 @@ export class OutputChart {
 
 </Framework>
 
-The tests, here with Vitest in jsdom, and Testing Library in React, Vue Test Utils in Vue or
-`TestBed` in Angular:
+<Framework name="svelte">
+
+```svelte title="output-chart.svelte"
+<script lang="ts">
+    import {
+        Chart,
+        type ChartDocument,
+        type ChartHost,
+        type ChartRef,
+        createChartData,
+    } from "@fragiola/charts-svelte";
+
+    /** `host` is for tests: an app leaves it out. `chartRef` hands the chart to what is around it. */
+    let { host, chartRef }: { host?: ChartHost; chartRef?: ChartRef } = $props();
+
+    const chart: ChartDocument = {
+        version: 1,
+        axes: [
+            { id: "day", dimension: "x", scale: "linear" },
+            { id: "output", dimension: "y", scale: "linear" },
+        ],
+        series: [
+            { id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" },
+            { id: "wind", kind: "line", xAxisId: "day", yAxisId: "output" },
+        ],
+    };
+
+    const data = createChartData();
+    data.set("solar", { x: [1, 2, 3, 4, 5], y: [40, 44, 52, 49, 58] });
+    data.set("wind", { x: [1, 2, 3, 4, 5], y: [35, 31, 38, 42, 36] });
+
+    const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+</script>
+
+<Chart.Root document={chart} {data} {host} {chartRef} height={320}>
+    <Chart.Plot
+        aria-label="Daily output of the solar and wind farms"
+        aria-roledescription="line chart"
+    >
+        <Chart.Series>
+            <Chart.Line />
+        </Chart.Series>
+        <Chart.FocusIndicator r={6} />
+    </Chart.Plot>
+    <Chart.Tooltip>
+        {#snippet children(target)}{names[target.seriesId]}: {target.y}{/snippet}
+    </Chart.Tooltip>
+    <Chart.Legend role="group" aria-label="Series">
+        {#snippet children(series)}
+            <Chart.LegendItem seriesId={series.id}>{names[series.id]}</Chart.LegendItem>
+        {/snippet}
+    </Chart.Legend>
+</Chart.Root>
+```
+
+</Framework>
+
+The tests, here with Vitest in jsdom, and Testing Library in React and Svelte, Vue Test Utils in
+Vue or `TestBed` in Angular:
 
 <Framework name="react">
 
@@ -626,6 +683,59 @@ it("the keys zoom the plot and walk to a point", async () => {
 
 </Framework>
 
+<Framework name="svelte">
+
+In Svelte, `@testing-library/svelte` renders the component (Vitest compiles it with the Svelte
+plugin, for the browser), and its `fireEvent` waits for Svelte to apply the change:
+
+```ts
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { afterEach, expect, it } from "vitest";
+import OutputChart from "./output-chart.svelte";
+import { sizedHost } from "./test-host";
+
+afterEach(cleanup);
+
+const parts = (name: string) => [
+    ...document.querySelectorAll(`[data-charts-part="${name}"]`),
+];
+
+it("draws a line per series, across the plot", () => {
+    render(OutputChart, { host: sizedHost(600, 320) });
+    const lines = parts("line");
+    expect(lines).toHaveLength(2);
+    // five points from the left edge to the right one
+    expect(lines[0]?.getAttribute("d")).toMatch(/^M0,[\d.]+(L[\d.]+,[\d.]+){3}L600,/);
+});
+
+it("a legend item hides its series", async () => {
+    render(OutputChart, { host: sizedHost(600, 320) });
+    const wind = screen.getByRole("button", { name: "Wind" });
+    expect(wind.getAttribute("aria-pressed")).toBe("true");
+    await fireEvent.click(wind);
+    expect(wind.getAttribute("aria-pressed")).toBe("false");
+    expect(wind.hasAttribute("data-hidden")).toBe(true);
+    expect(parts("series").map((g) => g.getAttribute("data-series-id"))).toEqual(["solar"]);
+});
+
+it("the keys zoom the plot and walk to a point", async () => {
+    render(OutputChart, { host: sizedHost(600, 320) });
+    const plot = screen.getByRole("group", {
+        name: "Daily output of the solar and wind farms",
+    });
+    expect(plot.getAttribute("data-focus-level")).toBe("chart");
+    plot.focus(); // the keys are the focused plot's
+    await fireEvent.keyDown(plot, { key: "+" });
+    expect(plot.hasAttribute("data-zoomed")).toBe(true);
+    await fireEvent.keyDown(plot, { key: "ArrowRight" }); // the first series
+    await fireEvent.keyDown(plot, { key: "Enter" }); // its first point
+    expect(plot.getAttribute("data-focus-level")).toBe("point");
+    expect(parts("focus-indicator")).toHaveLength(1);
+});
+```
+
+</Framework>
+
 What to select by, at this level and the next:
 
 | select | with | for |
@@ -652,8 +762,8 @@ What to select by, at this level and the next:
   focus: focus the plot, then send a key.
 
 A server render needs no host at all: with `initialSize`, `renderToString` (React DOM's or Vue's
-server renderer) gives the whole chart as markup, which a test can assert on as a string. The
-Angular package does not render on a server.
+server renderer) or `render` of `svelte/server` gives the whole chart as markup, which a test can
+assert on as a string. The Angular package does not render on a server.
 
 ## End to end with Playwright
 
@@ -874,6 +984,41 @@ export class OutputPage {
         });
     }
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="output-page.svelte"
+<script lang="ts" module>
+    import type { ChartContextValue } from "@fragiola/charts-svelte";
+
+    declare global {
+        interface Window {
+            /** the chart, for the end-to-end tests of a test build */
+            outputChart?: ChartContextValue | null;
+        }
+    }
+</script>
+
+<script lang="ts">
+    import { useChartRef } from "@fragiola/charts-svelte";
+    import OutputChart from "./output-chart.svelte";
+
+    let { exposeForTests = false }: { exposeForTests?: boolean } = $props();
+    const chart = useChartRef();
+    // the handle changes when the chart mounts: `current` is then the chart
+    $effect(() => {
+        const current = chart.current;
+        if (exposeForTests) window.outputChart = current;
+    });
+</script>
+
+<button type="button" onclick={() => chart.current?.model.run("viewport.reset", {})}>
+    Reset zoom
+</button>
+<OutputChart chartRef={chart} />
 ```
 
 </Framework>

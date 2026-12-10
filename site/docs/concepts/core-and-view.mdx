@@ -5,7 +5,7 @@ description: The framework-free core computes everything but pixels. The model, 
 
 `@fragiola/charts` is a core with no framework and no DOM in it. It holds a chart as three
 objects, and computes from them one plain value, the **view**, that says where everything is in
-pixels. A renderer only draws that view: the React, Vue or Angular parts as SVG elements, a painter on a
+pixels. A renderer only draws that view: the React, Vue, Angular or Svelte parts as SVG elements, a painter on a
 canvas. No renderer decides a pixel, so the same chart looks the same in SVG, on a canvas, in WebGL and in
 a worker, and the core runs by itself on a server or in a test.
 
@@ -121,7 +121,8 @@ An engine action never throws either: `engine.run` returns `{ ok: true, value: n
 `Chart.Root` creates the model and the engine and keeps them across renders. `useChart()` (in Angular, `injectChart()`) returns
 the three objects from any component inside the root; the part hooks (`useChartSeries`,
 `useChartAxis`, `useChartHover`, …; composables of the same names in Vue, returning computed refs;
-injection functions in Angular, `injectChart…`, returning signals)
+injection functions in Angular, `injectChart…`, returning signals; runes of the same names in
+Svelte, read through `.current`)
 subscribe to the slice a part needs.
 
 <Framework name="react">
@@ -203,10 +204,34 @@ export class ResetZoom {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="reset-zoom.svelte"
+<script lang="ts">
+    import { type ChartState, useChart, useChartSelector } from "@fragiola/charts-svelte";
+
+    // a button of the app's, anywhere inside `Chart.Root`
+    const chart = useChart();
+    // `current` changes only when the answer does: the button updates only then
+    const zoomed = useChartSelector((state: ChartState) => Object.keys(state.viewport).length > 0);
+</script>
+
+<button
+    type="button"
+    disabled={!zoomed.current}
+    onclick={() => chart.model.run("viewport.reset", {})}
+>
+    Reset zoom
+</button>
+```
+
+</Framework>
+
 To own the model (to share it between two roots, add middleware, or keep it across remounts),
 create it yourself and pass it as the root's `model` prop with its `data`. For a component outside
 the root, `useChartRef` holds the same three objects (read through `.current` in React, `.value`
-in Vue; in Angular `injectChartRef()`, whose `current` is a signal).
+in Vue; in Angular `injectChartRef()`, whose `current` is a signal; in Svelte `useChartRef()`,
+whose `current` is reactive).
 
 ## The core alone
 

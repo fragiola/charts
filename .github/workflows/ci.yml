@@ -21,13 +21,14 @@
 #                     diff --no-renames` against the base): none for docs only (site/docs, *.md,
 #                     AGENTS.md); packages/react or examples/react: the playground and examples
 #                     react; packages/vue or examples/vue: examples vue; packages/angular or
-#                     examples/angular: examples angular; anything else (the core, the datasets, examples/shared, the
+#                     examples/angular: examples angular; packages/svelte or examples/svelte:
+#                     examples svelte; anything else (the core, the datasets, examples/shared, the
 #                     playground, the perf harness, the lockfile, root configs, .github, scripts,
 #                     site) and a manual run: every suite. A renamed file counts under both its
 #                     paths.
 #   E2E               the playground's suite and each examples app's (a matrix over every
 #                     examples/<framework> with a playwright.config.ts: examples/react,
-#                     examples/vue and examples/angular), in
+#                     examples/vue, examples/angular and examples/svelte), in
 #                     Playwright's image (no browser install), when Changes selects them. The
 #                     performance harness (apps/perf) is not a suite: CI never runs it.
 #   Site export       fragiola.com builds /charts from `pnpm site:export` (contract v1.10,

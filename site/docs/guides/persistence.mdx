@@ -182,7 +182,7 @@ if (memory.writes !== 1) throw new Error("one write per gesture");
 Every commit reaches the listener, including the ones that change nothing you store (a focus
 move). Compare the string with the last one written, or debounce the write, when the store is
 slow or remote. The root's `onCommit` prop in React, its `commit` event in Vue, its `(commit)` output in
-Angular, receives the same
+Angular, its `oncommit` prop in Svelte, receives the same
 events.
 
 ## Loading a saved chart
@@ -356,6 +356,33 @@ export class SavedChart {
         inject(DestroyRef).onDestroy(stop);
     }
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="saved-chart.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { createData } from "./chart";
+    import { loadChart } from "./load";
+    import { saveOnCommit } from "./save";
+
+    // once per mount: the script is the component's constructor
+    const data = createData();
+    const { model } = loadChart(localStorage, data);
+    // in the browser only; the returned stop runs when the component goes away
+    $effect(() => saveOnCommit(model, localStorage));
+</script>
+
+<Chart.Root {model} {data} height={320}>
+    <Chart.Plot aria-label="Daily output of the solar and wind farms">
+        <Chart.Series>
+            <Chart.Line />
+        </Chart.Series>
+    </Chart.Plot>
+</Chart.Root>
 ```
 
 </Framework>
@@ -608,7 +635,7 @@ export function syncUrl(
 `pushState` makes each view a history entry, so the browser's back button steps through the
 zooms; use `replaceState` when a link should only ever hold the latest view. Call `syncUrl` with
 the model once the chart is mounted (an effect in React, `onMounted` in Vue, the constructor
-of the component that holds the model in Angular), and call what it
+of the component that holds the model in Angular, an `$effect` in Svelte), and call what it
 returns when the chart goes away.
 
 A time axis' domain is in epoch milliseconds, which makes a long URL. Encode it your way (ISO

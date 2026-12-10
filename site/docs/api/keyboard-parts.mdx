@@ -135,6 +135,43 @@ export class KeyboardParts {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="keyboard-parts.svelte"
+<script lang="ts">
+    import { type AnnounceFormatter, Chart } from "@fragiola/charts-svelte";
+
+    const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+    const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+    const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+    // one sentence per record; an empty string says nothing
+    const say: AnnounceFormatter = (announcement) => {
+        switch (announcement.kind) {
+            case "series":
+                return `${names[announcement.seriesId]}, series ${announcement.position} of ${announcement.count}, ${announcement.points} points.`;
+            case "focus":
+                return `${names[announcement.seriesId]}, ${day.format(announcement.x)}: ${number.format(announcement.y)} MWh.`;
+            case "selection":
+                return `${announcement.size} selected.`;
+            case "clear":
+                return announcement.what === "focus" ? "Back on the chart." : "Range cleared.";
+            default:
+                return "";
+        }
+    };
+</script>
+
+<!-- the indicator inside Chart.Plot, over the marks; the region anywhere inside Chart.Root -->
+<Chart.Plot aria-label="Daily output in 2025" aria-roledescription="line chart">
+    <Chart.Series />
+    <Chart.FocusIndicator r={6} class="focus" />
+</Chart.Plot>
+<Chart.LiveRegion format={say} class="sr-only" />
+```
+
+</Framework>
+
 ```css title="keyboard-parts.css"
 .focus {
     fill: none;
@@ -207,6 +244,15 @@ shows the same place whatever draws the marks: SVG, a canvas or WebGL. It never 
      data-* (`.focus[data-level="series"]`), or its `state` signal (`#focus="chartFocusIndicator"`) -->
 <svg:rect chartFocusIndicator class="focus" />
 <svg:circle chartFocusIndicator r="8" class="focus" />
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.FocusIndicator class="focus" />
+<Chart.FocusIndicator r={8} class={(state) => `focus focus-${state.level}`} />
 ```
 
 </Framework>
@@ -287,6 +333,15 @@ which makes it a new string for assistive technology.
 ```html
 <div chartLiveRegion [format]="say" class="sr-only"></div>
 <div chartLiveRegion [format]="say" throttleMs="500" class="status-line"></div>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.LiveRegion format={say} class="sr-only" />
+<Chart.LiveRegion format={say} throttleMs={500} class="status-line" />
 ```
 
 </Framework>
@@ -396,6 +451,25 @@ export class AnnouncedChart {
     readonly document = input.required<ChartDocument>();
     readonly say = input.required<AnnounceFormatter>();
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="announced-chart.svelte"
+<script lang="ts">
+    import { type AnnounceFormatter, Chart, type ChartDocument } from "@fragiola/charts-svelte";
+
+    let { document, say }: { document: ChartDocument; say: AnnounceFormatter } = $props();
+</script>
+
+<Chart.Root {document} announce={say} class="chart">
+    <Chart.Plot aria-label="Daily output in 2025" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+</Chart.Root>
 ```
 
 </Framework>

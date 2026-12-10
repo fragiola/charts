@@ -336,6 +336,85 @@ export class KeysHelp {
 
 </Framework>
 
+<Framework name="svelte">
+
+```ts title="key-rows.ts"
+import type { KeyAction, KeymapEntry } from "@fragiola/charts-svelte";
+
+// your words for each action
+const LABELS: Partial<Record<KeyAction, string>> = {
+    next: "Next series, or next point",
+    previous: "Previous series, or previous point",
+    "across-next": "Same day in the next series",
+    "across-previous": "Same day in the previous series",
+    first: "First series, or first point in view",
+    last: "Last series, or last point in view",
+    start: "First point of the series",
+    end: "Last point of the series",
+    "page-forward": "Jump forward",
+    "page-back": "Jump back",
+    select: "Open the series; on a point, select it",
+    "add-to-selection": "Open the series; on a point, add it to the selection",
+    out: "Clear the brush, or go back up",
+    "zoom-in": "Zoom in",
+    "zoom-out": "Zoom out",
+    "pan-forward": "Pan forward",
+    "pan-back": "Pan back",
+    help: "Read these keys aloud",
+};
+
+const KEY_NAMES: Record<string, string> = {
+    ArrowRight: "Right",
+    ArrowLeft: "Left",
+    ArrowDown: "Down",
+    ArrowUp: "Up",
+    " ": "Space",
+    PageDown: "Page Down",
+    PageUp: "Page Up",
+};
+
+const nameOf = (entry: KeymapEntry) =>
+    `${entry.ctrl ? "Ctrl+" : ""}${entry.shift ? "Shift+" : ""}${KEY_NAMES[entry.key] ?? entry.key}`;
+
+/** The keys of each action, in the keymap's order. */
+export function keyRows(keymap: readonly KeymapEntry[]) {
+    const rows = new Map<KeyAction, string[]>();
+    for (const entry of keymap) {
+        rows.set(entry.action, [...(rows.get(entry.action) ?? []), nameOf(entry)]);
+    }
+    return [...rows].flatMap(([action, keys]) => {
+        const label = LABELS[action];
+        return label === undefined ? [] : [{ action, keys, label }];
+    });
+}
+```
+```svelte title="keys-help.svelte"
+<script lang="ts">
+    import { useChart } from "@fragiola/charts-svelte";
+    import { keyRows } from "./key-rows";
+
+    // inside Chart.Root
+    const chart = useChart();
+    const rows = $derived(keyRows(chart.engine.get("keymap")));
+</script>
+
+<details>
+    <summary>Keyboard</summary>
+    <dl>
+        {#each rows as row (row.action)}
+            <div>
+                <dt>
+                    {#each row.keys as key (key)}<kbd>{key}</kbd>{/each}
+                </dt>
+                <dd>{row.label}</dd>
+            </div>
+        {/each}
+    </dl>
+</details>
+```
+
+</Framework>
+
 ### Remapping
 
 The `keymap` prop of `Chart.Root` (an option of `createChartEngine`) is a function of the default
@@ -477,6 +556,46 @@ export class Remapped {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="remapped.svelte"
+<script lang="ts" module>
+    import {
+        Chart,
+        type ChartData,
+        type ChartDocument,
+        type Direction,
+        type KeymapEntry,
+    } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+
+    // a stable function: a new one makes a new engine
+    function keymap(defaults: readonly KeymapEntry[], direction: Direction): readonly KeymapEntry[] {
+        const forward = direction === "rtl" ? "h" : "l";
+        const back = direction === "rtl" ? "l" : "h";
+        return [
+            // the first entry that matches a key press wins
+            { key: forward, action: "next", command: { command: "focus.next" } },
+            { key: back, action: "previous", command: { command: "focus.previous" } },
+            { key: "0", action: "command", command: { command: "viewport.reset", payload: {} } },
+            // every default key but the help key
+            ...defaults.filter((entry) => entry.action !== "help"),
+        ];
+    }
+</script>
+
+<Chart.Root {document} {data} {keymap} class="chart">
+    <Chart.Plot aria-label="Daily mean temperature" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 In an entry, `shift: true` is with Shift, `shift: false` without, and no `shift` is either;
 `ctrl: true` is with Ctrl or Command. An entry for Tab is never followed, and a result that is
 not a list falls back to the defaults. A command a key runs carries `meta: { source: "keyboard" }`
@@ -557,7 +676,7 @@ if (model.get("focus").level !== "chart") throw new Error("still inside");
 to be disabled. On `Chart.Root`, `onFocusChange` is called with the focus on every commit that
 moves it, and `focusedPoint` with `onFocusedPointChange` controls the focused point (in Vue, the
 `focus-change` event and `v-model:focused-point`; in Angular, `(focusChange)` and
-`[(focusedPoint)]`).
+`[(focusedPoint)]`; in Svelte, `onfocuschange` and `bind:focusedPoint`).
 
 ### Navigation options
 
@@ -640,6 +759,30 @@ export class Navigated {
     // a stable object
     readonly navigation = { wrap: true, remember: true };
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="navigation.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    // a stable object
+    const navigation = { wrap: true, remember: true };
+</script>
+
+<Chart.Root {document} {data} {navigation} class="chart">
+    <Chart.Plot aria-label="Daily mean temperature" aria-roledescription="line chart">
+        <Chart.Series />
+    </Chart.Plot>
+</Chart.Root>
 ```
 
 </Framework>
@@ -927,6 +1070,35 @@ export class SpokenCharts {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="spoken-chart.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { announce } from "./announce";
+    import { data, document } from "./focus";
+</script>
+
+<!-- the root renders a visually hidden live region itself -->
+<Chart.Root {document} {data} {announce} class="chart">
+    <Chart.Plot aria-label="Daily mean temperature, Lisbon and Porto, 2025" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+</Chart.Root>
+
+<!-- or yours, where you want it: shown as a status line, or hidden with your own class -->
+<Chart.Root {document} {data} class="chart">
+    <Chart.Plot aria-label="Daily mean temperature, Lisbon and Porto, 2025" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+    <Chart.LiveRegion format={announce} class="status-line" />
+</Chart.Root>
+```
+
+</Framework>
+
 `Chart.LiveRegion` is a `div` with `role="status"`, polite and atomic, that holds the text of the
 last announcement. It is always rendered, so a screen reader knows it before it speaks. A burst
 (a key held down) is throttled: the first sentence is said at once and the last when the burst
@@ -937,7 +1109,7 @@ yours, not both.
 ## The summary
 
 A reader who cannot see the chart needs its gist before walking it. `useChartSummary()` (a hook
-in React, a composable in Vue, `injectChartSummary()` in Angular) gives the facts as data: every series with its `kind`, its
+in React, a composable in Vue, `injectChartSummary()` in Angular, a rune in Svelte) gives the facts as data: every series with its `kind`, its
 `points` and its `x` and `y` extents, how many are `shown`, the `points` of the shown series
 together, their `kinds`, and each axis with its `scale` and `extent`. It follows the chart: hide a
 series in the legend and the counts change.
@@ -1123,6 +1295,61 @@ export class Temperatures {
     readonly document = document;
     readonly data = data;
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="facts.svelte"
+<script lang="ts">
+    import { useChartSummary } from "@fragiola/charts-svelte";
+
+    // inside Chart.Root: the facts, from the chart's own data
+    let { id }: { id: string } = $props();
+
+    const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+    const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+
+    const summary = useChartSummary();
+    const text = $derived.by(() => {
+        const { axes, shown, points } = summary.current;
+        const days = axes.find((axis) => axis.axisId === "day")?.extent;
+        const range = axes.find((axis) => axis.axisId === "temperature")?.extent;
+        const lines = `${shown} ${shown === 1 ? "line" : "lines"}`;
+        return `${lines}, ${number.format(points)} readings${
+            days ? `, from ${day.format(days[0])} to ${day.format(days[1])}` : ""
+        }${range ? `, between ${number.format(range[0])} and ${number.format(range[1])} degrees` : ""}.`;
+    });
+</script>
+
+<p {id}>{text}</p>
+```
+
+```svelte title="summary.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import Facts from "./facts.svelte";
+    import { data, document } from "./focus";
+
+    const insightId = $props.id();
+    const factsId = `${insightId}-facts`;
+</script>
+
+<p id={insightId}>
+    Both cities are warmest in late July, and Lisbon stays about two degrees above Porto all year.
+</p>
+<Chart.Root {document} {data} class="chart">
+    <Facts id={factsId} />
+    <Chart.Plot
+        aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+        aria-roledescription="line chart"
+        aria-describedby={`${insightId} ${factsId}`}
+    >
+        <Chart.Series />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+</Chart.Root>
 ```
 
 </Framework>
