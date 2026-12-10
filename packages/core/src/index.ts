@@ -161,6 +161,7 @@ export { pointPixels } from "./engine/point-pixels.ts";
 export type { TouchAction } from "./engine/structural-style.ts";
 export type {
     AnnotationView,
+    AnnotationViewBase,
     BandAnnotationView,
     LineAnnotationView,
     PointAnnotationView,

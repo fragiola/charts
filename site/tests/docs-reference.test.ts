@@ -355,6 +355,7 @@ const CORE_TYPES: Record<string, readonly string[]> = {
     annotations: [
         "LineAnnotation",
         "BandAnnotation",
+        "AnnotationViewBase",
         "LineAnnotationView",
         "BandAnnotationView",
         "PointAnnotationView",
@@ -914,7 +915,7 @@ describe("the examples", () => {
     const sources = [...pages.values()];
 
     it("links or embeds every example from a docs page", () => {
-        expect(ids.length).toBe(44);
+        expect(ids.length).toBe(46);
         for (const id of ids) {
             expect(
                 sources.some(

@@ -13,7 +13,7 @@ import { pointScale } from "../scale/point-scale.ts";
 import type { Direction } from "./inline-range.ts";
 
 /** What every drawn annotation has. */
-interface AnnotationViewBase<T extends ChartTypes> {
+export interface AnnotationViewBase<T extends ChartTypes = ChartTypes> {
     readonly annotationId: AnnotationIdOf<T>;
     /** the annotation as the model holds it */
     readonly annotation: Annotation<T>;
