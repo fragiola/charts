@@ -1,13 +1,14 @@
 ---
 title: Series types
-description: Two-field series - a range area between two values, floating bars and column ranges, a waterfall from its steps - from one store convention, fields.base.
+description: Two-field series from one convention, fields.base - range areas, floating bars, waterfalls - and rule series - lollipops, dumbbells, error bars.
 ---
 
 A bar or an area is measured from zero. Give it a **second value field** and it is measured from
 that one instead: an area becomes a band between two values (a **range area**), a bar floats
 from one value to another (a **floating bar**, a **column range**, a schedule's task, a
 **waterfall**'s step). It is still one `"bar"` or `"area"` series, drawn by the same parts on every
-renderer: what changes is the data.
+renderer: what changes is the data. A `"rule"` series draws the same span as a thin segment, a
+mark of its own: a **lollipop**'s stem, a **dumbbell**'s bar, an **error bar**.
 
 ## The convention: `fields.base`
 
@@ -36,6 +37,7 @@ data.set("temperature", {
 - A **stacked** series ignores its base: its stack places it.
 - `base` holds the type of the field it measures: numbers beside numbers, dates beside dates. On
   a line or a scatter it is an issue of the spec (`/series/0/base`).
+- A rule with no `base` stands from its value axis' zero, as a bar does.
 
 What a ranged series adds to the parts:
 
@@ -43,6 +45,8 @@ What a ranged series adds to the parts:
 | --- | --- |
 | [`Chart.Line edge="base"`](/docs/api/series#chartline) | an area's lower edge, with `data-edge="base"` (`SeriesView.baseLine`) |
 | [`Chart.Bar`](/docs/api/series#chartbar) | `base`, `decreasing` and `fields` in its state; `data-decreasing` when it ends below its base |
+| [`Chart.Rule`](/docs/api/series#chartrule) | `fields` in its state; its rule's `base` (`ChartRuleDatum`) |
+| [`Chart.Points end="base"`](/docs/api/series#chartpoints) | the points at the base ends: a dumbbell's other heads |
 | [`Chart.Tooltip`](/docs/api/tooltip) | the base as a second value of the item, with `data-field="base"` (`pointValues(...).fields`) |
 | [`Chart.DataTable`](/docs/api/data-table) | a column per stored field after the series' own, with `data-field` |
 | the focus and selection records | the point's `fields` ([Keyboard](/docs/guides/keyboard)) |
@@ -306,3 +310,228 @@ A bar that falls is `decreasing`: style it apart with `data-decreasing`.
     fill: var(--charts-series-2-color);
 }
 ```
+
+## Lollipops and dumbbells
+
+A `"rule"` series draws a segment per point, from its base to its value, at the point's place on
+the other axis. With no `base` it stands from zero: a **lollipop**, a lighter bar chart for many
+categories. Its default structure draws the stems, then a head at each value end.
+
+<Example id="lollipop" />
+
+```ts
+const series = [{ kind: "rule", x: "language", y: "share" }] as const;
+```
+
+Give it a `base` and it runs between two values: a **dumbbell**, a before and an after per
+category. A string field as `y` lays it sideways, as it does a bar (`orientation: "horizontal"`,
+`data-orientation`); its values are then its `x`. Draw the heads at both ends with a second
+`Chart.Points` and `end="base"`, styled apart.
+
+<Example id="dumbbell" />
+
+<Framework name="react">
+
+```tsx title="dumbbell.tsx"
+import { Chart, type ChartPointDatum } from "@fragiola/charts-react";
+
+const teams = [
+    { team: "Platform", before: 62, after: 78 },
+    { team: "Payments", before: 71, after: 74 },
+    { team: "Search", before: 55, after: 69 },
+];
+const series = [
+    { kind: "rule", x: "after", base: "before", y: "team", id: "Score" },
+] as const;
+
+const drawBefore = (point: ChartPointDatum) => (
+    <Chart.Point point={point} className="head head-before" />
+);
+const drawDumbbell = () => (
+    <>
+        <Chart.Rules />
+        <Chart.Points end="base">{drawBefore}</Chart.Points>
+        <Chart.Points />
+    </>
+);
+
+export function Dumbbell() {
+    return (
+        <Chart.Root rows={teams} series={series} aspect={2}>
+            <Chart.Plot aria-label="Score per team, 2024 to 2025">
+                <Chart.Series>{drawDumbbell}</Chart.Series>
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.FocusIndicator />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="dumbbell.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const teams = [
+    { team: "Platform", before: 62, after: 78 },
+    { team: "Payments", before: 71, after: 74 },
+    { team: "Search", before: 55, after: 69 },
+];
+const series = [
+    { kind: "rule", x: "after", base: "before", y: "team", id: "Score" },
+] as const;
+</script>
+
+<template>
+    <Chart.Root :rows="teams" :series="series" :aspect="2">
+        <Chart.Plot aria-label="Score per team, 2024 to 2025">
+            <Chart.Series>
+                <Chart.Rules />
+                <Chart.Points end="base" v-slot="{ point }">
+                    <Chart.Point :point="point" class="head head-before" />
+                </Chart.Points>
+                <Chart.Points />
+            </Chart.Series>
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="dumbbell.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const teams = [
+    { team: "Platform", before: 62, after: 78 },
+    { team: "Payments", before: 71, after: 74 },
+    { team: "Search", before: 55, after: 69 },
+];
+const series = [
+    { kind: "rule", x: "after", base: "before", y: "team", id: "Score" },
+] as const;
+
+@Component({
+    selector: "app-dumbbell",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="teams" [series]="series" [aspect]="2">
+            <svg chartPlot aria-label="Score per team, 2024 to 2025">
+                <svg:g chartSeries>
+                    <ng-template chartSeriesTemplate>
+                        <svg:path *chartRules="let rule" [chartRule]="rule" />
+                        <svg:circle
+                            *chartPoints="let point; end: 'base'"
+                            [chartPoint]="point"
+                            class="head head-before"
+                        />
+                        <svg:circle *chartPoints="let point" [chartPoint]="point" />
+                    </ng-template>
+                </svg:g>
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:circle chartFocusIndicator />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class Dumbbell {
+    readonly teams = teams;
+    readonly series = series;
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="dumbbell.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const teams = [
+        { team: "Platform", before: 62, after: 78 },
+        { team: "Payments", before: 71, after: 74 },
+        { team: "Search", before: 55, after: 69 },
+    ];
+    const series = [
+        { kind: "rule", x: "after", base: "before", y: "team", id: "Score" },
+    ] as const;
+</script>
+
+<Chart.Root rows={teams} {series} aspect={2}>
+    <Chart.Plot aria-label="Score per team, 2024 to 2025">
+        <Chart.Series>
+            {#snippet children()}
+                <Chart.Rules />
+                <Chart.Points end="base">
+                    {#snippet children(point)}
+                        <Chart.Point {point} class="head head-before" />
+                    {/snippet}
+                </Chart.Points>
+                <Chart.Points />
+            {/snippet}
+        </Chart.Series>
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
+What a rule series does like the others:
+
+- **Hover** finds the nearest point along its place axis (x, or y when it lies sideways), then
+  the series whose segment is nearest across: a pointer anywhere on a stem is on it.
+- **Keys** walk its points in the order of that axis: Left and Right for upright rules, Up and
+  Down for sideways ones ([Keyboard](/docs/guides/keyboard)).
+- The **tooltip** writes its value and its base (`data-field="base"`); the **data table** has
+  the base as a column.
+- The **brush** meets a rule where its span crosses the brushed range, as a floating bar's.
+- Its rows are taken **in any order**: rules are not joined, so they are not sorted.
+- A rule series takes no `stack` (an issue of the spec, `/series/0/stack`).
+
+## Error bars and error bands
+
+An error bar is a rule from a low to a high with a **cap** across each end: give
+`Chart.Rules` (or each `Chart.Rule`) a `cap`, its length in pixels. Draw it over the bars or the
+points it qualifies: series are drawn in the order they are given. An **error band** is a range
+area from the low to the high, a continuous interval behind a line.
+
+<Example id="error-bars" />
+
+```ts
+const series = [
+    { kind: "area", x: "month", y: "normalHigh", base: "normalLow", id: "Normal" },
+    { kind: "bar", x: "month", y: "mean", id: "Mean" },
+    { kind: "rule", x: "month", y: "high", base: "low", id: "Range" },
+] as const;
+```
+
+On a canvas, the painters read a rule's look from its tokens: `--charts-cap` for the caps,
+`--charts-value-point-size` and `--charts-base-point-size` for the heads at either end (none of
+them drawn by default). The WebGL painter draws the stems alone, and lists a rule series that
+asks for caps or heads (`"rule-ends"`): see [Tokens](/docs/concepts/tokens) and
+[Painters](/docs/api/painters).
+
+**A limit: rules beside grouped bars.** A rule on a band axis stands at the **middle** of its
+category, not in a grouped bar's slot. Over one bar series per category (as above), or over
+points, the error bar lands on its bar; beside two or more grouped bar series, put the rules'
+values on a linear axis at the slots' places, or draw them over a single series.

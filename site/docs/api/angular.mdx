@@ -88,6 +88,8 @@ of their own.
 | `Chart.Line`, `Chart.Area` | `[chartLine]`, `[chartArea]`, a `path` | none |
 | `Chart.Bars` | `*chartBars="let bar"`, no element of its own | your element, per bar |
 | `Chart.Bar` | `[chartBar]="bar"`, a `rect` | none |
+| `Chart.Rules` | `*chartRules="let rule"`, no element of its own | your element, per rule |
+| `Chart.Rule` | `[chartRule]="rule"`, a `path` | none |
 | `Chart.Points` | `*chartPoints="let point"`, no element of its own | your element, per point |
 | `Chart.Point` | `[chartPoint]="point"`, a `circle`, or a `path` with a `shape` | none |
 | `Chart.SelectedPoints` | `[chartSelectedPoints]`, a `g` | `*chartSelectedPointsTemplate="let point"`, per selected point |
@@ -298,7 +300,7 @@ the Angular package's own:
 | `CHART` | every part and item template, for a component's `imports` |
 | `ChartSeriesTemplate`, `ChartSelectedPointsTemplate`, `ChartMarksTemplate`, `ChartGuidesTemplate`, `ChartLegendTemplate`, `ChartDataTableRowTemplate` | the item templates' directives, whose context guards type `let-…` |
 | `ChartDataTableHeaderTemplate`, `ChartDataTableCaptionTemplate` | the data table's header row and caption, as your markup |
-| `ChartSeriesContext`, `ChartBarsContext`, `ChartPointsContext`, `ChartAxisTicksContext`, `ChartMarksContext`, `ChartGuidesContext`, `ChartLegendContext`, `ChartDataTableRowContext` | the item templates' contexts |
+| `ChartSeriesContext`, `ChartBarsContext`, `ChartRulesContext`, `ChartPointsContext`, `ChartAxisTicksContext`, `ChartMarksContext`, `ChartGuidesContext`, `ChartLegendContext`, `ChartDataTableRowContext` | the item templates' contexts |
 | `ChartSeriesLayerState`, `ChartGridlineState`, `ChartGuidesState`, `ChartMarksState`, `ChartLegendState`, `ChartSelectedPointsState`, `ChartLayerState`, `ChartLiveRegionState`, `ChartPlotState`, `ChartRootState`, `ChartTooltipState`, `ChartEmptyState`, `ChartMarkState`, `ChartGuideState`, `ChartPointState`, `ChartBrushHandleState`, `ChartCrosshairState`, `ChartCrosshairLineState`, `ChartCrosshairMarkerState`, `ChartFocusIndicatorState`, `ChartAxisTickState`, `ChartAxisState`, `ChartSeriesState`, `ChartLegendItemState` | the parts' and the injection functions' states, the `state` signals' values |
 | `ChartTickFormatter`, `ChartTickFormatOptions` | the labels of `*chartAxisTicks="let tick; format: formatter"` |
 | `ChartChangeDetails` | a `…ChangeDetails` output's payload |
@@ -312,7 +314,7 @@ the Angular package's own:
 | `ValueOrSignal` | an argument given as a value, a signal or a getter |
 
 The directives themselves are exported by their class names: `ChartRoot`, `ChartPlot`,
-`ChartLayer`, `ChartSeries`, `ChartLine`, `ChartArea`, `ChartBars`, `ChartBar`, `ChartPoints`,
+`ChartLayer`, `ChartSeries`, `ChartLine`, `ChartArea`, `ChartBars`, `ChartBar`, `ChartRules`, `ChartRule`, `ChartPoints`,
 `ChartPoint`, `ChartSelectedPoints`, `ChartMarks`, `ChartMark`, `ChartGuides`, `ChartGuide`,
 `ChartAxis`, `ChartAxisLine`, `ChartAxisTicks`, `ChartAxisTick`, `ChartAxisTickMark`,
 `ChartAxisTickLabel`, `ChartGridlines`, `ChartCrosshair`, `ChartCrosshairLine`,
