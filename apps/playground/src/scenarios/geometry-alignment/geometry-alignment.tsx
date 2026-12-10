@@ -4,7 +4,7 @@
 // straight lines (with a gap), every curve and `connectGaps`, a time axis zoomed to seconds, a
 // log axis, lines, an area and points over categories (a band axis), stacked areas (with a gap), 100 %
 // areas on a monotone curve, bars grouped, stacked with negatives, 100 %, and horizontal grouped
-// and stacked, and scatter points square and round; and lines, areas, a log axis, categories and
+// and stacked, and scatter points square and round; a range area and floating bars; and lines, areas, a log axis, categories and
 // bars on reversed axes. In the stacked cases the middle series is
 // drawn nearly white in both layers, so both of its edges count in the comparison.
 import {
@@ -352,6 +352,52 @@ function bandPoints(
     };
 }
 
+/**
+ * Two-field series (Issue #57): a range area from its `base` to its value, with a gap, or
+ * floating bars grouped, each from its own base (some above their value: decreasing).
+ */
+function ranges(kind: "area" | "bar"): Case {
+    const data = createChartData();
+    const count = kind === "area" ? 40 : 8;
+    const x = indices(count);
+    const ids = IDS.slice(0, kind === "area" ? 1 : 2);
+    ids.forEach((id, index) => {
+        const high = wave(count, index * 1.7, 20, 40);
+        const low = wave(count, index * 1.7 + 2.1, 0, 25);
+        if (kind === "area") low.fill(Number.NaN, 18, 21);
+        data.set(id, { x, y: high, fields: { base: low } });
+    });
+    const categories = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"];
+    return {
+        title:
+            kind === "area"
+                ? "A range area, with a gap in its base"
+                : "Floating bars, grouped",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                kind === "area"
+                    ? { id: "x", dimension: "x", scale: "linear" }
+                    : {
+                          id: "x",
+                          dimension: "x",
+                          scale: "band",
+                          categories,
+                          barGap: 0.1,
+                      },
+                { id: "y", dimension: "y", scale: "linear" },
+            ],
+            series: ids.map((id) => ({
+                id,
+                kind,
+                xAxisId: "x",
+                yAxisId: "y",
+            })),
+        },
+    };
+}
+
 /** A case with every axis run against its usual direction (`reversed`, Issue #34). */
 function reversed(title: string, of: Case): Case {
     return {
@@ -378,6 +424,8 @@ const CASES: Record<string, (only: string | null) => Case> = {
     "band-mixed": () =>
         bandPoints("Bars and a line on one band axis", ["bar", "line"]),
     "stacked-areas": () => areas("Stacked areas, with a gap", {}, {}),
+    "range-area": () => ranges("area"),
+    "range-bars": () => ranges("bar"),
     "expand-areas": () =>
         areas(
             "100 % areas on a monotone curve",

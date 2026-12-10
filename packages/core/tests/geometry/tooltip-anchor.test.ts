@@ -39,16 +39,38 @@ describe("pointValues", () => {
             along: 2,
             valueAxisId: "y",
             value: 20,
+            fields: [],
         });
         expect(pointValues(target, bars("horizontal"))).toEqual({
             alongAxisId: "y",
             along: 2,
             valueAxisId: "x",
             value: 10,
+            fields: [],
         });
         expect(pointValues(target, undefined)).toMatchObject({
             along: 10,
             value: 20,
         });
+    });
+});
+
+describe("pointValues: a ranged point's base", () => {
+    const ranged = { ...target, fields: { base: 5, delta: 15 } };
+    it("lists the base of a bar or an area on its value axis; no other field", () => {
+        expect(pointValues(ranged, bars("vertical")).fields).toEqual([
+            { field: "base", axisId: "y", value: 5 },
+        ]);
+        expect(pointValues(ranged, bars("horizontal")).fields).toEqual([
+            { field: "base", axisId: "x", value: 5 },
+        ]);
+    });
+
+    it("leaves it out for a stacked series, a line, and a point with no base", () => {
+        const stacked = { ...bars("vertical"), stack: {} } as SeriesView;
+        const line = { ...bars("vertical"), kind: "line" } as SeriesView;
+        expect(pointValues(ranged, stacked).fields).toEqual([]);
+        expect(pointValues(ranged, line).fields).toEqual([]);
+        expect(pointValues(target, bars("vertical")).fields).toEqual([]);
     });
 });

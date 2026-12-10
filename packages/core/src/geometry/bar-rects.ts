@@ -13,6 +13,11 @@ export interface BarRect {
     /** the category's index */
     readonly index: number;
     readonly value: number;
+    /**
+     * where a floating bar starts on its value axis (its series' `fields.base`); absent: the bar
+     * starts at zero, or at its layer below in a stack
+     */
+    readonly base?: number;
     readonly x: number;
     readonly y: number;
     readonly width: number;
@@ -28,6 +33,11 @@ export interface BarSeries {
     readonly values: ArrayLike<number>;
     /** the stack it piles in, with the series of the same name; absent: `mode` decides */
     readonly stack?: string;
+    /**
+     * where each bar starts, per category (a floating bar: from `base` to its value; `NaN` draws
+     * no bar); ignored in a pile, whose layers place its bars
+     */
+    readonly base?: ArrayLike<number>;
 }
 
 /** Where the bands are: a band scale, or any layout of equal bands. */
@@ -63,8 +73,9 @@ export interface BarRectsOptions {
 /**
  * Bar rectangles. Each pile (the series of one stack) and each series outside a pile takes a
  * slot of the band, side by side; a pile's bars are its layers (`stackSeries`: positive values
- * up from zero and negative ones down by default, or shares of the total). A horizontal bar has
- * its band along y and its value along x.
+ * up from zero and negative ones down by default, or shares of the total). A bar outside a pile
+ * starts at zero, or at its series' `base` (a floating bar). A horizontal bar has its band along
+ * y and its value along x.
  */
 export function barRects(options: BarRectsOptions): BarRect[] {
     const { band, value, series, mode } = options;
@@ -113,19 +124,28 @@ export function barRects(options: BarRectsOptions): BarRect[] {
             const v = entry.values[c] as number;
             if (!Number.isFinite(v)) return;
             const layer = layers[s];
-            const a = value.map(layer ? (layer.y0[c] as number) : base);
+            const from = layer
+                ? undefined
+                : (entry.base?.[c] as number | undefined);
+            const a = value.map(
+                layer ? (layer.y0[c] as number) : (from ?? base),
+            );
             const b = value.map(layer ? (layer.y1[c] as number) : v);
             if (!Number.isFinite(a) || !Number.isFinite(b)) return;
             const along =
                 start + (slotOf[s] as number) * slot + (slot - thickness) / 2;
             const low = Math.min(a, b);
             const size = Math.abs(a - b);
+            const own = {
+                seriesId: entry.seriesId,
+                index: c,
+                value: v,
+                ...(from !== undefined ? { base: from } : {}),
+            };
             rects.push(
                 horizontal
                     ? {
-                          seriesId: entry.seriesId,
-                          index: c,
-                          value: v,
+                          ...own,
                           x: low,
                           y: along,
                           width: size,
@@ -134,9 +154,7 @@ export function barRects(options: BarRectsOptions): BarRect[] {
                           anchorY: along + thickness / 2,
                       }
                     : {
-                          seriesId: entry.seriesId,
-                          index: c,
-                          value: v,
+                          ...own,
                           x: along,
                           y: low,
                           width: thickness,

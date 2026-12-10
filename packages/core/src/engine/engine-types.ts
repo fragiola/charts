@@ -1,5 +1,6 @@
 import type { ViewTransform } from "../coord/view-transform.ts";
 import type { Curve } from "../curve/curve.ts";
+import type { PointFields } from "../data/point-fields.ts";
 import type { BarRect } from "../geometry/bar-rects.ts";
 import type { Direction } from "../geometry/inline-range.ts";
 import type { BufferView } from "../marks/create-buffer-view.ts";
@@ -71,14 +72,21 @@ export interface SeriesView<T extends ChartTypes = ChartTypes> {
     readonly downsampled: boolean;
     /**
      * SVG path data: the line, or the area down to zero (a stacked area: down to the layer
-     * below), along the series' curve; empty for scatter and bars
+     * below; a ranged area, `fields.base`: along its base), along the series' curve; empty for
+     * scatter and bars
      */
     readonly path: string;
     /** SVG path data of the line through the points (an area's top edge); empty for scatter and bars */
     readonly line: string;
     /**
-     * a stacked area's lower edge in pixels, interleaved as `points` (its own points when the
-     * series is downsampled, with the same runs between gaps); empty when the area's base is flat
+     * SVG path data of an area's lower edge (a ranged area's base, a stacked area's layer
+     * below), along the series' curve; empty when the area's base is flat, and for the other kinds
+     */
+    readonly baseLine: string;
+    /**
+     * an area's lower edge in pixels (a stacked area's layer below, a ranged area's base),
+     * interleaved as `points` (its own points when the series is downsampled, with the same runs
+     * between gaps); empty when the area's base is flat
      */
     readonly base: Float32Array;
     readonly baseLength: number;
@@ -127,6 +135,8 @@ export interface HoverTarget<T extends ChartTypes = ChartTypes> {
     /** its pixels */
     readonly px: number;
     readonly py: number;
+    /** its other values, when its series has fields (`{ base }` of a range: `pointFields`) */
+    readonly fields?: PointFields;
 }
 
 /** The pointer over the plot (engine view state, not a command): position and target. */

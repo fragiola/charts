@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createChartData } from "../../src/data/create-chart-data.ts";
 import { dataExtentOf } from "../../src/data/data-extent-of.ts";
+import { streamWork } from "../../src/data/stream-work.ts";
 import type { ChartDocument } from "../../src/model/chart-types.ts";
 import { createChartModel } from "../../src/model/create-chart-model.ts";
 
@@ -199,5 +200,141 @@ describe("a log axis' extent over a series that grows", () => {
         expect(extent()).toEqual([2, 100]);
         data.append("a", { x: [7, 8, 9], y: [40, 40, 40] });
         expect(extent()).toEqual([20, 40]);
+    });
+});
+
+describe("dataExtentOf: ranged bars and areas (fields.base)", () => {
+    const RANGED = (
+        kind: "bar" | "area",
+        scale: "linear" | "log" = "linear",
+        stack?: string,
+    ): ChartDocument => ({
+        version: 1,
+        axes:
+            kind === "bar"
+                ? [
+                      {
+                          id: "x",
+                          dimension: "x",
+                          scale: "band",
+                          categories: ["a", "b", "c"],
+                      },
+                      { id: "y", dimension: "y", scale },
+                  ]
+                : [
+                      { id: "x", dimension: "x", scale: "linear" },
+                      { id: "y", dimension: "y", scale },
+                  ],
+        series: [
+            {
+                id: "a",
+                kind,
+                xAxisId: "x",
+                yAxisId: "y",
+                ...(stack !== undefined ? { stack } : {}),
+            },
+        ],
+    });
+
+    it("spans both values, from the lowest to the highest, and does not reach zero", () => {
+        for (const kind of ["bar", "area"] as const) {
+            const { data, extentOf } = setup(RANGED(kind));
+            data.set("a", {
+                x: column(0, 1, 2),
+                y: column(20, 25, 18),
+                fields: { base: column(12, 30, 15) },
+            });
+            expect(extentOf("y")).toEqual([12, 30]);
+        }
+    });
+
+    it("leaves out a base where the value is a gap, and a base that is missing", () => {
+        const { data, extentOf } = setup(RANGED("area"));
+        data.set("a", {
+            x: column(0, 1, 2),
+            y: column(20, Number.NaN, 18),
+            fields: { base: column(12, 2, Number.NaN) },
+        });
+        expect(extentOf("y")).toEqual([12, 20]);
+    });
+
+    it("on a log axis, counts the bases above zero", () => {
+        const { data, extentOf } = setup(RANGED("bar", "log"));
+        data.set("a", {
+            x: column(0, 1, 2),
+            y: column(100, 50, 20),
+            fields: { base: column(10, 0, 5) },
+        });
+        expect(extentOf("y")).toEqual([5, 100]);
+    });
+
+    it("a horizontal floating bar spans its bases along x", () => {
+        const { data, extentOf } = setup({
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                {
+                    id: "y",
+                    dimension: "y",
+                    scale: "band",
+                    categories: ["a", "b"],
+                },
+            ],
+            series: [
+                {
+                    id: "a",
+                    kind: "bar",
+                    xAxisId: "x",
+                    yAxisId: "y",
+                    orientation: "horizontal",
+                },
+            ],
+        });
+        data.set(
+            "a",
+            {
+                x: column(40, 60),
+                y: column(0, 1),
+                fields: { base: column(10, 30) },
+            },
+            { sorted: false },
+        );
+        expect(extentOf("x")).toEqual([10, 60]);
+    });
+
+    it("in a stack, the stack wins: the base is ignored", () => {
+        const { data, extentOf } = setup(RANGED("area", "linear", "s"));
+        data.set("a", {
+            x: column(0, 1, 2),
+            y: column(20, 25, 18),
+            fields: { base: column(12, 30, 15) },
+        });
+        expect(extentOf("y")).toEqual([0, 25]);
+    });
+
+    it("follows a stream that drops its head without counting the kept points again", () => {
+        const data = createChartData({ maxLength: 1000 });
+        const model = createChartModel(RANGED("area"));
+        const extent = dataExtentOf(data);
+        const x = new Float64Array(1000).map((_, i) => i);
+        data.set("a", {
+            x,
+            y: new Float64Array(1000).fill(50),
+            fields: { base: new Float64Array(1000).map((_, i) => i) },
+        });
+        const state = model.get("chart-state");
+        expect(extent("y", state)).toEqual([0, 999]);
+        for (let i = 0; i < 10; i++) {
+            // after the first drop (the store moves the columns to arrays with room, once)
+            if (i === 1) streamWork.read = 0;
+            data.append("a", {
+                x: column(1000 + i),
+                y: column(50),
+                fields: { base: column(1000 + i) },
+            });
+            expect(extent("y", state)).toEqual([i + 1, 1000 + i]);
+        }
+        // the store's own work and the window's: never the 1 000 kept points again
+        expect(streamWork.read).toBeLessThan(1000);
     });
 });

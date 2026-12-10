@@ -4,6 +4,7 @@
 // into a sentence with its own formatter (Intl for numbers and dates). The library writes no
 // text (AGENTS.md rule 4).
 import type { ChartData } from "../data/create-chart-data.ts";
+import { pointFields } from "../data/point-fields.ts";
 import type { ChartTypes, FocusLevel, PointRef } from "../model/chart-types.ts";
 import type { CommandEvent } from "../model/create-chart-model.ts";
 import { focusOf, sameFocus } from "../navigation/chart-focus.ts";
@@ -56,7 +57,10 @@ export type AnnouncedChange<T extends ChartTypes = ChartTypes> =
            * (from another point) or `"chart"` (focused directly)
            */
           readonly from: FocusLevel;
-          /** a layout's mark's other values (`{ share }`, `{ open, high, low, close }`) */
+          /**
+           * its other values: its series' store fields (`{ base }` of a range), or a layout's
+           * mark's (`{ share }`, `{ open, high, low, close }`)
+           */
           readonly fields?: { readonly [name: string]: number };
       }
     | {
@@ -168,7 +172,8 @@ function changeOf(
             focus.level === "chart" ? undefined : data.get(focus.seriesId);
         if (focus.level === "point") {
             if (stored && focus.index < stored.length) {
-                const fields = fieldsOf?.(focus);
+                const fields =
+                    fieldsOf?.(focus) ?? pointFields(stored, focus.index);
                 const series = after.series.find(
                     (entry) => entry.id === focus.seriesId,
                 );
@@ -220,7 +225,9 @@ function changeOf(
             }
         }
         const stored = added ? data.get(added.seriesId) : undefined;
-        const fields = added ? fieldsOf?.(added) : undefined;
+        const fields = added
+            ? (fieldsOf?.(added) ?? pointFields(stored, added.index))
+            : undefined;
         return {
             kind: "selection",
             size: after.selection.length,

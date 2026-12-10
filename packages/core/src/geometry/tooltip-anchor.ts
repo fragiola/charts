@@ -1,5 +1,6 @@
 // What a tooltip is anchored on and which values it shows, for the tooltip part of every adapter
 // (Epic #43: moved from packages/react's `Chart.Tooltip`).
+import { BASE_FIELD } from "../data/base-column.ts";
 import type { Hover, HoverTarget, SeriesView } from "../engine/engine-types.ts";
 import type { ChartTypes } from "../model/chart-types.ts";
 
@@ -21,7 +22,16 @@ export function tooltipAnchor(
         : { x: target.px, y: hover.y };
 }
 
-/** A point's two values as its series reads them, each with its axis. */
+/** One more value of a point that its series draws (a range's `base`), with its axis. */
+export interface PointFieldValue<T extends ChartTypes = ChartTypes> {
+    /** the store field it is (`data-field` on the tooltip's value) */
+    readonly field: string;
+    /** the axis it is on (a range's `base`: the series' value axis); undefined: none */
+    readonly axisId: T["axisId"] | undefined;
+    readonly value: number;
+}
+
+/** A point's values as its series reads them, each with its axis. */
 export interface PointValues<T extends ChartTypes = ChartTypes> {
     /** the axis the series is laid along (a horizontal bar's: its y axis), and the place on it */
     readonly alongAxisId: T["axisId"] | undefined;
@@ -30,19 +40,39 @@ export interface PointValues<T extends ChartTypes = ChartTypes> {
     /** the axis the series measures on, and the value */
     readonly valueAxisId: T["axisId"] | undefined;
     readonly value: number;
+    /**
+     * the point's other values its series draws, in order: a ranged bar's or area's `base`
+     * (where it starts on the value axis; left out in a stack, which places it); empty for the
+     * others
+     */
+    readonly fields: readonly PointFieldValue<T>[];
 }
 
-/** A point's place along its series' axis and its measured value. */
+const NO_FIELDS: readonly PointFieldValue[] = Object.freeze([]);
+
+/**
+ * A point's place along its series' axis, its measured value, and the other values its series
+ * draws (`base`).
+ */
 export function pointValues<T extends ChartTypes = ChartTypes>(
     point: HoverTarget<T>,
     series: SeriesView<T> | undefined,
 ): PointValues<T> {
     const horizontal =
         series?.kind === "bar" && series.orientation === "horizontal";
+    const valueAxisId = horizontal ? series?.xAxisId : series?.yAxisId;
+    const base = point.fields?.[BASE_FIELD];
+    const ranged =
+        base !== undefined &&
+        (series?.kind === "bar" || series?.kind === "area") &&
+        series.stack === undefined;
     return {
         alongAxisId: horizontal ? series?.yAxisId : series?.xAxisId,
         along: series?.kind === "bar" ? point.index : point.x,
-        valueAxisId: horizontal ? series?.xAxisId : series?.yAxisId,
+        valueAxisId,
         value: horizontal ? point.x : point.y,
+        fields: ranged
+            ? [{ field: BASE_FIELD, axisId: valueAxisId, value: base }]
+            : (NO_FIELDS as readonly PointFieldValue<T>[]),
     };
 }

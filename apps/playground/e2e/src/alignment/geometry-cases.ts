@@ -62,6 +62,10 @@ export const CASES: readonly GeometryCase[] = [
     { id: "reversed-band-line", part: "line" },
     { id: "reversed-stacked-bars", part: "bar", centres: false },
     { id: "reversed-horizontal-bars", part: "bar", across: "rows" },
+    // two-field series (Issue #57): an area from its base (a gap where the base has none), and
+    // floating bars, some ending below their base
+    { id: "range-area", part: "area" },
+    { id: "range-bars", part: "bar" },
 ];
 
 /** The painter of the red layer: the canvas', WebGL's, or the worker's. */

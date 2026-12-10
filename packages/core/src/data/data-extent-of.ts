@@ -6,62 +6,78 @@ import {
     stackNameOf,
     valueAxisIdOf,
 } from "../stack/series-stacks.ts";
+import { BASE_FIELD, baseColumnOf } from "./base-column.ts";
 import type { ChartData, StoredSeries } from "./create-chart-data.ts";
+import { createExtentWindow, type ExtentWindow } from "./extent-window.ts";
 import { streamWork } from "./stream-work.ts";
 
 /**
- * By a stored series' lineage and dimension: the extent of its values above zero (a log axis'
- * extent), of every point but the last (which `update` may change), so a series that grows
- * reads only its new points.
+ * By a stored series' lineage and column (and whether only the values above zero count): the
+ * extremes of a column the store keeps no extent of (a log axis' values above zero, a range's
+ * `base`), over every point but the last (which `update` may change), in a window that slides
+ * with the series: a series that grows reads only its new points, and one that drops its head
+ * lets its first points go without reading the others again.
  */
-interface Positive {
+interface Counted {
+    /** the place in the stream of the first point counted, and of the one after the last */
     first: number;
-    /** the points counted */
-    length: number;
-    low: number;
-    high: number;
+    end: number;
+    readonly window: ExtentWindow;
 }
-const positives = new WeakMap<object, { x?: Positive; y?: Positive }>();
+const counts = new WeakMap<object, Map<string, Counted>>();
 
-/** The extent of a stored series' positive values on a dimension (gaps left out). */
-function positiveExtent(
+/**
+ * The extent of a stored series' column (`x`, `y` or a field) over its points with a value (a
+ * gap in `y` is left out, and so is a value that is not finite); `positive`: only its values
+ * above zero (a log axis' extent).
+ */
+function columnExtent(
     stored: StoredSeries,
-    dimension: "x" | "y",
+    column: "x" | "y" | typeof BASE_FIELD,
+    positive: boolean,
 ): Range | undefined {
-    let known = positives.get(stored.lineage);
+    const values =
+        column === BASE_FIELD ? stored.fields?.[BASE_FIELD] : stored[column];
+    if (!values) return undefined;
+    let known = counts.get(stored.lineage);
     if (!known) {
-        known = {};
-        positives.set(stored.lineage, known);
+        known = new Map();
+        counts.set(stored.lineage, known);
     }
-    let counted = known[dimension];
-    if (
-        !counted ||
-        counted.first !== stored.first ||
-        counted.length > stored.length - 1
-    ) {
-        counted = {
-            first: stored.first,
-            length: 0,
-            low: Number.POSITIVE_INFINITY,
-            high: Number.NEGATIVE_INFINITY,
-        };
-        known[dimension] = counted;
+    const key = positive ? `${column}+` : column;
+    const first = stored.first;
+    // the points that no longer change: all but the last
+    const end = first + Math.max(0, stored.length - 1);
+    let counted = known.get(key);
+    // an earlier snapshot than the one counted: counted again
+    if (!counted || first < counted.first || end < counted.end) {
+        counted = { first, end: first, window: createExtentWindow() };
+        known.set(key, counted);
     }
-    const values = stored[dimension];
-    let { low, high } = counted;
-    for (let i = counted.length; i < stored.length; i++) {
-        // the last point is counted for this answer only
-        if (i === stored.length - 1) {
-            counted.low = low;
-            counted.high = high;
-            counted.length = i;
-        }
+    const valueAt = (i: number) => {
         const value = values[i] as number;
-        if (!(value > 0) || Number.isNaN(stored.y[i] as number)) continue;
-        if (value < low) low = value;
-        if (value > high) high = value;
+        return (positive ? value > 0 : Number.isFinite(value)) &&
+            !Number.isNaN(stored.y[i] as number)
+            ? value
+            : undefined;
+    };
+    const from = Math.max(counted.end, first);
+    for (let place = from; place < end; place++) {
+        const value = valueAt(place - first);
+        if (value !== undefined) counted.window.push(place, value);
     }
-    streamWork.read += (stored.length - counted.length) * 2;
+    streamWork.read += (end - from + 1) * 2;
+    counted.end = end;
+    counted.first = first;
+    counted.window.dropBefore(first);
+    let low = counted.window.low();
+    let high = counted.window.high();
+    // the last point is counted for this answer only
+    const last = stored.length > 0 ? valueAt(stored.length - 1) : undefined;
+    if (last !== undefined) {
+        low = Math.min(low, last);
+        high = Math.max(high, last);
+    }
     return low <= high ? [low, high] : undefined;
 }
 
@@ -72,7 +88,8 @@ function positiveExtent(
  * - a band axis: its categories, `[0, count]`;
  * - a value axis: its stacks count by their layers (the sums, or 0 to 1 when expanded), and its
  *   bars and areas reach zero (what they are measured from), while lines and scatters keep the
- *   data's own ends;
+ *   data's own ends; a ranged bar or area (`fields.base`) spans its bases and its values, from
+ *   the lowest of both to the highest, and does not reach zero;
  * - a log axis: only the values above zero count (a zero or a negative value has no place on
  *   it), and bars and areas do not reach zero;
  * - data with one value (flat, all-zero, a single point) gets a domain around it
@@ -111,15 +128,19 @@ export function dataExtentOf(
             }
             add(
                 log
-                    ? positiveExtent(stored, axis.dimension)
+                    ? columnExtent(stored, axis.dimension, true)
                     : stored.extent?.[axis.dimension],
             );
             if (
-                measured &&
-                (series.kind === "bar" || series.kind === "area") &&
-                !log &&
-                stored.extent
+                !measured ||
+                (series.kind !== "bar" && series.kind !== "area")
             ) {
+                continue;
+            }
+            // a ranged bar or area spans its base and its value, and does not reach zero
+            if (baseColumnOf(series, stored, state.axes)) {
+                add(columnExtent(stored, BASE_FIELD, log));
+            } else if (!log && stored.extent) {
                 add([0, 0]);
             }
         }

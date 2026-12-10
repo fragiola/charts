@@ -2,6 +2,7 @@ import type { ChartData } from "../data/create-chart-data.ts";
 import { nearestByX } from "../hit/nearest-by-x.ts";
 import { pointScale } from "../scale/point-scale.ts";
 import type { ChartView, Hover, HoverTarget } from "./engine-types.ts";
+import { withFields } from "./hover-at.ts";
 import { pointPixels } from "./point-pixels.ts";
 
 /**
@@ -90,14 +91,19 @@ export function hoverPoints(
             index,
         );
         if (!pixels) continue;
-        points.push({
-            seriesId: series.seriesId,
-            index,
-            x: stored.x[index] ?? index,
-            y: stored.y[index] as number,
-            px: pixels.px,
-            py: pixels.py,
-        });
+        points.push(
+            withFields(
+                {
+                    seriesId: series.seriesId,
+                    index,
+                    x: stored.x[index] ?? index,
+                    y: stored.y[index] as number,
+                    px: pixels.px,
+                    py: pixels.py,
+                },
+                stored,
+            ),
+        );
     }
     return points;
 }

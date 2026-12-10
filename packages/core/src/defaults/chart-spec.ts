@@ -4,13 +4,19 @@ import type { AxisDescriptor } from "../model/chart-types.ts";
 /** The series kinds a spec takes: the cartesian marks of v1. */
 export type SpecSeriesKind = "line" | "area" | "bar" | "scatter";
 
-/** A series of a spec: its kind and the two fields of the table it reads. */
+/** A series of a spec: its kind and the fields of the table it reads (two, or three with `base`). */
 export interface SeriesSpec {
     readonly kind: SpecSeriesKind;
     /** the field of its x values */
     readonly x: string;
     /** the field of its y values */
     readonly y: string;
+    /**
+     * a bar's or an area's second value field: where each mark starts on its value axis (its
+     * store's `fields.base`; a range area's lower edge, a floating bar's start), a number or a
+     * date as the field it measures; ignored in a stack
+     */
+    readonly base?: string;
     /** default: the field it measures (`y`, or `x` for a horizontal bar), numbered when taken */
     readonly id?: string;
     /** piles with the series of the same stack; `true` is the stack named `"stack"` */

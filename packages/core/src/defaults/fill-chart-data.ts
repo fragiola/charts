@@ -1,4 +1,5 @@
 import type { CommandResult } from "../commands/command-types.ts";
+import { BASE_FIELD } from "../data/base-column.ts";
 import type { ChartData } from "../data/create-chart-data.ts";
 import type { DataTable } from "../data/create-data-table.ts";
 import type { ChartSpec } from "./chart-spec.ts";
@@ -19,7 +20,13 @@ export function fillChartData(
     for (const series of plan.series) {
         const result = data.set(
             series.id,
-            { x: series.x.values, y: series.y.values },
+            {
+                x: series.x.values,
+                y: series.y.values,
+                ...(series.base
+                    ? { fields: { [BASE_FIELD]: series.base.values } }
+                    : {}),
+            },
             // a scatter's x is in any order, and a horizontal bar's x is its values
             { sorted: series.spec.kind !== "scatter" && !series.horizontal },
         );

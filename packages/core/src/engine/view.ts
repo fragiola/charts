@@ -12,6 +12,7 @@ import {
 } from "../coord/view-transform.ts";
 import type { Curve } from "../curve/curve.ts";
 import type { AreaBase } from "../curve/trace-area.ts";
+import { baseColumnOf } from "../data/base-column.ts";
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
 import type { SeriesData } from "../data/series-data.ts";
 import { downsampleMinMax } from "../downsample/downsample-min-max.ts";
@@ -338,6 +339,7 @@ function barInPixels(bar: BarRect, transform: ViewTransform): BarRect {
         seriesId: bar.seriesId,
         index: bar.index,
         value: bar.value,
+        ...(bar.base !== undefined ? { base: bar.base } : {}),
         x: Math.min(x0, x1),
         y: Math.min(y0, y1),
         width: Math.abs(x1 - x0),
@@ -373,6 +375,42 @@ function stackedSourceOf(
     return source;
 }
 
+/**
+ * A ranged series' lower edge as columns to draw and downsample: its x and its `base`. By stored
+ * series (one per snapshot, made with no copy), with a lineage of its own per stored lineage, so
+ * the block index of a long series grows with it (`minMaxIndexOf`) and is never made again on a
+ * frame or an append.
+ */
+const lowerSources = new WeakMap<StoredSeries, StoredSeries>();
+const lowerLineages = new WeakMap<object, object>();
+
+function lowerSourceOf(stored: StoredSeries, base: Float64Array): SeriesData {
+    let source = lowerSources.get(stored);
+    if (!source) {
+        let lineage = lowerLineages.get(stored.lineage);
+        if (!lineage) {
+            lineage = {};
+            lowerLineages.set(stored.lineage, lineage);
+        }
+        source = { ...stored, y: base, lineage };
+        lowerSources.set(stored, source);
+    }
+    return source;
+}
+
+/** Leaves out the points where either edge has no value: a range has a gap where one is missing. */
+function sharedGaps(upper: Float32Array, lower: Float32Array, length: number) {
+    for (let i = 0; i < length; i++) {
+        if (
+            Number.isNaN(upper[i * 2 + 1] as number) ||
+            Number.isNaN(lower[i * 2 + 1] as number)
+        ) {
+            upper[i * 2 + 1] = Number.NaN;
+            lower[i * 2 + 1] = Number.NaN;
+        }
+    }
+}
+
 /** The geometry of one series. */
 function buildSeries(
     descriptor: SeriesDescriptor,
@@ -385,6 +423,8 @@ function buildSeries(
     bars: BarLayout,
     /** the series' layer, when it is in a stack */
     stack: StackedColumn | undefined,
+    /** a ranged area's lower edge, per data index (`fields.base`) */
+    baseColumn: Float64Array | undefined,
     /** runs a lazy part (projection, downsampling) when it is first read, counting its time */
     timed: <T>(work: () => T) => T,
     /** the series' buffers, counted as a layout run when new */
@@ -419,6 +459,7 @@ function buildSeries(
             downsampled: false,
             path: "",
             line: "",
+            baseLine: "",
             base: EMPTY_POINTS,
             baseLength: 0,
             transform,
@@ -459,7 +500,13 @@ function buildSeries(
             ? stackedSourceOf(stack, stored)
             : undefined;
     const source: SeriesData = stacked?.upper ?? stored;
-    const lower = descriptor.kind === "area" ? stacked?.lower : undefined;
+    const ranged =
+        descriptor.kind === "area" && !stacked && baseColumn !== undefined;
+    const lower =
+        descriptor.kind === "area"
+            ? (stacked?.lower ??
+              (ranged ? lowerSourceOf(stored, baseColumn) : undefined))
+            : undefined;
     const buffers = buffersOf(() =>
         seriesBuffers(descriptor.id, descriptor.kind, source, {
             curve,
@@ -480,6 +527,7 @@ function buildSeries(
             downsampled: false,
             path: "",
             line: "",
+            baseLine: "",
             base: EMPTY_POINTS,
             baseLength: 0,
             bars: EMPTY_BARS,
@@ -514,6 +562,7 @@ function buildSeries(
               downsampled: boolean;
               path: string;
               line: string;
+              baseLine: string;
               base: Float32Array;
               baseLength: number;
           }
@@ -550,10 +599,10 @@ function buildSeries(
             curve: downsampled ? ("linear" as const) : curve,
             connectGaps,
         };
-        const line = linePath(points, sampled.length, trace);
         let edge: Float32Array = EMPTY_POINTS;
         let edgeLength = 0;
-        let path = line;
+        let baseLine = "";
+        let path: string | undefined;
         if (descriptor.kind === "area") {
             let areaBase: AreaBase;
             if (lower) {
@@ -574,6 +623,11 @@ function buildSeries(
                     transform.y,
                 );
                 edgeLength = below.length;
+                // a range's point with no base is a gap of both edges (drawn point for point)
+                if (ranged && !downsampled) {
+                    sharedGaps(points, edge, edgeLength);
+                }
+                baseLine = linePath(edge, edgeLength, trace);
                 areaBase = { points: edge, length: edgeLength };
             } else {
                 const [d0, d1] = yAxis.domain;
@@ -589,13 +643,15 @@ function buildSeries(
             }
             path = areaPath(points, sampled.length, areaBase, trace);
         }
+        const line = linePath(points, sampled.length, trace);
         return {
             points,
             length: sampled.length,
             start: sampled.start,
             downsampled,
-            path,
+            path: path ?? line,
             line,
+            baseLine,
             base: edge,
             baseLength: edgeLength,
         };
@@ -612,6 +668,7 @@ function buildSeries(
         "downsampled",
         "path",
         "line",
+        "baseLine",
         "base",
         "baseLength",
     ] as const) {
@@ -798,10 +855,12 @@ export function createViewComputer(
                     series: group.map((entry) => {
                         const stored = data.get(entry.id);
                         const name = stackNameOf(entry, chart.axes);
+                        const from = baseColumnOf(entry, stored, chart.axes);
                         return {
                             seriesId: entry.id,
                             values: (horizontal ? stored?.x : stored?.y) ?? [],
                             ...(name !== undefined ? { stack: name } : {}),
+                            ...(from ? { base: from } : {}),
                         };
                     }),
                     ...(band.barGap !== undefined
@@ -869,6 +928,9 @@ export function createViewComputer(
                             plot,
                             bars,
                             stack,
+                            descriptor.kind === "area"
+                                ? baseColumnOf(descriptor, stored, chart.axes)
+                                : undefined,
                             timed,
                             buffersOf,
                         ),

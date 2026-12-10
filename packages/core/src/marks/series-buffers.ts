@@ -5,7 +5,8 @@
 // WebGL's uniforms), and the hover reads the same columns through the scatter index. A stacked
 // series' columns are its layer's (its end as y, its start as the area's base), made once per
 // stack. A bar series' rectangles are buffers in the space of its two axes (band places along
-// the band axis, values along the other), so a zoom or a pan of either is a transform too.
+// the band axis, values along the other), so a zoom or a pan of either is a transform too. A
+// ranged area's base is its stored `fields.base` column, read as it is.
 import type { Curve } from "../curve/curve.ts";
 import type { SeriesData } from "../data/series-data.ts";
 import type { BarRect } from "../geometry/bar-rects.ts";
@@ -17,7 +18,7 @@ import type { CircleRun, MarkBuffers, PolylineRun } from "./mark-buffers.ts";
 export interface SeriesBuffersOptions {
     readonly curve?: Curve;
     readonly connectGaps?: boolean;
-    /** a stacked area's lower edge, per point */
+    /** an area's lower edge, per point: a stacked area's layer below, or a range's `base` */
     readonly base?: Float64Array;
 }
 
@@ -37,9 +38,13 @@ export function seriesBuffers(
 ): MarkBuffers {
     let byKind = built.get(stored);
     const curve = options.curve ?? "linear";
-    const key = [kind, seriesId, curve, options.connectGaps ? 1 : 0].join(
-        "\u0000",
-    );
+    const key = [
+        kind,
+        seriesId,
+        curve,
+        options.connectGaps ? 1 : 0,
+        options.base ? 1 : 0,
+    ].join("\u0000");
     const known = byKind?.get(key);
     if (known) return known;
     const n = stored.x.length;

@@ -67,7 +67,12 @@ type Series = ChartDocument["series"][number];
 
 function chart(
     series: readonly Partial<Series>[],
-    options: { band?: boolean; maxLength?: number; shared?: boolean } = {},
+    options: {
+        band?: boolean;
+        maxLength?: number;
+        shared?: boolean;
+        ranged?: boolean;
+    } = {},
 ) {
     const data = createChartData(
         options.maxLength ? { maxLength: options.maxLength } : {},
@@ -116,6 +121,15 @@ function chart(
                         (_, i) => 5 + ((i * 7 + index) % 11),
                     ),
                 ),
+                ...(options.ranged
+                    ? {
+                          fields: {
+                              base: column(
+                                  Array.from({ length: n }, (_, i) => i % 3),
+                              ),
+                          },
+                      }
+                    : {}),
             },
             { sorted: entry.kind !== "scatter" },
         );
@@ -198,6 +212,20 @@ describe("the worker painter's lines and areas", () => {
         const expected = drawing(page);
         expect(expected.length).toBeGreaterThan(100);
         expect(drawing(surface)).toEqual(expected);
+    });
+
+    it("draws a range area from its base, and lists floating bars as bars", () => {
+        const area = inWorker([{ kind: "area" }], { ranged: true });
+        expect(area.painter.get("unsupported")).toEqual([]);
+        const frame = area.pipe.sent[1];
+        if (frame?.message.type !== "frame") throw new Error("no frame");
+        const [path] = frame.message.frame.paths;
+        // the lower edge is points of its own, not a flat pixel
+        expect(typeof path?.base).toBe("object");
+        const bars = inWorker([{ kind: "bar" }], { band: true, ranged: true });
+        expect(bars.painter.get("unsupported")).toEqual([
+            { seriesId: "s0", reason: "bars", drawn: false },
+        ]);
     });
 
     it("sends a line's points with the frame, transferred, and no values", () => {

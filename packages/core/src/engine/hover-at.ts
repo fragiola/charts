@@ -3,6 +3,7 @@
 // point is nearest the pointer vertically, a stacked one at its layer's end); scatter by a grid over its data values, built once per
 // stored series and queried through the scales, so a zoom never rebuilds it; bars by containment.
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
+import { pointFields } from "../data/point-fields.ts";
 import {
     createScatterIndex,
     type IndexScale,
@@ -166,14 +167,17 @@ export function hoverAt(
                     return {
                         x,
                         y,
-                        target: {
-                            seriesId: series.seriesId,
-                            index: rect.index,
-                            x: stored.x[rect.index] ?? rect.index,
-                            y: stored.y[rect.index] ?? rect.value,
-                            px: rect.anchorX,
-                            py: rect.anchorY,
-                        },
+                        target: withFields(
+                            {
+                                seriesId: series.seriesId,
+                                index: rect.index,
+                                x: stored.x[rect.index] ?? rect.index,
+                                y: stored.y[rect.index] ?? rect.value,
+                                px: rect.anchorX,
+                                py: rect.anchorY,
+                            },
+                            stored,
+                        ),
                     };
                 }
             }
@@ -219,5 +223,14 @@ export function hoverAt(
             };
         }
     }
-    return { x, y, target: best };
+    return { x, y, target: best && withFields(best, data.get(best.seriesId)) };
+}
+
+/** A target with its series' other values at its index (`fields`), when it has any. */
+export function withFields(
+    target: HoverTarget,
+    stored: StoredSeries | undefined,
+): HoverTarget {
+    const fields = pointFields(stored, target.index);
+    return fields ? { ...target, fields } : target;
 }

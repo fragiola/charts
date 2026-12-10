@@ -25,6 +25,8 @@ export interface PlannedSeries {
     readonly id: string;
     readonly x: DataColumn;
     readonly y: DataColumn;
+    /** the column of its `base` field (`SeriesSpec.base`) */
+    readonly base: DataColumn | undefined;
     readonly xAxisId: string;
     readonly yAxisId: string;
     readonly horizontal: boolean;
@@ -133,7 +135,24 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                     message: `names no field ("${entry.y}")`,
                 });
             }
-            if (!x || !y) return;
+            const base =
+                entry.base !== undefined
+                    ? table.columns[entry.base]
+                    : undefined;
+            if (entry.base !== undefined) {
+                if (!base) {
+                    issues.push({
+                        path: `${path}/base`,
+                        message: `names no field ("${entry.base}")`,
+                    });
+                } else if (entry.kind !== "bar" && entry.kind !== "area") {
+                    issues.push({
+                        path: `${path}/base`,
+                        message: "is read by bars and areas only",
+                    });
+                }
+            }
+            if (!x || !y || (entry.base !== undefined && !base)) return;
             let horizontal = false;
             if (entry.kind === "bar") {
                 if ((x.type === "category") === (y.type === "category")) {
@@ -174,6 +193,14 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                         });
                     }
                 }
+            }
+            // a base is on the axis the series measures: of the type of its values
+            const measured = horizontal ? x : y;
+            if (base && base.type !== measured.type) {
+                issues.push({
+                    path: `${path}/base`,
+                    message: `must hold values of its measured field's type (${measured.type}), not ${base.type}`,
+                });
             }
             if (issues.length > before) return;
             const measuredField = horizontal ? entry.x : entry.y;
@@ -220,6 +247,7 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                 id,
                 x,
                 y,
+                base,
                 xAxisId: xAxis.id,
                 yAxisId: yAxis.id,
                 horizontal,

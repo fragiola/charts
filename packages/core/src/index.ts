@@ -42,6 +42,7 @@ export { CURVES, type Curve } from "./curve/curve.ts";
 export type { PathSink } from "./curve/path-sink.ts";
 export type { AreaBase } from "./curve/trace-area.ts";
 export type { TraceOptions } from "./curve/trace-line.ts";
+export { BASE_FIELD, baseColumnOf } from "./data/base-column.ts";
 export {
     type AppendResult,
     type ChartData,
@@ -64,6 +65,7 @@ export {
 } from "./data/create-data-table.ts";
 export { dataExtentOf } from "./data/data-extent-of.ts";
 export { type ColumnInput, floatColumn } from "./data/float-column.ts";
+export { type PointFields, pointFields } from "./data/point-fields.ts";
 export type { SeriesData } from "./data/series-data.ts";
 export {
     type ChartSource,
@@ -209,6 +211,7 @@ export {
     tickLabelPlace,
 } from "./geometry/tick-label-place.ts";
 export {
+    type PointFieldValue,
     type PointValues,
     pointValues,
     tooltipAnchor,
@@ -455,3 +458,8 @@ export {
 } from "./tick/time-ticks.ts";
 export { isTimeZone } from "./time-zone/is-time-zone.ts";
 export { LOCAL_TIME_ZONE } from "./time-zone/resolve-time-zone.ts";
+export {
+    type WaterfallColumns,
+    type WaterfallOptions,
+    waterfallColumns,
+} from "./transform/waterfall-columns.ts";
