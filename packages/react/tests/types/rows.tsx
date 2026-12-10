@@ -2,18 +2,20 @@
 // `Chart.Root` takes as `rows`, `columns`, `table`, `series`, `axes`, `extents`, `format` and
 // its size is typed; a mistake in one of them is a compile error.
 //
-// What the types do not say: that a field a series names (`x`, `y`) is a field of the rows. A
-// field is a `string` in the core's `SeriesSpec` (the same series read `rows`, `columns`, or a
-// `table` whose fields are computed), and the root's one type parameter is the `ChartTypes`
-// registry. A field no row has is found when the chart is inferred: `onIssues` and
-// `data-invalid` (tests/rows.test.tsx), never thrown.
+// A field a series names (`x`, `y`, `base`, `size`) is a field of the rows when both are typed:
+// the root infers the rows' type and the series' fields, and a field no row has fails to compile
+// on `rows` (Epic #68, Issue #67). Series typed with any `string` (`SeriesSpec[]`) check nothing:
+// such a field is found when the chart is inferred, `onIssues` and `data-invalid`
+// (tests/rows.test.tsx), never thrown.
 import type * as React from "react";
 import { chartFormat } from "../../src/format.ts";
 import {
     Chart,
     type ChartFormat,
     createDataTable,
+    defineSeries,
     type SeriesSpec,
+    typedChart,
     useChartFormat,
     type ValidationIssue,
 } from "../../src/index.ts";
@@ -32,6 +34,12 @@ const SALES: readonly Sale[] = [
     { month: "Jan", day: new Date(0), revenue: 120, cost: 80 },
     { month: "Feb", day: new Date(1), revenue: 180, cost: null },
 ];
+
+const TYPED = defineSeries<Sale>()([
+    { kind: "line", x: "month", y: "revenue" },
+    { kind: "bar", x: "month", y: "cost" },
+]);
+const Typed = typedChart<{ seriesId: "revenue" | "cost"; axisId: "x" | "y" }>();
 
 const SERIES: readonly SeriesSpec[] = [
     { kind: "line", x: "month", y: "revenue" },
@@ -88,8 +96,40 @@ export function Rows(): React.ReactElement {
                 })}
                 series={[{ kind: "bar", x: "month", y: "profit" }]}
             />
-            {/* not known to the types: a field no row has compiles (see the header) */}
             <Chart.Root
+                // @ts-expect-error: "profit" is not a field of the rows
+                rows={SALES}
+                series={[{ kind: "line", x: "month", y: "profit" }]}
+            />
+            <Chart.Root
+                // @ts-expect-error: base and size are fields of the rows too
+                rows={SALES}
+                series={[
+                    { kind: "bar", x: "month", y: "revenue", base: "low" },
+                ]}
+            />
+            {/* a list typed by defineSeries, and one typed with any string, which checks nothing */}
+            <Chart.Root rows={SALES} series={TYPED} />
+            <Chart.Root
+                rows={SALES}
+                series={[
+                    { kind: "line", x: "month", y: "profit" } as SeriesSpec,
+                ]}
+            />
+            {/* an inline literal: its own fields, extra ones included */}
+            <Chart.Root
+                rows={[{ x: 1, y: 2, note: "a" }]}
+                series={[{ kind: "scatter", x: "x", y: "y" }]}
+            />
+            <Chart.Root
+                // @ts-expect-error: a typo in an inline literal's field
+                rows={[{ x: 1, y: 2 }]}
+                series={[{ kind: "scatter", x: "x", y: "why" }]}
+            />
+            {/* typedChart's root is generic over the rows too */}
+            <Typed.Root rows={SALES} series={TYPED} />
+            <Typed.Root
+                // @ts-expect-error: "profit" is not a field of the rows
                 rows={SALES}
                 series={[{ kind: "line", x: "month", y: "profit" }]}
             />

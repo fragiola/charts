@@ -32,6 +32,8 @@ import type { ChartGuidesProps } from "../components/chart-guides.tsx";
 import type { ChartLayerProps } from "../components/chart-layer.tsx";
 import type { ChartLegendProps } from "../components/chart-legend.tsx";
 import type { ChartLegendItemProps } from "../components/chart-legend-item.tsx";
+import type { ChartLegendLabelProps } from "../components/chart-legend-label.tsx";
+import type { ChartLegendMarkerProps } from "../components/chart-legend-marker.tsx";
 import type { ChartLineProps } from "../components/chart-line.tsx";
 import type { ChartLiveRegionProps } from "../components/chart-live-region.tsx";
 import type { ChartMarkProps } from "../components/chart-mark.tsx";
@@ -45,6 +47,11 @@ import type { ChartRulesProps } from "../components/chart-rules.tsx";
 import type { ChartSelectedPointsProps } from "../components/chart-selected-points.tsx";
 import type { ChartSeriesProps } from "../components/chart-series.tsx";
 import type { ChartTooltipProps } from "../components/chart-tooltip.tsx";
+import type { ChartTooltipItemProps } from "../components/chart-tooltip-item.tsx";
+import type { ChartTooltipLabelProps } from "../components/chart-tooltip-label.tsx";
+import type { ChartTooltipMarkerProps } from "../components/chart-tooltip-marker.tsx";
+import type { ChartTooltipTitleProps } from "../components/chart-tooltip-title.tsx";
+import type { ChartTooltipValueProps } from "../components/chart-tooltip-value.tsx";
 import * as parts from "../parts.ts";
 
 type Part<Props> = (props: Props) => React.ReactElement | null;
@@ -78,6 +85,8 @@ export interface TypedChart<T extends ChartTypes> {
     Layer: Part<ChartLayerProps>;
     Legend: Part<ChartLegendProps<T>>;
     LegendItem: Part<ChartLegendItemProps<T>>;
+    LegendLabel: Part<ChartLegendLabelProps<T>>;
+    LegendMarker: Part<ChartLegendMarkerProps<T>>;
     Line: Part<ChartLineProps<T>>;
     LiveRegion: Part<ChartLiveRegionProps>;
     Mark: Part<ChartMarkProps>;
@@ -85,12 +94,20 @@ export interface TypedChart<T extends ChartTypes> {
     Plot: Part<ChartPlotProps>;
     Point: Part<ChartPointProps<T>>;
     Points: Part<ChartPointsProps<T>>;
-    Root: Part<ChartRootProps<T>>;
+    /** generic over the rows, as `Chart.Root`: a series field the rows lack fails to compile */
+    Root: <Row extends object = object, F extends string = string>(
+        props: ChartRootProps<T, Row, F>,
+    ) => React.ReactElement;
     Rule: Part<ChartRuleProps<T>>;
     Rules: Part<ChartRulesProps<T>>;
     SelectedPoints: Part<ChartSelectedPointsProps<T>>;
     Series: Part<ChartSeriesProps<T>>;
     Tooltip: Part<ChartTooltipProps<T>>;
+    TooltipItem: Part<ChartTooltipItemProps<T>>;
+    TooltipLabel: Part<ChartTooltipLabelProps<T>>;
+    TooltipMarker: Part<ChartTooltipMarkerProps<T>>;
+    TooltipTitle: Part<ChartTooltipTitleProps<T>>;
+    TooltipValue: Part<ChartTooltipValueProps<T>>;
 }
 
 /**

@@ -21,6 +21,7 @@ import {
     type Insets,
     type NavigationOptions,
     type PointRef,
+    type RowWithFields,
     type SeriesSpec,
     type Size,
     type TouchAction,
@@ -71,7 +72,11 @@ export interface ChartRootState {
     readonly invalid: boolean;
 }
 
-interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
+interface ChartRootOwnProps<
+    T extends ChartTypes = ChartTypes,
+    Row extends object = object,
+    F extends string = string,
+> {
     /**
      * The chart's document (`version: 1`), or pass `model`. It is followed: a document that is
      * another object **and** differs in content is loaded as a new chart (a new model, so the
@@ -104,8 +109,12 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      * the same content as the last one changes nothing, but it is read to know: keep large
      * data in state or at module level, not in an inline literal. Not with `document` or
      * `model`, which win.
+     *
+     * Typed by the rows: a field a `series` names (`x`, `y`, `base`, `size`) that the rows' type
+     * does not have is a compile error here (series typed with any `string`, `SeriesSpec[]`,
+     * check nothing)
      */
-    rows?: readonly object[];
+    rows?: readonly RowWithFields<Row, F>[];
     /** as `rows`, by field: one array per field (a `Float64Array` is kept without a copy) */
     columns?: { readonly [field: string]: ArrayLike<Cell> };
     /**
@@ -117,9 +126,9 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      * the series of `rows`, `columns` or `table`: a kind and the two fields each reads
      * (`{ kind: "line", x: "month", y: "revenue" }`), with its `stack`, `curve`, `id` or
      * `yAxisId` (a second value axis) when it has one. Compared by content: an inline array is
-     * fine
+     * fine. `defineSeries<Row>()` types a list kept apart from its rows
      */
-    series?: readonly SeriesSpec[];
+    series?: readonly SeriesSpec<F>[];
     /**
      * set over what is inferred for an axis, by its id (`{ y: { tickCount: 4 } }`); the
      * inferred ids are `"x"` and `"y"`
@@ -280,13 +289,16 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
     children?: React.ReactNode;
 }
 
-export type ChartRootProps<T extends ChartTypes = ChartTypes> =
-    ChartRootOwnProps<T> &
-        HtmlPartProps<
-            ChartRootState,
-            HTMLDivElement,
-            keyof ChartRootOwnProps | "dir"
-        >;
+export type ChartRootProps<
+    T extends ChartTypes = ChartTypes,
+    Row extends object = object,
+    F extends string = string,
+> = ChartRootOwnProps<T, Row, F> &
+    HtmlPartProps<
+        ChartRootState,
+        HTMLDivElement,
+        keyof ChartRootOwnProps | "dir"
+    >;
 
 const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
 
@@ -310,9 +322,11 @@ const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
  * Both are the same parts over the same kind of document: the rows only write it
  * (`inferChart`).
  */
-export function ChartRoot<T extends ChartTypes = ChartTypes>(
-    props: ChartRootProps<T>,
-): React.ReactElement {
+export function ChartRoot<
+    T extends ChartTypes = ChartTypes,
+    Row extends object = object,
+    F extends string = string,
+>(props: ChartRootProps<T, Row, F>): React.ReactElement {
     // inside, ids are strings: the registry types only what the app passes and gets back
     const {
         document: input,

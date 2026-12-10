@@ -83,6 +83,8 @@ export type {
     ChartLegendState,
 } from "./components/chart-legend.tsx";
 export type { ChartLegendItemProps } from "./components/chart-legend-item.tsx";
+export type { ChartLegendLabelProps } from "./components/chart-legend-label.tsx";
+export type { ChartLegendMarkerProps } from "./components/chart-legend-marker.tsx";
 export type { ChartLineProps } from "./components/chart-line.tsx";
 export type {
     ChartLiveRegionProps,
@@ -126,6 +128,17 @@ export type {
     ChartTooltipProps,
     ChartTooltipState,
 } from "./components/chart-tooltip.tsx";
+export type {
+    ChartTooltipItemProps,
+    ChartTooltipItemState,
+} from "./components/chart-tooltip-item.tsx";
+export type { ChartTooltipLabelProps } from "./components/chart-tooltip-label.tsx";
+export type { ChartTooltipMarkerProps } from "./components/chart-tooltip-marker.tsx";
+export type { ChartTooltipTitleProps } from "./components/chart-tooltip-title.tsx";
+export type {
+    ChartTooltipValueProps,
+    ChartTooltipValueState,
+} from "./components/chart-tooltip-value.tsx";
 export type { ChartContextValue } from "./hooks/internal.ts";
 export { useChart } from "./hooks/use-chart.ts";
 export {

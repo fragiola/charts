@@ -4,6 +4,8 @@ import { useModelValue } from "../hooks/internal.ts";
 import { MemoCall } from "../utils/memo-call.tsx";
 import { type HtmlPartProps, useRenderElement } from "../utils/use-render.ts";
 import { ChartLegendItem } from "./chart-legend-item.tsx";
+import { ChartLegendLabel } from "./chart-legend-label.tsx";
+import { ChartLegendMarker } from "./chart-legend-marker.tsx";
 
 /** The legend's state. */
 export interface ChartLegendState<T extends ChartTypes = ChartTypes> {
@@ -23,9 +25,9 @@ export type ChartLegendProps<T extends ChartTypes = ChartTypes> = HtmlPartProps<
     /**
      * called per series, shown or hidden (put a `Chart.LegendItem` in it). Pass a stable
      * function (declared at module level, or `useCallback`). Without it, each series is a
-     * `Chart.LegendItem` holding a marker (`data-charts-part="legend-marker"`, hidden from
-     * assistive technology) and the series' id, the app's own string: name the series in
-     * the children function when its id is not its name
+     * `Chart.LegendItem` holding a `Chart.LegendMarker` (hidden from assistive technology) and
+     * a `Chart.LegendLabel` (the series' id, the app's own string): name the series in the
+     * children function when its id is not its name
      */
     children?: (series: SeriesDescriptor<T>) => React.ReactNode;
 };
@@ -33,8 +35,8 @@ export type ChartLegendProps<T extends ChartTypes = ChartTypes> = HtmlPartProps<
 /** A series' toggle with a marker and its id. */
 const defaultItem = (series: SeriesDescriptor): React.ReactNode => (
     <ChartLegendItem seriesId={series.id}>
-        <span data-charts-part="legend-marker" aria-hidden="true" />
-        <span data-charts-part="legend-label">{series.id}</span>
+        <ChartLegendMarker />
+        <ChartLegendLabel />
     </ChartLegendItem>
 );
 
