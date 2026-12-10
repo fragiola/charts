@@ -2,6 +2,8 @@ import {
     afterEveryRender,
     Component,
     computed,
+    forwardRef,
+    inject,
     input,
     type Signal,
     signal,
@@ -30,6 +32,10 @@ import {
     modelValue,
     seriesOf,
 } from "../inject/internal.ts";
+import {
+    CHART_TOOLTIP,
+    type TooltipContext,
+} from "../inject/tooltip-tokens.ts";
 import { bindAttributes, dataAttributes } from "../utils/bind-attributes.ts";
 import { bindPresence } from "../utils/bind-presence.ts";
 import { bindStructuralStyle } from "../utils/bind-structural-style.ts";
@@ -73,15 +79,24 @@ interface TooltipItem {
  * only while there is one. It is placed by the part: on `side` at `offset` pixels, flipped to the
  * opposite side when it would leave the plot, and kept inside the plot (`placeTooltip`), with a
  * structural `transform`. `data-side` and `data-align` say where it ended. Its content, look and
- * words are the app's, read from its state (`#tooltip="chartTooltip"`, `tooltip.state()?.points`).
- * With no content of the app's: the place's value along the axis (`tooltip-title`), then per point
- * a `tooltip-item` (`data-series-id`, `data-series-index`) holding a marker, the series' id (the
- * app's own string) and its value; the values are written by the `format` of `[chartRoot]`, and
- * left out without one.
+ * words are the app's, read from its state (`#tooltip="chartTooltip"`, `tooltip.state()?.points`),
+ * with the tooltip's parts on the app's elements (`[chartTooltipTitle]`, `[chartTooltipItem]`,
+ * ...) or its own. With no content of the app's: the place's value along the axis
+ * (`tooltip-title`), then per point a `tooltip-item` (`data-series-id`, `data-series-index`)
+ * holding a marker, the series' id (the app's own string) and its values, the same markup those
+ * parts render; the values are written by the `format` of `[chartRoot]`, and the title and values
+ * are left out without one.
  */
 @Component({
     selector: "[chartTooltip]",
     exportAs: "chartTooltip",
+    providers: [
+        {
+            provide: CHART_TOOLTIP,
+            useFactory: (): TooltipContext =>
+                inject(forwardRef(() => ChartTooltip)).context,
+        },
+    ],
     template: `<ng-content>@if (format()) {<div data-charts-part="tooltip-title">{{ title() }}</div>}@for (item of items(); track item.point.seriesId) {<div data-charts-part="tooltip-item" [attr.data-series-id]="item.point.seriesId" [attr.data-series-index]="item.series?.index" [attr.data-kind]="item.series?.kind" [attr.data-target]="item.point.seriesId === state()?.target?.seriesId ? '' : null"><span data-charts-part="tooltip-marker" aria-hidden="true"></span><span data-charts-part="tooltip-label">{{ item.point.seriesId }}</span>@if (item.value !== undefined) {<span data-charts-part="tooltip-value">{{ item.value }}</span>}@for (field of item.fields; track field.field) {<span data-charts-part="tooltip-value" [attr.data-field]="field.field">{{ field.value }}</span>}</div>}</ng-content>`,
 })
 export class ChartTooltip<T extends ChartTypes = ChartTypes> {
@@ -107,6 +122,8 @@ export class ChartTooltip<T extends ChartTypes = ChartTypes> {
     protected readonly title: Signal<string>;
     /** @internal */
     protected readonly items: Signal<readonly TooltipItem[]>;
+    /** @internal What the inner parts read. */
+    readonly context: TooltipContext;
 
     constructor() {
         const element = injectHost<HTMLElement>();
@@ -181,6 +198,13 @@ export class ChartTooltip<T extends ChartTypes = ChartTypes> {
             value: number,
             by: ChartFormat,
         ): string => axisValueText(by, view().axisBy, axes(), axisId, value);
+        const text = computed(() => {
+            const by = this.format() as ChartFormat | undefined;
+            return by
+                ? (axisId: string | undefined, value: number) =>
+                      write(axisId, value, by)
+                : undefined;
+        });
         const seriesView = (point: HoverTarget) =>
             view().series.find((entry) => entry.seriesId === point.seriesId);
         this.title = computed(() => {
@@ -212,6 +236,12 @@ export class ChartTooltip<T extends ChartTypes = ChartTypes> {
                 };
             });
         });
+
+        this.context = {
+            state: this.state as unknown as Signal<ChartTooltipState | null>,
+            title: this.title,
+            text,
+        };
 
         bindPresence(element, () => this.state() !== null);
         bindAttributes(element, () => {

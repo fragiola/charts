@@ -18,6 +18,7 @@ import { ChartGridlines } from "./components/chart-gridlines.ts";
 import { ChartGuides, ChartGuidesTemplate } from "./components/chart-guides.ts";
 import { ChartLayer } from "./components/chart-layer.ts";
 import { ChartLegend, ChartLegendTemplate } from "./components/chart-legend.ts";
+import { ChartLegendLabel } from "./components/chart-legend-label.ts";
 import { ChartLiveRegion } from "./components/chart-live-region.ts";
 import { ChartMarks, ChartMarksTemplate } from "./components/chart-marks.ts";
 import { ChartPlot } from "./components/chart-plot.ts";
@@ -28,6 +29,10 @@ import {
 } from "./components/chart-selected-points.ts";
 import { ChartSeries, ChartSeriesTemplate } from "./components/chart-series.ts";
 import { ChartTooltip } from "./components/chart-tooltip.ts";
+import { ChartTooltipItem } from "./components/chart-tooltip-item.ts";
+import { ChartTooltipLabel } from "./components/chart-tooltip-label.ts";
+import { ChartTooltipTitle } from "./components/chart-tooltip-title.ts";
+import { ChartTooltipValue } from "./components/chart-tooltip-value.ts";
 import { ChartAnnotation } from "./directives/chart-annotation.ts";
 import { ChartArea } from "./directives/chart-area.ts";
 import { ChartAxisLine } from "./directives/chart-axis-line.ts";
@@ -46,12 +51,14 @@ import { ChartEmpty } from "./directives/chart-empty.ts";
 import { ChartFocusIndicator } from "./directives/chart-focus-indicator.ts";
 import { ChartGuide } from "./directives/chart-guide.ts";
 import { ChartLegendItem } from "./directives/chart-legend-item.ts";
+import { ChartLegendMarker } from "./directives/chart-legend-marker.ts";
 import { ChartLine } from "./directives/chart-line.ts";
 import { ChartMark } from "./directives/chart-mark.ts";
 import { ChartPoint } from "./directives/chart-point.ts";
 import { ChartPoints } from "./directives/chart-points.ts";
 import { ChartRule } from "./directives/chart-rule.ts";
 import { ChartRules } from "./directives/chart-rules.ts";
+import { ChartTooltipMarker } from "./directives/chart-tooltip-marker.ts";
 
 /** Every part of the main entry, React's `Chart.*` (and their item templates): `imports: [CHART]`. */
 export const CHART = [
@@ -87,6 +94,8 @@ export const CHART = [
     ChartLayer,
     ChartLegend,
     ChartLegendItem,
+    ChartLegendLabel,
+    ChartLegendMarker,
     ChartLegendTemplate,
     ChartLine,
     ChartLiveRegion,
@@ -104,4 +113,9 @@ export const CHART = [
     ChartSeries,
     ChartSeriesTemplate,
     ChartTooltip,
+    ChartTooltipItem,
+    ChartTooltipLabel,
+    ChartTooltipMarker,
+    ChartTooltipTitle,
+    ChartTooltipValue,
 ] as const;

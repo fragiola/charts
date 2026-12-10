@@ -405,3 +405,298 @@ describe("the primitive contract", () => {
         expect(clicked).toHaveBeenCalledWith(true);
     });
 });
+
+const INNER_ROWS = DEFAULT_ROWS.map((row) => ({ ...row, low: row.cost / 2 }));
+const INNER_SERIES: readonly SeriesSpec[] = [
+    { kind: "bar", x: "month", y: "cost", base: "low" },
+    { kind: "line", x: "month", y: "revenue" },
+    { kind: "scatter", x: "month", y: "rate" },
+];
+
+/** The legend and the tooltip as their defaults. */
+@Component({
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="rows" [series]="series" [host]="host" [format]="format()" [chartRef]="capture">
+            <svg chartPlot><svg:g chartSeries /></svg>
+            <div chartLegend></div>
+            <div chartTooltip scope="axis"></div>
+        </div>
+    `,
+})
+class InnerDefaults {
+    rows = INNER_ROWS;
+    series = INNER_SERIES;
+    host = fakeHost();
+    format = signal<ChartFormat | undefined>(undefined);
+    chart: ChartContextValue | null = null;
+    capture = (chart: ChartContextValue | null) => {
+        this.chart = chart;
+    };
+}
+
+/** The same legend and tooltip, composed from the inner parts on the app's elements. */
+@Component({
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="rows" [series]="series" [host]="host" [format]="format()" [chartRef]="capture">
+            <svg chartPlot><svg:g chartSeries /></svg>
+            <div chartLegend>
+                <button *chartLegendTemplate="let series" [chartLegendItem]="series.id"><span chartLegendMarker></span><span chartLegendLabel></span></button>
+            </div>
+            <div chartTooltip scope="axis" #tooltip="chartTooltip">
+                @if (format()) {<div chartTooltipTitle></div>}
+                @for (point of tooltip.state()?.points ?? []; track point.seriesId) {
+                    <div [chartTooltipItem]="point">
+                        <span chartTooltipMarker></span><span chartTooltipLabel></span>
+                        @if (format()) {
+                            <span chartTooltipValue></span>
+                            <span chartTooltipValue [field]="'base'"></span>
+                            <span chartTooltipValue [field]="'size'"></span>
+                            <span chartTooltipValue [field]="'value'"></span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    `,
+})
+class InnerComposed extends InnerDefaults {}
+
+/** The legend's and the tooltip's markup while the pointer is on the second bar. */
+async function innerMarkupOf(
+    type: typeof InnerDefaults,
+    format: ChartFormat | undefined,
+) {
+    const { fixture, component, element } = await render(type);
+    component.format.set(format);
+    await settle(fixture);
+    const bar = component.chart?.engine.get("view").series[0]?.bars[1];
+    if (!bar) throw new Error("a bar");
+    component.chart?.engine.run("hover-at", {
+        x: bar.x + bar.width / 2,
+        y: bar.y + bar.height / 2,
+    });
+    await settle(fixture);
+    expectBare(element);
+    // the app's elements keep their directive's attribute (`chartlegendmarker=""`; the fields are
+    // bound, so no `field` attribute), and Angular's control flow leaves its comments: the markup
+    // without them
+    const html = ["legend", "tooltip"].map((name) =>
+        (element.querySelector(`[data-charts-part="${name}"]`)?.outerHTML ?? "")
+            .replace(/<!--[^>]*-->/g, "")
+            .replace(/ chart[a-z]+=""/g, ""),
+    );
+    const texts = textsOf(element);
+    fixture.destroy();
+    return { html, texts };
+}
+
+/** Which inner part `Outside` renders outside its container. */
+let outside = 0;
+
+@Component({
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="rows" [series]="series" [host]="host">
+            @switch (part) {
+                @case (0) {<span chartLegendMarker></span>}
+                @case (1) {<span chartLegendLabel></span>}
+                @case (2) {<div chartTooltipTitle></div>}
+                @case (3) {<span chartTooltipMarker></span>}
+                @case (4) {<span chartTooltipLabel></span>}
+                @case (5) {<span chartTooltipValue></span>}
+            }
+        </div>
+    `,
+})
+class Outside {
+    rows = INNER_ROWS;
+    series = INNER_SERIES;
+    host = fakeHost();
+    part = outside;
+}
+
+describe("the legend's and the tooltip's inner parts (Epic #68, Issue #67)", () => {
+    it("compose the default structure: the same markup, with and without a format", async () => {
+        for (const format of [undefined, intl]) {
+            const own = await innerMarkupOf(InnerComposed, format);
+            const fallback = await innerMarkupOf(InnerDefaults, format);
+            expect(own.html[0]).toContain("legend-marker");
+            expect(own.html[1]).toContain("tooltip-item");
+            expect(own.html).toEqual(fallback.html);
+        }
+    });
+
+    it("render unstyled and write only the ids and Intl values (decision 179)", async () => {
+        const { html, texts } = await innerMarkupOf(InnerComposed, intl);
+        expect(html[1]).toContain('data-field="base"');
+        expect(html[1]).not.toContain('data-field="size"');
+        const number = new Intl.NumberFormat("en-US", {
+            maximumFractionDigits: 20,
+        });
+        for (const { part, text, seriesId } of texts) {
+            if (part === "legend-label" || part === "tooltip-label") {
+                expect(text).toBe(seriesId);
+                continue;
+            }
+            expect(["tooltip-title", "tooltip-value"], text).toContain(part);
+            if (DEFAULT_ROWS.some((row) => row.month === text)) continue;
+            expect(number.format(Number(text.replaceAll(",", "")))).toBe(text);
+        }
+    });
+
+    it("keep the app's class, style and text, and give their state through exportAs", async () => {
+        @Component({
+            imports: [CHART],
+            template: `
+                <div chartRoot [rows]="rows" [series]="series" [host]="host" [format]="format" [chartRef]="capture">
+                    <svg chartPlot><svg:g chartSeries /></svg>
+                    <div chartLegend>
+                        <button *chartLegendTemplate="let series" [chartLegendItem]="series.id">
+                            <span chartLegendMarker #marker="chartLegendMarker" [class]="'swatch-' + marker.state().seriesIndex"></span>
+                            <span chartLegendLabel style="opacity: 0.5">{{ series.id.toUpperCase() }}</span>
+                        </button>
+                    </div>
+                    <div chartTooltip #tooltip="chartTooltip">
+                        <section chartTooltipTitle #title="chartTooltipTitle" [class]="'title-' + title.state()?.scope">Month</section>
+                        @if (tooltip.state()?.target; as target) {
+                            <p [chartTooltipItem]="target" #item="chartTooltipItem" [attr.data-own]="item.state().kind">
+                                <span chartTooltipMarker #mark="chartTooltipMarker" [class]="'marker-' + mark.state().kind"></span>
+                                <span chartTooltipLabel>Cost</span>
+                                <span chartTooltipValue #value="chartTooltipValue" [class]="'value-' + value.state()?.value + '-' + value.state()?.axisId"></span>
+                                <span chartTooltipValue field="base" #base="chartTooltipValue" [class]="'field-' + base.state()?.field">from {{ target.fields?.["base"] }}</span>
+                            </p>
+                        }
+                    </div>
+                </div>
+            `,
+        })
+        class Own {
+            rows = INNER_ROWS;
+            series = INNER_SERIES;
+            host = fakeHost();
+            format = intl;
+            chart: ChartContextValue | null = null;
+            capture = (chart: ChartContextValue | null) => {
+                this.chart = chart;
+            };
+        }
+        const { fixture, component, element } = await render(Own);
+        const markers = [
+            ...element.querySelectorAll('[data-charts-part="legend-marker"]'),
+        ];
+        expect(markers.map((marker) => marker.getAttribute("class"))).toEqual([
+            "swatch-1",
+            "swatch-2",
+            "swatch-3",
+        ]);
+        expect(markers[0]?.getAttribute("aria-hidden")).toBe("true");
+        const label = element.querySelector(
+            '[data-charts-part="legend-label"]',
+        ) as HTMLElement;
+        expect(label.textContent?.trim()).toBe("COST");
+        expect(label.style.opacity).toBe("0.5");
+        const bar = component.chart?.engine.get("view").series[0]?.bars[1];
+        if (!bar) throw new Error("a bar");
+        component.chart?.engine.run("hover-at", {
+            x: bar.x + bar.width / 2,
+            y: bar.y + bar.height / 2,
+        });
+        await settle(fixture);
+        const title = element.querySelector(
+            '[data-charts-part="tooltip-title"]',
+        );
+        expect(title?.tagName).toBe("SECTION");
+        expect(title?.getAttribute("class")).toBe("title-point");
+        expect(title?.textContent?.trim()).toBe("Month");
+        const item = element.querySelector('[data-charts-part="tooltip-item"]');
+        expect(item?.tagName).toBe("P");
+        expect(item?.getAttribute("data-own")).toBe("bar");
+        expect(item?.hasAttribute("data-target")).toBe(true);
+        expect(
+            element
+                .querySelector('[data-charts-part="tooltip-marker"]')
+                ?.getAttribute("class"),
+        ).toBe("marker-bar");
+        expect(
+            element
+                .querySelector('[data-charts-part="tooltip-label"]')
+                ?.textContent?.trim(),
+        ).toBe("Cost");
+        const [value, base] = [
+            ...element.querySelectorAll('[data-charts-part="tooltip-value"]'),
+        ];
+        expect(value?.getAttribute("class")).toBe("value-950-y");
+        expect(value?.textContent?.trim()).toBe("950");
+        expect(base?.getAttribute("class")).toBe("field-base");
+        expect(base?.getAttribute("data-field")).toBe("base");
+        expect(base?.textContent?.trim()).toBe("from 475");
+    });
+
+    it("a value of a field the point does not have is taken out of the document", async () => {
+        @Component({
+            imports: [CHART],
+            template: `
+                <div chartRoot [rows]="rows" [series]="series" [host]="host" [chartRef]="capture">
+                    <svg chartPlot><svg:g chartSeries /></svg>
+                    <div chartTooltip #tooltip="chartTooltip">
+                        @if (tooltip.state()?.target; as target) {
+                            <div [chartTooltipItem]="target">
+                                <span chartTooltipValue field="size"></span>
+                                <span chartTooltipValue field="base"></span>
+                                <span chartTooltipValue></span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            `,
+        })
+        class Missing {
+            rows = INNER_ROWS;
+            series = INNER_SERIES;
+            host = fakeHost();
+            chart: ChartContextValue | null = null;
+            capture = (chart: ChartContextValue | null) => {
+                this.chart = chart;
+            };
+        }
+        const { fixture, component, element } = await render(Missing);
+        const bar = component.chart?.engine.get("view").series[0]?.bars[0];
+        if (!bar) throw new Error("a bar");
+        component.chart?.engine.run("hover-at", {
+            x: bar.x + bar.width / 2,
+            y: bar.y + bar.height / 2,
+        });
+        await settle(fixture);
+        // no format: the values are empty, and the size is not in the document
+        expect(
+            [
+                ...element.querySelectorAll(
+                    '[data-charts-part="tooltip-value"]',
+                ),
+            ].map((value) => [
+                value.getAttribute("data-field"),
+                value.textContent?.trim(),
+            ]),
+        ).toEqual([
+            ["base", ""],
+            [null, ""],
+        ]);
+    });
+
+    it("say where they belong when used outside it", async () => {
+        const cases = [
+            "chartLegendMarker] must be inside [chartLegendItem]",
+            "chartLegendLabel] must be inside [chartLegendItem]",
+            "chartTooltipTitle] must be inside [chartTooltip]",
+            "chartTooltipMarker] must be inside [chartTooltipItem]",
+            "chartTooltipLabel] must be inside [chartTooltipItem]",
+            "chartTooltipValue] must be inside [chartTooltip]",
+        ];
+        for (const [index, message] of cases.entries()) {
+            outside = index;
+            await expect(render(Outside), message).rejects.toThrow(message);
+        }
+    });
+});
