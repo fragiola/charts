@@ -201,6 +201,45 @@ describe("controlled and uncontrolled props are commands", () => {
         expect(events.onCommit).toHaveBeenCalled();
     });
 
+    it("applies the controlled values it mounts with silently, as React does, and reports the next ones", async () => {
+        const into: Into = { current: null };
+        const viewport = shallowRef<unknown>({ x: [0, 500_000] });
+        const events = {
+            "onUpdate:viewport": vi.fn(),
+            onViewportChange: vi.fn(),
+            "onUpdate:hiddenSeries": vi.fn(),
+            "onUpdate:focusedPoint": vi.fn(),
+            onFocusChange: vi.fn(),
+            onCommit: vi.fn(),
+        };
+        rootWith(
+            () => ({
+                viewport: viewport.value,
+                hiddenSeries: ["b"],
+                focusedPoint: { seriesId: "a", index: 2 },
+                ...events,
+            }),
+            into,
+        );
+        await nextTick();
+        const model = into.current?.model;
+        expect(model?.get("viewport")).toEqual({ x: [0, 500_000] });
+        expect(model?.is("series-hidden", { seriesId: "b" })).toBe(true);
+        expect(model?.get("focused-point")).toEqual({
+            seriesId: "a",
+            index: 2,
+        });
+        for (const listener of Object.values(events)) {
+            expect(listener).not.toHaveBeenCalled();
+        }
+        viewport.value = { x: [0, 400_000] };
+        await nextTick();
+        expect(events["onUpdate:viewport"]).toHaveBeenLastCalledWith({
+            x: [0, 400_000],
+        });
+        expect(events.onCommit).toHaveBeenCalledTimes(1);
+    });
+
     it("works with v-model in a template", async () => {
         const into: Into = { current: null };
         const wrapper = mount(

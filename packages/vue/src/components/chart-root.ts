@@ -596,15 +596,6 @@ export const ChartRoot: ChartComponent<
             brush: () => toRaw(props.brush),
             focusedPoint: () => toRaw(props.focusedPoint),
         } as const;
-        onMounted(() => {
-            chartRoot.apply(current.value.model, {
-                viewport: controlled.viewport(),
-                hiddenSeries: controlled.hiddenSeries(),
-                selection: controlled.selection(),
-                brush: controlled.brush(),
-                focusedPoint: controlled.focusedPoint(),
-            });
-        });
         for (const [name, read] of Object.entries(controlled)) {
             watch([() => current.value.model, read], ([model, value]) => {
                 chartRoot.apply(model, { [name]: value });
@@ -631,8 +622,18 @@ export const ChartRoot: ChartComponent<
             });
         });
 
-        // the change events, on every commit
-        onClient(() => {
+        // once mounted: the controlled values the root mounts with, then the change events on
+        // every commit, in the order of React's layout effects: the values the app mounts with
+        // are its own, so applying them emits no `update:*`, change event or `commit` (a later
+        // value of the app's does, as in React)
+        onMounted(() => {
+            chartRoot.apply(current.value.model, {
+                viewport: controlled.viewport(),
+                hiddenSeries: controlled.hiddenSeries(),
+                selection: controlled.selection(),
+                brush: controlled.brush(),
+                focusedPoint: controlled.focusedPoint(),
+            });
             const stop = watch(
                 () => current.value.model,
                 (model, _, onCleanup) => {
