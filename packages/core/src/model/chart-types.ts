@@ -113,10 +113,14 @@ export interface AxisDescriptor<T extends ChartTypes = ChartTypes> {
     /**
      * a value axis: where the layers of the stacks measured on it start. `"diverging"` (default)
      * piles positive values up from zero and negative ones down; `"none"` is the running sum;
-     * `"expand"` divides each index by its total (100 %)
+     * `"expand"` divides each index by its total (100 %); `"silhouette"` centres each index on
+     * zero and `"wiggle"` moves the baseline for the least slope (streamgraphs)
      */
     readonly stackOffset?: StackOffset;
-    /** a value axis: its stacks' bottom series, the first (`"series"`, default) or the last (`"reverse"`) */
+    /**
+     * a value axis: its stacks' bottom series, the first (`"series"`, default) or the last
+     * (`"reverse"`); `"inside-out"` puts the largest series in the middle
+     */
     readonly stackOrder?: StackOrder;
 }
 

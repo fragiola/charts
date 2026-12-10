@@ -307,7 +307,7 @@ as long as the longest column. Bars and areas read the same result.
 | option | type | default | description |
 | --- | --- | --- | --- |
 | `offset` | `StackOffset` | `"diverging"` | where the layers start: see below |
-| `order` | `StackOrder` | `"series"` | which series is at the bottom: the first (`"series"`) or the last (`"reverse"`) |
+| `order` | `StackOrder` | `"series"` | which series is at the bottom: the first (`"series"`) or the last (`"reverse"`); or the largest in the middle (`"inside-out"`) |
 
 `StackedColumn`:
 
@@ -316,13 +316,20 @@ as long as the longest column. Bars and areas read the same result.
 | `y0` | `Float64Array` | where the series' layer starts, per index |
 | `y1` | `Float64Array` | where it ends, per index |
 
-The three values of `StackOffset`:
+The values of `StackOffset`:
 
 | offset | does |
 | --- | --- |
 | `"diverging"` | piles positive values up from zero and negative ones down from it; without negative values it is the plain pile |
 | `"none"` | the plain running sum: a negative value lowers the pile |
 | `"expand"` | `"diverging"` divided by the index's total of absolute values: every index is 1 wide in all. An index whose total is zero keeps every layer at zero |
+| `"silhouette"` | the running sum, each index centred on zero: the layers are symmetric about it (a streamgraph) |
+| `"wiggle"` | the running sum on a baseline that starts centred, then moves at each index by minus the slope of every layer's middle, weighted by the layer's value: the least weighted slope (a streamgraph whose layers stay as flat as they can) |
+
+`"inside-out"`, the third `StackOrder`, puts the series with the largest total in the middle of the
+pile, and each next one, largest first, on the lighter side of it (below on a tie): with
+`"silhouette"` or `"wiggle"`, the streamgraph's order. The value axis of a `"silhouette"` or
+`"wiggle"` stack spans its layers only, without zero; a stack on a log axis is still refused.
 
 A missing value (`NaN`, an infinity, or an index past the end of a short column) is a gap of its
 own series: its `y0` and `y1` are `NaN`, it adds nothing to the pile, and the series above sit on

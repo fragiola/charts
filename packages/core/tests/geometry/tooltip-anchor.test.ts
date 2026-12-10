@@ -74,3 +74,22 @@ describe("pointValues: a ranged point's base", () => {
         expect(pointValues(target, bars("vertical")).fields).toEqual([]);
     });
 });
+
+describe("pointValues: a ranked point's value", () => {
+    const ranked = { ...target, fields: { value: 42 } };
+    const line = { ...bars("vertical"), kind: "line" } as SeriesView;
+    it("lists the value a rank was made from, written on the value axis", () => {
+        expect(pointValues(ranked, line).fields).toEqual([
+            { field: "value", axisId: "y", value: 42 },
+        ]);
+    });
+
+    it("follows a range's base", () => {
+        const both = { ...target, fields: { base: 5, value: 42 } };
+        expect(
+            pointValues(both, bars("vertical")).fields.map(
+                (entry) => entry.field,
+            ),
+        ).toEqual(["base", "value"]);
+    });
+});

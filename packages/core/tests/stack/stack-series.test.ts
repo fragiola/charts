@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { stackSeries } from "../../src/stack/stack-series.ts";
+import {
+    type StackedColumn,
+    stackSeries,
+} from "../../src/stack/stack-series.ts";
 
 const layers = (
     columns: readonly number[][],
@@ -153,5 +156,125 @@ describe("stackSeries", () => {
         expect(Object.is(b?.y1[0], 0)).toBe(true);
         const [c] = stackSeries([[-0]]);
         expect(Object.is(c?.y1[0], 0)).toBe(true);
+    });
+    // streamgraphs
+    const STREAM = [
+        [1, 1, 1, 1, 1],
+        [2, 6, 2, 8, 3],
+        [1, 1, 1, 1, 1],
+        [3, 2, 4, 2, 3],
+    ];
+
+    /** The weighted slope change of every layer's middle, summed over the indexes. */
+    function wiggleOf(
+        columns: readonly number[][],
+        offset: "silhouette" | "wiggle",
+    ) {
+        const result = stackSeries(columns, { offset });
+        let total = 0;
+        result.forEach(({ y0, y1 }, s) => {
+            for (let i = 1; i < y0.length; i++) {
+                const middle = (k: number) =>
+                    ((y0[k] as number) + (y1[k] as number)) / 2;
+                const weight = (columns[s] as number[])[i] as number;
+                total += weight * Math.abs(middle(i) - middle(i - 1));
+            }
+        });
+        return total;
+    }
+
+    it("silhouette: each index centred on zero, the layers symmetric about it", () => {
+        const result = stackSeries(STREAM, { offset: "silhouette" });
+        const first = result[0] as StackedColumn;
+        const last = result[result.length - 1] as StackedColumn;
+        for (let i = 0; i < 5; i++) {
+            expect(
+                (first.y0[i] as number) + (last.y1[i] as number),
+            ).toBeCloseTo(0);
+        }
+        expect(layers([[2], [4]], { offset: "silhouette" })).toEqual([
+            [[-3, -1]],
+            [[-1, 3]],
+        ]);
+        // each layer as thick as its value
+        result.forEach(({ y0, y1 }, s) => {
+            for (let i = 0; i < 5; i++) {
+                expect((y1[i] as number) - (y0[i] as number)).toBeCloseTo(
+                    (STREAM[s] as number[])[i] as number,
+                );
+            }
+        });
+    });
+
+    it("wiggle: starts centred, then moves the baseline for less slope than silhouette", () => {
+        const result = stackSeries(STREAM, { offset: "wiggle" });
+        const first = result[0] as StackedColumn;
+        const last = result[result.length - 1] as StackedColumn;
+        expect((first.y0[0] as number) + (last.y1[0] as number)).toBeCloseTo(0);
+        expect(wiggleOf(STREAM, "wiggle")).toBeLessThan(
+            wiggleOf(STREAM, "silhouette"),
+        );
+        result.forEach(({ y0, y1 }, s) => {
+            for (let i = 0; i < 5; i++) {
+                expect((y1[i] as number) - (y0[i] as number)).toBeCloseTo(
+                    (STREAM[s] as number[])[i] as number,
+                );
+            }
+        });
+        // a still stream keeps a still baseline
+        expect(
+            layers(
+                [
+                    [1, 1],
+                    [2, 2],
+                ],
+                { offset: "wiggle" },
+            ),
+        ).toEqual([
+            [
+                [-1.5, -0.5],
+                [-1.5, -0.5],
+            ],
+            [
+                [-0.5, 1.5],
+                [-0.5, 1.5],
+            ],
+        ]);
+    });
+
+    it("silhouette and wiggle: a gap adds nothing to the pile, as in diverging", () => {
+        for (const offset of ["silhouette", "wiggle"] as const) {
+            const [a, b, c] = stackSeries(
+                [
+                    [1, Number.NaN],
+                    [2, 2],
+                    [3, 3],
+                ],
+                { offset },
+            );
+            expect(a?.y0[1]).toBeNaN();
+            expect(a?.y1[1]).toBeNaN();
+            // the series above sit on the ones below
+            expect(b?.y1[1]).toBe(c?.y0[1]);
+            expect((c?.y1[1] as number) - (b?.y0[1] as number)).toBe(5);
+        }
+        const [, centred] = stackSeries([[Number.NaN], [4]], {
+            offset: "silhouette",
+        });
+        expect([centred?.y0[0], centred?.y1[0]]).toEqual([-2, 2]);
+    });
+
+    it("inside-out: the largest series in the middle, the next ones on the lighter side", () => {
+        // totals 1, 10, 4, 6, 2
+        const result = stackSeries([[1], [10], [4], [6], [2]], {
+            order: "inside-out",
+        });
+        const bottomUp = result
+            .map(({ y0 }, s) => ({ s, y0: y0[0] as number }))
+            .sort((a, b) => a.y0 - b.y0)
+            .map(({ s }) => s);
+        // 6 below 10, 4 above, 2 above (4 < 6), 1 below (6 = 4 + 2: below on a tie)
+        expect(bottomUp).toEqual([0, 3, 1, 2, 4]);
+        expect(bottomUp[2]).toBe(1);
     });
 });

@@ -81,8 +81,8 @@ Add an axis: its `dimension` ("x" or "y") and its `scale` ("linear", "time" for 
 | `bandPaddingOuter` | `number` | no | a band axis: the space before the first band and after the last, in steps (default 0.1) |
 | `bandAlign` | `number` | no | a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5 |
 | `barGap` | `number` | no | a band axis: the share of a bar's slot left empty between bars side by side (default 0) |
-| `stackOffset` | `"none" \| "expand" \| "diverging"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 % |
-| `stackOrder` | `"series" \| "reverse"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse") |
+| `stackOffset` | `"none" \| "expand" \| "diverging" \| "silhouette" \| "wiggle"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %, "silhouette" centres each index on zero and "wiggle" moves the baseline for the least slope (streamgraphs) |
+| `stackOrder` | `"series" \| "reverse" \| "inside-out"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse"); "inside-out" puts the largest series in the middle |
 
 **Result**
 
@@ -103,8 +103,8 @@ Add an axis: its `dimension` ("x" or "y") and its `scale` ("linear", "time" for 
 | `bandPaddingOuter` | `number` | no | a band axis: the space before the first band and after the last, in steps (default 0.1) |
 | `bandAlign` | `number` | no | a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5 |
 | `barGap` | `number` | no | a band axis: the share of a bar's slot left empty between bars side by side (default 0) |
-| `stackOffset` | `"none" \| "expand" \| "diverging"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 % |
-| `stackOrder` | `"series" \| "reverse"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse") |
+| `stackOffset` | `"none" \| "expand" \| "diverging" \| "silhouette" \| "wiggle"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %, "silhouette" centres each index on zero and "wiggle" moves the baseline for the least slope (streamgraphs) |
+| `stackOrder` | `"series" \| "reverse" \| "inside-out"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse"); "inside-out" puts the largest series in the middle |
 
 ```ts
 model.run("axis.add", {"id":"wind","dimension":"y","scale":"linear","nice":true});
@@ -133,8 +133,8 @@ Change an axis: its scale or any of its options (extent, nice, reversed, tick co
 | `bandPaddingOuter` | `number \| null` | no | a band axis: the space before the first band and after the last, in steps (default 0.1); null removes it (back to the default) |
 | `bandAlign` | `number \| null` | no | a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5; null removes it (back to the default) |
 | `barGap` | `number \| null` | no | a band axis: the share of a bar's slot left empty between bars side by side (default 0); null removes it (back to the default) |
-| `stackOffset` | `"none" \| "expand" \| "diverging" \| null` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %; null removes it (back to the default) |
-| `stackOrder` | `"series" \| "reverse" \| null` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse"); null removes it (back to the default) |
+| `stackOffset` | `"none" \| "expand" \| "diverging" \| "silhouette" \| "wiggle" \| null` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %, "silhouette" centres each index on zero and "wiggle" moves the baseline for the least slope (streamgraphs); null removes it (back to the default) |
+| `stackOrder` | `"series" \| "reverse" \| "inside-out" \| null` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse"); "inside-out" puts the largest series in the middle; null removes it (back to the default) |
 
 **Result**
 
@@ -155,8 +155,8 @@ Change an axis: its scale or any of its options (extent, nice, reversed, tick co
 | `bandPaddingOuter` | `number` | no | a band axis: the space before the first band and after the last, in steps (default 0.1) |
 | `bandAlign` | `number` | no | a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5 |
 | `barGap` | `number` | no | a band axis: the share of a bar's slot left empty between bars side by side (default 0) |
-| `stackOffset` | `"none" \| "expand" \| "diverging"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 % |
-| `stackOrder` | `"series" \| "reverse"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse") |
+| `stackOffset` | `"none" \| "expand" \| "diverging" \| "silhouette" \| "wiggle"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %, "silhouette" centres each index on zero and "wiggle" moves the baseline for the least slope (streamgraphs) |
+| `stackOrder` | `"series" \| "reverse" \| "inside-out"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse"); "inside-out" puts the largest series in the middle |
 
 ```ts
 model.run("axis.set", {"axisId":"degrees","extent":null,"nice":true,"tickCount":5});

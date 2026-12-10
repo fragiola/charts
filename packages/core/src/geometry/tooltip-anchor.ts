@@ -4,6 +4,7 @@ import { BASE_FIELD } from "../data/base-column.ts";
 import { SIZE_FIELD } from "../data/size-column.ts";
 import type { Hover, HoverTarget, SeriesView } from "../engine/engine-types.ts";
 import type { ChartTypes } from "../model/chart-types.ts";
+import { VALUE_FIELD } from "../transform/rank.ts";
 
 /**
  * The anchor of a tooltip: with `scope: "point"`, the point (a bubble's with its radius `r`, so
@@ -28,14 +29,17 @@ export function tooltipAnchor(
         : { x: target.px, y: hover.y };
 }
 
-/** One more value of a point that its series draws (a range's `base`, a bubble's `size`), with its axis. */
+/**
+ * One more value of a point that its series draws or was made from (a range's `base`, a
+ * bubble's `size`, a ranked series' `value`), with its axis.
+ */
 export interface PointFieldValue<T extends ChartTypes = ChartTypes> {
     /** the store field it is (`data-field` on the tooltip's value) */
     readonly field: string;
     /**
      * the axis it is on (a range's `base`: the series' value axis), whose format writes it; a
-     * bubble's `size` has no axis of its own and is written by its value axis' format, as the
-     * data table writes it; undefined: none
+     * bubble's `size` and a ranked series' `value` have no axis of their own and are written by
+     * the value axis' format, as the data table writes them; undefined: none
      */
     readonly axisId: T["axisId"] | undefined;
     readonly value: number;
@@ -56,7 +60,8 @@ export interface PointValues<T extends ChartTypes = ChartTypes> {
     /**
      * the point's other values its series draws, in order: a ranged bar's, area's or rule's `base`
      * (where it starts on the value axis; left out in a stack, which places it), a sized
-     * scatter's `size` (a bubble's); empty for the others
+     * scatter's `size` (a bubble's), then the `value` a series made by `rankColumns` was ranked
+     * by; empty for the others
      */
     readonly fields: readonly PointFieldValue<T>[];
 }
@@ -65,7 +70,7 @@ const NO_FIELDS: readonly PointFieldValue[] = Object.freeze([]);
 
 /**
  * A point's place along its series' axis, its measured value, and the other values its series
- * draws (`base`, `size`).
+ * draws or was made from (`base`, `size`, `value`).
  */
 export function pointValues<T extends ChartTypes = ChartTypes>(
     point: HoverTarget<T>,
@@ -75,12 +80,20 @@ export function pointValues<T extends ChartTypes = ChartTypes>(
     const valueAxisId = horizontal ? series?.xAxisId : series?.yAxisId;
     const base = point.fields?.[BASE_FIELD];
     const size = point.fields?.[SIZE_FIELD];
+    const own = point.fields?.[VALUE_FIELD];
     const ranged =
         base !== undefined &&
         (series?.kind === "bar" ||
             series?.kind === "area" ||
             series?.kind === "rule") &&
         series.stack === undefined;
+    const fields: PointFieldValue<T>[] = [];
+    if (ranged)
+        fields.push({ field: BASE_FIELD, axisId: valueAxisId, value: base });
+    else if (size !== undefined && series?.kind === "scatter")
+        fields.push({ field: SIZE_FIELD, axisId: valueAxisId, value: size });
+    if (own !== undefined)
+        fields.push({ field: VALUE_FIELD, axisId: valueAxisId, value: own });
     return {
         alongAxisId: horizontal ? series?.yAxisId : series?.xAxisId,
         along:
@@ -91,10 +104,9 @@ export function pointValues<T extends ChartTypes = ChartTypes>(
                   : point.x,
         valueAxisId,
         value: horizontal ? point.x : point.y,
-        fields: ranged
-            ? [{ field: BASE_FIELD, axisId: valueAxisId, value: base }]
-            : size !== undefined && series?.kind === "scatter"
-              ? [{ field: SIZE_FIELD, axisId: valueAxisId, value: size }]
-              : (NO_FIELDS as readonly PointFieldValue<T>[]),
+        fields:
+            fields.length > 0
+                ? fields
+                : (NO_FIELDS as readonly PointFieldValue<T>[]),
     };
 }

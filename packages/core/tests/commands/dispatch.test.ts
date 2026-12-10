@@ -73,7 +73,7 @@ const TABLE: { readonly [C in CommandName]: Row } = {
             { axisId: "y", nice: "yes" },
             { axisId: "y", extent: ["a", "b"] },
             { axisId: "y", categories: [1, 2] },
-            { axisId: "y", stackOffset: "wiggle" },
+            { axisId: "y", stackOffset: "zigzag" },
             { axisId: 7 },
         ],
     },

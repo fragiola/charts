@@ -338,3 +338,40 @@ describe("dataExtentOf: ranged bars and areas (fields.base)", () => {
         expect(streamWork.read).toBeLessThan(1000);
     });
 });
+
+describe("dataExtentOf: streamgraphs (silhouette and wiggle)", () => {
+    const STREAM = (
+        stackOffset: "silhouette" | "wiggle" | "diverging",
+    ): ChartDocument => ({
+        version: 1,
+        axes: [
+            { id: "x", dimension: "x", scale: "linear" },
+            { id: "y", dimension: "y", scale: "linear", stackOffset },
+        ],
+        series: [
+            { id: "a", kind: "area", xAxisId: "x", yAxisId: "y", stack: "s" },
+            { id: "b", kind: "area", xAxisId: "x", yAxisId: "y", stack: "s" },
+        ],
+    });
+    const x = column(0, 1, 2);
+
+    it("spans the stack's own layers, without reaching zero", () => {
+        const { data, extentOf } = setup(STREAM("silhouette"));
+        data.set("a", { x, y: column(2, 4, 6) });
+        data.set("b", { x, y: column(2, 4, 6) });
+        // centred: the widest index (12) from -6 to 6
+        expect(extentOf("y")).toEqual([-6, 6]);
+        const wiggle = setup(STREAM("wiggle"));
+        wiggle.data.set("a", { x, y: column(1, 1, 1) });
+        wiggle.data.set("b", { x, y: column(1, 1, 1) });
+        // a still stream: the first index' centred pile, -1 to 1
+        expect(wiggle.extentOf("y")).toEqual([-1, 1]);
+    });
+
+    it("a pile from zero still reaches it", () => {
+        const { data, extentOf } = setup(STREAM("diverging"));
+        data.set("a", { x, y: column(2, 4, 6) });
+        data.set("b", { x, y: column(2, 4, 6) });
+        expect(extentOf("y")).toEqual([0, 12]);
+    });
+});

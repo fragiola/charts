@@ -15,7 +15,8 @@ import type { ChartData } from "./create-chart-data.ts";
  * of the series drawn on it (hidden ones included, so hiding a series does not move the axis).
  *
  * - a band axis: its categories, `[0, count]`;
- * - a value axis: its stacks count by their layers (the sums, or 0 to 1 when expanded), and its
+ * - a value axis: its stacks count by their layers (the sums, or 0 to 1 when expanded; a
+ *   `silhouette` or `wiggle` stack only its layers' own extent, without zero), and its
  *   bars, areas and rules reach zero (what they are measured from), while lines and scatters keep
  *   the data's own ends; a ranged bar, area or rule (`fields.base`) spans its bases and its
  *   values, from the lowest of both to the highest, and does not reach zero;
@@ -82,16 +83,22 @@ export function dataExtentOf(
             }
         }
         if (stacked) {
+            // a streamgraph's baseline moves: its stacks span their own layers
+            const floating =
+                axis.stackOffset === "silhouette" ||
+                axis.stackOffset === "wiggle";
             for (const stack of seriesStacks(state, data, false).stacks) {
                 if (stack.valueAxisId !== axisId || !stack.extent) continue;
                 add(
                     log
                         ? positiveRange(stack.extent)
-                        : // a stack starts at zero, whatever its layers
-                          [
-                              Math.min(0, stack.extent[0]),
-                              Math.max(0, stack.extent[1]),
-                          ],
+                        : floating
+                          ? stack.extent
+                          : // a stack starts at zero, whatever its layers
+                            [
+                                Math.min(0, stack.extent[0]),
+                                Math.max(0, stack.extent[1]),
+                            ],
                 );
             }
         }

@@ -415,6 +415,46 @@ data.get("profit")?.fields?.base; // Float64Array [0, 420, 0, 240]
 
 The guide [Series types](/docs/guides/series-types) draws one from rows.
 
+### `rankColumns`
+
+```ts
+function rankColumns(
+    columns: readonly ArrayLike<number>[],
+    options?: RankOptions,
+): RankedColumn[];
+```
+
+Ranks columns of values (one per series, aligned by index) at each index: a bump chart's lines.
+Each `RankedColumn` is a series' values for the store, in the order given: `y`, its rank at each
+index (1 the first), and `fields.value` (`VALUE_FIELD`), the value it was ranked by. The tooltip
+(`pointValues`) and the data table show that value beside the rank, written by the value axis'
+format. A value that is not a finite number, or an index past a short column's end, is a gap: no
+rank (`NaN`), and the others rank without it.
+
+`RankOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `order` | `"descending" \| "ascending"` | `"descending"` | rank 1 is the largest value, or the smallest |
+| `ties` | `"min" \| "dense"` | `"min"` | equal values share the rank of the first of them; `"min"` skips the ranks they took (1, 2, 2, 4), `"dense"` does not (1, 2, 2, 3) |
+
+```ts title="rank-store.ts"
+import { createChartData, rankColumns, VALUE_FIELD } from "@fragiola/charts";
+
+const [lisbon, porto] = rankColumns([
+    [12, 30],
+    [20, 18],
+]);
+const data = createChartData();
+if (!lisbon || !porto) throw new Error("one ranked series per column");
+data.set("lisbon", { x: [2024, 2025], y: lisbon.y, fields: lisbon.fields });
+data.set("porto", { x: [2024, 2025], y: porto.y, fields: porto.fields });
+data.get("lisbon")?.y; // Float64Array [2, 1]
+data.get("lisbon")?.fields?.[VALUE_FIELD]; // Float64Array [12, 30]
+```
+
+The guide [Series types](/docs/guides/series-types#bump) draws one on a reversed axis.
+
 ## Extents
 
 ```ts

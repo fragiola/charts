@@ -145,16 +145,19 @@
                     "enum": [
                         "none",
                         "expand",
-                        "diverging"
+                        "diverging",
+                        "silhouette",
+                        "wiggle"
                     ],
-                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %, \"silhouette\" centres each index on zero and \"wiggle\" moves the baseline for the least slope (streamgraphs)"
                 },
                 "stackOrder": {
                     "enum": [
                         "series",
-                        "reverse"
+                        "reverse",
+                        "inside-out"
                     ],
-                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); \"inside-out\" puts the largest series in the middle"
                 }
             },
             "required": [
@@ -264,16 +267,19 @@
                     "enum": [
                         "none",
                         "expand",
-                        "diverging"
+                        "diverging",
+                        "silhouette",
+                        "wiggle"
                     ],
-                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %, \"silhouette\" centres each index on zero and \"wiggle\" moves the baseline for the least slope (streamgraphs)"
                 },
                 "stackOrder": {
                     "enum": [
                         "series",
-                        "reverse"
+                        "reverse",
+                        "inside-out"
                     ],
-                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); \"inside-out\" puts the largest series in the middle"
                 }
             },
             "required": [
@@ -474,15 +480,17 @@
                     ]
                 },
                 "stackOffset": {
-                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %; null removes it (back to the default)",
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %, \"silhouette\" centres each index on zero and \"wiggle\" moves the baseline for the least slope (streamgraphs); null removes it (back to the default)",
                     "oneOf": [
                         {
                             "enum": [
                                 "none",
                                 "expand",
-                                "diverging"
+                                "diverging",
+                                "silhouette",
+                                "wiggle"
                             ],
-                            "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                            "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %, \"silhouette\" centres each index on zero and \"wiggle\" moves the baseline for the least slope (streamgraphs)"
                         },
                         {
                             "type": "null"
@@ -490,14 +498,15 @@
                     ]
                 },
                 "stackOrder": {
-                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); null removes it (back to the default)",
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); \"inside-out\" puts the largest series in the middle; null removes it (back to the default)",
                     "oneOf": [
                         {
                             "enum": [
                                 "series",
-                                "reverse"
+                                "reverse",
+                                "inside-out"
                             ],
-                            "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                            "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); \"inside-out\" puts the largest series in the middle"
                         },
                         {
                             "type": "null"
@@ -611,16 +620,19 @@
                     "enum": [
                         "none",
                         "expand",
-                        "diverging"
+                        "diverging",
+                        "silhouette",
+                        "wiggle"
                     ],
-                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %, \"silhouette\" centres each index on zero and \"wiggle\" moves the baseline for the least slope (streamgraphs)"
                 },
                 "stackOrder": {
                     "enum": [
                         "series",
-                        "reverse"
+                        "reverse",
+                        "inside-out"
                     ],
-                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); \"inside-out\" puts the largest series in the middle"
                 }
             },
             "required": [

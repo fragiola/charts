@@ -471,6 +471,12 @@ export {
 export { isTimeZone } from "./time-zone/is-time-zone.ts";
 export { LOCAL_TIME_ZONE } from "./time-zone/resolve-time-zone.ts";
 export {
+    type RankedColumn,
+    type RankOptions,
+    rankColumns,
+    VALUE_FIELD,
+} from "./transform/rank.ts";
+export {
     type WaterfallColumns,
     type WaterfallOptions,
     waterfallColumns,

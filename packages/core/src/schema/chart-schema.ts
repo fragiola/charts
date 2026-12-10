@@ -128,14 +128,14 @@ export const axisOptionSchemas = {
             "a band axis: the share of a bar's slot left empty between bars side by side (default 0)",
     },
     stackOffset: {
-        enum: ["none", "expand", "diverging"],
+        enum: ["none", "expand", "diverging", "silhouette", "wiggle"],
         description:
-            'a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %',
+            'a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %, "silhouette" centres each index on zero and "wiggle" moves the baseline for the least slope (streamgraphs)',
     },
     stackOrder: {
-        enum: ["series", "reverse"],
+        enum: ["series", "reverse", "inside-out"],
         description:
-            'a value axis: its stacks\' bottom series, the first ("series", default) or the last ("reverse")',
+            'a value axis: its stacks\' bottom series, the first ("series", default) or the last ("reverse"); "inside-out" puts the largest series in the middle',
     },
 } as const;
 
