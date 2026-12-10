@@ -205,20 +205,18 @@ export function serveWorkerPainter(
             return;
         }
         // copied now (createImageBitmap reads its source when called), sent when ready
-        scope
-            .createImageBitmap(canvas as unknown as OffscreenCanvas)
-            .then(
-                (bitmap) =>
-                    scope.postMessage(
-                        {
-                            type: "snapshot",
-                            id,
-                            bitmap,
-                        } satisfies WorkerSnapshot,
-                        { transfer: [bitmap] },
-                    ),
-                fail,
-            );
+        scope.createImageBitmap(canvas as unknown as OffscreenCanvas).then(
+            (bitmap) =>
+                scope.postMessage(
+                    {
+                        type: "snapshot",
+                        id,
+                        bitmap,
+                    } satisfies WorkerSnapshot,
+                    { transfer: [bitmap] },
+                ),
+            fail,
+        );
     };
 
     const onMessage = (event: { readonly data?: unknown }) => {
