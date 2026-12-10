@@ -27,10 +27,12 @@ export type StyleRecord = Readonly<Record<string, string | number | undefined>>;
 /**
  * Props a `render` snippet receives as `props`: spread them onto the element it renders
  * (`<g {...props}>`). They carry the part's attachments (its element's registration, `bind:ref`).
+ * An HTML part's are typed for any HTML element (its handlers take an `HTMLElement`), so the
+ * snippet may render another tag than the part's own (a tooltip as an `aside`).
  */
 export type RenderedProps<E extends Element = Element> = (E extends SVGElement
     ? SVGAttributes<E>
-    : HTMLAttributes<E & HTMLElement>) & {
+    : HTMLAttributes<HTMLElement>) & {
     [dataAttribute: `data-${string}`]: string | undefined;
 };
 

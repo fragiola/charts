@@ -11,6 +11,7 @@ import {
 } from "../src/index.js";
 import { createData, LINES } from "./fixtures/chart.js";
 import RunesChart from "./fixtures/runes-chart.svelte";
+import RunesEffectChart from "./fixtures/runes-effect-chart.svelte";
 import RunesOutside from "./fixtures/runes-outside.svelte";
 
 function draw(props: Record<string, unknown> = {}) {
@@ -159,5 +160,34 @@ describe("the runes", () => {
 
     it("throw outside Chart.Root: a wiring mistake", () => {
         expect(() => render(RunesOutside)).toThrow(/inside <Chart.Root>/);
+    });
+});
+
+describe("a command run in the app's effect", () => {
+    // the root's listeners run inside the effect that runs the command: they read and write the
+    // chart's counters and bound values untracked, so the effect follows only what it reads itself
+    // (jsdom does not show the loop a tracked listener made in a browser: the brush-select
+    // example's e2e does, examples/svelte)
+    it("runs once per change of what the effect reads, and the bound value follows", async () => {
+        const runs = { count: 0 };
+        const selections: unknown[] = [];
+        let chart: ChartContextValue | undefined;
+        render(RunesEffectChart, {
+            runs,
+            capture: (value: ChartContextValue) => {
+                chart = value;
+            },
+            seen: (selection: unknown) => selections.push(selection),
+        });
+        await tick();
+        expect(runs.count).toBe(1);
+        chart?.model.run("brush.set", {
+            ranges: [{ axisId: "x", range: [10, 12] }],
+        });
+        await tick();
+        expect(runs.count).toBe(2);
+        const inside = [10, 11, 12].map((index) => ({ seriesId: "y", index }));
+        expect(chart?.model.get("selection")).toEqual(inside);
+        expect(selections.at(-1)).toEqual(inside);
     });
 });

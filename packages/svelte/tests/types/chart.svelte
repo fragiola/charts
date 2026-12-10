@@ -128,6 +128,12 @@
             {id}
         {/snippet}
     </Chart.Tooltip>
+    <!-- an HTML part's `render` snippet may render another tag than the part's own -->
+    <Chart.Tooltip>
+        {#snippet render({ props, children })}
+            <aside {...props}>{@render children()}</aside>
+        {/snippet}
+    </Chart.Tooltip>
     <Chart.Legend>
         {#snippet children(series)}
             <Chart.LegendItem seriesId={series.id}>{series.id}</Chart.LegendItem>

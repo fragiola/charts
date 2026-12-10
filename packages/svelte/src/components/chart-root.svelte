@@ -361,9 +361,12 @@
         data = $state(0);
     }
     const ticks = new Ticks();
-    const bump = (change: ChartChange) => {
-        ticks[change] += 1;
-    };
+    // a listener runs inside whatever calls the model (an app's effect running a command): it
+    // reads and writes untracked, or that effect would follow the counter it bumps
+    const bump = (change: ChartChange) =>
+        untrack(() => {
+            ticks[change] += 1;
+        });
     const internal: ChartInternal = {
         get chart() {
             return chart;
@@ -479,49 +482,51 @@
     $effect(() => {
         const { model } = chart;
         return untrack(() =>
-            model.subscribe((event) => {
-                const typed = event as unknown as CommandEvent<T>;
-                oncommit?.(typed);
-                const changes = chartRoot.changes(event, model);
-                if (changes.viewport) {
-                    const next = changes.viewport;
-                    if (viewport !== undefined) {
-                        written((value) => (viewport = value), next);
+            model.subscribe((event) =>
+                untrack(() => {
+                    const typed = event as unknown as CommandEvent<T>;
+                    oncommit?.(typed);
+                    const changes = chartRoot.changes(event, model);
+                    if (changes.viewport) {
+                        const next = changes.viewport;
+                        if (viewport !== undefined) {
+                            written((value) => (viewport = value), next);
+                        }
+                        onviewportchange?.(next, typed);
                     }
-                    onviewportchange?.(next, typed);
-                }
-                if (changes.hiddenSeries) {
-                    const next = changes.hiddenSeries as readonly T["seriesId"][];
-                    if (hiddenSeries !== undefined) {
-                        written((value) => (hiddenSeries = value), next);
+                    if (changes.hiddenSeries) {
+                        const next = changes.hiddenSeries as readonly T["seriesId"][];
+                        if (hiddenSeries !== undefined) {
+                            written((value) => (hiddenSeries = value), next);
+                        }
+                        onhiddenserieschange?.(next, typed);
                     }
-                    onhiddenserieschange?.(next, typed);
-                }
-                if (changes.selection) {
-                    const next = changes.selection as readonly PointRef<T>[];
-                    if (selection !== undefined) {
-                        written((value) => (selection = value), next);
+                    if (changes.selection) {
+                        const next = changes.selection as readonly PointRef<T>[];
+                        if (selection !== undefined) {
+                            written((value) => (selection = value), next);
+                        }
+                        onselectionchange?.(next, typed);
                     }
-                    onselectionchange?.(next, typed);
-                }
-                if (changes.brush !== undefined) {
-                    const next = changes.brush as Brush<T> | null;
-                    if (brush !== undefined) {
-                        written((value) => (brush = value), next);
+                    if (changes.brush !== undefined) {
+                        const next = changes.brush as Brush<T> | null;
+                        if (brush !== undefined) {
+                            written((value) => (brush = value), next);
+                        }
+                        onbrushchange?.(next, typed);
                     }
-                    onbrushchange?.(next, typed);
-                }
-                if (changes.focusedPoint !== undefined) {
-                    const next = changes.focusedPoint as PointRef<T> | null;
-                    if (focusedPoint !== undefined) {
-                        written((value) => (focusedPoint = value), next);
+                    if (changes.focusedPoint !== undefined) {
+                        const next = changes.focusedPoint as PointRef<T> | null;
+                        if (focusedPoint !== undefined) {
+                            written((value) => (focusedPoint = value), next);
+                        }
+                        onfocusedpointchange?.(next, typed);
                     }
-                    onfocusedpointchange?.(next, typed);
-                }
-                if (changes.focus) {
-                    onfocuschange?.(changes.focus as ChartFocus<T>, typed);
-                }
-            }),
+                    if (changes.focus) {
+                        onfocuschange?.(changes.focus as ChartFocus<T>, typed);
+                    }
+                }),
+            ),
         );
     });
 

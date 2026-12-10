@@ -186,10 +186,13 @@
     $effect.pre(() => {
         const store = data;
         return untrack(() =>
-            store.subscribe((_id, change) => {
-                joiner.heard(change);
-                changes += 1;
-            }),
+            store.subscribe((_id, change) =>
+                // untracked: the store may be written inside an app's effect
+                untrack(() => {
+                    joiner.heard(change);
+                    changes += 1;
+                }),
+            ),
         );
     });
     const joined = $derived.by(() => {

@@ -69,12 +69,15 @@
                 // unchanged region, so a repeat is a new string (a trailing no-break space toggles)
                 if (next) text = text === next ? `${next} ` : next;
             };
-            const stop = engine.subscribe((change) => {
-                if (change !== "announcement" || timer !== undefined) return;
-                const left = last + wait - Date.now();
-                if (left <= 0) say();
-                else timer = setTimeout(say, left);
-            });
+            // untracked: the engine may change inside an app's effect running a command
+            const stop = engine.subscribe((change) =>
+                untrack(() => {
+                    if (change !== "announcement" || timer !== undefined) return;
+                    const left = last + wait - Date.now();
+                    if (left <= 0) say();
+                    else timer = setTimeout(say, left);
+                }),
+            );
             return () => {
                 stop();
                 if (timer !== undefined) clearTimeout(timer);

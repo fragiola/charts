@@ -70,9 +70,12 @@ export function useChartSelector<V, T extends ChartTypes = ChartTypes>(
             untrack(() => {
                 commits.count += 1;
             });
-            return current?.subscribe(() => {
-                commits.count += 1;
-            });
+            // untracked: a command may run inside an app's effect
+            return current?.subscribe(() =>
+                untrack(() => {
+                    commits.count += 1;
+                }),
+            );
         });
     }
     const equal = (options.equal ?? Object.is) as (
