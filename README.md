@@ -53,7 +53,13 @@ Charts are where web apps get heavy: many chart libraries ship their own markup 
 | `@fragiola/charts-angular` | the Angular adapter (Angular 22, zoneless): the same parts as directives on your own elements, with signals, two-way bindings and injection functions; it re-exports the core |
 | `@fragiola/charts-svelte` | the Svelte adapter (Svelte 5, runes): the same parts, with snippets, `bind:` and runes; it re-exports the core |
 
-**It is in progress and not published yet.** The first version is the cartesian family, built on the architecture proven by the maintainer's proof of concept ([`maurodesouza/poc-headless-chart`](https://github.com/maurodesouza/poc-headless-chart)). It is part of the [Fragiola](https://fragiola.com) ecosystem. 🚧
+```sh
+pnpm add @fragiola/charts-react   # or @fragiola/charts-vue, -angular, -svelte; @fragiola/charts alone without a framework
+```
+
+Documentation, guides and live examples: **<https://fragiola.com/charts>**. Releases go to npm through Changesets and npm trusted publishing ([`docs/releasing.md`](docs/releasing.md)).
+
+The first version is the cartesian family, built on the architecture proven by the maintainer's proof of concept ([`maurodesouza/poc-headless-chart`](https://github.com/maurodesouza/poc-headless-chart)). It is part of the [Fragiola](https://fragiola.com) ecosystem. 📦
 
 ## :sparkles: Features ##
 

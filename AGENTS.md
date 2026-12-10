@@ -105,9 +105,11 @@ an implementation detail. The decisions behind them are in [`docs/decisions.md`]
     **reports**; no test asserts a time or a size and none of them gates CI.
 13. **App policy stays in the app.** Undo, persistence, URL state, translations, announcement
     text and summaries are example code (`_kit`), never package code.
-14. **Nothing is published to npm yet.** No `release.yml` and no npm publishing until the
-    maintainer validates the library ([`docs/releasing.md`](docs/releasing.md)). The site is
-    already on fragiola.com (`/charts`, fragiola/www#142), refreshed by the `Trigger www build` job.
+14. **Released on npm only by `.github/workflows/release.yml`** ([Releasing](#releasing)): the
+    Version Packages PR, then npm trusted publishing (OIDC, provenance, no token) of the tarballs
+    `check-package --tarballs` checked. Nobody publishes by hand but the maintainer's first `0.0.0`
+    stubs ([`docs/releasing.md`](docs/releasing.md)). The site is on fragiola.com (`/charts`,
+    fragiola/www#142), refreshed by the `Trigger www build` job.
 15. **Every rule a reviewer would otherwise remember is a test** (guard, layout, contract,
     import graph, dependencies, playground manifest, CI image).
 
@@ -215,12 +217,12 @@ caches go under `~/.cache`. The machine is shared: stop only your own processes,
 | `pnpm typecheck` | every workspace's TypeScript |
 | `pnpm test` | Vitest: the repository's own tests and every workspace's |
 | `pnpm build` | the packages (tsdown) and the apps, then `scripts/check-dts.ts` |
-| `pnpm check:package` | pack, check `exports`, `publint`, `attw --profile esm-only`, smoke-install the tarballs in a scratch app |
+| `pnpm check:package` | pack, check `exports`, `publint`, `attw --profile esm-only`, smoke-install the tarballs in a scratch app; `node scripts/check-package.ts --tarballs <dir>` checks tarballs already packed (the release workflow's) instead of packing |
 | `pnpm e2e` | Playwright against production builds of the playground and of each examples app (React, Vue, Angular, Svelte) |
 | `pnpm --filter examples-<framework> visual` | the golden screenshots of that framework, compared (or written, `--update-snapshots`) in CI's Playwright image through Docker, never on the host |
 | `pnpm dev` | the playground |
 | `pnpm site:export --base <path> --out <dir>` / `site:dev` | the pages and every framework's embed for fragiola.com (dev port 5201) |
-| `pnpm changeset` / `release:version` | Changesets; the packages are one `fixed` group |
+| `pnpm changeset` / `release:version` | Changesets; the packages are one `fixed` group. Only the release workflow runs `release:version` ([Releasing](#releasing)) |
 | `pnpm size`, `pnpm bench` | reports, never gates (they rewrite JSON under `docs/reports/data`: commit it only with a report) |
 | `pnpm perf`, `pnpm perf:profile` | the performance harness and V8 profiles → `docs/reports/data/`; local only, reports. `pnpm perf <scenario>` narrows a run (no `--`: it would run everything); a narrowed run writes `<scenario>.partial.json`, untracked |
 | `pnpm perf:matrix` | the comparison table from the reports' JSON |
@@ -237,7 +239,25 @@ Package, Changesets, Changes (only the E2E suites a change can affect), E2E in
 `repository_dispatch` `project-updated` (slug `charts`) to fragiola/www, which rebuilds
 fragiola.com; it needs the `WWW_DISPATCH_TOKEN` secret and is skipped without it. Every other job
 skips a push (main is what its pull request tested). The `size`, `bench` and perf scripts never
-run in CI (a guard test). There is still no release workflow.
+run in CI (a guard test).
+
+`.github/workflows/release.yml` runs on every push to `main` ([Releasing](#releasing)); a guard
+test (`site/tests/ci-workflow.test.ts`) holds its repository check, its `npm` environment, its
+build of the packages and its `check-package --tarballs` step.
+
+## Releasing
+
+**Releasing is a merge.** Changesets versions the five packages together (one `fixed` group) and
+`.github/workflows/release.yml` publishes them over npm trusted publishing (OIDC, provenance, no
+token) when the Version Packages PR is merged: its pack job builds every package (tsdown,
+ng-packagr for Angular, `@sveltejs/package` for Svelte), packs them with pnpm, checks those very
+tarballs (`scripts/check-package.ts --tarballs`), and only then the publish job, in the `npm`
+environment (main only), publishes them. A PR that changes what a package ships
+(`changedFilePatterns` in `.changeset/config.json`) adds a changeset (`pnpm changeset`); while
+`0.x`, a break is a `minor`, anything else a `patch`. Never run `npm`, `pnpm` or `changeset`
+publish by hand: the stubs and `npm trust` of the first release are the maintainer's steps
+([`docs/releasing.md`](docs/releasing.md), which also covers adding a package and a failed
+publish).
 
 ## What needs a person
 
@@ -245,8 +265,7 @@ run in CI (a guard test). There is still no release workflow.
 - Touch on real devices: [`docs/touch-devices-pass.md`](docs/touch-devices-pass.md).
 - The real-GPU performance run: [`docs/perf-gpu.md`](docs/perf-gpu.md).
 
-[`docs/reports/final-v1.md`](docs/reports/final-v1.md) maps every guarantee of v1 to its test and lists what
-comes after the maintainer validates the library (the release workflow and npm).
+[`docs/reports/final-v1.md`](docs/reports/final-v1.md) maps every guarantee of v1 to its test.
 
 Known gaps are tracked locally in `~/organizations/fragiola/todo/charts.md`, never on a public
 page.

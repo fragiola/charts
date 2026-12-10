@@ -10,7 +10,7 @@ opt-in entries `/canvas`, `/webgl` and `/worker`. It ships no CSS, no text and n
 of its own: every mark is yours to style, through `className`, `style`, `render` and `data-*`.
 
 ```sh
-pnpm add @fragiola/charts-react
+pnpm add @fragiola/charts-react react react-dom
 ```
 
 ## A chart in a few lines
