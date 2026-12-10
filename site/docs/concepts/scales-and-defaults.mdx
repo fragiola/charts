@@ -343,7 +343,8 @@ gridlines: the first axis is built, then the second's domain widens to as many t
 step (1, 2, 2.5 or 5 times a power of ten) that covers its data, so one set of gridlines reads for
 both. Both axes are linear and of the same dimension; validation refuses a missing axis, another
 dimension or a loop. A zoom of the second axis is its own (it is not realigned), and `nice` is not
-read on it.
+read on it. While only the first axis is zoomed, the second follows its gridlines: its domain is
+aligned again at each step (a transform, no layout), so its series rescale as the first pans.
 
 <Example id="mixed-axes" />
 

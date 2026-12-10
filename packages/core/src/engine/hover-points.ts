@@ -38,7 +38,7 @@ function nearestAlong(
 
 /**
  * The first point of a bar series whose place is in `[start, end)`, or -1: by binary search when
- * it is sorted along x, else by a scan.
+ * it is sorted along the axis it is laid on (x, or y with `sorted: "y"`), else by a scan.
  */
 function barIn(
     along: Float64Array,
@@ -46,7 +46,10 @@ function barIn(
     start: number,
     end: number,
 ): number {
-    if (stored.sorted && along === stored.x) {
+    if (
+        (stored.sorted && along === stored.x) ||
+        (stored.sortedY === true && along === stored.y)
+    ) {
         const index = lowerBound(along, start, stored.length);
         return index < stored.length && (along[index] as number) < end
             ? index

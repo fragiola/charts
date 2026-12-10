@@ -18,8 +18,11 @@ export interface TimeScale {
     readonly clamp: boolean;
     /** the zone the ticks follow, as given */
     readonly timeZone: string;
-    /** the day its weeks start on, ISO 8601 (1 is Monday) */
-    readonly weekStart: WeekStart;
+    /**
+     * the day its weeks start on, ISO 8601 (1 is Monday); `createTimeScale` always sets it, and
+     * absent (a scale written by hand before it existed) reads as 1
+     */
+    readonly weekStart?: WeekStart;
     map(value: number): number;
     invert(pixel: number): number;
     /** the same scale over the domain widened to the tick interval (for about `count` ticks) */

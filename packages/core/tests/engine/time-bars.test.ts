@@ -332,6 +332,96 @@ describe("bars on a time axis", () => {
         expect(a.bars[1]?.height).toBeCloseTo((400 * 365) / 731, 6);
     });
 
+    it("lying along y and sorted along it, are listed by their interval on hover", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                timeZone: "UTC",
+                axes: [
+                    { id: "x", dimension: "x", scale: "linear" },
+                    {
+                        id: "y",
+                        dimension: "y",
+                        scale: "time",
+                        barInterval: "year",
+                    },
+                ],
+                series: [
+                    { id: "a", kind: "bar", xAxisId: "x", yAxisId: "y" },
+                    { id: "b", kind: "bar", xAxisId: "x", yAxisId: "y" },
+                ],
+            },
+            { extentOf: dataExtentOf(data) },
+        );
+        const years = (...list: number[]) =>
+            column(...list.map((year) => Date.UTC(year, 5, 1)));
+        data.set(
+            "a",
+            { x: column(5, 7), y: years(2024, 2025) },
+            { sorted: "y" },
+        );
+        data.set(
+            "b",
+            { x: column(1, 2, 3), y: years(2023, 2024, 2025) },
+            { sorted: "y" },
+        );
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS });
+        engine.adapter.attach(fakeElement());
+        const bar = engine
+            .get("view")
+            .series.find((entry) => entry.seriesId === "a")?.bars[1];
+        if (!bar) throw new Error("no bar");
+        engine.run("hover-at", { x: bar.x + 1, y: bar.y + bar.height / 2 });
+        expect(engine.get("hover")?.target).toMatchObject({
+            seriesId: "a",
+            index: 1,
+        });
+        expect(
+            engine
+                .get("hover-points")
+                .map((point) => [point.seriesId, point.index]),
+        ).toEqual([
+            ["a", 1],
+            ["b", 2],
+        ]);
+    });
+
+    it("stay sideways on a band y axis when the time x axis has an interval (an x-range)", () => {
+        const { series } = chart(
+            {
+                version: 1,
+                timeZone: "UTC",
+                axes: [
+                    {
+                        id: "x",
+                        dimension: "x",
+                        scale: "time",
+                        barInterval: "day",
+                    },
+                    {
+                        id: "y",
+                        dimension: "y",
+                        scale: "band",
+                        categories: ["design", "build"],
+                    },
+                ],
+                series: [{ id: "a", kind: "bar", xAxisId: "x", yAxisId: "y" }],
+            },
+            {
+                a: {
+                    x: column(Date.UTC(2026, 0, 5), Date.UTC(2026, 0, 9)),
+                    y: column(0, 1),
+                },
+            },
+        );
+        const a = series("a");
+        expect(a.orientation).toBe("horizontal");
+        expect(a.bars).toHaveLength(2);
+    });
+
     it("is a time axis' option only", () => {
         expect(
             validateChart({
