@@ -268,8 +268,8 @@ The props and state types are the React package's names (`ChartLineProps`, `Char
 The opt-in entries are the React package's, with the same parts and props: `ChartCanvas`,
 `ChartCrosshairCanvas` and `ChartMarksCanvas` from `@fragiola/charts-svelte/canvas`, `ChartWebgl`
 and `ChartMarksWebgl` from `/webgl`, `ChartWorkerCanvas` from `/worker`, each re-exporting its core
-entry; `chartFormat` and `ChartAxisTickLabels` from `/format`, with the core's `Intl` formats. The
-main entry imports none of them.
+entry; `chartFormat` and `ChartAxisTickLabels` from `/format`, with the core's `Intl` formats. `useChartExport` comes from `/export`, with the core's
+`exportSvg`, `exportPng` and `exportCsv` ([Export](/docs/api/export)). The main entry imports none of them.
 
 A painter part hands its painter to `bind:painter` (React's `painterRef`): the painter while the
 part is mounted, `null` once it is not. A new `paint` or `markStyle` function repaints; another

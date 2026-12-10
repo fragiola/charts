@@ -100,6 +100,10 @@
                     "path": "guides/annotations"
                 },
                 {
+                    "label": "Export",
+                    "path": "guides/export"
+                },
+                {
                     "label": "Time series and streaming",
                     "path": "guides/time-series-and-streaming"
                 },
@@ -286,6 +290,10 @@
                 {
                     "label": "Formats",
                     "path": "api/format"
+                },
+                {
+                    "label": "Export",
+                    "path": "api/export"
                 },
                 {
                     "label": "Painters",

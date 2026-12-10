@@ -4,7 +4,7 @@ description: "@fragiola/charts-angular: the React package's parts and entries, t
 ---
 
 `@fragiola/charts-angular` renders every part (the SVG layer, the keyboard parts and the data table)
-and every opt-in entry (`/canvas`, `/webgl`, `/worker`, `/format`) with the same contract as
+and every opt-in entry (`/canvas`, `/webgl`, `/worker`, `/format`, `/export`) with the same contract as
 `@fragiola/charts-react`: the same parts, the same elements, the same `data-*` attributes, the same
 state, keyboard and ARIA. The rules (what the root makes, where a tick label goes, what a brush
 handle's slider ends are) live in the core and every adapter calls them
@@ -335,7 +335,8 @@ The opt-in entries are the React package's, with the same parts and inputs: `Cha
 (`[chartMarksCanvas]`) from `@fragiola/charts-angular/canvas`, `ChartWebgl` (`[chartWebgl]`) and
 `ChartMarksWebgl` (`[chartMarksWebgl]`) from `/webgl`, `ChartWorkerCanvas` (`*chartWorkerCanvas`) from `/worker`, each
 re-exporting its core entry; `chartFormat` and `ChartAxisTickLabels` from `/format`, with the
-core's `Intl` formats. The main entry imports none of them. Add the directives you use to your
+core's `Intl` formats. `injectChartExport` comes from `/export`, with the core's
+`exportSvg`, `exportPng` and `exportCsv` ([Export](/docs/api/export)). The main entry imports none of them. Add the directives you use to your
 component's `imports`.
 
 | React | Angular |

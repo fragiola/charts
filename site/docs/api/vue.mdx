@@ -259,8 +259,8 @@ Each part's slots are a type of their own, named after it: `ChartAnnotationSlots
 The opt-in entries are the React package's, with the same parts and props: `ChartCanvas`,
 `ChartCrosshairCanvas` and `ChartMarksCanvas` from `@fragiola/charts-vue/canvas`, `ChartWebgl` and
 `ChartMarksWebgl` from `/webgl`, `ChartWorkerCanvas` from `/worker`, each re-exporting its core
-entry; `chartFormat` and `ChartAxisTickLabels` from `/format`, with the core's `Intl` formats. The
-main entry imports none of them.
+entry; `chartFormat` and `ChartAxisTickLabels` from `/format`, with the core's `Intl` formats. `useChartExport` comes from `/export`, with the core's
+`exportSvg`, `exportPng` and `exportCsv` ([Export](/docs/api/export)). The main entry imports none of them.
 
 A painter part hands its painter to `painter-ref`: a function, called with the painter and then
 with `null`, or a ref whose `value` is set (`ChartPainterRef`). A template unwraps the refs of its
