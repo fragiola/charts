@@ -17,9 +17,10 @@ describe("the e2e suite's framework", () => {
         expect(frameworkOf("react")).toBe("react");
         expect(frameworkOf("vue")).toBe("vue");
         expect(frameworkOf("angular")).toBe("angular");
+        expect(frameworkOf("svelte")).toBe("svelte");
         expect(() => frameworkOf(undefined)).toThrow(/EXAMPLES_FRAMEWORK/);
-        expect(() => frameworkOf("svelte")).toThrow(
-            /one of react, vue, angular/,
+        expect(() => frameworkOf("solid")).toThrow(
+            /one of react, vue, angular, svelte/,
         );
     });
 
@@ -27,6 +28,7 @@ describe("the e2e suite's framework", () => {
         expect(embedBase("react")).toBe("/charts/embed/react/");
         expect(embedBase("vue")).toBe("/charts/embed/vue/");
         expect(embedBase("angular")).toBe("/charts/embed/angular/");
+        expect(embedBase("svelte")).toBe("/charts/embed/svelte/");
     });
 });
 
@@ -53,7 +55,12 @@ describe("a complete framework", () => {
     const available = ["basic-line"];
 
     it("is React, Vue and Angular: each ships every example", () => {
-        expect(COMPLETE_FRAMEWORKS).toEqual(["react", "vue", "angular"]);
+        expect(COMPLETE_FRAMEWORKS).toEqual([
+            "react",
+            "vue",
+            "angular",
+            "svelte",
+        ]);
     });
 
     it("fails a spec whose example it lacks, instead of skipping it", () => {

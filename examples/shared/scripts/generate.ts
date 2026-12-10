@@ -41,6 +41,12 @@ const LOADER_TYPES: Record<
         component: "Type<unknown>",
         specifier: "/index",
     },
+    svelte: {
+        module: "svelte",
+        type: "Component",
+        component: "Component",
+        specifier: "/index.svelte",
+    },
 };
 
 /** The text of `src/embed/loaders.generated.ts` for these examples. */
@@ -80,7 +86,9 @@ export async function generateLoaders(app: ExamplesApp): Promise<number> {
 if (import.meta.main) {
     const [framework] = process.argv.slice(2);
     if (!isFramework(framework)) {
-        console.error("usage: node scripts/generate.ts <react|vue|angular>");
+        console.error(
+            "usage: node scripts/generate.ts <react|vue|angular|svelte>",
+        );
         process.exit(1);
     }
     const count = await generateLoaders(examplesApp(framework));

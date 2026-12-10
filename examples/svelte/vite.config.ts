@@ -1,0 +1,53 @@
+// examples/vue/vite.config.ts for the Svelte app (Flow's, fragiola/flow examples/svelte).
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import tailwindcss from "@tailwindcss/vite";
+import { examplesApp } from "examples-shared/scripts/examples-lib";
+import { buildManifest } from "examples-shared/scripts/manifest";
+import { defineConfig, type Plugin } from "vite";
+import { PORTS } from "../../scripts/ports.ts";
+import { examplesResolve, prePaintTheme } from "./vite.shared.ts";
+
+// The Svelte embed app of the site export (contract v1, §5): `index.html?id=<id>&theme=<name>`
+// renders one example on the whole viewport, with no chrome. It is built for `<base>/embed/svelte/`
+// (`EMBED_BASE`, set by site/export.ts) into `EMBED_OUT_DIR` (default `dist`).
+
+const base = process.env.EMBED_BASE ?? "/";
+const outDir = process.env.EMBED_OUT_DIR;
+
+/**
+ * In dev, `<base>manifest.json` is served too, built per request (the site in dev reads it through
+ * its proxy); the files are read fresh, a metadata change (examples/shared/src/meta) needs a
+ * restart. The build's manifest is written by site/export.ts.
+ */
+function devManifest(): Plugin {
+    return {
+        name: "dev-manifest",
+        configureServer(server) {
+            server.middlewares.use(async (req, res, next) => {
+                if (req.url?.split("?")[0] !== `${base}manifest.json`) {
+                    return next();
+                }
+                res.setHeader("Content-Type", "application/json");
+                res.end(
+                    JSON.stringify(await buildManifest(examplesApp("svelte"))),
+                );
+            });
+        },
+    };
+}
+
+export default defineConfig(({ command }) => ({
+    base,
+    plugins: [svelte(), tailwindcss(), prePaintTheme(), devManifest()],
+    // the worker example's script imports @fragiola/charts-svelte/worker, which also holds a
+    // component: Vite bundles a worker without the app's plugins (decision 206)
+    worker: { plugins: () => [svelte()] },
+    resolve: examplesResolve(command),
+    build: outDir ? { outDir, emptyOutDir: true } : {},
+    server: {
+        port: Number(process.env.PORT ?? PORTS.examplesSvelteDev),
+        strictPort: true,
+        // the e2e builds land in .e2e/: a change there is no source change
+        watch: { ignored: ["**/.e2e/**"] },
+    },
+}));

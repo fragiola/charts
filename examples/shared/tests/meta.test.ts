@@ -66,11 +66,12 @@ describe("the metadata", () => {
 describe("the metadata and the framework apps", () => {
     const apps = existingApps();
 
-    it("finds the React, the Vue and the Angular apps", () => {
+    it("finds the React, the Vue, the Angular and the Svelte apps", () => {
         expect(apps.map((app) => app.framework)).toEqual([
             "react",
             "vue",
             "angular",
+            "svelte",
         ]);
     });
 
