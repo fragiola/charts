@@ -18,7 +18,7 @@ export function importsOf(source: string): string[] {
 }
 
 /** The opt-in entries: ng-packagr's secondary entries, each the core's subpath mirrored. */
-export const ENTRIES = ["canvas", "webgl", "worker", "format"];
+export const ENTRIES = ["canvas", "webgl", "worker", "format", "export"];
 
 const ALLOWED = new RegExp(
     `^(@angular/core|@fragiola/charts(/(${ENTRIES.join("|")}))?|@fragiola/charts-angular)$`,

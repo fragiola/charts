@@ -51,13 +51,13 @@ export interface ChartInternal {
     readonly exports: ChartExportRegistry;
 }
 
-/** @internal A canvas of the chart and the painter that draws it (`ExportPainter` of `/export`). */
+/** A canvas of the chart and the painter that draws it (`ExportPainter` of `/export`); not an app's API. */
 export interface MountedPainter {
     readonly canvas: Element;
     readonly painter: { snapshot(): Promise<ImageBitmap> };
 }
 
-/** @internal A root's element and the painters mounted in it now, one list per root. */
+/** A root's element and the painters mounted in it now, one list per root; not an app's API. */
 export interface ChartExportRegistry {
     readonly element: { readonly current: Element | null };
     readonly painters: Set<MountedPainter>;

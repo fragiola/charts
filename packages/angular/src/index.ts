@@ -159,10 +159,14 @@ export {
 } from "./inject/inject-chart-series.ts";
 export { injectChartSummary } from "./inject/inject-chart-summary.ts";
 export { injectChartView } from "./inject/inject-chart-view.ts";
-export type { ChartContextValue } from "./inject/internal.ts";
+export type {
+    ChartContextValue,
+    ChartExportRegistry as ɵChartExportRegistry,
+    MountedPainter as ɵMountedPainter,
+} from "./inject/internal.ts";
 export { CHART } from "./parts.ts";
-// What the adapter's own opt-in entries (`/canvas`, `/webgl`, `/worker`, `/format`, `/export`) build on: an
-// entry imports another only through its public API (Flow's precedent). Not an app's API: the `ɵ`
+// What the adapter's own opt-in entries (`/canvas`, `/webgl`, `/worker`, `/format`, `/export`)
+// build on: an entry imports another only through its public API (Flow's precedent). Not an app's API: the `ɵ`
 // says so, as Angular's own.
 export {
     type AttributeRecord,

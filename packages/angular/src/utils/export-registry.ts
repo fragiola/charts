@@ -1,11 +1,11 @@
 // What a painter part and `injectChartExport` (`/export`) share: the enclosing root's list of the
 // painters mounted in it, and its element. Not an app's API: the opt-in entries'
 // (`ɵinjectExportRegistry`, `ɵlistPainter`).
-import {
-    type ChartExportRegistry,
-    injectChartInternal,
-    type MountedPainter,
+import type {
+    ChartExportRegistry,
+    MountedPainter,
 } from "../inject/internal.ts";
+import { injectChartInternal } from "../inject/internal.ts";
 
 /** The registry of the enclosing `[chartRoot]`; throws outside one. */
 export function injectExportRegistry(): ChartExportRegistry {
