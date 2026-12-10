@@ -12,7 +12,7 @@ const noSubscription = () => () => {};
 
 /**
  * @internal The cells of a `Chart.DataTable` row with no children: a row header with the row's key
- * and a cell per series, written by the root's `format`. Structure and `Intl` values, no word of
+ * and a cell per column (a series' values, or one of its fields), written by the root's `format`. Structure and `Intl` values, no word of
  * the library's; no text at all without a format, or beside a chart.
  */
 export function ChartDataTableValues(props: {
@@ -48,10 +48,11 @@ export function ChartDataTableValues(props: {
             </th>
             {row.cells.map((cell, column) => (
                 <td
-                    key={cell.seriesId}
+                    key={`${cell.seriesId}\u0000${cell.field ?? ""}`}
                     {...dataAttributes({
                         "charts-part": "data-table-cell",
                         "series-id": cell.seriesId,
+                        field: cell.field,
                         "series-index": columns[column]?.seriesIndex,
                         index: cell.index,
                         empty: cell.index === undefined,

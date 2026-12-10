@@ -223,7 +223,12 @@ A `div` that scrolls (`overflow: auto`), holding one `table`.
 
 **The join.** Several series are joined on x: a row per x value, a column per series, a cell
 with no point where a series has none at that x, and a row per point where a series has several
-at one x. Bars are joined on their categories, and a horizontal bar's value is its `x`.
+at one x. Bars are joined on their categories, and a horizontal bar's value is its `x`. A series
+that shows a field beside its values (the `fields.base` of a range area, a floating bar or a
+rule outside a stack, a bubble's `fields.size`, a ranked series' `fields.value`: the fields the
+tooltip writes) has one more column per field after its own, on its value axis (`data-field` on
+its header, sort button and cells). The other fields a series stores (an OHLC's `open`, `high`
+and `low`, a bin's `x1`, your own) are no column.
 
 **The window.** Only the rows in view are rendered, plus `overscan` rows past each edge, whatever
 the number of points. Every row has the same height, `rowHeight`, and two spacer rows keep the
@@ -344,6 +349,7 @@ header row; `children` is the `children` snippet, `(row)`
 | field | type | description |
 | --- | --- | --- |
 | `seriesId` | `T["seriesId"]` | the series whose values order the rows; absent: the x column |
+| `field` | `string` | the series' field whose column orders the rows (`"base"`); absent: its values |
 | `direction` | `SortDirection` | `"ascending"` or `"descending"` |
 
 The children function (Vue: the default slot's `row`; Angular: the row template's `let-row`; Svelte: the `children` snippet's argument) gets a `ChartDataTableRow<T>`:
@@ -352,13 +358,14 @@ The children function (Vue: the default slot's `row`; Angular: the row template'
 | --- | --- | --- |
 | `row` | `number` | the row's place in the table as it is sorted, from 0 |
 | `key` | `number` | the value the series are joined on: their `x`, or their `y` for horizontal bars (bars: their category's index) |
-| `cells` | `readonly ChartDataTableCell<T>[]` | a cell per series, in the table's column order |
+| `cells` | `readonly ChartDataTableCell<T>[]` | a cell per column, in the table's column order: a series' values, then one per field it shows |
 
 and each of its cells is a `ChartDataTableCell<T>`:
 
 | field | type | description |
 | --- | --- | --- |
 | `seriesId` | `T["seriesId"]` | the cell's series |
+| `field` | `string \| undefined` | the store field the cell holds (`"base"`); absent: the series' value |
 | `index` | `number \| undefined` | the index of the series' point on this row; undefined: it has none at this x |
 | `value` | `number` | the point's value: its `y`, or its `x` for a horizontal bar; `NaN` when there is no point, and for a gap in the data |
 
@@ -387,7 +394,8 @@ With no `children` (no default slot in Vue, no row template in Angular, no `chil
 Their text is written by the `format` of `Chart.Root`, and by nothing else: without a `format`, or
 beside a chart, the default cells are empty, and a cell with no point or with a gap is empty with
 one. With no `header`, inside `Chart.Root`, each column gets a `Chart.DataTableHeader` holding a
-`Chart.DataTableSort`, labelled with your own strings: each series' id, and for the x column the x
+`Chart.DataTableSort`, labelled with your own strings: each series' id, a field's column its field's name as the store
+holds it (`base`), and for the x column the x
 field of a chart made from rows, else the x axis' id when your document gave it one (or always,
 when the root takes your `model`). An axis your document left with no `id` has one the model made
 up, which is no name of yours: its header is a nameless `td` (`data-charts-part="data-table-header"`
@@ -539,7 +547,7 @@ export class DefaultTable {
 
 | field | type | description |
 | --- | --- | --- |
-| `seriesIds` | `readonly T["seriesId"][]` | the series that are its columns, in order |
+| `seriesIds` | `readonly T["seriesId"][]` | the series that are its columns, in order, once each whatever fields follow them |
 | `rowCount` | `number` | the rows there are, rendered or not |
 | `start` | `number` | the first rendered row |
 | `end` | `number` | one past the last rendered row |
@@ -556,6 +564,7 @@ export class DefaultTable {
 | `aria-rowcount` | the table | every row there is, plus the header row |
 | `aria-rowindex` | a row | the row's place in the whole table, from 1, the header row counted: the first data row is `2` under a header |
 | `data-row` | a row | the row's place among the data rows as sorted, from 0 |
+| `data-field` | a cell | the store field the cell holds (`"base"`), on a field's column only |
 
 Without a caption, name the region yourself (`aria-label` and `role="region"`): your props win
 over the part's.
@@ -623,6 +632,7 @@ the attributes of a `th`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `seriesId` | `T["seriesId"]` | none: the x column | the series this column holds |
+| `field` | `string` | none: the series' values | the series' field this column holds (`"base"`) |
 | `children` | `ReactNode` | none | your column name, and a `Chart.DataTableSort` around it to sort by it (Vue: the default slot; Angular: the element's content; Svelte: the `children` snippet) |
 
 ### State
@@ -632,6 +642,7 @@ the attributes of a `th`.
 | field | type | description |
 | --- | --- | --- |
 | `seriesId` | `T["seriesId"] \| undefined` | the series it heads; undefined: the x column |
+| `field` | `string \| undefined` | the series' field it heads (`"base"`); undefined: its values |
 | `seriesIndex` | `number \| undefined` | the series' place among the chart's series, from 1; undefined for the x column and beside a chart |
 | `axisId` | `T["axisId"] \| undefined` | the axis the column's values are on, when the table is in a chart: the x column's is the axis the series are joined on |
 | `sorted` | `SortDirection \| undefined` | how the table is sorted by this column; undefined: it is sorted by another |
@@ -644,6 +655,7 @@ the attributes of a `th`.
 | `data-series-id` | the column's series; absent on the x column |
 | `data-series-index` | the series' place among the chart's series, from 1 |
 | `data-axis-id` | the axis the column's values are on, in a chart |
+| `data-field` | the series' field the column holds (`"base"`); absent on a series' values |
 | `data-sorted` | `"ascending"` or `"descending"` while the table is sorted by this column |
 | `scope` | `"col"` |
 | `aria-sort` | `"ascending"` or `"descending"` while the table is sorted by this column; absent otherwise |
@@ -708,6 +720,7 @@ attributes of a `button`.
 | field | type | description |
 | --- | --- | --- |
 | `seriesId` | `T["seriesId"] \| undefined` | the series whose column it sorts; undefined: the x column |
+| `field` | `string \| undefined` | the series' field whose column it sorts (`"base"`); undefined: its values |
 | `sorted` | `SortDirection \| undefined` | how the table is sorted by its column; undefined: it is sorted by another |
 
 ### Data attributes and ARIA
@@ -716,6 +729,7 @@ attributes of a `button`.
 | --- | --- |
 | `data-charts-part` | `"data-table-sort"` |
 | `data-series-id` | the column's series; absent on the x column |
+| `data-field` | the series' field its column holds; absent on a series' values |
 | `data-sorted` | `"ascending"` or `"descending"` while the table is sorted by its column |
 | `type` | `"button"` |
 

@@ -41,7 +41,7 @@ export type ChartFocusIndicatorState<T extends ChartTypes = ChartTypes> = {
  * `height`). Write both to show either, as React's one part does; `level` says which one an
  * element is when its tag does not. `data-level`, `data-series-id`, `data-series-index` and, for
  * a point, `data-index`. Inside `[chartPlot]`, over the marks; its look is the app's (a circle's
- * radius is the `r` attribute, 5 until the app's own).
+ * radius is the `r` attribute, 5, or a focused bubble's own radius, until the app's own).
  */
 @Directive({
     selector: "[chartFocusIndicator]",
@@ -135,7 +135,13 @@ export class ChartFocusIndicator<T extends ChartTypes = ChartTypes> {
         });
         bindBaseAttributes(element, () => ({
             "pointer-events": "none",
-            r: own() === "point" ? "5" : undefined,
+            r:
+                own() === "point"
+                    ? String(
+                          (this.state()?.target as FocusTarget | undefined)
+                              ?.r ?? 5,
+                      )
+                    : undefined,
         }));
     }
 }

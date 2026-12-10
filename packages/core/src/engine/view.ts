@@ -10,10 +10,18 @@ import {
     scaleTransform,
     type ViewTransform,
 } from "../coord/view-transform.ts";
+import { createPathData } from "../curve/create-path-data.ts";
 import type { Curve } from "../curve/curve.ts";
 import type { AreaBase } from "../curve/trace-area.ts";
+import { baseColumnOf } from "../data/base-column.ts";
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
 import type { SeriesData } from "../data/series-data.ts";
+import {
+    DEFAULT_SIZE_RANGE,
+    sizeColumnOf,
+    sizeMaxOf,
+} from "../data/size-column.ts";
+import { swappedSeriesOf } from "../data/swapped-series.ts";
 import { downsampleMinMax } from "../downsample/downsample-min-max.ts";
 import {
     createGrowingMinMaxIndex,
@@ -26,16 +34,23 @@ import { type BarRect, barRects } from "../geometry/bar-rects.ts";
 import { type Direction, inlineRange } from "../geometry/inline-range.ts";
 import { linePath } from "../geometry/line-path.ts";
 import { projectPoints } from "../geometry/project-points.ts";
+import { projectRules, traceRules } from "../geometry/rule-segments.ts";
 import type { ChartLayout, LayoutInput } from "../marks/chart-layout.ts";
 import {
     type BufferView,
     createBufferView,
 } from "../marks/create-buffer-view.ts";
 import type { MarkBuffers } from "../marks/mark-buffers.ts";
-import { barBuffers, seriesBuffers } from "../marks/series-buffers.ts";
+import {
+    barBuffers,
+    ruleBuffers,
+    seriesBuffers,
+} from "../marks/series-buffers.ts";
+import { seriesRadii } from "../marks/series-radii.ts";
 import {
     type BarOrientation,
     barOrientation,
+    seriesOrientation,
 } from "../model/bar-orientation.ts";
 import type {
     AxisDescriptor,
@@ -81,7 +96,7 @@ const TICK_SPACING = { x: 80, y: 40 } as const;
 const EMPTY_BARS: readonly BarRect[] = Object.freeze([]);
 const EMPTY_POINTS = new Float32Array();
 /** The kinds the cartesian view draws itself; a layout draws the others. */
-const SERIES_VIEW_KINDS = new Set(["line", "area", "scatter", "bar"]);
+const SERIES_VIEW_KINDS = new Set(["line", "area", "scatter", "bar", "rule"]);
 const FALLBACK_DOMAIN: Range = [0, 1];
 /** A band axis' outer padding when its descriptor names none. */
 const BAND_PADDING_OUTER = 0.1;
@@ -117,6 +132,15 @@ const POSITIVE = {
 interface AxisEntry {
     readonly key: readonly unknown[];
     readonly view: AxisView;
+}
+
+/** A sized scatter's sizes on the chart's size scale (Issue #59). */
+interface SizeScale {
+    readonly column: Float64Array;
+    /** the largest `|size|` of the chart's sized series */
+    readonly max: number;
+    /** the radius bounds, CSS pixels */
+    readonly range: readonly [number, number];
 }
 
 interface SeriesEntry {
@@ -184,6 +208,7 @@ function untouched(
         !stored ||
         stack !== undefined ||
         (descriptor.kind !== "line" && descriptor.kind !== "area") ||
+        descriptor.orientation === "horizontal" ||
         xAxis.scale.kind === "band" ||
         !stored.sorted ||
         before.lineage !== stored.lineage ||
@@ -338,6 +363,7 @@ function barInPixels(bar: BarRect, transform: ViewTransform): BarRect {
         seriesId: bar.seriesId,
         index: bar.index,
         value: bar.value,
+        ...(bar.base !== undefined ? { base: bar.base } : {}),
         x: Math.min(x0, x1),
         y: Math.min(y0, y1),
         width: Math.abs(x1 - x0),
@@ -373,6 +399,29 @@ function stackedSourceOf(
     return source;
 }
 
+/**
+ * A ranged series' lower edge as columns to draw and downsample: its x and its `base` (a
+ * horizontal one's swapped series: its y and its `base`). By stored series (one per snapshot,
+ * made with no copy), with a lineage of its own per stored lineage, so the block index of a long
+ * series grows with it (`minMaxIndexOf`) and is never made again on a frame or an append.
+ */
+const lowerSources = new WeakMap<StoredSeries, StoredSeries>();
+const lowerLineages = new WeakMap<object, object>();
+
+function lowerSourceOf(stored: StoredSeries, base: Float64Array): SeriesData {
+    let source = lowerSources.get(stored);
+    if (!source) {
+        let lineage = lowerLineages.get(stored.lineage);
+        if (!lineage) {
+            lineage = {};
+            lowerLineages.set(stored.lineage, lineage);
+        }
+        source = { ...stored, y: base, lineage };
+        lowerSources.set(stored, source);
+    }
+    return source;
+}
+
 /** The geometry of one series. */
 function buildSeries(
     descriptor: SeriesDescriptor,
@@ -385,6 +434,18 @@ function buildSeries(
     bars: BarLayout,
     /** the series' layer, when it is in a stack */
     stack: StackedColumn | undefined,
+    /**
+     * where its marks start on the value axis: a ranged area's lower edge per data index
+     * (`fields.base`); a rule's base, per index or one value for all
+     */
+    baseColumn: Float64Array | number | undefined,
+    /**
+     * which way its marks stand (a bar's, a rule's; a line or an area its own; a scatter:
+     * vertical)
+     */
+    orientation: BarOrientation,
+    /** a sized scatter's sizes (`fields.size`), the chart's size scale top and its radius bounds */
+    size: SizeScale | undefined,
     /** runs a lazy part (projection, downsampling) when it is first read, counting its time */
     timed: <T>(work: () => T) => T,
     /** the series' buffers, counted as a layout run when new */
@@ -400,7 +461,7 @@ function buildSeries(
         yAxisId: descriptor.yAxisId,
         curve,
         connectGaps,
-        orientation: bars.orientation,
+        orientation,
         ...(stack ? { stack } : {}),
     };
     // no points of its own: a bar series' rectangles, placed in its axes' space once and mapped
@@ -419,6 +480,7 @@ function buildSeries(
             downsampled: false,
             path: "",
             line: "",
+            baseLine: "",
             base: EMPTY_POINTS,
             baseLength: 0,
             transform,
@@ -453,57 +515,57 @@ function buildSeries(
     if (!stored || descriptor.kind === "bar") {
         return flat();
     }
-    const yScale = yAxis.scale;
-    const stacked =
-        stack && descriptor.kind !== "scatter"
-            ? stackedSourceOf(stack, stored)
-            : undefined;
-    const source: SeriesData = stacked?.upper ?? stored;
-    const lower = descriptor.kind === "area" ? stacked?.lower : undefined;
-    const buffers = buffersOf(() =>
-        seriesBuffers(descriptor.id, descriptor.kind, source, {
-            curve,
-            connectGaps,
-            ...(lower ? { base: lower.y } : {}),
-        }),
-    );
     // a point on a band axis is in the middle of its band (its value is the category's index)
-    const transform: ViewTransform = pointTransform(xAxis.scale, yScale);
-    if (descriptor.kind === "scatter") {
-        // projected on first read: a renderer that previews a zoom by transforming its last frame,
-        // and the hover (which queries the data through the scales), never pay for it
-        let points: Float32Array | undefined;
-        const view = {
-            ...base,
-            length: stored.length,
-            start: 0,
-            downsampled: false,
-            path: "",
-            line: "",
-            base: EMPTY_POINTS,
-            baseLength: 0,
-            bars: EMPTY_BARS,
-            buffers,
+    const transform: ViewTransform = pointTransform(xAxis.scale, yAxis.scale);
+    if (descriptor.kind === "rule") {
+        return ruleView(
+            base,
+            stored,
+            baseColumn ?? 0,
             transform,
-        };
-        Object.defineProperty(view, "points", {
-            enumerable: true,
-            get: () => {
-                // the series' buffers through its transform (Epic G)
-                points ??= timed(() =>
-                    projectPoints(
-                        stored.x,
-                        stored.y,
-                        stored.length,
-                        transform.x,
-                        transform.y,
-                    ),
-                );
-                return points;
-            },
-        });
-        return Object.freeze(view) as SeriesView;
+            timed,
+            buffersOf,
+        );
     }
+    if (descriptor.kind === "scatter") {
+        return scatterView(base, stored, size, transform, timed, buffersOf);
+    }
+    // a horizontal line or area runs along y: its columns swapped, it is sampled along y as a
+    // vertical one is along x, and its points projected back in place (a stack refuses it)
+    const horizontal = orientation === "horizontal";
+    const along = horizontal ? yAxis : xAxis;
+    const valueAxis = horizontal ? xAxis : yAxis;
+    const own = horizontal ? swappedSeriesOf(stored) : stored;
+    const stacked =
+        stack && !horizontal ? stackedSourceOf(stack, stored) : undefined;
+    const source: SeriesData = stacked?.upper ?? own;
+    const ranged =
+        descriptor.kind === "area" &&
+        !stacked &&
+        baseColumn instanceof Float64Array;
+    const lower =
+        descriptor.kind === "area"
+            ? (stacked?.lower ??
+              (ranged ? lowerSourceOf(own, baseColumn) : undefined))
+            : undefined;
+    // (a horizontal area's buffers are its edge in data space: WebGL has no program for it)
+    const buffers = buffersOf(() =>
+        seriesBuffers(
+            descriptor.id,
+            descriptor.kind,
+            horizontal ? stored : source,
+            {
+                curve,
+                connectGaps,
+                ...(lower && !horizontal ? { base: lower.y } : {}),
+            },
+        ),
+    );
+    // sampled columns to pixels: a horizontal series' are swapped back
+    const project = (x: Float64Array, y: Float64Array, length: number) =>
+        horizontal
+            ? projectPoints(y, x, length, transform.x, transform.y)
+            : projectPoints(x, y, length, transform.x, transform.y);
     // downsampled and projected on first read: a renderer that draws the data itself (WebGL,
     // zoomed by uniforms) never pays for it, and neither does a frame nobody draws lines in
     let geometry:
@@ -514,18 +576,22 @@ function buildSeries(
               downsampled: boolean;
               path: string;
               line: string;
+              baseLine: string;
               base: Float32Array;
               baseLength: number;
           }
         | undefined;
     const build = () => {
-        const [from, to] = xAxis.domain;
+        const [from, to] = along.domain;
         // a band axis' domain is in band places: the point of value `i` is inside place `i`
-        const lead = xAxis.scale.kind === "band" ? 1 : 0;
+        const lead = along.scale.kind === "band" ? 1 : 0;
         const sampling = {
             from: Math.min(from, to) - lead,
             to: Math.max(from, to),
-            buckets: Math.max(1, Math.round(plot.width)),
+            buckets: Math.max(
+                1,
+                Math.round(horizontal ? plot.height : plot.width),
+            ),
             // the segment entering the plot from a point outside it: one point past each edge,
             // two for a smooth curve, and never a gap the line runs over
             margin: edgeMargin(curve),
@@ -536,24 +602,19 @@ function buildSeries(
             sampling,
             minMaxIndexOf(source),
         );
-        const points = projectPoints(
-            sampled.x,
-            sampled.y,
-            sampled.length,
-            transform.x,
-            transform.y,
-        );
+        const points = project(sampled.x, sampled.y, sampled.length);
         const downsampled = sampled.length < sampled.end - sampled.start;
         // a downsampled line has more points than pixels: its pieces are under a pixel wide, so
         // it is drawn straight whatever its curve
         const trace = {
             curve: downsampled ? ("linear" as const) : curve,
             connectGaps,
+            ...(horizontal ? { along: "y" as const } : {}),
         };
-        const line = linePath(points, sampled.length, trace);
         let edge: Float32Array = EMPTY_POINTS;
         let edgeLength = 0;
-        let path = line;
+        let baseLine = "";
+        let path: string | undefined;
         if (descriptor.kind === "area") {
             let areaBase: AreaBase;
             if (lower) {
@@ -566,36 +627,52 @@ function buildSeries(
                           y: lower.y.subarray(sampled.start, sampled.end),
                           length: sampled.length,
                       };
-                edge = projectPoints(
-                    below.x,
-                    below.y,
-                    below.length,
-                    transform.x,
-                    transform.y,
-                );
+                edge = project(below.x, below.y, below.length);
                 edgeLength = below.length;
+                // a point with no base is a gap of the fill, which traceArea shares between
+                // edges drawn point for point; the top edge keeps its own values
+                baseLine = linePath(edge, edgeLength, trace);
                 areaBase = { points: edge, length: edgeLength };
             } else {
-                const [d0, d1] = yAxis.domain;
-                areaBase =
-                    yScale.kind === "band"
-                        ? plot.y + plot.height
-                        : yScale.map(
+                // the value axis' zero (clamped to its domain; a band axis: its start)
+                const [d0, d1] = valueAxis.domain;
+                const valueScale = valueAxis.scale;
+                const zero =
+                    valueScale.kind === "band"
+                        ? horizontal
+                            ? (valueScale.range[0] as number)
+                            : plot.y + plot.height
+                        : valueScale.map(
                               Math.min(
                                   Math.max(0, Math.min(d0, d1)),
                                   Math.max(d0, d1),
                               ),
                           );
+                if (horizontal) {
+                    // a horizontal area's base: a point at the zero across from each of its
+                    // points, so every painter closes it along y (no flat base line of its own)
+                    edgeLength = sampled.length;
+                    edge = new Float32Array(edgeLength * 2);
+                    for (let i = 0; i < edgeLength; i++) {
+                        edge[i * 2] = zero;
+                        edge[i * 2 + 1] = points[i * 2 + 1] as number;
+                    }
+                    areaBase = { points: edge, length: edgeLength };
+                } else {
+                    areaBase = zero;
+                }
             }
             path = areaPath(points, sampled.length, areaBase, trace);
         }
+        const line = linePath(points, sampled.length, trace);
         return {
             points,
             length: sampled.length,
             start: sampled.start,
             downsampled,
-            path,
+            path: path ?? line,
             line,
+            baseLine,
             base: edge,
             baseLength: edgeLength,
         };
@@ -612,6 +689,7 @@ function buildSeries(
         "downsampled",
         "path",
         "line",
+        "baseLine",
         "base",
         "baseLength",
     ] as const) {
@@ -620,6 +698,198 @@ function buildSeries(
             get: () => compute()[key],
         });
     }
+    return Object.freeze(view) as SeriesView;
+}
+
+/**
+ * A rule series' view (Issue #58): `points` its value ends and `base` its base ends in pixels
+ * (one per data point, `NaN` where it draws no segment), `path` the segments, projected on first
+ * read; its buffers are the segments in data space (`ruleBuffers`), made on first read, once per
+ * stored series.
+ */
+function ruleView(
+    own: Omit<
+        SeriesView,
+        | "points"
+        | "length"
+        | "start"
+        | "downsampled"
+        | "path"
+        | "line"
+        | "baseLine"
+        | "base"
+        | "baseLength"
+        | "bars"
+        | "buffers"
+        | "transform"
+    >,
+    stored: StoredSeries,
+    baseColumn: Float64Array | number,
+    transform: ViewTransform,
+    timed: <T>(work: () => T) => T,
+    buffersOf: (made: () => MarkBuffers) => MarkBuffers,
+): SeriesView {
+    const horizontal = own.orientation === "horizontal";
+    // made on first read: a painter that draws from the projected ends (SVG, canvas) never pays
+    // for a series' segments in data space, nor does an append nobody draws them for
+    let buffers: MarkBuffers | undefined;
+    let ends: { points: Float32Array; base: Float32Array } | undefined;
+    let path: string | undefined;
+    const project = () => {
+        ends ??= timed(() =>
+            projectRules(
+                stored,
+                baseColumn,
+                horizontal,
+                transform.x,
+                transform.y,
+            ),
+        );
+        return ends;
+    };
+    const view = {
+        ...own,
+        length: stored.length,
+        start: 0,
+        downsampled: false,
+        line: "",
+        baseLine: "",
+        baseLength: stored.length,
+        bars: EMPTY_BARS,
+        transform,
+    };
+    Object.defineProperty(view, "buffers", {
+        enumerable: true,
+        get: () => {
+            buffers ??= buffersOf(() =>
+                ruleBuffers(own.seriesId, stored, horizontal, baseColumn),
+            );
+            return buffers;
+        },
+    });
+    Object.defineProperty(view, "points", {
+        enumerable: true,
+        get: () => project().points,
+    });
+    Object.defineProperty(view, "base", {
+        enumerable: true,
+        get: () => project().base,
+    });
+    Object.defineProperty(view, "path", {
+        enumerable: true,
+        get: () => {
+            path ??= timed(() => {
+                const { points, base } = project();
+                const data = createPathData();
+                traceRules(
+                    data,
+                    points,
+                    base,
+                    stored.length,
+                    0,
+                    own.orientation,
+                );
+                return data.toString();
+            });
+            return path;
+        },
+    });
+    return Object.freeze(view) as SeriesView;
+}
+
+/**
+ * A scatter series' view: its points projected on first read (a renderer that previews a zoom by
+ * transforming its last frame, and the hover, which queries the data through the scales, never
+ * pay for it). A sized one (Issue #59) has its radii, read on first use too, as its circle run's
+ * `r` column; its buffers are made with them, once per stored series and size scale.
+ */
+function scatterView(
+    own: Omit<
+        SeriesView,
+        | "points"
+        | "length"
+        | "start"
+        | "downsampled"
+        | "path"
+        | "line"
+        | "baseLine"
+        | "base"
+        | "baseLength"
+        | "bars"
+        | "buffers"
+        | "transform"
+    >,
+    stored: StoredSeries,
+    size: SizeScale | undefined,
+    transform: ViewTransform,
+    timed: <T>(work: () => T) => T,
+    buffersOf: (made: () => MarkBuffers) => MarkBuffers,
+): SeriesView {
+    let points: Float32Array | undefined;
+    const view = {
+        ...own,
+        length: stored.length,
+        start: 0,
+        downsampled: false,
+        path: "",
+        line: "",
+        baseLine: "",
+        base: EMPTY_POINTS,
+        baseLength: 0,
+        bars: EMPTY_BARS,
+        transform,
+        // a sized scatter's buffers wait for its radii (below)
+        ...(size
+            ? { sizeRange: size.range }
+            : {
+                  buffers: buffersOf(() =>
+                      seriesBuffers(own.seriesId, "scatter", stored),
+                  ),
+              }),
+    };
+    Object.defineProperty(view, "points", {
+        enumerable: true,
+        get: () => {
+            // the series' buffers through its transform (Epic G)
+            points ??= timed(() =>
+                projectPoints(
+                    stored.x,
+                    stored.y,
+                    stored.length,
+                    transform.x,
+                    transform.y,
+                ),
+            );
+            return points;
+        },
+    });
+    if (!size) return Object.freeze(view) as SeriesView;
+    let radii: Float32Array | undefined;
+    const radiiOf = () => {
+        radii ??= timed(() =>
+            seriesRadii(stored, size.column, size.max, size.range),
+        );
+        return radii;
+    };
+    let buffers: MarkBuffers | undefined;
+    Object.defineProperty(view, "radii", {
+        enumerable: true,
+        get: radiiOf,
+    });
+    Object.defineProperty(view, "buffers", {
+        enumerable: true,
+        get: () => {
+            buffers ??= buffersOf(() =>
+                seriesBuffers(own.seriesId, "scatter", stored, {
+                    radii: {
+                        column: radiiOf(),
+                        key: `${size.max}\u0000${size.range[0]}\u0000${size.range[1]}`,
+                    },
+                }),
+            );
+            return buffers;
+        },
+    });
     return Object.freeze(view) as SeriesView;
 }
 
@@ -798,10 +1068,12 @@ export function createViewComputer(
                     series: group.map((entry) => {
                         const stored = data.get(entry.id);
                         const name = stackNameOf(entry, chart.axes);
+                        const from = baseColumnOf(entry, stored, chart.axes);
                         return {
                             seriesId: entry.id,
                             values: (horizontal ? stored?.x : stored?.y) ?? [],
                             ...(name !== undefined ? { stack: name } : {}),
+                            ...(from ? { base: from } : {}),
                         };
                     }),
                     ...(band.barGap !== undefined
@@ -825,6 +1097,28 @@ export function createViewComputer(
             barCache = { key: barKey, bars };
         }
 
+        /**
+         * Where a rule with no `fields.base` starts: its value axis' zero (a log axis: the lowest
+         * value of its whole domain, as its bars; a band axis: the first band's outer edge).
+         */
+        const ruleZero = (descriptor: SeriesDescriptor): number => {
+            const valueId =
+                barOrientation(descriptor, chart.axes) === "horizontal"
+                    ? descriptor.xAxisId
+                    : descriptor.yAxisId;
+            const scale = chart.axes.find((axis) => axis.id === valueId)?.scale;
+            return scale === "log"
+                ? logBase(valueId)
+                : scale === "band"
+                  ? -0.5
+                  : 0;
+        };
+
+        // the size scale every sized scatter shares, hidden ones counted (Issue #59)
+        const sizeMax = chart.series.some((entry) => entry.kind === "scatter")
+            ? sizeMaxOf(chart, data)
+            : 0;
+
         let recomputed = 0;
         const nextSeries = new Map<string, SeriesEntry>();
         const series: SeriesView[] = [];
@@ -836,6 +1130,7 @@ export function createViewComputer(
             const bars = barCache.bars.get(descriptor.id) ?? NO_BARS;
             const stack = stacks.get(descriptor.id);
             const index = chart.series.indexOf(descriptor) + 1;
+            const sizes = sizeColumnOf(descriptor, data.get(descriptor.id));
             const key = [
                 descriptor,
                 index,
@@ -844,6 +1139,7 @@ export function createViewComputer(
                 yAxis,
                 bars,
                 stack,
+                sizes ? sizeMax : 0,
             ];
             const previous = seriesCache.get(descriptor.id);
             let entry = previous;
@@ -869,6 +1165,27 @@ export function createViewComputer(
                             plot,
                             bars,
                             stack,
+                            descriptor.kind === "rule"
+                                ? (baseColumnOf(
+                                      descriptor,
+                                      stored,
+                                      chart.axes,
+                                  ) ?? ruleZero(descriptor))
+                                : descriptor.kind === "area"
+                                  ? baseColumnOf(descriptor, stored, chart.axes)
+                                  : undefined,
+                            descriptor.kind === "bar"
+                                ? bars.orientation
+                                : seriesOrientation(descriptor, chart.axes),
+                            sizes
+                                ? {
+                                      column: sizes,
+                                      max: sizeMax,
+                                      range:
+                                          descriptor.sizeRange ??
+                                          DEFAULT_SIZE_RANGE,
+                                  }
+                                : undefined,
                             timed,
                             buffersOf,
                         ),

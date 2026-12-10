@@ -7,7 +7,8 @@ import type { ChartTooltipState } from "./chart-tooltip.tsx";
 
 /**
  * @internal The content of a `Chart.Tooltip` with no children: structure, the series' ids and
- * the values the root's `format` writes. No word of the library's.
+ * the values the root's `format` writes (a range's `base` in a second `tooltip-value`, with
+ * `data-field`). No word of the library's.
  */
 export function ChartTooltipValues(props: {
     state: ChartTooltipState;
@@ -61,6 +62,17 @@ export function ChartTooltipValues(props: {
                                 )}
                             </span>
                         ) : null}
+                        {format
+                            ? values.fields.map((field) => (
+                                  <span
+                                      key={field.field}
+                                      data-charts-part="tooltip-value"
+                                      data-field={field.field}
+                                  >
+                                      {write(field.axisId, field.value, format)}
+                                  </span>
+                              ))
+                            : null}
                     </div>
                 );
             })}

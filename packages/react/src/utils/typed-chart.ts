@@ -38,6 +38,8 @@ import type { ChartPlotProps } from "../components/chart-plot.tsx";
 import type { ChartPointProps } from "../components/chart-point.tsx";
 import type { ChartPointsProps } from "../components/chart-points.tsx";
 import type { ChartRootProps } from "../components/chart-root.tsx";
+import type { ChartRuleProps } from "../components/chart-rule.tsx";
+import type { ChartRulesProps } from "../components/chart-rules.tsx";
 import type { ChartSelectedPointsProps } from "../components/chart-selected-points.tsx";
 import type { ChartSeriesProps } from "../components/chart-series.tsx";
 import type { ChartTooltipProps } from "../components/chart-tooltip.tsx";
@@ -80,6 +82,8 @@ export interface TypedChart<T extends ChartTypes> {
     Point: Part<ChartPointProps<T>>;
     Points: Part<ChartPointsProps<T>>;
     Root: Part<ChartRootProps<T>>;
+    Rule: Part<ChartRuleProps<T>>;
+    Rules: Part<ChartRulesProps<T>>;
     SelectedPoints: Part<ChartSelectedPointsProps<T>>;
     Series: Part<ChartSeriesProps<T>>;
     Tooltip: Part<ChartTooltipProps<T>>;

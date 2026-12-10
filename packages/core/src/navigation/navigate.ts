@@ -14,7 +14,8 @@
 // From the chart every move but `out` enters the series. Nothing wraps unless the model was told
 // to (`navigation.wrap`); a move that cannot go anywhere says why.
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
-import { barOrientation } from "../model/bar-orientation.ts";
+import { sizeColumnOf } from "../data/size-column.ts";
+import { seriesOrientation } from "../model/bar-orientation.ts";
 import type {
     ChartFocus,
     ChartState,
@@ -23,7 +24,7 @@ import type {
 import { bandMiddle } from "../scale/band-middle.ts";
 import type { Range } from "../scale/range.ts";
 import { focusOf } from "./chart-focus.ts";
-import { type SeriesOrder, seriesOrder } from "./series-order.ts";
+import { alongOrder, type SeriesOrder } from "./series-order.ts";
 
 /** How a model navigates (`createChartModel({ navigation })`). */
 export interface NavigationOptions {
@@ -56,7 +57,7 @@ export interface NavigationContext {
  * their places on it.
  */
 export interface SeriesWalk {
-    /** the axis the points are laid along: the series' x axis; a horizontal bar's y axis */
+    /** the axis the points are laid along: the series' x axis; a horizontal bar's or rule's y axis */
     readonly axisId: string;
     /** that axis is a band axis: a place `p` is the band from `p` to `p + 1` */
     readonly band: boolean;
@@ -67,7 +68,10 @@ export interface SeriesWalk {
     readonly bandWidth: number;
     /** the points in the order of their places */
     readonly order: SeriesOrder;
-    /** a point's place: its x; a bar's index (bars sit on their categories by index) */
+    /**
+     * a point's place: its x (a horizontal rule's y); a bar's index (bars sit on their
+     * categories by index)
+     */
     placeAt(index: number): number;
     /** the point can hold the focus: it has a value, and a place */
     has(index: number): boolean;
@@ -91,8 +95,8 @@ export function seriesWalk(
     stored: StoredSeries,
 ): SeriesWalk {
     const bar = series.kind === "bar";
-    const horizontal =
-        bar && barOrientation(series, state.axes) === "horizontal";
+    // a horizontal bar or rule stands on its y axis: its points are walked along y
+    const horizontal = seriesOrientation(series, state.axes) === "horizontal";
     const axisId = horizontal ? series.yAxisId : series.xAxisId;
     const axis = state.axes.find((entry) => entry.id === axisId);
     const band = axis?.scale === "band";
@@ -114,15 +118,19 @@ export function seriesWalk(
             domain,
         };
     }
+    const along = horizontal ? y : x;
+    // a bubble whose size draws no point (0, below 0, missing) is passed over as a gap
+    const sizes = sizeColumnOf(series, stored);
     return {
         axisId,
         band,
         bandWidth: middle * 2,
-        order: seriesOrder(stored),
-        placeAt: (index) => x[index] as number,
+        order: alongOrder(stored, horizontal),
+        placeAt: (index) => along[index] as number,
         has: (index) =>
             !Number.isNaN(y[index] as number) &&
-            !Number.isNaN(x[index] as number),
+            !Number.isNaN(x[index] as number) &&
+            (sizes === undefined || (sizes[index] as number) > 0),
         domain,
     };
 }

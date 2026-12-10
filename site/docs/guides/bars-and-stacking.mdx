@@ -728,9 +728,14 @@ layers are measured on:
 | `"diverging"` (default) | Positive values pile up from zero, negative ones down from zero. With no negative value it is the plain stack |
 | `"none"` | A running sum, whatever the signs |
 | `"expand"` | Each index is divided by its total, so every pile reaches 1: a 100 % chart. The total is the sum of absolute values, and an index whose total is zero stays at 0 |
+| `"silhouette"` | A running sum centred on zero at each index: a streamgraph |
+| `"wiggle"` | A running sum on a baseline that moves so the layers slope as little as they can: a streamgraph that keeps its layers flat |
 
 `stackOrder` says which series is at the bottom: the first of the document (`"series"`, the
-default) or the last (`"reverse"`).
+default) or the last (`"reverse"`). `"inside-out"` puts the largest series in the middle and the
+others around it, the streamgraph's order. A `"silhouette"` or `"wiggle"` stack does not start at
+zero, so its value axis spans the layers only; the [streamgraph](/examples/streamgraph) example
+and the guide [Series types](/docs/guides/series-types#streamgraph) draw one.
 
 `stackSeries` is the transform the engine uses, exported for your own computations:
 
@@ -1076,6 +1081,12 @@ A `NaN` in a series' `y` is a **gap**: the line breaks there and resumes at the 
 Every renderer draws the same curve, and the series part carries it as `data-curve`. While a
 series has more points in view than pixels it is drawn straight, whatever its curve: see
 [Large data](/docs/guides/large-data).
+
+## Floating bars and range areas
+
+A bar or an area with a second value field, `base` in its spec (its store's `fields.base`), starts
+from that value instead of zero: a floating bar, a column range, a waterfall's step, a band
+between two values. A stack ignores it. [Series types](/docs/guides/series-types) draws each one.
 
 ## Selecting bars
 

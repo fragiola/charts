@@ -47,11 +47,18 @@ export function requireExamples(...slugs: string[]) {
     test.skip(reason !== undefined, reason);
 }
 
-/** A chart is drawn once the engine has measured its plot: an axis has ticks. */
+/**
+ * A chart is drawn once the engine has measured its plot: an axis has ticks, or, in a chart with
+ * no axis part (a sparkline), a line has a shape.
+ */
 async function drawn(scope: Scope) {
     await expect(scope.locator(ROOT).first()).toBeVisible();
     await expect(
-        scope.locator('[data-charts-part="axis-tick"]').first(),
+        scope
+            .locator(
+                '[data-charts-part="axis-tick"], [data-charts-part="line"]',
+            )
+            .first(),
     ).toBeVisible();
 }
 

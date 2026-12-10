@@ -18,6 +18,10 @@ function setup(
     options: {
         band?: boolean;
         y?: Float64Array;
+        /** every series' `fields.base` (a range) */
+        base?: Float64Array;
+        /** every series' `fields.size` (a bubble) */
+        size?: Float64Array;
         tokens?: Record<string, string>;
         driver?: Parameters<typeof fakeGl>[0];
         kind?: Series["kind"][];
@@ -51,6 +55,8 @@ function setup(
         data.set(entry.id as string, {
             x,
             y: options.y ?? new Float64Array([1, 2, 3, 4]),
+            ...(options.base ? { fields: { base: options.base } } : {}),
+            ...(options.size ? { fields: { size: options.size } } : {}),
         });
     }
     const fake = createFakeHost();
@@ -181,6 +187,61 @@ describe("the WebGL painter's programs", () => {
         expect(gl.named("bufferData").map(slots)).toEqual([4, 4, 4, 4]);
         expect(gl.uniform("u_baseMode")).toEqual([1]);
         expect(gl.named("drawArraysInstanced")).toHaveLength(4);
+    });
+
+    it("fills a range area down to its base column, a base per vertex, and lists nothing", () => {
+        const base = new Float64Array([0, 1, 1, 2]);
+        const { gl, painter } = setup([{ id: "a", kind: "area" }], { base });
+        expect(painter.get("unsupported")).toEqual([]);
+        // its values and its bases
+        expect(gl.named("bufferData").map(slots)).toEqual([4, 4]);
+        expect(gl.uniform("u_baseMode")).toEqual([1]);
+    });
+
+    it("draws a rule's stems with the line program (three slots a rule), and says when its caps or heads are asked for", () => {
+        const base = new Float64Array([0, 1, 1, 2]);
+        const { gl, painter } = setup([{ id: "r", kind: "rule" }], { base });
+        expect(painter.get("unsupported")).toEqual([]);
+        // the base end, the value end and a break, per rule: one upload
+        expect(gl.named("bufferData").map(slots)).toEqual([12]);
+        expect(gl.named("drawArraysInstanced").length).toBeGreaterThan(0);
+        for (const token of ["cap", "value-point-size", "base-point-size"]) {
+            const ends = setup([{ id: "r", kind: "rule" }], {
+                base,
+                tokens: { [`--charts-${token}`]: "6" },
+            });
+            expect(ends.painter.get("unsupported")).toEqual([
+                { seriesId: "r", reason: "rule-ends", drawn: true },
+            ]);
+        }
+    });
+
+    it("leaves a sized scatter (bubbles) out and lists it: no program for a radius per point", () => {
+        const size = new Float64Array([1, 4, 9, 16]);
+        const { gl, painter } = setup(
+            [
+                { id: "s", kind: "scatter" },
+                { id: "a", kind: "line" },
+            ],
+            { size },
+        );
+        expect(painter.get("unsupported")).toEqual([
+            { seriesId: "s", reason: "size", drawn: false },
+        ]);
+        // the line alone is uploaded
+        expect(gl.named("bufferData").map(slots)).toEqual([4]);
+    });
+
+    it("draws floating bars from their bases, and lists nothing", () => {
+        const { engine, gl, painter } = setup([{ id: "r", kind: "bar" }], {
+            band: true,
+            base: new Float64Array([0.5, 3, 1, 2]),
+        });
+        expect(painter.get("unsupported")).toEqual([]);
+        const bars = engine.get("view").series[0]?.bars ?? [];
+        expect(bars.map((bar) => bar.base)).toEqual([0.5, 3, 1, 2]);
+        expect(gl.named("drawArraysInstanced")).toHaveLength(1);
+        expect(painter.get("paint-stats").points).toBe(4);
     });
 
     it("draws a bar series as one rectangle per bar that has a value, on device pixels", () => {

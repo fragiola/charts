@@ -14,10 +14,12 @@ export interface DataTableContextValue {
     readonly columns: readonly ChartTableColumn[];
 }
 
-/** @internal What a column header gives its sort button: the series it heads (a getter). */
+/** @internal What a column header gives its sort button: the column it heads (getters). */
 export interface DataTableHeaderContextValue {
     /** undefined: the x column */
     readonly seriesId: string | undefined;
+    /** the series' field its column holds; undefined: its values */
+    readonly field: string | undefined;
 }
 
 const TABLE = Symbol("ChartDataTable");

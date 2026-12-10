@@ -78,7 +78,9 @@ The same key does the same kind of move at every level:
   put their categories down the y axis, top-down in their rows' order, so Down and Up walk them
   in screen order: Down is the next category, the one below (Up on a reversed band axis, which
   reads bottom-up), and Right and Left (mirrored in a right-to-left page) move across the series.
-  Shift with Right or Left still pans the zoom axis, their value axis.
+  Shift with Right or Left still pans the zoom axis, their value axis. The same holds when every
+  shown series is laid along y (a horizontal bar or rule, a horizontal line or area): on a value
+  y axis, which reads bottom-up, Up is the next point (Down on a reversed one).
 - **Tab is never bound**, even after a remap: it is how the keyboard leaves the chart. Nor is
   Enter, Space or Escape with Shift or Ctrl: a remapped entry that asks for one is never followed
   and is left out of `engine.get("keymap")`, which lists only what the keys do.
@@ -836,7 +838,7 @@ for a key, `{ source: "data" }` for a stream, or your own tag).
 | `kind` | When | What it holds |
 | --- | --- | --- |
 | `series` | The focus arrived on a series | `seriesId`, its `position` (from 1) among the `count` series the focus can be on (shown, with data), its `points`, its `x` and `y` extents (gaps left out; `null` when it has no value), and the level it came `from` (`"chart"`, `"series"` or `"point"`) |
-| `focus` | The focus arrived on a point | `seriesId`, `index`, its values `x` and `y`, its `position` (from 1) among the `count` points in the order the keys walk them (x order; bars: category order), `selected`, the level it came `from`, and a layout's `fields` when its marks have other values |
+| `focus` | The focus arrived on a point | `seriesId`, `index`, its values `x` and `y`, its `position` (from 1) among the `count` points in the order the keys walk them (x order; bars: category order), `selected`, the level it came `from`, and its `fields` when it has other values: its series' store fields (`base` of a range area or a floating bar) or a layout's mark's |
 | `selection` | The selection changed | Its `size` now, and the point `added` last (`seriesId`, `index`, `x`, `y`, and `fields` when there are), absent when none was added |
 | `viewport` | The keyboard zoomed or panned | `axisId` and the shown `domain`, `null` when the whole extent is shown |
 | `clear` | The keyboard cleared the brush, or the focus went back to the chart (by the keyboard, or by `focus.out` whoever ran it) | `what`: `"brush"` or `"focus"` |

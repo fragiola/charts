@@ -211,6 +211,7 @@ own, again only when that series changes.
 | `"area"` | a `Chart.Area` under a `Chart.Line` |
 | `"bar"` | `Chart.Bars` |
 | `"scatter"` | `Chart.Points` |
+| `"rule"` | `Chart.Rules` under `Chart.Points`: the stems, then a head at each value end |
 | `"layout"` | nothing: a layout's marks are drawn by [`Chart.Marks`](/docs/api/marks#chartmarks) |
 
 The default parts are unstyled like any other: give the series a colour through `itemClassName`
@@ -303,16 +304,18 @@ Each series' `g`:
 | `data-charts-part` | `"series"` |
 | `data-series-id` | the series' id |
 | `data-series-index` | the series' place among the document's series, from 1. A hidden series keeps its place, so hiding one moves no colour |
-| `data-kind` | `"line"`, `"area"`, `"bar"`, `"scatter"` or `"layout"` |
+| `data-kind` | `"line"`, `"area"`, `"bar"`, `"scatter"`, `"rule"` or `"layout"` |
 | `data-curve` | on a line or an area series: how its line joins its points (`"linear"`, `"monotone"`, …) |
-| `data-orientation` | on a bar series: `"vertical"` or `"horizontal"` |
+| `data-orientation` | on a bar or a rule series: `"vertical"` or `"horizontal"`; on a line or an area series that runs along y: `"horizontal"` |
 | `data-stacked` | present when the series piles in a stack |
 | `data-selected` | present while a point of the series is selected |
 
 ## Chart.Line
 
 A series' line as a `path`: a line series' line, or an area's top edge. The path is downsampled
-to what the plot can show and follows the series' curve.
+to what the plot can show and follows the series' curve. With `edge="base"` it is an area's lower
+edge instead: a range area's `fields.base` ([Series types](/docs/guides/series-types)), or a
+stacked area's layer below.
 
 <Framework name="react">
 
@@ -362,6 +365,7 @@ a `path`, except `d`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `series` | `SeriesView<T>` | the enclosing `Chart.Series` call's | the series to draw |
+| `edge` | `"value" \| "base"` | `"value"` | which edge: the line through the values (`SeriesView.line`), or an area's lower edge (`SeriesView.baseLine`: a range's base, a stacked area's layer below; empty when the base is flat) |
 
 ### State
 
@@ -371,7 +375,7 @@ a `path`, except `d`.
 
 `data-charts-part` is `"line"`. The path also carries the series' attributes, as its `g` does:
 `data-series-id`, `data-series-index`, `data-kind`, `data-curve`, `data-stacked` and
-`data-selected`.
+`data-selected`. A lower edge (`edge="base"`) also carries `data-edge="base"`.
 
 ## Chart.Area
 
@@ -585,6 +589,9 @@ a `rect`, except `x`, `y`, `width` and `height`. Rounded corners are the `rx` at
 | `stacked` | `boolean` | it is a layer of a stack |
 | `selected` | `boolean` | its point is selected |
 | `hovered` | `boolean` | the pointer is over its point |
+| `base` | `number \| undefined` | where a floating bar starts on its value axis (its series' `fields.base`); undefined for a bar from zero or in a stack |
+| `decreasing` | `boolean` | a floating bar that ends below its base (a waterfall's fall) |
+| `fields` | `PointFields \| undefined` | its point's store fields (`pointFields`): `{ base }` of a floating bar, the columns of a waterfall; undefined for a series with no fields |
 
 ### Data attributes
 
@@ -599,6 +606,184 @@ a `rect`, except `x`, `y`, `width` and `height`. Rounded corners are the `rx` at
 | `data-selected` | present while its point is selected |
 | `data-hovered` | present while the pointer is over its point |
 | `data-negative` | present when its value is under zero |
+| `data-decreasing` | present when a floating bar ends below its base |
+
+## Chart.Rules
+
+A rule series' segments: one `Chart.Rule`, or what your function (your slot) returns, per point
+that has a value and a base. It renders no element of its own. A rule stands from its base to its
+value at its point's place: a **lollipop**'s stem from zero, a **dumbbell**'s bar between two
+values, an **error bar** from a low to a high. A rule on a band y axis lies sideways
+(`"horizontal"`), read top-down as horizontal bars are. See
+[Series types](/docs/guides/series-types#lollipops-and-dumbbells).
+
+The default structure of a rule series is `Chart.Rules` then `Chart.Points`: the stems, then a
+head at each value end. A dumbbell adds the heads at the base ends with
+`<Chart.Points end="base">`.
+
+<Framework name="react">
+
+```tsx title="rules.tsx"
+import { Chart, type ChartRuleDatum } from "@fragiola/charts-react";
+
+const drawRule = (rule: ChartRuleDatum) => (
+    <Chart.Rule rule={rule} cap={8} className="whisker" />
+);
+
+export const drawErrorBars = () => <Chart.Rules>{drawRule}</Chart.Rules>;
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="rules.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Rules v-slot="{ rule }">
+        <Chart.Rule :rule="rule" :cap="8" class="whisker" />
+    </Chart.Rules>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="rules.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+// inside a series' template of [chartSeries]: one path per rule, capped at both ends
+@Component({
+    selector: "svg:g[appErrorBars]",
+    imports: [CHART],
+    template: `<svg:path *chartRules="let rule" [chartRule]="rule" cap="8" class="whisker" />`,
+})
+export class ErrorBars {}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="rules.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<Chart.Rules>
+    {#snippet children(rule)}
+        <Chart.Rule {rule} cap={8} class="whisker" />
+    {/snippet}
+</Chart.Rules>
+```
+
+</Framework>
+
+**For small sets**, as `Chart.Points`: more than `max` rules render none, a canvas' job (the
+canvas, WebGL and worker painters draw rule series). A point with no value or no base draws no
+rule, and the others keep their own index (`data-index`).
+
+### Props
+
+`ChartRulesProps<T>` are the part's own props: it renders no element, so it takes none of the
+common props.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `series` | `SeriesView<T>` | the enclosing `Chart.Series` call's | the series to draw |
+| `children` | `(rule: ChartRuleDatum<T>) => ReactNode`; in Vue the default slot, `{ rule }`; in Angular your element, `*chartRules="let rule"`; in Svelte the `children` snippet, `(rule)` | a bare `Chart.Rule` | called per drawn rule. Pass a stable function |
+| `cap` | `number` | none | the default rules' caps, in pixels: `Chart.Rule`'s `cap`. Not used with `children`; in Angular the rule is always your element: give the cap to your `[chartRule]` |
+| `max` | `number` | `5000` | the most rules drawn as elements: a series drawing more renders none |
+
+`ChartRuleDatum` is the rule as the engine placed it (`ruleSegments`):
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"]` | its series' id |
+| `index` | `number` | its point's index in the series' data |
+| `x`, `y` | `number` | its point's values |
+| `base` | `number \| undefined` | where it starts on its value axis (its series' `fields.base`); undefined for a rule from the axis' zero |
+| `px`, `py` | `number` | its value end, in pixels |
+| `bx`, `by` | `number` | its base end, in pixels |
+
+## Chart.Rule
+
+One rule's `path`, from its base end to its value end, with a cap across each end when it is
+given one: an error bar's whiskers. It is a stroke and no fill: style its `stroke` and
+`stroke-width`.
+
+<Framework name="react">
+
+```tsx
+<Chart.Rule rule={rule} cap={8} className="whisker" />
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Rule :rule="rule" :cap="8" class="whisker" />
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<svg:path *chartRules="let rule" [chartRule]="rule" cap="8" class="whisker" />
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.Rule {rule} cap={8} class="whisker" />
+```
+
+</Framework>
+
+### Props
+
+`ChartRuleProps<T>` extends the [common props](/docs/api/root#common-props) and the attributes of
+a `path`, except `d`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `rule` | `ChartRuleDatum` | required | the rule, as `Chart.Rules` gives it |
+| `cap` | `number` | none | a cap across each end, its length in pixels, perpendicular to the rule |
+
+### State
+
+`ChartRuleState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `rule` | `ChartRuleDatum` | the rule |
+| `seriesId` | `T["seriesId"]` | its series' id |
+| `seriesIndex` | `number` | its series' place among the document's series, from 1 |
+| `orientation` | `"vertical" \| "horizontal"` | which way it stands: `"horizontal"` on a band y axis |
+| `fields` | `PointFields \| undefined` | its point's store fields (`pointFields`): `{ base }` when it has one |
+| `selected` | `boolean` | its point is selected |
+| `hovered` | `boolean` | the pointer is over its point |
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"rule"` |
+| `data-series-id` | its series' id |
+| `data-series-index` | its series' place among the document's series, from 1 |
+| `data-index` | its point's index in the series' data |
+| `data-orientation` | `"vertical"` or `"horizontal"` |
+| `data-selected` | present while its point is selected |
+| `data-hovered` | present while the pointer is over its point |
 
 ## Chart.Points
 
@@ -689,6 +874,7 @@ common props.
 | `children` | `(point: ChartPointDatum<T>) => ReactNode`; in Vue the default slot, `{ point }`; in Angular your element, `*chartPoints="let point"`; in Svelte the `children` snippet, `(point)` | a bare `Chart.Point` | called per drawn point. Pass a stable function |
 | `shape` | `"square" \| "circle" \| "diamond" \| "triangle" \| "cross"` | `"circle"` | the default points' shape: the `shape` of each `Chart.Point`. Not used with `children`; in Angular the point is always your element: give the shape to your `[chartPoint]` |
 | `max` | `number` | `5000` | the most points drawn as elements: a series drawing more renders none |
+| `end` | `"value" \| "base"` | `"value"` | which end of each mark: where it ends (its value), or where it starts (its series' `fields.base`: a dumbbell's other head, a range area's lower edge). With `"base"`, a series with no base draws none |
 
 ## Chart.Point
 
@@ -731,7 +917,9 @@ A point's `circle` at its pixels.
 </Framework>
 
 **The radius** is the `r` attribute: 3 until you give your own, as a prop (`r={5}`, `:r="5"`, `r="5"`) or in CSS
-(`r: 5px`, which wins over the attribute).
+(`r: 5px`, which wins over the attribute). A bubble's (a sized scatter's point,
+[Series types](/docs/guides/series-types#bubble)) is its own radius, `point.r`, until you give
+another.
 
 **The shape** is the cue beside colour that tells one series' points from another's. With a
 `shape` that is not `"circle"` the part renders a `path` of that shape instead, as wide as twice
@@ -761,6 +949,8 @@ its pixels.
 | `y` | `number` | its y value |
 | `px` | `number` | its x in the plot's pixels |
 | `py` | `number` | its y in the plot's pixels |
+| `r` | `number \| undefined` | a bubble's (a sized scatter's point) radius in CSS pixels on the chart's size scale: `Chart.Point`'s default radius; absent for the others |
+| `size` | `number \| undefined` | a bubble's size (`fields.size`); absent for the others |
 
 ### State
 

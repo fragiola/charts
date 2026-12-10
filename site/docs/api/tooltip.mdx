@@ -241,7 +241,7 @@ carries a `data-charts-part` name for your CSS:
 | `tooltip-item` | `div` | one per point of `state.points`, with `data-series-id`, `data-series-index`, `data-kind` (the series' kind) and `data-target` on the item of the target (the point under the pointer, or the first of `points`) |
 | `tooltip-marker` | `span` | an empty swatch for your CSS, hidden from assistive technology (`aria-hidden`) |
 | `tooltip-label` | `span` | the series' id, your own string. Name the series in a children function (a slot; your content in Angular; a snippet in Svelte) when its id is not its name |
-| `tooltip-value` | `span` | the point's value, written by the root's `format`. Rendered only when the root has a `format` |
+| `tooltip-value` | `span` | the point's value, written by the root's `format`. Rendered only when the root has a `format`. A floating bar or a range area has a second one after it, its base, with `data-field="base"`; a bubble its size, with `data-field="size"`; a ranked series (a bump chart's, `rankColumns`) the value it was ranked by, with `data-field="value"` (`pointValues(...).fields`; [Series types](/docs/guides/series-types)) |
 
 The values come from the `format` of `Chart.Root` and from nothing else: without one, the default
 tooltip shows the series' ids and no value. `chartFormat()` of

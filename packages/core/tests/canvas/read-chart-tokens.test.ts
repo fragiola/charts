@@ -30,6 +30,9 @@ describe("readChartTokens", () => {
             areaOpacity: 0.15,
             barOpacity: 1,
             barRadius: 0,
+            cap: 0,
+            valuePointSize: 0,
+            basePointSize: 0,
         });
         expect(tokens.series.b).toEqual({
             color: "rgb(1, 2, 3)",
@@ -40,6 +43,10 @@ describe("readChartTokens", () => {
             areaOpacity: 0.15,
             barOpacity: 1,
             barRadius: 0,
+            // a rule draws no head and no cap unless its tokens ask for them
+            cap: 0,
+            valuePointSize: 0,
+            basePointSize: 0,
         });
         expect(tokens.unselectedOpacity).toBe(0.3);
         expect(Object.isFrozen(tokens.series)).toBe(true);
@@ -71,6 +78,30 @@ describe("readChartTokens", () => {
         expect(tokens.series.d?.pointShape).toBe("square");
         expect(parseDash("0 0")).toEqual([]);
         expect(parseDash("dotted")).toEqual([]);
+    });
+
+    it("reads a rule's caps and heads, per series or for the chart", () => {
+        const tokens = readChartTokens(
+            fakeStyle({
+                "--charts-cap": "8px",
+                "--charts-base-point-size": "5",
+                "--charts-series-2-cap": "0",
+                "--charts-series-b-value-point-size": "6",
+            }),
+            ["a", "b"],
+        );
+        expect(tokens.series.a).toMatchObject({
+            cap: 8,
+            valuePointSize: 0,
+            basePointSize: 5,
+        });
+        expect(tokens.series.b).toMatchObject({
+            cap: 0,
+            valuePointSize: 6,
+            // a scatter's point size is not a rule's head
+            pointSize: 2,
+            basePointSize: 5,
+        });
     });
 
     it("reads a bar's opacity and corner radius, per series or for the chart", () => {

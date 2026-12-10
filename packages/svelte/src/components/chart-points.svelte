@@ -21,6 +21,11 @@
          * Default 5000
          */
         max?: number | undefined;
+        /**
+         * which end of each mark: `"value"` (default), or `"base"`, where it starts (a rule's base
+         * end: a dumbbell's other head; a ranged area's lower edge)
+         */
+        end?: "value" | "base" | undefined;
     }
 </script>
 
@@ -29,8 +34,9 @@
     `Chart.Points`: a series' points, one `Chart.Point` (or the app's `children`) each. For small
     sets: while the series is downsampled (more points than pixels), or draws more than `max`
     points (a large scatter: a canvas' job), it renders none, as a mark per point would be the DOM
-    the downsampling avoids. A missing value (`NaN`) draws no point. It renders no element of its
-    own.
+    the downsampling avoids. A missing value (`NaN`) draws no point. With `end="base"` the points
+    are where each mark starts: a rule's base end, a ranged area's lower edge. It renders no
+    element of its own.
 -->
 <script lang="ts" generics="T extends ChartTypes = ChartTypes">
     import { drawnPoints } from "@fragiola/charts";
@@ -38,12 +44,17 @@
     import { useChartInternal } from "../utils/context.js";
     import ChartPoint from "./chart-point.svelte";
 
-    let { series, children, shape, max }: ChartPointsProps<T> = $props();
+    let { series, children, shape, max, end }: ChartPointsProps<T> = $props();
 
     const internal = useChartInternal();
     const view = useSeriesView(() => series as SeriesView | undefined);
     const points = $derived(
-        drawnPoints(view.current, internal.chart.data, max ?? 5000),
+        drawnPoints(
+            view.current,
+            internal.chart.data,
+            max ?? 5000,
+            end ?? "value",
+        ),
     );
 </script>
 

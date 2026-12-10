@@ -134,6 +134,14 @@ import type {
     ChartRootSlots,
 } from "../components/chart-root.ts";
 import type {
+    ChartRuleProps,
+    ChartRuleSlots,
+} from "../components/chart-rule.ts";
+import type {
+    ChartRulesProps,
+    ChartRulesSlots,
+} from "../components/chart-rules.ts";
+import type {
     ChartSelectedPointsProps,
     ChartSelectedPointsSlots,
 } from "../components/chart-selected-points.ts";
@@ -214,6 +222,8 @@ export interface TypedChart<T extends ChartTypes> {
     Point: ChartComponent<ChartPointProps<T>, ChartPointSlots<T>>;
     Points: ChartComponent<ChartPointsProps<T>, ChartPointsSlots<T>>;
     Root: ChartComponent<ChartRootProps<T>, ChartRootSlots, ChartRootEmits<T>>;
+    Rule: ChartComponent<ChartRuleProps, ChartRuleSlots<T>>;
+    Rules: ChartComponent<ChartRulesProps<T>, ChartRulesSlots<T>>;
     SelectedPoints: ChartComponent<
         ChartSelectedPointsProps,
         ChartSelectedPointsSlots<T>

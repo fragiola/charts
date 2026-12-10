@@ -98,7 +98,7 @@ copied once into a `Float64Array`: a `Date` becomes its epoch milliseconds, `nul
 
 | option | type | description |
 | --- | --- | --- |
-| `sorted` | `boolean` | `false` for a series whose x is not ascending (a scatter, a horizontal bar). Default `true`, and validated: lines and areas need an ascending x |
+| `sorted` | `boolean \| "y"` | `false` for a series whose x is not ascending (a scatter, a horizontal bar). `"y"` for a series sorted along y instead (a horizontal line or area: y ascending, x in any order, a missing x a gap). Default `true`, and validated: lines and areas need an ascending x (a horizontal one, an ascending y) |
 | `maxLength` | `number` | the most points the series keeps: the oldest are dropped as newer ones are appended. Default: the store's, else no limit. A `set` with more points keeps the last ones |
 
 `set` is refused with `invalid_payload` when:
@@ -109,6 +109,7 @@ copied once into a `Float64Array`: a `Date` becomes its epoch milliseconds, `nul
 | `x` and `y` have different lengths | `/y` |
 | a field is not such an array, or has another length | `/fields/<name>` |
 | `x` is not ascending (or has a `NaN`) in a sorted series | `/x/<index>` |
+| `y` is not ascending (or has a `NaN`) in a series sorted along y | `/y/<index>` |
 
 ```ts title="set.ts"
 import { createChartData } from "@fragiola/charts";
@@ -133,6 +134,13 @@ if (!cloud.ok) throw new Error(cloud.error.message);
 const wrong = data.set("line", { x: [1, 3, 2], y: [1, 2, 3] });
 if (wrong.ok) throw new Error("an unsorted line should be refused");
 wrong.error.path; // "/x/2"
+
+// a vertical profile (a horizontal line): sorted along y, its x in any order
+const profile = data.set("profile", { x: [12, 9, 14], y: [0, 10, 20] }, { sorted: "y" });
+if (!profile.ok) throw new Error(profile.error.message);
+const upside = data.set("profile", { x: [12, 9], y: [10, 0] }, { sorted: "y" });
+if (upside.ok) throw new Error("a profile whose y descends should be refused");
+upside.error.path; // "/y/1"
 ```
 
 ## Streaming: `append` and `update`
@@ -154,7 +162,8 @@ with a `maxLength` drops its oldest points by moving where it starts.
 `append` is refused, and nothing is appended, when the values are not arrays of numbers or
 dates, the columns have different lengths, or the fields are not exactly the series' own
 (`invalid_payload`); and, for a sorted series, when an x is older than the one before it
-(`refused`, with the index in `path`: `/x/0`). An x equal to the one before is accepted.
+(`refused`, with the index in `path`: `/x/0`; a series sorted along y: a y lower than the one
+before, `/y/0`). An x equal to the one before is accepted.
 
 `update` replaces values of the last point only. Its `PointInput`:
 
@@ -165,7 +174,8 @@ dates, the columns have different lengths, or the fields are not exactly the ser
 | `fields` | `{ [name: string]: number \| null }` | new values of the series' fields, by name; a field left out is unchanged |
 
 It is refused with `not_found` when the series is unknown or empty, `refused` when the x would
-be older than the point before (a sorted series), and `invalid_payload` for an `x` that is not a
+be older than the point before (a sorted series; a series sorted along y: when its y would be
+lower than the point before, or missing), and `invalid_payload` for an `x` that is not a
 number or a date, or a field the series does not have.
 
 ```ts title="stream.ts"
@@ -227,6 +237,7 @@ scales, the downsamplers and the hit tests take.
 | `length` | `number` | the number of points |
 | `revision` | `number` | the series' revision: how many times it changed |
 | `sorted` | `boolean` | x is ascending (required for lines and areas) |
+| `sortedY` | `boolean \| undefined` | y is ascending (`sorted: "y"`, what a horizontal line or area requires); its `sorted` is then `false` |
 | `extent` | `{ x: Range, y: Range } \| undefined` | the extents of x and y, gaps left out; `undefined` for a series with no finite value |
 | `first` | `number` | how many points left the head since the series was set (`maxLength`): point `index` is the `first + index`-th point the series was given |
 | `lineage` | `object` | the same object through `append` and `update`, a new one on every `set`: what a cache that extends itself for appended points is kept by |
@@ -304,7 +315,156 @@ data.get("btc")?.fields?.high; // Float64Array [108, 106, 110]
 ```
 
 A layout reads fields by name ([Layouts and marks](/docs/api/layouts-and-marks)); the built-in
-line, area, bar and scatter series read `x` and `y`.
+line, area, bar and scatter series read `x` and `y`, and a bar or an area also reads `base`.
+
+### `fields.base`: two-field series
+
+A bar or an area series whose data has a `fields.base` column is drawn **from `base` to `y`** (a
+horizontal bar: from `base` to `x`, along its value axis): an area between two values (a range
+area) and a bar that floats (a floating bar, a column range, a waterfall's step). Without it, a
+bar or an area starts at zero. A stacked series ignores its `base`: its stack places it.
+
+```ts title="ranges.ts"
+import { BASE_FIELD, createChartData } from "@fragiola/charts";
+
+const data = createChartData();
+data.set("temperature", {
+    x: [0, 1, 2],
+    y: [9, 11, 14], // the highs: where each mark ends
+    fields: { [BASE_FIELD]: [2, 3, 6] }, // the lows: where each starts
+});
+data.get("temperature")?.fields?.base; // Float64Array [2, 3, 6]
+```
+
+A base that is not a number (`NaN`) is a gap: the bar is not drawn; the area's fill and lower
+edge break, its top edge goes on. On a log axis a bar whose base is not above zero is not drawn.
+The guide [Series types](/docs/guides/series-types) draws each one.
+
+| export | what it is |
+| --- | --- |
+| `BASE_FIELD` | `"base"`: the field a ranged series starts from |
+| `baseColumnOf(series, stored, axes)` | the column a series' marks start from: its `fields.base` when it is a bar or an area that is not stacked, `undefined` otherwise |
+| `pointFields(series, index)` | a point's named values (`PointFields`): every field of a stored series at `index`, a gap as `NaN`; `undefined` for a series with no fields. What the hover, the focus record and the selection record carry |
+| `PointFields` | `{ readonly [name: string]: number }`: a point's values beside `x` and `y`, by field name |
+
+```ts
+function baseColumnOf(
+    series: SeriesDescriptor,
+    stored: SeriesData | undefined,
+    axes: readonly AxisDescriptor[],
+): Float64Array | undefined;
+function pointFields(series: SeriesData | undefined, index: number): PointFields | undefined;
+```
+
+### Bubbles: `fields.size`
+
+A scatter series whose data has a `fields.size` column draws each point with an **area
+proportional to its size**. Every sized series of a chart shares one square-root scale over
+`[0, max |size|]` (hidden series count, so hiding one never rescales the others), mapped to the
+series' `sizeRange` (`[min, max]` radius in CSS pixels, default `[2, 24]`). A size of 0, below 0
+or missing (`NaN`) draws no point, and the keyboard passes over it.
+
+```ts title="bubbles.ts"
+import { createChartData, SIZE_FIELD } from "@fragiola/charts";
+
+const data = createChartData();
+data.set(
+    "countries",
+    {
+        x: [1.2, 4.8, 9.6], // income
+        y: [61, 72, 80], // life expectancy
+        fields: { [SIZE_FIELD]: [210, 45, 8] }, // population, millions
+    },
+    { sorted: false },
+);
+```
+
+| export | what it is |
+| --- | --- |
+| `SIZE_FIELD` | `"size"`: the field a bubble's size is in |
+| `DEFAULT_SIZE_RANGE` | `[2, 24]`: the radius bounds of a series with no `sizeRange` |
+| `sizeColumnOf(series, stored)` | a series' size column: its `fields.size` when it is a scatter, `undefined` otherwise |
+| `sizeMaxOf(state, data)` | the top of a chart's size scale: the largest `\|size\|` of its sized series' points with a value, hidden series included; 0 when it has none |
+| `sizeRadius(size, max, range)` | a bubble's radius in CSS pixels: `min + (max - min) × √(size / max)` within `range`, 0 for a size of 0, below 0 or not a number. What the painters, `Chart.Point` and the hover read; an app's size legend reads it too |
+
+```ts
+function sizeColumnOf(
+    series: SeriesDescriptor,
+    stored: SeriesData | undefined,
+): Float64Array | undefined;
+function sizeMaxOf(state: ChartState, data: ChartData): number;
+function sizeRadius(
+    size: number,
+    max: number,
+    range: readonly [number, number],
+): number;
+```
+
+### `waterfallColumns`
+
+```ts
+function waterfallColumns(
+    values: ArrayLike<number>,
+    options?: WaterfallOptions,
+): WaterfallColumns;
+```
+
+A waterfall's floating bars from its steps (`WaterfallColumns`), as a bar series' values for the store: `y` (where
+each bar ends: the running sum after its step) and `fields` (`base`, where it starts: the sum
+before it; `delta`, its own value; `total`, the running sum). `WaterfallOptions.totals` lists the
+indexes of the total columns, bars from zero to the sum so far. A step that is not a finite number
+is a gap: `NaN` in every column, the sum unchanged.
+
+```ts title="waterfall-store.ts"
+import { createChartData, waterfallColumns } from "@fragiola/charts";
+
+const columns = waterfallColumns([420, -180, 0, -95], { totals: [2] });
+const data = createChartData();
+data.set("profit", { x: [0, 1, 2, 3], y: columns.y, fields: columns.fields });
+data.get("profit")?.fields?.base; // Float64Array [0, 420, 0, 240]
+```
+
+The guide [Series types](/docs/guides/series-types) draws one from rows.
+
+### `rankColumns`
+
+```ts
+function rankColumns(
+    columns: readonly ArrayLike<number>[],
+    options?: RankOptions,
+): RankedColumn[];
+```
+
+Ranks columns of values (one per series, aligned by index) at each index: a bump chart's lines.
+Each `RankedColumn` is a series' values for the store, in the order given: `y`, its rank at each
+index (1 the first), and `fields.value` (`VALUE_FIELD`), the value it was ranked by. The tooltip
+(`pointValues`) and the data table show that value beside the rank, written by the value axis'
+format. A value that is not a finite number, or an index past a short column's end, is a gap: no
+rank (`NaN`), and the others rank without it.
+
+`RankOptions`:
+
+| option | type | default | description |
+| --- | --- | --- | --- |
+| `order` | `"descending" \| "ascending"` | `"descending"` | rank 1 is the largest value, or the smallest |
+| `ties` | `"min" \| "dense"` | `"min"` | equal values share the rank of the first of them; `"min"` skips the ranks they took (1, 2, 2, 4), `"dense"` does not (1, 2, 2, 3) |
+
+```ts title="rank-store.ts"
+import { createChartData, rankColumns, VALUE_FIELD } from "@fragiola/charts";
+
+const [lisbon, porto] = rankColumns([
+    [12, 30],
+    [20, 18],
+]);
+const data = createChartData();
+if (!lisbon || !porto) throw new Error("one ranked series per column");
+data.set("lisbon", { x: [2024, 2025], y: lisbon.y, fields: lisbon.fields });
+data.set("porto", { x: [2024, 2025], y: porto.y, fields: porto.fields });
+data.get("lisbon")?.y; // Float64Array [2, 1]
+data.get("lisbon")?.fields?.[VALUE_FIELD]; // Float64Array [12, 30]
+```
+
+The guide [Series types](/docs/guides/series-types#bump) draws one on a reversed axis.
 
 ## Extents
 
@@ -324,6 +484,7 @@ hiding a series does not move the axis.
 | --- | --- |
 | a band axis | its categories, `[0, count]` (at least `[0, 1]`) |
 | a linear or time axis | the data's own ends for lines and scatters; bars and areas also reach zero on the axis they are measured on |
+| a bar or an area with a `base` | its bases and its values, with no forced zero |
 | a value axis with stacks | the stacks count by their layers (the sums, or 0 to 1 when expanded), and reach zero |
 | a log axis | only the values above zero count, and bars and areas do not reach zero |
 | one value only (flat, all zero, a single point) | a domain around it |

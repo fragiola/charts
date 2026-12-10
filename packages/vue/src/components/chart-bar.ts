@@ -1,5 +1,12 @@
-import type { BarOrientation, BarRect, ChartTypes } from "@fragiola/charts";
 import {
+    type BarOrientation,
+    type BarRect,
+    type ChartTypes,
+    type PointFields,
+    pointFields,
+} from "@fragiola/charts";
+import {
+    useChartInternal,
     useEngineValue,
     useModelValue,
     useSeriesOf,
@@ -25,6 +32,15 @@ export interface ChartBarState<T extends ChartTypes = ChartTypes> {
     readonly orientation: BarOrientation;
     /** it is a layer of a stack (`data-stacked`) */
     readonly stacked: boolean;
+    /**
+     * where a floating bar starts on its value axis (its series' `fields.base`); undefined: it
+     * starts at zero, or at its layer below in a stack
+     */
+    readonly base: number | undefined;
+    /** a floating bar ends below its base (`data-decreasing`: a waterfall's negative step) */
+    readonly decreasing: boolean;
+    /** its point's other values, when its series has fields (`{ base, delta, total }`) */
+    readonly fields: PointFields | undefined;
     readonly selected: boolean;
     /** the pointer is over this bar's point */
     readonly hovered: boolean;
@@ -40,13 +56,16 @@ export type ChartBarSlots<T extends ChartTypes = ChartTypes> = RenderSlot<
 
 /**
  * `Chart.Bar`: one bar's `rect`, placed by the engine: grouped or stacked, vertical or
- * horizontal, as the document says. `data-negative` marks a value under zero.
+ * horizontal, as the document says; a floating bar from its series' `fields.base`.
+ * `data-negative` marks a value under zero, `data-decreasing` a floating bar that ends below its
+ * base.
  */
 export const ChartBar: ChartComponent<ChartBarProps, ChartBarSlots> =
     definePrimitive<ChartBarProps, ChartBarSlots>(
         "Bar",
         ["bar", "as"],
         (props, { attrs, slots }) => {
+            const internal = useChartInternal();
             const series = useSeriesOf(() => props.bar.seriesId);
             const selected = useModelValue((state) =>
                 state.selection.some(
@@ -66,12 +85,20 @@ export const ChartBar: ChartComponent<ChartBarProps, ChartBarSlots> =
                 const { bar } = props;
                 const orientation = series.value?.orientation ?? "vertical";
                 const stacked = series.value?.stack !== undefined;
+                const decreasing =
+                    bar.base !== undefined && bar.value < bar.base;
                 const state: ChartBarState = {
                     bar,
                     seriesId: bar.seriesId,
                     seriesIndex: series.value?.index ?? 0,
                     orientation,
                     stacked,
+                    base: bar.base,
+                    decreasing,
+                    fields: pointFields(
+                        internal.current.value.data.get(bar.seriesId),
+                        bar.index,
+                    ),
                     selected: selected.value,
                     hovered: hovered.value,
                 };
@@ -92,6 +119,7 @@ export const ChartBar: ChartComponent<ChartBarProps, ChartBarSlots> =
                             selected: state.selected,
                             hovered: state.hovered,
                             negative: bar.value < 0,
+                            decreasing,
                         }),
                         x: bar.x,
                         y: bar.y,

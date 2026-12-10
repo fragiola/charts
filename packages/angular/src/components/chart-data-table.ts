@@ -48,7 +48,7 @@ import { injectRenderSoon } from "../utils/render-soon.ts";
 
 /** The data table's state: its columns, the rows there are and the ones rendered now. */
 export interface ChartDataTableState<T extends ChartTypes = ChartTypes> {
-    /** the series that are its columns, in order */
+    /** the series that are its columns, in order (once each, whatever fields follow it) */
     readonly seriesIds: readonly T["seriesId"][];
     readonly rowCount: number;
     /** the first and one-past-last rendered rows */
@@ -118,6 +118,7 @@ const NO_SCROLL: ScrollPlace = Object.freeze({ top: 0, height: 0, offset: 0 });
 /** A default cell: its `data-*` and its value, written by the root's `format`. */
 interface ValueCell {
     readonly seriesId: string;
+    readonly field: string | undefined;
     readonly seriesIndex: number | undefined;
     readonly index: number | undefined;
     readonly text: string;
@@ -138,6 +139,7 @@ const sameSorting = (
 ) =>
     a.column === b.column &&
     a.sort.seriesId === b.sort.seriesId &&
+    a.sort.field === b.sort.field &&
     a.sort.direction === b.sort.direction;
 
 let captions = 0;
@@ -145,8 +147,9 @@ let captions = 0;
 /**
  * `[chartDataTable]`: the chart's series as one `table` in the app's scrolling `div`, the
  * accessible alternative to the marks, whatever draws them (it reads the data store, not a
- * painter). Several series are joined on x: a row per x, a column per series, and a row per point
- * where a series has several at one x. Its columns sort (`[chartDataTableHeader]` carries
+ * painter). Several series are joined on x: a row per x, a column per series (and one more per
+ * field its data has: a range's `base`, right after it), and a row per point where a series has
+ * several at one x. Its columns sort (`[chartDataTableHeader]` carries
  * `aria-sort`, `[chartDataTableSort]` is its button; `[(sort)]`, `defaultSort`, `(sortChange)`).
  * Only the rows in view are rendered, a million points or ten: `aria-rowcount` and
  * `aria-rowindex` give the real size and places, and spacer rows keep the scroll height. Its
@@ -173,7 +176,7 @@ let captions = 0;
             useFactory: () => inject(forwardRef(() => ChartDataTable)).context,
         },
     ],
-    template: `<table data-charts-part="data-table-table" [attr.aria-rowcount]="state().rowCount + headerRows()">@if (captioned()) {<caption [id]="captionId" data-charts-part="data-table-caption">@if (captionTemplate(); as given) {<ng-container [chartOutlet]="given.template" [chartOutletContext]="noContext" />} @else {{{ caption() }}}</caption>}@if (headerRows()) {<thead data-charts-part="data-table-head"><tr data-charts-part="data-table-header-row" aria-rowindex="1">@if (headerTemplate(); as given) {<ng-container [chartOutlet]="given.template" [chartOutletContext]="noContext" />} @else {@if (xName() !== undefined) {<th chartDataTableHeader><button chartDataTableSort>{{ xName() }}</button></th>} @else {<td data-charts-part="data-table-header" [attr.data-axis-id]="columns()[0]?.alongAxisId" [attr.data-sorted]="state().sort.seriesId === undefined ? state().sort.direction : undefined"></td>}@for (column of columns(); track column.seriesId) {<th chartDataTableHeader [seriesId]="column.seriesId"><button chartDataTableSort>{{ column.seriesId }}</button></th>}}</tr></thead>}<tbody data-charts-part="data-table-body"><tr aria-hidden="true" data-charts-part="data-table-spacer" [style.height.px]="windowed().before"></tr>@for (row of rows(); track row.id) {<tr data-charts-part="data-table-row" [attr.data-row]="row.position" [attr.aria-rowindex]="row.position + 1 + headerRows()" [style.height.px]="rowHeight()">@if (rowTemplate(); as given) {<ng-container [chartOutlet]="given.template" [chartOutletContext]="row.context" />} @else {<th scope="row" data-charts-part="data-table-row-header">{{ row.header }}</th>@for (cell of row.cells; track cell.seriesId) {<td data-charts-part="data-table-cell" [attr.data-series-id]="cell.seriesId" [attr.data-series-index]="cell.seriesIndex" [attr.data-index]="cell.index" [attr.data-empty]="cell.index === undefined ? '' : undefined">{{ cell.text }}</td>}}</tr>}<tr aria-hidden="true" data-charts-part="data-table-spacer" [style.height.px]="windowed().after"></tr></tbody></table>`,
+    template: `<table data-charts-part="data-table-table" [attr.aria-rowcount]="state().rowCount + headerRows()">@if (captioned()) {<caption [id]="captionId" data-charts-part="data-table-caption">@if (captionTemplate(); as given) {<ng-container [chartOutlet]="given.template" [chartOutletContext]="noContext" />} @else {{{ caption() }}}</caption>}@if (headerRows()) {<thead data-charts-part="data-table-head"><tr data-charts-part="data-table-header-row" aria-rowindex="1">@if (headerTemplate(); as given) {<ng-container [chartOutlet]="given.template" [chartOutletContext]="noContext" />} @else {@if (xName() !== undefined) {<th chartDataTableHeader><button chartDataTableSort>{{ xName() }}</button></th>} @else {<td data-charts-part="data-table-header" [attr.data-axis-id]="columns()[0]?.alongAxisId" [attr.data-sorted]="state().sort.seriesId === undefined ? state().sort.direction : undefined"></td>}@for (column of columns(); track $index) {<th chartDataTableHeader [seriesId]="column.seriesId" [field]="column.field"><button chartDataTableSort>{{ column.field ?? column.seriesId }}</button></th>}}</tr></thead>}<tbody data-charts-part="data-table-body"><tr aria-hidden="true" data-charts-part="data-table-spacer" [style.height.px]="windowed().before"></tr>@for (row of rows(); track row.id) {<tr data-charts-part="data-table-row" [attr.data-row]="row.position" [attr.aria-rowindex]="row.position + 1 + headerRows()" [style.height.px]="rowHeight()">@if (rowTemplate(); as given) {<ng-container [chartOutlet]="given.template" [chartOutletContext]="row.context" />} @else {<th scope="row" data-charts-part="data-table-row-header">{{ row.header }}</th>@for (cell of row.cells; track $index) {<td data-charts-part="data-table-cell" [attr.data-series-id]="cell.seriesId" [attr.data-field]="cell.field" [attr.data-series-index]="cell.seriesIndex" [attr.data-index]="cell.index" [attr.data-empty]="cell.index === undefined ? '' : undefined">{{ cell.text }}</td>}}</tr>}<tr aria-hidden="true" data-charts-part="data-table-spacer" [style.height.px]="windowed().after"></tr></tbody></table>`,
 })
 export class ChartDataTable<T extends ChartTypes = ChartTypes>
     implements OnInit
@@ -212,8 +215,8 @@ export class ChartDataTable<T extends ChartTypes = ChartTypes>
     /**
      * whether the table has a header row (default true): the app's
      * `chartDataTableHeaderTemplate`, or inside `[chartRoot]` a sortable header per column,
-     * labelled with the app's own strings as the default legend is: each series' id, and for the
-     * x column the x field of a chart made from rows, else the x axis' id when the app gave one
+     * labelled with the app's own strings as the default legend is: each series' id, a field's
+     * column its field's name as the store holds it (`base`), and for the x column the x field of a chart made from rows, else the x axis' id when the app gave one
      * (an axis with no `id` in the document has a made-up one: its header is a nameless `td`,
      * with no sort button; give a header template to name it). Beside a chart there is no default
      * header
@@ -274,22 +277,35 @@ export class ChartDataTable<T extends ChartTypes = ChartTypes>
             ? modelValue(internal, (state) => state.axes)
             : computed(() => undefined);
 
-        // the columns: the given series (compared by content), or the document's
-        const idsKey = computed(() => props.seriesIds()?.join("\u0000"));
-        const columns = computed(() => {
-            idsKey();
-            const descriptors = series();
-            const given = axes();
-            return untracked(() =>
-                chartDataTable.columns(props.seriesIds(), descriptors, given),
-            );
-        });
-        this.columns = columns;
-
         // the join, kept across appends (a stream extends it by what it appended); any other
         // change, or one made before the table listened, joins again
         const joiner = chartDataTable.joiner();
         const changes = signal(0);
+
+        // the columns: the given series (compared by content), or the document's, each with its
+        // stored fields after it; the same array while they are the same (an append keeps the
+        // join it extends)
+        const idsKey = computed(() => props.seriesIds()?.join("\u0000"));
+        let kept: readonly ChartTableColumn[] | undefined;
+        const columns = computed(() => {
+            idsKey();
+            // a change of the data may add a field
+            changes();
+            const descriptors = series();
+            const given = axes();
+            const store = data();
+            kept = untracked(() =>
+                chartDataTable.columns(
+                    props.seriesIds(),
+                    descriptors,
+                    given,
+                    store,
+                    kept,
+                ),
+            );
+            return kept;
+        });
+        this.columns = columns;
         effect((onCleanup) => {
             const store = data();
             if (!store) return;
@@ -456,6 +472,7 @@ export class ChartDataTable<T extends ChartTypes = ChartTypes>
                         ? []
                         : row.cells.map((cell, column) => ({
                               seriesId: cell.seriesId,
+                              field: cell.field,
                               seriesIndex: sources[column]?.seriesIndex,
                               index: cell.index,
                               text: write(
@@ -471,7 +488,9 @@ export class ChartDataTable<T extends ChartTypes = ChartTypes>
         this.state = computed(() => {
             const { start, end } = this.windowed();
             return {
-                seriesIds: columns().map((source) => source.seriesId),
+                seriesIds: [
+                    ...new Set(columns().map((source) => source.seriesId)),
+                ],
                 rowCount: rowCount(),
                 start,
                 end,

@@ -92,6 +92,10 @@
                     "path": "guides/bars-and-stacking"
                 },
                 {
+                    "label": "Series types",
+                    "path": "guides/series-types"
+                },
+                {
                     "label": "Time series and streaming",
                     "path": "guides/time-series-and-streaming"
                 },

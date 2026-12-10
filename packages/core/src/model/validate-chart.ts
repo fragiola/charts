@@ -44,6 +44,7 @@ interface ChartLike {
         readonly stack?: string;
         readonly yAxisId?: string;
         readonly orientation?: string;
+        readonly sizeRange?: readonly number[];
     }[];
     readonly viewport?: { readonly [axisId: string]: readonly number[] };
     readonly follow?: readonly string[];
@@ -157,7 +158,30 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
                 });
             }
         }
-        if (
+        const range = entry.sizeRange;
+        if (range && !((range[0] as number) <= (range[1] as number))) {
+            issues.push({
+                path: `/series/${index}/sizeRange`,
+                message: "must be ascending",
+            });
+        }
+        if (entry.stack !== undefined && entry.kind === "rule") {
+            // a rule is placed by its own values and its base, never by a stack
+            issues.push({
+                path: `/series/${index}/stack`,
+                message: "is not taken by a rule series",
+            });
+        } else if (
+            entry.stack !== undefined &&
+            (entry.kind === "line" || entry.kind === "area") &&
+            entry.orientation === "horizontal"
+        ) {
+            // a stack piles along x: a horizontal line or area is not stacked (Issue #61)
+            issues.push({
+                path: `/series/${index}/stack`,
+                message: `is not taken by a horizontal ${entry.kind} series`,
+            });
+        } else if (
             entry.stack !== undefined &&
             (axes.get(entry.xAxisId ?? "")?.scale === "log" ||
                 axes.get(entry.yAxisId ?? "")?.scale === "log")

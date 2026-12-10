@@ -1,5 +1,6 @@
 import type { ViewTransform } from "../coord/view-transform.ts";
 import type { Curve } from "../curve/curve.ts";
+import type { PointFields } from "../data/point-fields.ts";
 import type { BarRect } from "../geometry/bar-rects.ts";
 import type { Direction } from "../geometry/inline-range.ts";
 import type { BufferView } from "../marks/create-buffer-view.ts";
@@ -71,14 +72,23 @@ export interface SeriesView<T extends ChartTypes = ChartTypes> {
     readonly downsampled: boolean;
     /**
      * SVG path data: the line, or the area down to zero (a stacked area: down to the layer
-     * below), along the series' curve; empty for scatter and bars
+     * below; a ranged area, `fields.base`: along its base), along the series' curve; empty for
+     * scatter and bars
      */
     readonly path: string;
     /** SVG path data of the line through the points (an area's top edge); empty for scatter and bars */
     readonly line: string;
     /**
-     * a stacked area's lower edge in pixels, interleaved as `points` (its own points when the
-     * series is downsampled, with the same runs between gaps); empty when the area's base is flat
+     * SVG path data of an area's lower edge (a ranged area's base, a stacked area's layer
+     * below), along the series' curve; empty when the area's base is flat, and for the other kinds
+     */
+    readonly baseLine: string;
+    /**
+     * an area's lower edge in pixels (a stacked area's layer below, a ranged area's base),
+     * interleaved as `points` (its own points when the series is downsampled, with the same runs
+     * between gaps); empty when the area's base is flat, but for a horizontal area, whose flat
+     * base is a point at its value axis' zero across from each of its points (what the canvas and
+     * the worker close it on; `baseLine` stays empty)
      */
     readonly base: Float32Array;
     readonly baseLength: number;
@@ -90,7 +100,21 @@ export interface SeriesView<T extends ChartTypes = ChartTypes> {
     readonly stack?: StackedColumn;
     /** a bar series' rectangles, in pixels */
     readonly bars: readonly BarRect[];
-    /** which way a bar series' bars grow (`"vertical"` for the other kinds) */
+    /**
+     * a sized scatter's (`fields.size`, a bubble chart) radius bounds in CSS pixels, its
+     * descriptor's `sizeRange` or `[2, 24]`; absent: not sized (its points are the look's size)
+     */
+    readonly sizeRange?: readonly [number, number];
+    /**
+     * a sized scatter's radius per data point in CSS pixels (point `i` of `points` is data point
+     * `start + i`), on the chart's size scale (`sizeRadius`); 0 where it draws no point (a size
+     * of 0, below 0 or missing). Computed when first read; absent: not sized
+     */
+    readonly radii?: Float32Array;
+    /**
+     * which way a bar series' bars grow, a rule stands, or a line or an area runs (`"horizontal"`:
+     * along y, measured on x); `"vertical"` for a scatter
+     */
     readonly orientation: BarOrientation;
     /**
      * the series' marks on the render pipeline: a scatter's points and a line's or an
@@ -127,6 +151,10 @@ export interface HoverTarget<T extends ChartTypes = ChartTypes> {
     /** its pixels */
     readonly px: number;
     readonly py: number;
+    /** its other values, when its series has fields (`{ base }` of a range: `pointFields`) */
+    readonly fields?: PointFields;
+    /** its radius in CSS pixels, when its series is a sized scatter (a bubble) */
+    readonly r?: number;
 }
 
 /** The pointer over the plot (engine view state, not a command): position and target. */
@@ -160,6 +188,8 @@ export interface FocusTarget<T extends ChartTypes = ChartTypes> {
     readonly py: number;
     /** its pixels are inside the plot */
     readonly inPlot: boolean;
+    /** its radius in CSS pixels, when its series is a sized scatter (a bubble) */
+    readonly r?: number;
 }
 
 /**

@@ -20,8 +20,12 @@ export interface ChartTypes {
     readonly axisId: string;
 }
 
-/** The marks of a series drawn on two cartesian axes (it names both). */
-export type CartesianSeriesKind = "line" | "area" | "scatter" | "bar";
+/**
+ * The marks of a series drawn on two cartesian axes (it names both). A `"rule"` draws one segment
+ * per point, from its `base` (its store's `fields.base`, else the value axis' zero) to its value:
+ * a lollipop, a dumbbell, an error bar.
+ */
+export type CartesianSeriesKind = "line" | "area" | "scatter" | "bar" | "rule";
 
 /**
  * The marks a series draws. A `"layout"` series is placed by the engine's own `ChartLayout`
@@ -43,7 +47,7 @@ export interface SeriesDescriptor<T extends ChartTypes = ChartTypes> {
     readonly yAxisId: T["axisId"];
     readonly hidden: boolean;
     /**
-     * the stack a line, area or bar series piles in: the series with the same name on the same
+     * the stack a line, area or bar series piles in (a rule takes none): the series with the same name on the same
      * two axes (lines and areas together, bars among themselves), aligned by index; its offset
      * and order are its value axis'
      */
@@ -53,10 +57,18 @@ export interface SeriesDescriptor<T extends ChartTypes = ChartTypes> {
     /** a line or an area runs over its missing values (`NaN`) instead of breaking (default false) */
     readonly connectGaps?: boolean;
     /**
-     * which way a bar grows; default: `"horizontal"` when its y axis is a band axis and its x
-     * axis is not, else `"vertical"`. A horizontal bar's values are its `x`, one per category
+     * which way a bar grows (a rule stands); default: `"horizontal"` when its y axis is a band
+     * axis and its x axis is not, else `"vertical"`. A horizontal bar's (a rule's) values are its
+     * `x`, one per category. A line or an area runs along y and measures on x only when this says
+     * `"horizontal"` (never inferred; its data sorted along y, `sorted: "y"`; not in a stack)
      */
     readonly orientation?: BarOrientation;
+    /**
+     * a sized scatter's (`fields.size`, a bubble chart) radius bounds in CSS pixels, `[min, max]`:
+     * the chart's size scale (`√(size / max |size|)`, shared by its sized series) mapped to them;
+     * default `[2, 24]`
+     */
+    readonly sizeRange?: readonly [number, number];
 }
 
 /** An axis: its dimension, its scale and the bounds zooming and panning stay within. */
@@ -102,10 +114,14 @@ export interface AxisDescriptor<T extends ChartTypes = ChartTypes> {
     /**
      * a value axis: where the layers of the stacks measured on it start. `"diverging"` (default)
      * piles positive values up from zero and negative ones down; `"none"` is the running sum;
-     * `"expand"` divides each index by its total (100 %)
+     * `"expand"` divides each index by its total (100 %); `"silhouette"` centres each index on
+     * zero and `"wiggle"` moves the baseline for the least slope (streamgraphs)
      */
     readonly stackOffset?: StackOffset;
-    /** a value axis: its stacks' bottom series, the first (`"series"`, default) or the last (`"reverse"`) */
+    /**
+     * a value axis: its stacks' bottom series, the first (`"series"`, default) or the last
+     * (`"reverse"`); `"inside-out"` puts the largest series in the middle
+     */
     readonly stackOrder?: StackOrder;
 }
 

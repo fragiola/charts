@@ -720,3 +720,58 @@ describe("a chart from rows and a list of series kinds, with nothing else config
         expect(scatter?.points[3]).toBe(0);
     });
 });
+
+describe("inferChart: a base field (two-field series)", () => {
+    const ranges = createDataTable([
+        { city: "Lisbon", low: 12, high: 20 },
+        { city: "Porto", low: 9, high: 17 },
+    ]);
+
+    it("stores the base, and spans the value axis over both fields with no zero", () => {
+        const spec: ChartSpec = {
+            series: [{ kind: "bar", x: "city", y: "high", base: "low" }],
+        };
+        const document = inferChart(spec, ranges);
+        expect(document.axes.find((axis) => axis.id === "y")?.extent).toEqual([
+            9, 20,
+        ]);
+        const data = createChartData();
+        expect(fillChartData(data, spec, ranges).ok).toBe(true);
+        expect([...(data.get("high")?.fields?.base ?? [])]).toEqual([12, 9]);
+    });
+
+    it("refuses a base that is missing, read by a line, or of another type", () => {
+        expect(
+            validateChartSpec(
+                {
+                    series: [
+                        { kind: "area", x: "city", y: "high", base: "nope" },
+                    ],
+                },
+                ranges,
+            ),
+        ).toEqual([
+            { path: "/series/0/base", message: 'names no field ("nope")' },
+        ]);
+        expect(
+            validateChartSpec(
+                {
+                    series: [
+                        { kind: "line", x: "city", y: "high", base: "low" },
+                    ],
+                },
+                ranges,
+            )[0]?.path,
+        ).toBe("/series/0/base");
+        expect(
+            validateChartSpec(
+                {
+                    series: [
+                        { kind: "bar", x: "city", y: "high", base: "city" },
+                    ],
+                },
+                ranges,
+            )[0]?.path,
+        ).toBe("/series/0/base");
+    });
+});

@@ -1,7 +1,8 @@
 <!--
     @component
     @internal The content of a `Chart.Tooltip` with no children: structure, the series' ids and the
-    values the root's `format` writes (`axisValueText`). No word of the library's.
+    values the root's `format` writes (`axisValueText`; a range's `base` in a second
+    `tooltip-value`, with `data-field`). No word of the library's.
 -->
 <script lang="ts">
     import {
@@ -55,6 +56,11 @@
             <span data-charts-part="tooltip-value"
                 >{write(values.valueAxisId, values.value)}</span
             >
+            {#each values.fields as field (field.field)}
+                <span data-charts-part="tooltip-value" data-field={field.field}
+                    >{write(field.axisId, field.value)}</span
+                >
+            {/each}
         {/if}
     </div>
 {/each}

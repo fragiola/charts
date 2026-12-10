@@ -81,8 +81,8 @@ Add an axis: its `dimension` ("x" or "y") and its `scale` ("linear", "time" for 
 | `bandPaddingOuter` | `number` | no | a band axis: the space before the first band and after the last, in steps (default 0.1) |
 | `bandAlign` | `number` | no | a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5 |
 | `barGap` | `number` | no | a band axis: the share of a bar's slot left empty between bars side by side (default 0) |
-| `stackOffset` | `"none" \| "expand" \| "diverging"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 % |
-| `stackOrder` | `"series" \| "reverse"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse") |
+| `stackOffset` | `"none" \| "expand" \| "diverging" \| "silhouette" \| "wiggle"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %, "silhouette" centres each index on zero and "wiggle" moves the baseline for the least slope (streamgraphs) |
+| `stackOrder` | `"series" \| "reverse" \| "inside-out"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse"); "inside-out" puts the largest series in the middle |
 
 **Result**
 
@@ -103,8 +103,8 @@ Add an axis: its `dimension` ("x" or "y") and its `scale` ("linear", "time" for 
 | `bandPaddingOuter` | `number` | no | a band axis: the space before the first band and after the last, in steps (default 0.1) |
 | `bandAlign` | `number` | no | a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5 |
 | `barGap` | `number` | no | a band axis: the share of a bar's slot left empty between bars side by side (default 0) |
-| `stackOffset` | `"none" \| "expand" \| "diverging"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 % |
-| `stackOrder` | `"series" \| "reverse"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse") |
+| `stackOffset` | `"none" \| "expand" \| "diverging" \| "silhouette" \| "wiggle"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %, "silhouette" centres each index on zero and "wiggle" moves the baseline for the least slope (streamgraphs) |
+| `stackOrder` | `"series" \| "reverse" \| "inside-out"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse"); "inside-out" puts the largest series in the middle |
 
 ```ts
 model.run("axis.add", {"id":"wind","dimension":"y","scale":"linear","nice":true});
@@ -133,8 +133,8 @@ Change an axis: its scale or any of its options (extent, nice, reversed, tick co
 | `bandPaddingOuter` | `number \| null` | no | a band axis: the space before the first band and after the last, in steps (default 0.1); null removes it (back to the default) |
 | `bandAlign` | `number \| null` | no | a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5; null removes it (back to the default) |
 | `barGap` | `number \| null` | no | a band axis: the share of a bar's slot left empty between bars side by side (default 0); null removes it (back to the default) |
-| `stackOffset` | `"none" \| "expand" \| "diverging" \| null` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %; null removes it (back to the default) |
-| `stackOrder` | `"series" \| "reverse" \| null` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse"); null removes it (back to the default) |
+| `stackOffset` | `"none" \| "expand" \| "diverging" \| "silhouette" \| "wiggle" \| null` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %, "silhouette" centres each index on zero and "wiggle" moves the baseline for the least slope (streamgraphs); null removes it (back to the default) |
+| `stackOrder` | `"series" \| "reverse" \| "inside-out" \| null` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse"); "inside-out" puts the largest series in the middle; null removes it (back to the default) |
 
 **Result**
 
@@ -155,8 +155,8 @@ Change an axis: its scale or any of its options (extent, nice, reversed, tick co
 | `bandPaddingOuter` | `number` | no | a band axis: the space before the first band and after the last, in steps (default 0.1) |
 | `bandAlign` | `number` | no | a band axis: where the bands sit in the space the outer padding leaves, 0 (start) to 1 (end); default 0.5 |
 | `barGap` | `number` | no | a band axis: the share of a bar's slot left empty between bars side by side (default 0) |
-| `stackOffset` | `"none" \| "expand" \| "diverging"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 % |
-| `stackOrder` | `"series" \| "reverse"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse") |
+| `stackOffset` | `"none" \| "expand" \| "diverging" \| "silhouette" \| "wiggle"` | no | a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %, "silhouette" centres each index on zero and "wiggle" moves the baseline for the least slope (streamgraphs) |
+| `stackOrder` | `"series" \| "reverse" \| "inside-out"` | no | a value axis: its stacks' bottom series, the first ("series", default) or the last ("reverse"); "inside-out" puts the largest series in the middle |
 
 ```ts
 model.run("axis.set", {"axisId":"degrees","extent":null,"nice":true,"tickCount":5});
@@ -186,21 +186,22 @@ model.dispatch({"command":"axis.remove","payload":{"axisId":"unused"}});
 
 ### `series.add`
 
-Add a series: its `kind` ("line", "area", "scatter" or "bar") and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series' values are not part of the command: the app puts them in its data store under the series id.
+Add a series: its `kind` ("line", "area", "scatter", "bar" or "rule": a segment per point, from its base to its value) and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, sizeRange, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series' values are not part of the command: the app puts them in its data store under the series id.
 
 **Payload**
 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | no |  |
-| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
+| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "rule" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
 | `xAxisId` | `string` | no | required for a cartesian kind |
 | `yAxisId` | `string` | no | required for a cartesian kind |
 | `hidden` | `boolean` | no |  |
-| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes |
+| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
-| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says "horizontal" (never inferred; not in a stack) |
+| `sizeRange` | `[number, number]` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]) |
 | `index` | `integer` | no | where the series goes among the series, from 0 (default: last) |
 
 **Result**
@@ -208,14 +209,15 @@ Add a series: its `kind` ("line", "area", "scatter" or "bar") and the x and y ax
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | yes |  |
-| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
+| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "rule" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
 | `xAxisId` | `string` | yes |  |
 | `yAxisId` | `string` | yes |  |
 | `hidden` | `boolean` | yes |  |
-| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes |
+| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
-| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says "horizontal" (never inferred; not in a stack) |
+| `sizeRange` | `[number, number]` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]) |
 
 ```ts
 model.run("series.add", {"id":"feels-like","kind":"line","xAxisId":"time","yAxisId":"degrees","curve":"monotone"});
@@ -224,34 +226,36 @@ model.dispatch({"command":"series.add","payload":{"id":"feels-like","kind":"line
 
 ### `series.set`
 
-Change a series: its kind (a line into bars), the axes it is drawn on, or its options (stack, curve, connectGaps, orientation). A field left out stays as it is; null removes an option, so the series goes back to its default. Its id, its place among the series (`series.move`) and whether it is hidden (`series.hide`, `series.show`) are not changed here. Refused when the chart would no longer be valid (an x axis given as its y axis, a stack on a log axis).
+Change a series: its kind (a line into bars), the axes it is drawn on, or its options (stack, curve, connectGaps, orientation, sizeRange). A field left out stays as it is; null removes an option, so the series goes back to its default. Its id, its place among the series (`series.move`) and whether it is hidden (`series.hide`, `series.show`) are not changed here. Refused when the chart would no longer be valid (an x axis given as its y axis, a stack on a log axis).
 
 **Payload**
 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `seriesId` | `string` | yes |  |
-| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "layout"` | no | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
+| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "rule" \| "layout"` | no | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
 | `xAxisId` | `string` | no |  |
 | `yAxisId` | `string` | no |  |
-| `stack` | `string \| null` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes; null removes it (back to the default) |
+| `stack` | `string \| null` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none); null removes it (back to the default) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone" \| null` | no | how a line or an area joins its points (default "linear"); null removes it (back to the default) |
 | `connectGaps` | `boolean \| null` | no | a line or an area runs over its missing values instead of breaking (default false); null removes it (back to the default) |
-| `orientation` | `"vertical" \| "horizontal" \| null` | no | which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not; null removes it (back to the default) |
+| `orientation` | `"vertical" \| "horizontal" \| null` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says "horizontal" (never inferred; not in a stack); null removes it (back to the default) |
+| `sizeRange` | `[number, number] \| null` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]); null removes it (back to the default) |
 
 **Result**
 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | yes |  |
-| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
+| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "rule" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
 | `xAxisId` | `string` | yes |  |
 | `yAxisId` | `string` | yes |  |
 | `hidden` | `boolean` | yes |  |
-| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes |
+| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
-| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says "horizontal" (never inferred; not in a stack) |
+| `sizeRange` | `[number, number]` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]) |
 
 ```ts
 model.run("series.set", {"seriesId":"temperature","kind":"area","curve":"monotone"});

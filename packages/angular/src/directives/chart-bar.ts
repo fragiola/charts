@@ -1,5 +1,11 @@
 import { computed, Directive, input, type Signal } from "@angular/core";
-import type { BarOrientation, BarRect, ChartTypes } from "@fragiola/charts";
+import {
+    type BarOrientation,
+    type BarRect,
+    type ChartTypes,
+    type PointFields,
+    pointFields,
+} from "@fragiola/charts";
 import {
     engineValue,
     injectChartInternal,
@@ -24,6 +30,15 @@ export interface ChartBarState<T extends ChartTypes = ChartTypes> {
     readonly orientation: BarOrientation;
     /** it is a layer of a stack (`data-stacked`) */
     readonly stacked: boolean;
+    /**
+     * where a floating bar starts on its value axis (its series' `fields.base`); undefined: it
+     * starts at zero, or at its layer below in a stack
+     */
+    readonly base: number | undefined;
+    /** a floating bar ends below its base (`data-decreasing`: a waterfall's negative step) */
+    readonly decreasing: boolean;
+    /** its point's other values, when its series has fields (`{ base, delta, total }`) */
+    readonly fields: PointFields | undefined;
     readonly selected: boolean;
     /** the pointer is over this bar's point */
     readonly hovered: boolean;
@@ -31,7 +46,9 @@ export interface ChartBarState<T extends ChartTypes = ChartTypes> {
 
 /**
  * `[chartBar]="bar"`: one bar's `rect` (the app's), placed by the engine: grouped or stacked,
- * vertical or horizontal, as the document says. `data-negative` marks a value under zero.
+ * vertical or horizontal, as the document says; a floating bar from its series' `fields.base`.
+ * `data-negative` marks a value under zero, `data-decreasing` a floating bar that ends below its
+ * base.
  */
 @Directive({ selector: "[chartBar]", exportAs: "chartBar" })
 export class ChartBar<T extends ChartTypes = ChartTypes> {
@@ -58,6 +75,12 @@ export class ChartBar<T extends ChartTypes = ChartTypes> {
                 seriesIndex: series()?.index ?? 0,
                 orientation: series()?.orientation ?? "vertical",
                 stacked: series()?.stack !== undefined,
+                base: bar.base,
+                decreasing: bar.base !== undefined && bar.value < bar.base,
+                fields: pointFields(
+                    internal.current().data.get(bar.seriesId),
+                    bar.index,
+                ),
                 selected: selected(),
                 hovered: hovered(),
             };
@@ -76,6 +99,7 @@ export class ChartBar<T extends ChartTypes = ChartTypes> {
                     selected: state.selected,
                     hovered: state.hovered,
                     negative: bar.value < 0,
+                    decreasing: state.decreasing,
                 }),
                 ...attributeValues({
                     x: bar.x,

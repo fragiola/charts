@@ -4,12 +4,13 @@
 // series' look. The worker projects and rasters the scatter points; the page never sends them
 // projected. A line or an area comes as the view's own points (downsampled to the plot's pixels,
 // a few per pixel column at most), transferred, and the worker strokes and fills them with the
-// canvas painter's own code.
+// canvas painter's own code; so does a rule series (its value ends and base ends, one per point).
 import type { AxisLine } from "../canvas/axis-line.ts";
 import type { OffPageCanvas } from "../canvas/canvas-host.ts";
 import type { Rgba } from "../canvas/raster-points.ts";
 import type { PointShape } from "../canvas/read-chart-tokens.ts";
 import type { Curve } from "../curve/curve.ts";
+import type { BarOrientation } from "../model/bar-orientation.ts";
 
 /** The end of a message channel: a `Worker` on the page, the worker's own scope inside it. */
 export interface WorkerPort {
@@ -42,14 +43,14 @@ export interface WorkerLayer {
     readonly shape: PointShape;
 }
 
-/** One line or area in a frame: the view's points, in CSS pixels, and its look. */
+/** One line, area or rule series in a frame: the view's points, in CSS pixels, and its look. */
 export interface WorkerPath {
     readonly seriesId: string;
-    readonly kind: "line" | "area";
+    readonly kind: "line" | "area" | "rule";
     /** interleaved `[x0, y0, ...]` (`NaN`: a gap) */
     readonly points: Float32Array;
     readonly length: number;
-    /** an area's lower edge: a pixel, or a stacked area's own points */
+    /** an area's lower edge: a pixel, or a stacked or ranged area's own points; a rule's base ends */
     readonly base:
         | number
         | { readonly points: Float32Array; readonly length: number };
@@ -63,6 +64,15 @@ export interface WorkerPath {
     /** the line's dash, lengths in CSS pixels; empty: solid */
     readonly dash: readonly number[];
     readonly areaOpacity: number;
+    /**
+     * which way a rule stands, or a line or an area runs (horizontal: along y); a rule's caps'
+     * length and heads (CSS pixels, 0: none)
+     */
+    readonly orientation?: BarOrientation;
+    readonly cap?: number;
+    readonly valuePointSize?: number;
+    readonly basePointSize?: number;
+    readonly pointShape?: PointShape;
 }
 
 export interface WorkerFrame {

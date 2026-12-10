@@ -6,73 +6,20 @@ import {
     stackNameOf,
     valueAxisIdOf,
 } from "../stack/series-stacks.ts";
-import type { ChartData, StoredSeries } from "./create-chart-data.ts";
-import { streamWork } from "./stream-work.ts";
-
-/**
- * By a stored series' lineage and dimension: the extent of its values above zero (a log axis'
- * extent), of every point but the last (which `update` may change), so a series that grows
- * reads only its new points.
- */
-interface Positive {
-    first: number;
-    /** the points counted */
-    length: number;
-    low: number;
-    high: number;
-}
-const positives = new WeakMap<object, { x?: Positive; y?: Positive }>();
-
-/** The extent of a stored series' positive values on a dimension (gaps left out). */
-function positiveExtent(
-    stored: StoredSeries,
-    dimension: "x" | "y",
-): Range | undefined {
-    let known = positives.get(stored.lineage);
-    if (!known) {
-        known = {};
-        positives.set(stored.lineage, known);
-    }
-    let counted = known[dimension];
-    if (
-        !counted ||
-        counted.first !== stored.first ||
-        counted.length > stored.length - 1
-    ) {
-        counted = {
-            first: stored.first,
-            length: 0,
-            low: Number.POSITIVE_INFINITY,
-            high: Number.NEGATIVE_INFINITY,
-        };
-        known[dimension] = counted;
-    }
-    const values = stored[dimension];
-    let { low, high } = counted;
-    for (let i = counted.length; i < stored.length; i++) {
-        // the last point is counted for this answer only
-        if (i === stored.length - 1) {
-            counted.low = low;
-            counted.high = high;
-            counted.length = i;
-        }
-        const value = values[i] as number;
-        if (!(value > 0) || Number.isNaN(stored.y[i] as number)) continue;
-        if (value < low) low = value;
-        if (value > high) high = value;
-    }
-    streamWork.read += (stored.length - counted.length) * 2;
-    return low <= high ? [low, high] : undefined;
-}
+import { BASE_FIELD, baseColumnOf } from "./base-column.ts";
+import { columnExtent } from "./column-extent.ts";
+import type { ChartData } from "./create-chart-data.ts";
 
 /**
  * The model's `extentOf` option over a data store: an axis' extent is the union of the extents
  * of the series drawn on it (hidden ones included, so hiding a series does not move the axis).
  *
  * - a band axis: its categories, `[0, count]`;
- * - a value axis: its stacks count by their layers (the sums, or 0 to 1 when expanded), and its
- *   bars and areas reach zero (what they are measured from), while lines and scatters keep the
- *   data's own ends;
+ * - a value axis: its stacks count by their layers (the sums, or 0 to 1 when expanded; a
+ *   `silhouette` or `wiggle` stack only its layers' own extent, without zero), and its
+ *   bars, areas and rules reach zero (what they are measured from), while lines and scatters keep
+ *   the data's own ends; a ranged bar, area or rule (`fields.base`) spans its bases and its
+ *   values, from the lowest of both to the highest, and does not reach zero;
  * - a log axis: only the values above zero count (a zero or a negative value has no place on
  *   it), and bars and areas do not reach zero;
  * - data with one value (flat, all-zero, a single point) gets a domain around it
@@ -111,29 +58,47 @@ export function dataExtentOf(
             }
             add(
                 log
-                    ? positiveExtent(stored, axis.dimension)
+                    ? columnExtent(stored, axis.dimension, "positive")
                     : stored.extent?.[axis.dimension],
             );
             if (
-                measured &&
-                (series.kind === "bar" || series.kind === "area") &&
-                !log &&
-                stored.extent
+                !measured ||
+                (series.kind !== "bar" &&
+                    series.kind !== "area" &&
+                    series.kind !== "rule")
             ) {
+                continue;
+            }
+            // a ranged bar or area spans its base and its value, and does not reach zero
+            if (baseColumnOf(series, stored, state.axes)) {
+                add(
+                    columnExtent(
+                        stored,
+                        BASE_FIELD,
+                        log ? "positive" : "finite",
+                    ),
+                );
+            } else if (!log && stored.extent) {
                 add([0, 0]);
             }
         }
         if (stacked) {
+            // a streamgraph's baseline moves: its stacks span their own layers
+            const floating =
+                axis.stackOffset === "silhouette" ||
+                axis.stackOffset === "wiggle";
             for (const stack of seriesStacks(state, data, false).stacks) {
                 if (stack.valueAxisId !== axisId || !stack.extent) continue;
                 add(
                     log
                         ? positiveRange(stack.extent)
-                        : // a stack starts at zero, whatever its layers
-                          [
-                              Math.min(0, stack.extent[0]),
-                              Math.max(0, stack.extent[1]),
-                          ],
+                        : floating
+                          ? stack.extent
+                          : // a stack starts at zero, whatever its layers
+                            [
+                                Math.min(0, stack.extent[0]),
+                                Math.max(0, stack.extent[1]),
+                            ],
                 );
             }
         }

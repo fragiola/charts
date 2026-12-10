@@ -10,7 +10,8 @@ import type { ChartTooltipState } from "./chart-tooltip.ts";
 
 /**
  * @internal The content of a `Chart.Tooltip` with no slot: structure, the series' ids and the
- * values the root's `format` writes. No word of the library's.
+ * values the root's `format` writes (a range's `base` in a second `tooltip-value`, with
+ * `data-field`). No word of the library's.
  */
 export const ChartTooltipValues = defineComponent({
     name: "ChartTooltipValues",
@@ -79,6 +80,20 @@ export const ChartTooltipValues = defineComponent({
                                       ),
                                   )
                                 : null,
+                            ...(by
+                                ? values.fields.map((field) =>
+                                      h(
+                                          "span",
+                                          {
+                                              key: field.field,
+                                              "data-charts-part":
+                                                  "tooltip-value",
+                                              "data-field": field.field,
+                                          },
+                                          write(field.axisId, field.value, by),
+                                      ),
+                                  )
+                                : []),
                         ],
                     );
                 }),

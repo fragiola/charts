@@ -3,9 +3,9 @@
 // ink falls, pixel by pixel, at rest and zoomed. One case per page (`?case=`), every v1 mark:
 // straight lines (with a gap), every curve and `connectGaps`, a time axis zoomed to seconds, a
 // log axis, lines, an area and points over categories (a band axis), stacked areas (with a gap), 100 %
-// areas on a monotone curve, bars grouped, stacked with negatives, 100 %, and horizontal grouped
-// and stacked, and scatter points square and round; and lines, areas, a log axis, categories and
-// bars on reversed axes. In the stacked cases the middle series is
+// areas on a monotone curve, a streamgraph (wiggle, inside-out), ranks as lines (a bump chart), bars grouped, stacked with negatives, 100 %, and horizontal grouped
+// and stacked, and scatter points square and round; a range area and floating bars; rules
+// standing and sideways; bubbles (a scatter's sizes); a horizontal area along y; and lines, areas, a log axis, categories and bars on reversed axes. In the stacked cases the middle series is
 // drawn nearly white in both layers, so both of its edges count in the comparison.
 import {
     type BarRect,
@@ -13,8 +13,10 @@ import {
     type ChartData,
     type ChartDocument,
     type ChartPointDatum,
+    type ChartRuleDatum,
     type ChartSeriesState,
     createChartData,
+    rankColumns,
     type SeriesView,
 } from "@fragiola/charts-react";
 import { ChartCanvas } from "@fragiola/charts-react/canvas";
@@ -178,6 +180,45 @@ function scatter(title: string): Case {
                 { id: "y", dimension: "y", scale: "linear" },
             ],
             series: IDS.slice(0, 3).map((id) => ({
+                id,
+                kind: "scatter" as const,
+                xAxisId: "x",
+                yAxisId: "y",
+            })),
+        },
+    };
+}
+
+/**
+ * Bubbles (Issue #59): two sized scatters on one square-root scale, their radii from 2 to 24 px,
+ * a size of 0 and a missing one drawing no point. Round, as `Chart.Point` draws them at their
+ * own radius.
+ */
+function bubbles(): Case {
+    const data = createChartData();
+    IDS.slice(0, 2).forEach((id, index) => {
+        const x = new Float64Array(14).map((_, at) => at * 7 + index * 3);
+        const y = wave(14, index * 2.3 + 0.5, 10, 90);
+        const size = wave(14, index * 1.7 + 2.1, 0, 400);
+        size[3] = 0;
+        size[9] = Number.NaN;
+        data.set(id, { x, y, fields: { size } }, { sorted: false });
+    });
+    return {
+        title: "Bubbles: two sized scatters on one scale",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                {
+                    id: "x",
+                    dimension: "x",
+                    scale: "linear",
+                    extent: [-10, 100],
+                },
+                { id: "y", dimension: "y", scale: "linear", extent: [0, 100] },
+            ],
+            series: IDS.slice(0, 2).map((id) => ({
                 id,
                 kind: "scatter" as const,
                 xAxisId: "x",
@@ -352,6 +393,168 @@ function bandPoints(
     };
 }
 
+/**
+ * Two-field series (Issue #57): a range area from its `base` to its value, with a gap, or
+ * floating bars grouped, each from its own base (some above their value: decreasing).
+ */
+function ranges(kind: "area" | "bar"): Case {
+    const data = createChartData();
+    const count = kind === "area" ? 40 : 8;
+    const x = indices(count);
+    const ids = IDS.slice(0, kind === "area" ? 1 : 2);
+    ids.forEach((id, index) => {
+        const high = wave(count, index * 1.7, 20, 40);
+        const low = wave(count, index * 1.7 + 2.1, 0, 25);
+        if (kind === "area") low.fill(Number.NaN, 18, 21);
+        data.set(id, { x, y: high, fields: { base: low } });
+    });
+    const categories = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"];
+    return {
+        title:
+            kind === "area"
+                ? "A range area, with a gap in its base"
+                : "Floating bars, grouped",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                kind === "area"
+                    ? { id: "x", dimension: "x", scale: "linear" }
+                    : {
+                          id: "x",
+                          dimension: "x",
+                          scale: "band",
+                          categories,
+                          barGap: 0.1,
+                      },
+                { id: "y", dimension: "y", scale: "linear" },
+            ],
+            series: ids.map((id) => ({
+                id,
+                kind,
+                xAxisId: "x",
+                yAxisId: "y",
+            })),
+        },
+    };
+}
+
+/**
+ * Rules (Issue #58): error-bar stems from their base to their value on a linear x, or a
+ * dumbbell's bars from a base to a value along x, one per category on a band y axis. Stems
+ * only: the WebGL painter has no program for caps or heads.
+ */
+function rules(horizontal: boolean): Case {
+    const data = createChartData();
+    const categories = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"];
+    const count = horizontal ? categories.length : 30;
+    const places = indices(count);
+    const high = wave(count, 0.7, 20, 40);
+    const low = wave(count, 2.9, 0, 18);
+    data.set(
+        "one",
+        horizontal
+            ? { x: high, y: places, fields: { base: low } }
+            : { x: places, y: high, fields: { base: low } },
+        { sorted: !horizontal },
+    );
+    return {
+        title: horizontal
+            ? "Rules on a band y axis (a dumbbell's bars)"
+            : "Rules from a base (error bars' stems)",
+        data,
+        document: {
+            version: 1,
+            axes: horizontal
+                ? [
+                      { id: "x", dimension: "x", scale: "linear" },
+                      { id: "y", dimension: "y", scale: "band", categories },
+                  ]
+                : [
+                      { id: "x", dimension: "x", scale: "linear" },
+                      { id: "y", dimension: "y", scale: "linear" },
+                  ],
+            series: [{ id: "one", kind: "rule", xAxisId: "x", yAxisId: "y" }],
+        },
+    };
+}
+
+/**
+ * A bump chart (Issue #60): four series ranked at each index (`rankColumns`), drawn as monotone
+ * lines on a reversed rank axis, 1 at the top; or `only` one of them.
+ */
+function bump(only: string | null): Case {
+    const data = createChartData();
+    const x = indices(12);
+    const ids = IDS.slice(0, 4);
+    const ranked = rankColumns(
+        ids.map((_, index) => wave(12, index * 1.3, 10, 40)),
+    );
+    ids.forEach((id, index) => {
+        const { y, fields } = ranked[index] as (typeof ranked)[number];
+        data.set(id, { x, y, fields });
+    });
+    return {
+        title: "Ranks as monotone lines on a reversed axis (a bump chart)",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                {
+                    id: "y",
+                    dimension: "y",
+                    scale: "linear",
+                    reversed: true,
+                    extent: [0.5, 4.5],
+                },
+            ],
+            series: ids
+                .map((id) => ({
+                    id,
+                    kind: "line" as const,
+                    xAxisId: "x",
+                    yAxisId: "y",
+                    curve: "monotone" as const,
+                }))
+                .filter((series) => only === null || series.id === only),
+        },
+    };
+}
+
+/**
+ * A horizontal area (Issue #61): it runs along y (its data sorted along y) and is measured on x,
+ * from the x axis' zero, on a monotone curve that follows y, with a gap in its values.
+ */
+function horizontalArea(): Case {
+    const data = createChartData();
+    // (as many points down the plot as the vertical cases have across it, per pixel)
+    const x = wave(14, 0.4, 5, 30);
+    x.fill(Number.NaN, 6, 8);
+    data.set("one", { x, y: indices(14) }, { sorted: "y" });
+    return {
+        title: "A horizontal area along y, monotone, with a gap",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                { id: "y", dimension: "y", scale: "linear" },
+            ],
+            series: [
+                {
+                    id: "one",
+                    kind: "area",
+                    xAxisId: "x",
+                    yAxisId: "y",
+                    orientation: "horizontal",
+                    curve: "monotone",
+                },
+            ],
+        },
+    };
+}
+
 /** A case with every axis run against its usual direction (`reversed`, Issue #34). */
 function reversed(title: string, of: Case): Case {
     return {
@@ -378,6 +581,18 @@ const CASES: Record<string, (only: string | null) => Case> = {
     "band-mixed": () =>
         bandPoints("Bars and a line on one band axis", ["bar", "line"]),
     "stacked-areas": () => areas("Stacked areas, with a gap", {}, {}),
+    "stream-areas": () =>
+        areas(
+            "A streamgraph: wiggle, inside-out, on a monotone curve, with a gap",
+            { stackOffset: "wiggle", stackOrder: "inside-out" },
+            { curve: "monotone" },
+        ),
+    "bump-lines": bump,
+    "range-area": () => ranges("area"),
+    "horizontal-area": horizontalArea,
+    "range-bars": () => ranges("bar"),
+    rules: () => rules(false),
+    "rules-horizontal": () => rules(true),
     "expand-areas": () =>
         areas(
             "100 % areas on a monotone curve",
@@ -390,6 +605,7 @@ const CASES: Record<string, (only: string | null) => Case> = {
     "log-lines": logLines,
     "scatter-squares": () => scatter("Scatter, square points"),
     "scatter-circles": () => scatter("Scatter, round points"),
+    bubbles,
     "grouped-bars": () =>
         bars("Bars, grouped, with negatives", {
             band: { barGap: 0.1 },
@@ -476,11 +692,13 @@ const LOOKS: Record<string, string> = {
 /** a scatter case's point shape on the canvas (the SVG draws the same shape, below) */
 const CANVAS_SHAPE: Record<string, string> = {
     "scatter-circles": "[--charts-point-shape:circle]",
+    bubbles: "[--charts-point-shape:circle]",
 };
 /** the cases whose series pile on each other: the middle one is drawn faint */
 const PILED = new Set([
     "stacked-areas",
     "expand-areas",
+    "stream-areas",
     "stacked-bars",
     "expand-bars",
     "horizontal-stacked-bars",
@@ -508,6 +726,10 @@ const drawBar = (bar: BarRect) => (
 const drawCircle = (point: ChartPointDatum) => (
     <Chart.Point point={point} r={3} className="fill-current" />
 );
+// a bubble at its own radius (`Chart.Point`'s default)
+const drawBubble = (point: ChartPointDatum) => (
+    <Chart.Point point={point} className="fill-current" />
+);
 // a 6 px square about the point, as the canvas' square points are
 const drawSquare = (point: ChartPointDatum) => (
     <rect
@@ -518,11 +740,18 @@ const drawSquare = (point: ChartPointDatum) => (
         className="fill-current"
     />
 );
+const drawRule = (rule: ChartRuleDatum) => (
+    <Chart.Rule rule={rule} className={LINE} />
+);
 const drawSeries = (round: boolean) => (series: SeriesView) =>
     series.kind === "bar" ? (
         <Chart.Bars>{drawBar}</Chart.Bars>
+    ) : series.kind === "rule" ? (
+        <Chart.Rules>{drawRule}</Chart.Rules>
     ) : series.kind === "scatter" ? (
-        <Chart.Points>{round ? drawCircle : drawSquare}</Chart.Points>
+        <Chart.Points>
+            {series.sizeRange ? drawBubble : round ? drawCircle : drawSquare}
+        </Chart.Points>
     ) : (
         <>
             {series.kind === "area" ? (

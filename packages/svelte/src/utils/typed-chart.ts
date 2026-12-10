@@ -37,6 +37,8 @@ import type { ChartPlotProps } from "../components/chart-plot.svelte";
 import type { ChartPointProps } from "../components/chart-point.svelte";
 import type { ChartPointsProps } from "../components/chart-points.svelte";
 import type { ChartRootProps } from "../components/chart-root.svelte";
+import type { ChartRuleProps } from "../components/chart-rule.svelte";
+import type { ChartRulesProps } from "../components/chart-rules.svelte";
 import type { ChartSelectedPointsProps } from "../components/chart-selected-points.svelte";
 import type { ChartSeriesProps } from "../components/chart-series.svelte";
 import type { ChartTooltipProps } from "../components/chart-tooltip.svelte";
@@ -126,6 +128,8 @@ export interface TypedChart<T extends ChartTypes> {
         | "focusedPoint"
         | "ref"
     >;
+    Rule: Component<ChartRuleProps<T>, Record<string, never>, "ref">;
+    Rules: Component<ChartRulesProps<T>, Record<string, never>, never>;
     SelectedPoints: Component<
         ChartSelectedPointsProps<T>,
         Record<string, never>,

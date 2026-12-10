@@ -61,6 +61,11 @@ interface TooltipItem {
     readonly point: HoverTarget;
     readonly series: SeriesView | undefined;
     readonly value: string | undefined;
+    /** the other values its series draws (a range's `base`), written */
+    readonly fields: readonly {
+        readonly field: string;
+        readonly value: string;
+    }[];
 }
 
 /**
@@ -77,7 +82,7 @@ interface TooltipItem {
 @Component({
     selector: "[chartTooltip]",
     exportAs: "chartTooltip",
-    template: `<ng-content>@if (format()) {<div data-charts-part="tooltip-title">{{ title() }}</div>}@for (item of items(); track item.point.seriesId) {<div data-charts-part="tooltip-item" [attr.data-series-id]="item.point.seriesId" [attr.data-series-index]="item.series?.index" [attr.data-kind]="item.series?.kind" [attr.data-target]="item.point.seriesId === state()?.target?.seriesId ? '' : null"><span data-charts-part="tooltip-marker" aria-hidden="true"></span><span data-charts-part="tooltip-label">{{ item.point.seriesId }}</span>@if (item.value !== undefined) {<span data-charts-part="tooltip-value">{{ item.value }}</span>}</div>}</ng-content>`,
+    template: `<ng-content>@if (format()) {<div data-charts-part="tooltip-title">{{ title() }}</div>}@for (item of items(); track item.point.seriesId) {<div data-charts-part="tooltip-item" [attr.data-series-id]="item.point.seriesId" [attr.data-series-index]="item.series?.index" [attr.data-kind]="item.series?.kind" [attr.data-target]="item.point.seriesId === state()?.target?.seriesId ? '' : null"><span data-charts-part="tooltip-marker" aria-hidden="true"></span><span data-charts-part="tooltip-label">{{ item.point.seriesId }}</span>@if (item.value !== undefined) {<span data-charts-part="tooltip-value">{{ item.value }}</span>}@for (field of item.fields; track field.field) {<span data-charts-part="tooltip-value" [attr.data-field]="field.field">{{ field.value }}</span>}</div>}</ng-content>`,
 })
 export class ChartTooltip<T extends ChartTypes = ChartTypes> {
     /**
@@ -198,6 +203,12 @@ export class ChartTooltip<T extends ChartTypes = ChartTypes> {
                     value: by
                         ? write(values.valueAxisId, values.value, by)
                         : undefined,
+                    fields: by
+                        ? values.fields.map((field) => ({
+                              field: field.field,
+                              value: write(field.axisId, field.value, by),
+                          }))
+                        : [],
                 };
             });
         });

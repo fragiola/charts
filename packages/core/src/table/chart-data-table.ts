@@ -3,8 +3,9 @@
 // (extended by appends, made again on any other change) and the rows it shows. Moved from
 // packages/react's data table (Epic #43), so the adapters render and wire only.
 import type { ChartData, DataChange } from "../data/create-chart-data.ts";
+import { shownFieldsOf } from "../data/shown-fields.ts";
 import type { ChartSource } from "../defaults/chart-source.ts";
-import { barOrientation } from "../model/bar-orientation.ts";
+import { seriesOrientation } from "../model/bar-orientation.ts";
 import type {
     AxisDescriptor,
     ChartDocument,
@@ -20,21 +21,26 @@ import {
 import { orderRows, type RowOrder, type SortDirection } from "./order-rows.ts";
 import { storedColumn } from "./stored-column.ts";
 
-/** How a data table is sorted: by its x column, or by one series' values. */
+/** How a data table is sorted: by its x column, or by one series' values (or one of its fields). */
 export interface ChartTableSort<T extends ChartTypes = ChartTypes> {
     /** the series whose values order the rows; absent: the x column */
     readonly seriesId?: T["seriesId"];
+    /** the series' field whose values order the rows (`"base"`); absent: its values */
+    readonly field?: string;
     readonly direction: SortDirection;
 }
 
-/** One series' cell on a row of the data table. */
+/** One column's cell on a row of the data table: a series' value, or one of its fields'. */
 export interface ChartDataTableCell<T extends ChartTypes = ChartTypes> {
     readonly seriesId: T["seriesId"];
+    /** the store field the cell holds (`"base"`, `data-field`); absent: the series' value */
+    readonly field?: string;
     /** the index of the series' point on this row; undefined: it has none at this x */
     readonly index: number | undefined;
     /**
-     * the point's value: its `y`, or its `x` for a horizontal bar (whose categories are on y);
-     * `NaN` when there is no point
+     * the point's value: its `y`, or its `x` for a horizontal bar or rule (whose categories are
+     * on y), or
+     * its `field`'s; `NaN` when there is no point
      */
     readonly value: number;
 }
@@ -44,22 +50,28 @@ export interface ChartDataTableRow<T extends ChartTypes = ChartTypes> {
     /** the row's place in the table as it is sorted, from 0 */
     readonly row: number;
     /**
-     * the value the series are joined on: their `x`, or their `y` for horizontal bars (bars: their
-     * category's index)
+     * the value the series are joined on: their `x`, or their `y` for horizontal bars and rules
+     * (bars: their category's index)
      */
     readonly key: number;
     /** a cell per series, in the table's column order */
     readonly cells: readonly ChartDataTableCell<T>[];
 }
 
-/** A column of a data table: what the table needs of its series' descriptor. */
+/**
+ * A column of a data table: what the table needs of its series' descriptor. A series is a column
+ * of its values, and one more per field it shows (`shownFieldsOf`: `fields.base` of a range,
+ * ...), right after it.
+ */
 export interface ChartTableColumn<T extends ChartTypes = ChartTypes> {
     readonly seriesId: T["seriesId"];
+    /** the store field the column holds (`"base"`); absent: the series' values */
+    readonly field?: string;
     /** the series' place among the chart's series, from 1; undefined beside a chart */
     readonly seriesIndex: number | undefined;
     /** a bar: joined on its points' indexes (its categories) */
     readonly byIndex: boolean;
-    /** a horizontal bar's values are its `x` */
+    /** a horizontal bar's (a horizontal rule's) values are its `x`, joined on its `y` */
     readonly values: "x" | "y";
     /** the axes its join values and its values are on, when the chart is known */
     readonly alongAxisId: T["axisId"] | undefined;
@@ -77,10 +89,15 @@ export interface ChartTableNames {
     readonly axes: ReadonlySet<string>;
 }
 
-/** A data table's join, and each column's values (a series' `y`, a horizontal bar's `x`). */
+/**
+ * A data table's join (one join column per series), and each table column's values (a series'
+ * `y`, a horizontal bar's `x`, a field's column) and its series' column in the join.
+ */
 export interface ChartTableJoin {
     readonly join: SeriesJoin;
     readonly values: readonly (Float64Array | undefined)[];
+    /** each table column's column in the join: its series' */
+    readonly joinColumns: readonly number[];
 }
 
 /** What a column header shows of the table. */
@@ -108,6 +125,15 @@ const BY_X_DESCENDING: ChartTableSort = Object.freeze({
     direction: "descending",
 });
 
+const sameColumn = (a: ChartTableColumn, b: ChartTableColumn) =>
+    a.seriesId === b.seriesId &&
+    a.field === b.field &&
+    a.seriesIndex === b.seriesIndex &&
+    a.byIndex === b.byIndex &&
+    a.values === b.values &&
+    a.alongAxisId === b.alongAxisId &&
+    a.valueAxisId === b.valueAxisId;
+
 /** The last join a table made, and what it was made of: what an append extends. */
 interface LastJoin {
     readonly data: ChartData;
@@ -124,27 +150,32 @@ interface LastJoin {
 export const chartDataTable = {
     /**
      * The table's columns: the series given, in order, or the document's; each with how it is
-     * joined (a bar on its categories) and the axes its keys and its values are on.
+     * joined (a bar on its categories) and the axes its keys and its values are on. With the
+     * data store, the fields each series shows (`shownFieldsOf`: a range's `base`, a bubble's
+     * `size`, a rank's `value`) follow it as columns of their own, on its value axis. `previous` is returned when the columns are the same (an append keeps the
+     * columns, and the join they extend).
      */
     columns<T extends ChartTypes>(
         seriesIds: readonly T["seriesId"][] | undefined,
         series: readonly SeriesDescriptor<T>[] | undefined,
         axes: readonly AxisDescriptor<T>[] | undefined,
-    ): ChartTableColumn<T>[] {
+        data?: ChartData<T>,
+        previous?: readonly ChartTableColumn<T>[],
+    ): readonly ChartTableColumn<T>[] {
         const ids = seriesIds ?? series?.map((entry) => entry.id) ?? [];
-        return ids.map((seriesId) => {
+        const columns = ids.flatMap((seriesId) => {
             const place = series?.findIndex((entry) => entry.id === seriesId);
             const descriptor =
                 place === undefined || place < 0 ? undefined : series?.[place];
             const bar = descriptor?.kind === "bar";
+            // a horizontal bar or rule stands on its categories on y
             const horizontal =
-                bar &&
                 descriptor !== undefined &&
-                barOrientation(
+                seriesOrientation(
                     descriptor as SeriesDescriptor,
                     (axes ?? []) as readonly AxisDescriptor[],
                 ) === "horizontal";
-            return {
+            const column: ChartTableColumn<T> = {
                 seriesId,
                 seriesIndex: descriptor ? (place as number) + 1 : undefined,
                 byIndex: bar,
@@ -156,7 +187,29 @@ export const chartDataTable = {
                     ? descriptor?.xAxisId
                     : descriptor?.yAxisId,
             };
+            // the fields the tooltip writes too (a range's `base`, a bubble's `size`, a rank's
+            // `value`); other stored fields (an OHLC's, a bin's `x1`) are no column
+            const fields = descriptor
+                ? shownFieldsOf(
+                      descriptor as SeriesDescriptor,
+                      data?.get(seriesId),
+                      (axes ?? []) as readonly AxisDescriptor[],
+                  )
+                : [];
+            return fields.length > 0
+                ? [column, ...fields.map((field) => ({ ...column, field }))]
+                : [column];
         });
+        return previous &&
+            previous.length === columns.length &&
+            previous.every((column, i) =>
+                sameColumn(
+                    column as ChartTableColumn,
+                    columns[i] as ChartTableColumn,
+                ),
+            )
+            ? previous
+            : columns;
     },
 
     /**
@@ -208,7 +261,7 @@ export const chartDataTable = {
     /**
      * The sort the rows follow, and the column it reads (-1: the x column). Until one is asked
      * for, the rows follow the axis the first series is laid along: ascending, or descending on a
-     * reversed axis. A sort by a series that is no column is by x, in its direction.
+     * reversed axis. A sort by a series (or a field) that is no column is by x, in its direction.
      */
     sort<T extends ChartTypes>(
         asked: ChartTableSort<T> | undefined,
@@ -224,7 +277,9 @@ export const chartDataTable = {
             wanted.seriesId === undefined
                 ? -1
                 : columns.findIndex(
-                      (entry) => entry.seriesId === wanted.seriesId,
+                      (entry) =>
+                          entry.seriesId === wanted.seriesId &&
+                          entry.field === wanted.field,
                   );
         return {
             sort:
@@ -235,32 +290,49 @@ export const chartDataTable = {
         };
     },
 
-    /** What a sort button asks for: its column ascending, descending when it is already. */
+    /**
+     * What a sort button asks for: its column (`seriesId` and `field`) ascending, descending when
+     * it is already.
+     */
     nextSort<T extends ChartTypes>(
         sort: ChartTableSort<T>,
         seriesId: T["seriesId"] | undefined,
+        field?: string,
     ): ChartTableSort<T> {
-        const sorted = sort.seriesId === seriesId ? sort.direction : undefined;
+        const sorted =
+            sort.seriesId === seriesId && sort.field === field
+                ? sort.direction
+                : undefined;
         return {
             ...(seriesId !== undefined ? { seriesId } : {}),
+            ...(seriesId !== undefined && field !== undefined ? { field } : {}),
             direction: sorted === "ascending" ? "descending" : "ascending",
         };
     },
 
-    /** What the header of a column (`seriesId`; undefined: the x column) shows. */
+    /**
+     * What the header of a column (`seriesId`, and `field` for a field's column; undefined: the x
+     * column) shows.
+     */
     header<T extends ChartTypes>(
         columns: readonly ChartTableColumn<T>[],
         sort: ChartTableSort<T>,
         seriesId: T["seriesId"] | undefined,
+        field?: string,
     ): ChartTableHeader<T> {
-        const column = columns.find((entry) => entry.seriesId === seriesId);
+        const column = columns.find(
+            (entry) => entry.seriesId === seriesId && entry.field === field,
+        );
         return {
             seriesIndex: column?.seriesIndex,
             axisId:
                 seriesId === undefined
                     ? columns[0]?.alongAxisId
                     : column?.valueAxisId,
-            sorted: sort.seriesId === seriesId ? sort.direction : undefined,
+            sorted:
+                sort.seriesId === seriesId && sort.field === field
+                    ? sort.direction
+                    : undefined,
         };
     },
 
@@ -274,7 +346,9 @@ export const chartDataTable = {
         return orderRows(
             joined.join,
             sort.direction,
-            values ? { column, values } : undefined,
+            values
+                ? { column: joined.joinColumns[column] as number, values }
+                : undefined,
         );
     },
 
@@ -285,14 +359,15 @@ export const chartDataTable = {
         position: number,
         columns: readonly ChartTableColumn<T>[],
     ): ChartDataTableRow<T> {
-        const { join, values } = joined;
+        const { join, values, joinColumns } = joined;
         const at = order.rowAt(position);
         const cells = columns.map((source, column): ChartDataTableCell<T> => {
             const index = join.indexes[
-                at * join.columnCount + column
+                at * join.columnCount + (joinColumns[column] as number)
             ] as number;
             return {
                 seriesId: source.seriesId,
+                ...(source.field !== undefined ? { field: source.field } : {}),
                 index: index < 0 ? undefined : index,
                 value:
                     index < 0
@@ -321,13 +396,32 @@ export const chartDataTable = {
             join(data, columns) {
                 const values: (Float64Array | undefined)[] = [];
                 const lineages: (object | undefined)[] = [];
-                const tableColumns: TableColumn[] = columns.map((source) => {
+                const tableColumns: TableColumn[] = [];
+                // a series is one column of the join, whatever columns of its fields follow it
+                const bySeries = new Map<string, number>();
+                const joinColumns = columns.map((source) => {
                     const own = data.get(source.seriesId);
-                    lineages.push(own?.lineage);
-                    values.push(own?.[source.values]);
-                    return own
-                        ? storedColumn(own, source.byIndex)
-                        : { length: 0 };
+                    values.push(
+                        source.field !== undefined
+                            ? own?.fields?.[source.field]
+                            : own?.[source.values],
+                    );
+                    let at = bySeries.get(source.seriesId);
+                    if (at === undefined) {
+                        at = tableColumns.length;
+                        bySeries.set(source.seriesId, at);
+                        lineages.push(own?.lineage);
+                        tableColumns.push(
+                            own
+                                ? storedColumn(
+                                      own,
+                                      source.byIndex,
+                                      source.values === "x",
+                                  )
+                                : { length: 0 },
+                        );
+                    }
+                    return at;
                 });
                 const before = last;
                 const revision = data.revision();
@@ -353,7 +447,7 @@ export const chartDataTable = {
                     heard,
                     join,
                 };
-                return { join, values };
+                return { join, values, joinColumns };
             },
         };
     },

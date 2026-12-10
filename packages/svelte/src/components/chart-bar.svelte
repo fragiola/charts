@@ -1,5 +1,10 @@
 <script module lang="ts">
-    import type { BarOrientation, BarRect, ChartTypes } from "@fragiola/charts";
+    import type {
+        BarOrientation,
+        BarRect,
+        ChartTypes,
+        PointFields,
+    } from "@fragiola/charts";
     import type { SvgPartProps } from "../utils/render.js";
 
     /** A bar's state. */
@@ -12,6 +17,15 @@
         readonly orientation: BarOrientation;
         /** it is a layer of a stack (`data-stacked`) */
         readonly stacked: boolean;
+        /**
+         * where a floating bar starts on its value axis (its series' `fields.base`); undefined:
+         * it starts at zero, or at its layer below in a stack
+         */
+        readonly base: number | undefined;
+        /** a floating bar ends below its base (`data-decreasing`: a waterfall's negative step) */
+        readonly decreasing: boolean;
+        /** its point's other values, when its series has fields (`{ base, delta, total }`) */
+        readonly fields: PointFields | undefined;
         readonly selected: boolean;
         /** the pointer is over this bar's point */
         readonly hovered: boolean;
@@ -29,14 +43,17 @@
 <!--
     @component
     `Chart.Bar`: one bar's `rect`, placed by the engine: grouped or stacked, vertical or horizontal,
-    as the document says. `data-negative` marks a value under zero.
+    as the document says; a floating bar from its series' `fields.base`. `data-negative` marks a
+    value under zero, `data-decreasing` a floating bar that ends below its base.
 -->
 <script lang="ts" generics="T extends ChartTypes = ChartTypes">
+    import { pointFields } from "@fragiola/charts";
     import {
         useEngineValue,
         useModelValue,
         useSeriesOf,
     } from "../runes/internal.svelte.js";
+    import { useChartInternal } from "../utils/context.js";
     import {
         dataAttributes,
         elementProps,
@@ -53,6 +70,7 @@
         ...rest
     }: ChartBarProps<T> = $props();
 
+    const internal = useChartInternal();
     const series = useSeriesOf(() => bar.seriesId);
     const selected = useModelValue((state) =>
         state.selection.some(
@@ -75,6 +93,9 @@
             seriesIndex: view?.index ?? 0,
             orientation: view?.orientation ?? "vertical",
             stacked: view?.stack !== undefined,
+            base: bar.base,
+            decreasing: bar.base !== undefined && bar.value < bar.base,
+            fields: pointFields(internal.chart.data.get(bar.seriesId), bar.index),
             selected: selected.current,
             hovered: hovered.current,
         };
@@ -96,6 +117,7 @@
                     selected: partState.selected,
                     hovered: partState.hovered,
                     negative: bar.value < 0,
+                    decreasing: partState.decreasing,
                 }),
                 x: bar.x,
                 y: bar.y,

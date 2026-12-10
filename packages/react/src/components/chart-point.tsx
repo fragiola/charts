@@ -42,9 +42,10 @@ export type ChartPointProps<T extends ChartTypes = ChartTypes> = SvgPartProps<
 
 /**
  * `Chart.Point`: a point's `circle` at its pixels. Its radius is the `r` attribute, 3 until the
- * app gives its own: as a prop (`r={5}`) or in CSS (`r: 5px`, which wins over the attribute).
+ * app gives its own: as a prop (`r={5}`) or in CSS (`r: 5px`, which wins over the attribute). A
+ * bubble's (a sized scatter's point) is its own radius, `point.r`, until the app gives another.
  * With a `shape` that is not a circle it is a `path` of that shape instead, sized by the `r`
- * prop alone.
+ * prop alone (a bubble's: its own).
  */
 export function ChartPoint<T extends ChartTypes = ChartTypes>(
     props: ChartPointProps<T>,
@@ -84,12 +85,14 @@ export function ChartPoint<T extends ChartTypes = ChartTypes>(
         hovered,
     });
     const { r, ...shaped } = rest;
-    const radius = Number(r ?? 3);
+    // a bubble's own radius until the app's
+    const fallback = point.r ?? 3;
+    const radius = Number(r ?? fallback);
     const d = pointShapePath(
         shape,
         point.px,
         point.py,
-        (Number.isFinite(radius) ? radius : 3) * 2,
+        (Number.isFinite(radius) ? radius : fallback) * 2,
     );
     // (one hook call whatever the shape: the element's tag is its argument)
     return useRenderElement(
@@ -99,7 +102,12 @@ export function ChartPoint<T extends ChartTypes = ChartTypes>(
             state,
             props:
                 shape === "circle"
-                    ? { ...attributes, cx: point.px, cy: point.py, r: 3 }
+                    ? {
+                          ...attributes,
+                          cx: point.px,
+                          cy: point.py,
+                          r: fallback,
+                      }
                     : { ...attributes, d },
         },
     );

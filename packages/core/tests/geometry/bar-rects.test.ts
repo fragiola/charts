@@ -278,3 +278,80 @@ describe("barRects: missing values and other spaces", () => {
         ]);
     });
 });
+
+describe("barRects: floating bars (a base per category)", () => {
+    // value: 10 px per unit, 30 at the top (0 px), -10 at 400 px
+    it("spans each bar from its base to its value, vertical and horizontal", () => {
+        const series = [
+            { seriesId: "r", values: [20, 5], base: [10, 15] },
+        ] as const;
+        const vertical = barRects({
+            band,
+            value,
+            series,
+            mode: "grouped",
+        });
+        expect(vertical.map(box)).toEqual([
+            [0, 100, 100, 100],
+            [100, 150, 100, 100],
+        ]);
+        expect(vertical.map((rect) => [rect.value, rect.base])).toEqual([
+            [20, 10],
+            [5, 15],
+        ]);
+        // the anchor is at the value's end, even when it is below the base
+        expect(vertical.map((rect) => rect.anchorY)).toEqual([100, 250]);
+        const across = createLinearScale({
+            domain: [-10, 30],
+            range: [0, 400],
+        });
+        const horizontal = barRects({
+            band,
+            value: across,
+            series,
+            mode: "grouped",
+            orientation: "horizontal",
+        });
+        expect(horizontal.map(box)).toEqual([
+            [200, 0, 100, 100],
+            [150, 100, 100, 100],
+        ]);
+        expect(horizontal.map((rect) => rect.anchorX)).toEqual([300, 150]);
+    });
+
+    it("draws no bar where the base is missing, and a bar from zero where the series has none", () => {
+        const rects = barRects({
+            band,
+            value,
+            series: [
+                { seriesId: "r", values: [20, 5], base: [Number.NaN, 0] },
+                { seriesId: "z", values: [10, 10] },
+            ],
+            mode: "grouped",
+        });
+        expect(rects.map((rect) => [rect.seriesId, rect.index])).toEqual([
+            ["z", 0],
+            ["r", 1],
+            ["z", 1],
+        ]);
+        expect(rects[0]?.base).toBeUndefined();
+        expect(rects[1]?.base).toBe(0);
+    });
+
+    it("ignores the base in a pile: the stack places the bar", () => {
+        const rects = barRects({
+            band,
+            value,
+            series: [
+                { seriesId: "a", values: [10], base: [5], stack: "s" },
+                { seriesId: "b", values: [10], base: [5], stack: "s" },
+            ],
+            mode: "grouped",
+        });
+        expect(rects.map(box)).toEqual([
+            [0, 200, 100, 100],
+            [0, 100, 100, 100],
+        ]);
+        expect(rects.every((rect) => rect.base === undefined)).toBe(true);
+    });
+});

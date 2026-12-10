@@ -58,9 +58,12 @@ export type SeriesPatch<T extends ChartTypes = ChartTypes> = {
     readonly xAxisId?: T["axisId"];
     readonly yAxisId?: T["axisId"];
 } & {
-    readonly [K in "stack" | "curve" | "connectGaps" | "orientation"]?:
-        | SeriesDescriptor[K]
-        | null;
+    readonly [K in
+        | "stack"
+        | "curve"
+        | "connectGaps"
+        | "orientation"
+        | "sizeRange"]?: SeriesDescriptor[K] | null;
 };
 
 /** One command as JSON: what `dispatch` takes and a batch holds. */

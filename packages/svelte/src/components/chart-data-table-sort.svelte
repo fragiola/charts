@@ -7,6 +7,8 @@
     export interface ChartDataTableSortState<T extends ChartTypes = ChartTypes> {
         /** the series whose column it sorts; undefined: the x column */
         readonly seriesId: T["seriesId"] | undefined;
+        /** the series' field its column holds (`"base"`, `data-field`); undefined: its values */
+        readonly field: string | undefined;
         /** how the table is sorted by its column; undefined: it is sorted by another */
         readonly sorted: SortDirection | undefined;
     }
@@ -54,17 +56,23 @@
         );
     }
     const onclick = () => {
-        table.setSort(chartDataTable.nextSort(table.sort, header.seriesId));
+        table.setSort(
+            chartDataTable.nextSort(table.sort, header.seriesId, header.field),
+        );
     };
     const refs = refProps<HTMLButtonElement>((element) => {
         ref = element;
     });
     const partState = $derived.by((): ChartDataTableSortState<T> => {
-        const { seriesId } = header;
+        const { seriesId, field } = header;
         const { sort } = table;
         return {
             seriesId: seriesId as T["seriesId"] | undefined,
-            sorted: sort.seriesId === seriesId ? sort.direction : undefined,
+            field,
+            sorted:
+                sort.seriesId === seriesId && sort.field === field
+                    ? sort.direction
+                    : undefined,
         };
     });
     const attrs: RenderedProps<HTMLButtonElement> = $derived(
@@ -77,6 +85,7 @@
                 ...dataAttributes({
                     "charts-part": "data-table-sort",
                     "series-id": partState.seriesId,
+                    field: partState.field,
                     sorted: partState.sorted,
                 }),
                 type: "button",

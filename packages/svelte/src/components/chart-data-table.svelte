@@ -10,7 +10,7 @@
 
     /** The data table's state: its columns, the rows there are and the ones rendered now. */
     export interface ChartDataTableState<T extends ChartTypes = ChartTypes> {
-        /** the series that are its columns, in order */
+        /** the series that are its columns, in order (once each, whatever fields follow it) */
         readonly seriesIds: readonly T["seriesId"][];
         readonly rowCount: number;
         /** the first and one-past-last rendered rows */
@@ -57,7 +57,8 @@
              * the header row's cells: a `Chart.DataTableHeader` per column (or the app's own
              * `th`); `null` for no header row. Default inside `Chart.Root`: a sortable header per
              * column, labelled with the app's own strings as the default legend is: each series'
-             * id, and for the x column the x field of a chart made from rows, else the x axis' id
+             * id, a field's column its field's name as the store holds it (`base`), and for the x
+             * column the x field of a chart made from rows, else the x axis' id
              * when the app gave one (an axis with no `id` in the document has a made-up one: its
              * header is a nameless `td`, with no sort button; give `header` to name it)
              */
@@ -85,8 +86,8 @@
     @component
     `Chart.DataTable`: the chart's series as one `table` in a scrolling `div`, the accessible
     alternative to the marks, whatever draws them (it reads the data store, not a painter). Several
-    series are joined on x: a row per x, a column per series, and a row per point where a series
-    has several at one x. Its columns sort (`Chart.DataTableHeader` carries `aria-sort`,
+    series are joined on x: a row per x, a column per series (and one more per field its data has: a
+    range's `base`, right after it), and a row per point where a series has several at one x. Its columns sort (`Chart.DataTableHeader` carries `aria-sort`,
     `Chart.DataTableSort` is its button; `bind:sort`, `defaultSort`, `onsortchange`). Only the rows
     in view are rendered, a million points or ten: `aria-rowcount` and `aria-rowindex` give the
     real size and places, and spacer rows keep the scroll height. Its height (`class`), caption,
@@ -152,37 +153,28 @@
         ? modelValue(internal, (state): readonly AxisDescriptor[] => state.axes)
         : undefined;
 
-    // the columns: the given series (compared by content), or the document's
-    let made:
-        | {
-              key: string | undefined;
-              series: unknown;
-              axes: unknown;
-              columns: readonly ChartTableColumn[];
-          }
-        | undefined;
-    const columns = $derived.by((): readonly ChartTableColumn[] => {
-        const ids = seriesIds === undefined ? undefined : plain(seriesIds);
-        const key = ids?.join("\u0000");
-        const own = series?.current;
-        const along = axes?.current;
-        if (made && made.key === key && made.series === own && made.axes === along) {
-            return made.columns;
-        }
-        const next = chartDataTable.columns(
-            ids as readonly string[] | undefined,
-            own,
-            along,
-        );
-        made = { key, series: own, axes: along, columns: next };
-        return next;
-    });
-
     // the join, kept across appends (a stream extends it by what it appended); any other change,
     // or one made before the table listened, joins again. On the client only: a server render
     // joins once
     const joiner = chartDataTable.joiner();
     let changes = $state(0);
+
+    // the columns: the given series, or the document's, each with its stored fields after it;
+    // the same array while they are the same (an append keeps the join it extends)
+    let kept: readonly ChartTableColumn[] | undefined;
+    const columns = $derived.by((): readonly ChartTableColumn[] => {
+        // a change of the data may add a field
+        changes;
+        const ids = seriesIds === undefined ? undefined : plain(seriesIds);
+        kept = chartDataTable.columns(
+            ids as readonly string[] | undefined,
+            series?.current,
+            axes?.current,
+            data,
+            kept,
+        );
+        return kept;
+    });
     $effect.pre(() => {
         const store = data;
         return untrack(() =>
@@ -217,6 +209,7 @@
             before &&
             before.column === next.column &&
             before.sort.seriesId === next.sort.seriesId &&
+            before.sort.field === next.sort.field &&
             before.sort.direction === next.sort.direction
         ) {
             return before;
@@ -346,7 +339,9 @@
     });
     const captioned = $derived(caption !== undefined && caption !== null);
     const partState = $derived<ChartDataTableState<T>>({
-        seriesIds: columns.map((source) => source.seriesId as T["seriesId"]),
+        seriesIds: [
+            ...new Set(columns.map((source) => source.seriesId as T["seriesId"])),
+        ],
         rowCount,
         start: place.start,
         end: place.end,
@@ -377,11 +372,12 @@
     <th scope="row" data-charts-part="data-table-row-header"
         >{write(columns[0]?.alongAxisId, row.key)}</th
     >
-    {#each row.cells as cell, column (cell.seriesId)}
+    {#each row.cells as cell, column (`${cell.seriesId}\u0000${cell.field ?? ""}`)}
         <td
             {...dataAttributes({
                 "charts-part": "data-table-cell",
                 "series-id": cell.seriesId,
+                field: cell.field,
                 "series-index": columns[column]?.seriesIndex,
                 index: cell.index,
                 empty: cell.index === undefined,
@@ -417,9 +413,11 @@
                                 <ChartDataTableSort>{xName}</ChartDataTableSort>
                             </ChartDataTableHeader>
                         {/if}
-                        {#each columns as source (source.seriesId)}
-                            <ChartDataTableHeader seriesId={source.seriesId}>
-                                <ChartDataTableSort>{String(source.seriesId)}</ChartDataTableSort>
+                        {#each columns as source (`${source.seriesId}\u0000${source.field ?? ""}`)}
+                            <ChartDataTableHeader seriesId={source.seriesId} field={source.field}>
+                                <ChartDataTableSort
+                                    >{String(source.field ?? source.seriesId)}</ChartDataTableSort
+                                >
                             </ChartDataTableHeader>
                         {/each}
                     {/if}

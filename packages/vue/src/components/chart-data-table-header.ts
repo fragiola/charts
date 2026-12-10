@@ -21,6 +21,8 @@ import {
 export interface ChartDataTableHeaderState<T extends ChartTypes = ChartTypes> {
     /** the series it heads; undefined: the x column */
     readonly seriesId: T["seriesId"] | undefined;
+    /** the series' field its column holds (`"base"`, `data-field`); undefined: its values */
+    readonly field: string | undefined;
     /** the series' place among the chart's series, from 1 (`data-series-index`) */
     readonly seriesIndex: number | undefined;
     /**
@@ -36,6 +38,8 @@ export interface ChartDataTableHeaderProps<T extends ChartTypes = ChartTypes>
     extends PrimitiveProps {
     /** the series this column holds; leave it out for the x column */
     seriesId?: T["seriesId"] | undefined;
+    /** the series' field this column holds (`"base"`); leave it out for its values */
+    field?: string | undefined;
 }
 
 export interface ChartDataTableHeaderSlots<T extends ChartTypes = ChartTypes>
@@ -47,14 +51,15 @@ export interface ChartDataTableHeaderSlots<T extends ChartTypes = ChartTypes>
 /**
  * `Chart.DataTableHeader`: a column header of `Chart.DataTable` (a `th` with `scope="col"`), in
  * its `#header` slot. It carries `aria-sort` and `data-sorted` while the table is sorted by its
- * column, `data-series-id` / `data-series-index` for a series' column, and `data-axis-id`.
+ * column, `data-series-id` / `data-series-index` for a series' column, `data-field` for the
+ * column of one of its fields (`"base"`), and `data-axis-id`.
  */
 export const ChartDataTableHeader: ChartComponent<
     ChartDataTableHeaderProps,
     ChartDataTableHeaderSlots
 > = definePrimitive<ChartDataTableHeaderProps, ChartDataTableHeaderSlots>(
     "DataTableHeader",
-    ["seriesId", "as"],
+    ["seriesId", "field", "as"],
     (props, { attrs, slots }) => {
         const table = inject(DataTableKey, null);
         if (!table) {
@@ -62,24 +67,29 @@ export const ChartDataTableHeader: ChartComponent<
                 "Chart.DataTableHeader must be inside the `header` of <Chart.DataTable>",
             );
         }
-        provide(DataTableHeaderKey, () => props.seriesId);
+        provide(DataTableHeaderKey, () => ({
+            seriesId: props.seriesId,
+            field: props.field,
+        }));
         return () => {
-            const { seriesId } = props;
+            const { seriesId, field } = props;
             const { seriesIndex, axisId, sorted } = chartDataTable.header(
                 table.columns(),
                 table.sort(),
                 seriesId,
+                field,
             );
             return renderElement({
                 tag: "th",
                 as: props.as,
                 attrs,
                 render: slots.render,
-                state: { seriesId, seriesIndex, axisId, sorted },
+                state: { seriesId, field, seriesIndex, axisId, sorted },
                 props: {
                     ...dataAttributes({
                         "charts-part": "data-table-header",
                         "series-id": seriesId,
+                        field,
                         "series-index": seriesIndex,
                         "axis-id": axisId,
                         sorted,

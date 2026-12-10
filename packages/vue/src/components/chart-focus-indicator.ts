@@ -41,7 +41,8 @@ export type ChartFocusIndicatorSlots<T extends ChartTypes = ChartTypes> =
  * in view; on a series it is a `rect` around the box the series' data takes in the plot.
  * `data-level` says which (`point`, `series`), with `data-series-id`, `data-series-index` and, for
  * a point, `data-index`. Inside `Chart.Plot`, over the marks; its look is the app's (a circle's
- * radius is the `r` attribute, 5 until the app's prop or CSS `r`).
+ * radius is the `r` attribute, 5, or a focused bubble's own radius, until the app's prop or CSS
+ * `r`).
  */
 export const ChartFocusIndicator: ChartComponent<
     ChartFocusIndicatorProps,
@@ -98,7 +99,7 @@ export const ChartFocusIndicator: ChartComponent<
                         ...dataAttributes({ ...shared, index: focused.index }),
                         cx: focused.px,
                         cy: focused.py,
-                        r: 5,
+                        r: focused.r ?? 5,
                         "pointer-events": "none",
                     },
                 });

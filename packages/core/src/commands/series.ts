@@ -137,7 +137,7 @@ function missingAxis(
 export const seriesAdd = defineCommand({
     name: "series.add",
     description:
-        'Add a series: its `kind` ("line", "area", "scatter" or "bar") and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series\' values are not part of the command: the app puts them in its data store under the series id.',
+        'Add a series: its `kind` ("line", "area", "scatter", "bar" or "rule": a segment per point, from its base to its value) and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, sizeRange, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series\' values are not part of the command: the app puts them in its data store under the series id.',
     payloadSchema: {
         ...seriesSchema,
         properties: {
@@ -177,7 +177,7 @@ export const seriesAdd = defineCommand({
 export const seriesSet = defineCommand({
     name: "series.set",
     description:
-        "Change a series: its kind (a line into bars), the axes it is drawn on, or its options (stack, curve, connectGaps, orientation). A field left out stays as it is; null removes an option, so the series goes back to its default. Its id, its place among the series (`series.move`) and whether it is hidden (`series.hide`, `series.show`) are not changed here. Refused when the chart would no longer be valid (an x axis given as its y axis, a stack on a log axis).",
+        "Change a series: its kind (a line into bars), the axes it is drawn on, or its options (stack, curve, connectGaps, orientation, sizeRange). A field left out stays as it is; null removes an option, so the series goes back to its default. Its id, its place among the series (`series.move`) and whether it is hidden (`series.hide`, `series.show`) are not changed here. Refused when the chart would no longer be valid (an x axis given as its y axis, a stack on a log axis).",
     payloadSchema: {
         type: "object",
         properties: {
@@ -208,7 +208,7 @@ export const seriesSet = defineCommand({
         if (JSON.stringify(next) === JSON.stringify(current)) {
             return applied(current, state);
         }
-        const series = Object.freeze(next) as unknown as SeriesDescriptor;
+        const series = deepFreeze(next) as unknown as SeriesDescriptor;
         return appliedIfValid(
             series,
             nextState(state, {

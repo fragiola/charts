@@ -1,17 +1,24 @@
 import type { Curve } from "./curve.ts";
 import { createCurveStream } from "./curve-stream.ts";
 import type { PathSink } from "./path-sink.ts";
+import { swapSink } from "./swap-sink.ts";
 
 export interface TraceOptions {
     /** default `"linear"` */
     readonly curve?: Curve;
     /** run over the missing points instead of breaking at them (default false) */
     readonly connectGaps?: boolean;
+    /**
+     * the dimension the points run along (default `"x"`); `"y"`: a horizontal line or area's,
+     * whose steps and monotone curve follow y
+     */
+    readonly along?: "x" | "y";
 }
 
 /**
  * Traces the line through `length` interleaved points (`[x0, y0, x1, y1, ...]`) into a path: a
- * missing point (`NaN`) ends a run, or is run over with `connectGaps`.
+ * missing point (`NaN`) ends a run, or is run over with `connectGaps`. The points are in order
+ * along `options.along`.
  */
 export function traceLine(
     sink: PathSink,
@@ -19,7 +26,11 @@ export function traceLine(
     length: number,
     options: TraceOptions = {},
 ): void {
-    const stream = createCurveStream(sink, options.curve ?? "linear");
+    const swapped = options.along === "y";
+    const stream = createCurveStream(
+        swapped ? swapSink(sink) : sink,
+        options.curve ?? "linear",
+    );
     const connect = options.connectGaps ?? false;
     let drawing = false;
     for (let i = 0; i < length; i++) {
@@ -36,7 +47,8 @@ export function traceLine(
             stream.begin(false);
             drawing = true;
         }
-        stream.point(x, y);
+        if (swapped) stream.point(y, x);
+        else stream.point(x, y);
     }
     if (drawing) stream.end();
 }

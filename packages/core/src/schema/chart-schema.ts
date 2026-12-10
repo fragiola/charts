@@ -128,14 +128,14 @@ export const axisOptionSchemas = {
             "a band axis: the share of a bar's slot left empty between bars side by side (default 0)",
     },
     stackOffset: {
-        enum: ["none", "expand", "diverging"],
+        enum: ["none", "expand", "diverging", "silhouette", "wiggle"],
         description:
-            'a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %',
+            'a value axis: where its stacks start. "diverging" (default) piles positive values up from zero and negative ones down, "none" is the running sum, "expand" makes every index total 100 %, "silhouette" centres each index on zero and "wiggle" moves the baseline for the least slope (streamgraphs)',
     },
     stackOrder: {
-        enum: ["series", "reverse"],
+        enum: ["series", "reverse", "inside-out"],
         description:
-            'a value axis: its stacks\' bottom series, the first ("series", default) or the last ("reverse")',
+            'a value axis: its stacks\' bottom series, the first ("series", default) or the last ("reverse"); "inside-out" puts the largest series in the middle',
     },
 } as const;
 
@@ -173,7 +173,7 @@ export const axisDescriptorSchema = {
 } as const;
 
 export const seriesKindSchema = {
-    enum: ["line", "area", "scatter", "bar", "layout"],
+    enum: ["line", "area", "scatter", "bar", "rule", "layout"],
     description:
         'the marks the series draws; "layout" is a series the engine\'s own layout places, without axes',
 } as const;
@@ -183,7 +183,7 @@ export const seriesOptionSchemas = {
     stack: {
         type: "string",
         description:
-            "the stack a line, area or bar series piles in, with the series of the same name on the same axes",
+            "the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none)",
     },
     curve: {
         enum: [
@@ -204,7 +204,18 @@ export const seriesOptionSchemas = {
     orientation: {
         enum: ["vertical", "horizontal"],
         description:
-            'which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not',
+            'which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says "horizontal" (never inferred; not in a stack)',
+    },
+    sizeRange: {
+        type: "array",
+        description:
+            "a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24])",
+        prefixItems: [
+            { type: "number", minimum: 0 },
+            { type: "number", minimum: 0 },
+        ],
+        items: false,
+        minItems: 2,
     },
 } as const;
 

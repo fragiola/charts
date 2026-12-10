@@ -13,13 +13,19 @@ import { injectHost } from "../utils/host.ts";
 
 /**
  * `[chartLine]`: the app's `path` of a series' line (an area's top edge), downsampled, along the
- * series' curve (`data-curve`). It has no stroke until the app gives one, and it is never filled:
+ * series' curve (`data-curve`); with `edge="base"`, an area's lower edge. It has no stroke until the app gives one, and it is never filled:
  * `fill="none"` is a presentation attribute, which any CSS rule overrides.
  */
 @Directive({ selector: "[chartLine]", exportAs: "chartLine" })
 export class ChartLine<T extends ChartTypes = ChartTypes> {
     /** the series (default: the enclosing `[chartSeries]` item's) */
     readonly series = input<SeriesView<T> | undefined>();
+    /**
+     * which edge it draws: `"value"` (default), the line through the values; `"base"`, an
+     * area's lower edge (a range's base, a stacked area's layer below: `data-edge="base"`),
+     * empty when the area's base is flat
+     */
+    readonly edge = input<"value" | "base">("value");
     /** the line's state */
     readonly state: Signal<ChartSeriesState<T>>;
 
@@ -31,11 +37,15 @@ export class ChartLine<T extends ChartTypes = ChartTypes> {
             "chartLine",
         );
         this.state = state as unknown as Signal<ChartSeriesState<T>>;
-        bindAttributes(element, () => ({
-            ...props(),
-            "data-charts-part": "line",
-            d: state().series.line,
-        }));
+        bindAttributes(element, () => {
+            const base = this.edge() === "base";
+            return {
+                ...props(),
+                "data-charts-part": "line",
+                "data-edge": base ? "base" : undefined,
+                d: base ? state().series.baseLine : state().series.line,
+            };
+        });
         bindBaseAttributes(element, () => ({ fill: "none" }));
     }
 }

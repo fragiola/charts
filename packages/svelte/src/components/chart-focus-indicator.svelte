@@ -36,7 +36,8 @@
     in view; on a series it is a `rect` around the box the series' data takes in the plot.
     `data-level` says which (`point`, `series`), with `data-series-id`, `data-series-index` and,
     for a point, `data-index`. Inside `Chart.Plot`, over the marks; its look is the app's (`class`;
-    a circle's radius is the `r` attribute, 5 until the app's prop or CSS `r`).
+    a circle's radius is the `r` attribute, 5, or a focused bubble's own radius, until the app's
+    prop or CSS `r`).
 -->
 <script lang="ts" generics="T extends ChartTypes = ChartTypes">
     import { useEngineValue, useSeriesOf } from "../runes/internal.svelte.js";
@@ -109,7 +110,7 @@
                       ...dataAttributes({ ...shared, index: shown.point.index }),
                       cx: shown.point.px,
                       cy: shown.point.py,
-                      r: 5,
+                      r: shown.point.r ?? 5,
                       "pointer-events": "none",
                   }
                 : {

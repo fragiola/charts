@@ -23,6 +23,10 @@ const STYLE = {
     "--charts-line-width": "2",
     "--charts-area-opacity": "0.5",
     "--charts-point-size": "1",
+    // a rule's caps and heads (no other kind reads them)
+    "--charts-cap": "4",
+    "--charts-value-point-size": "1",
+    "--charts-base-point-size": "3",
 };
 
 type Listener = (event: { readonly data?: unknown }) => void;
@@ -67,7 +71,14 @@ type Series = ChartDocument["series"][number];
 
 function chart(
     series: readonly Partial<Series>[],
-    options: { band?: boolean; maxLength?: number; shared?: boolean } = {},
+    options: {
+        band?: boolean;
+        maxLength?: number;
+        shared?: boolean;
+        ranged?: boolean;
+        /** every series' `fields.size` (bubbles) */
+        sized?: boolean;
+    } = {},
 ) {
     const data = createChartData(
         options.maxLength ? { maxLength: options.maxLength } : {},
@@ -116,6 +127,24 @@ function chart(
                         (_, i) => 5 + ((i * 7 + index) % 11),
                     ),
                 ),
+                ...(options.ranged
+                    ? {
+                          fields: {
+                              base: column(
+                                  Array.from({ length: n }, (_, i) => i % 3),
+                              ),
+                          },
+                      }
+                    : {}),
+                ...(options.sized
+                    ? {
+                          fields: {
+                              size: column(
+                                  Array.from({ length: n }, (_, i) => i + 1),
+                              ),
+                          },
+                      }
+                    : {}),
             },
             { sorted: entry.kind !== "scatter" },
         );
@@ -198,6 +227,52 @@ describe("the worker painter's lines and areas", () => {
         const expected = drawing(page);
         expect(expected.length).toBeGreaterThan(100);
         expect(drawing(surface)).toEqual(expected);
+    });
+
+    it("draws rules as the canvas painter does: stems, caps and heads at both ends", () => {
+        const series: Partial<Series>[] = [{ kind: "rule" }];
+        const { surface, painter, pipe } = inWorker(series, { ranged: true });
+        expect(painter.get("unsupported")).toEqual([]);
+        const frame = pipe.sent.find((entry) => entry.message.type === "frame");
+        if (frame?.message.type !== "frame") throw new Error("no frame");
+        expect(frame.message.frame.paths[0]).toMatchObject({
+            kind: "rule",
+            orientation: "vertical",
+            cap: 4,
+            valuePointSize: 1,
+            basePointSize: 3,
+        });
+        const direct = chart(series, { ranged: true });
+        const page = fakeCanvas({ pixels: true });
+        createCanvasPainter({
+            engine: direct.engine,
+            model: direct.model,
+            canvas: page.canvas,
+            host: host(),
+        });
+        const expected = drawing(page);
+        // 40 stems with two caps each, then 40 heads at each end (after the plot's clip)
+        expect(expected.filter(([name]) => name === "moveTo")).toHaveLength(
+            40 * 3,
+        );
+        expect(expected.filter(([name]) => name === "rect")).toHaveLength(
+            1 + 80,
+        );
+        expect(drawing(surface)).toEqual(expected);
+    });
+
+    it("draws a range area from its base, and lists floating bars as bars", () => {
+        const area = inWorker([{ kind: "area" }], { ranged: true });
+        expect(area.painter.get("unsupported")).toEqual([]);
+        const frame = area.pipe.sent[1];
+        if (frame?.message.type !== "frame") throw new Error("no frame");
+        const [path] = frame.message.frame.paths;
+        // the lower edge is points of its own, not a flat pixel
+        expect(typeof path?.base).toBe("object");
+        const bars = inWorker([{ kind: "bar" }], { band: true, ranged: true });
+        expect(bars.painter.get("unsupported")).toEqual([
+            { seriesId: "s0", reason: "bars", drawn: false },
+        ]);
     });
 
     it("sends a line's points with the frame, transferred, and no values", () => {
@@ -327,5 +402,36 @@ describe("the worker painter and appended data", () => {
             port: MessagePort,
         ): WorkerPort[] => [scope, worker, port];
         expect(ports).toBeTypeOf("function");
+    });
+
+    it("leaves a sized scatter (bubbles) out and lists it; on the main thread the canvas painter draws it", () => {
+        const series: Partial<Series>[] = [{ kind: "scatter" }];
+        const worker = inWorker(series, { sized: true });
+        expect(worker.painter.get("unsupported")).toEqual([
+            { seriesId: "s0", reason: "size", drawn: false },
+        ]);
+        const frame = worker.pipe.sent.find(
+            (entry) => entry.message.type === "frame",
+        );
+        if (frame?.message.type !== "frame") throw new Error("no frame");
+        expect(frame.message.frame.layers).toEqual([]);
+        const built = chart(series, { sized: true });
+        const page = fakeCanvas({ pixels: true });
+        const fallback = createWorkerPainter({
+            engine: built.engine,
+            model: built.model,
+            data: built.data,
+            canvas: page.canvas as WorkerCanvas,
+            host: host(),
+            worker: () => undefined,
+        });
+        expect(fallback.get("unsupported")).toEqual([]);
+        // a square per bubble (the default shape), each its own radius; the clip rect first
+        const rects = page.named("rect").slice(1);
+        expect(rects).toHaveLength(40);
+        const radii = built.engine.get("view").series[0]?.radii;
+        expect(rects.map((call) => call.args[2])).toEqual(
+            [...(radii ?? [])].map((r) => r * 2),
+        );
     });
 });

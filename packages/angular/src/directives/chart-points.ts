@@ -19,7 +19,8 @@ export interface ChartPointsContext<T extends ChartTypes = ChartTypes> {
  * `*chartPoints`: a series' points, the app's element once per point
  * (`<svg:circle *chartPoints="let point" [chartPoint]="point" />`). For small sets: while the
  * series is downsampled, or draws more than `max` points, it renders none. A missing value draws
- * no point. It renders no element of its own.
+ * no point. With `end: 'base'` the points are where each mark starts. It renders no element of
+ * its own.
  */
 @Directive({ selector: "[chartPoints]" })
 export class ChartPoints<T extends ChartTypes = ChartTypes> {
@@ -32,6 +33,14 @@ export class ChartPoints<T extends ChartTypes = ChartTypes> {
         alias: "chartPointsMax",
         transform: optionalNumber,
     });
+    /**
+     * which end of each mark (`*chartPoints="let point; end: 'base'"`): `"value"` (default), or
+     * `"base"`, where it starts (a rule's base end: a dumbbell's other head; a ranged area's
+     * lower edge)
+     */
+    readonly end = input<"value" | "base" | undefined>(undefined, {
+        alias: "chartPointsEnd",
+    });
 
     constructor() {
         const internal = injectChartInternal();
@@ -40,7 +49,12 @@ export class ChartPoints<T extends ChartTypes = ChartTypes> {
             "chartPoints",
         );
         const points = computed(() =>
-            drawnPoints(view(), internal.current().data, this.max() ?? 5000),
+            drawnPoints(
+                view(),
+                internal.current().data,
+                this.max() ?? 5000,
+                this.end() ?? "value",
+            ),
         );
         bindKeyedViews(
             points,

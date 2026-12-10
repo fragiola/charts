@@ -145,16 +145,19 @@
                     "enum": [
                         "none",
                         "expand",
-                        "diverging"
+                        "diverging",
+                        "silhouette",
+                        "wiggle"
                     ],
-                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %, \"silhouette\" centres each index on zero and \"wiggle\" moves the baseline for the least slope (streamgraphs)"
                 },
                 "stackOrder": {
                     "enum": [
                         "series",
-                        "reverse"
+                        "reverse",
+                        "inside-out"
                     ],
-                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); \"inside-out\" puts the largest series in the middle"
                 }
             },
             "required": [
@@ -264,16 +267,19 @@
                     "enum": [
                         "none",
                         "expand",
-                        "diverging"
+                        "diverging",
+                        "silhouette",
+                        "wiggle"
                     ],
-                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %, \"silhouette\" centres each index on zero and \"wiggle\" moves the baseline for the least slope (streamgraphs)"
                 },
                 "stackOrder": {
                     "enum": [
                         "series",
-                        "reverse"
+                        "reverse",
+                        "inside-out"
                     ],
-                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); \"inside-out\" puts the largest series in the middle"
                 }
             },
             "required": [
@@ -474,15 +480,17 @@
                     ]
                 },
                 "stackOffset": {
-                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %; null removes it (back to the default)",
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %, \"silhouette\" centres each index on zero and \"wiggle\" moves the baseline for the least slope (streamgraphs); null removes it (back to the default)",
                     "oneOf": [
                         {
                             "enum": [
                                 "none",
                                 "expand",
-                                "diverging"
+                                "diverging",
+                                "silhouette",
+                                "wiggle"
                             ],
-                            "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                            "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %, \"silhouette\" centres each index on zero and \"wiggle\" moves the baseline for the least slope (streamgraphs)"
                         },
                         {
                             "type": "null"
@@ -490,14 +498,15 @@
                     ]
                 },
                 "stackOrder": {
-                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); null removes it (back to the default)",
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); \"inside-out\" puts the largest series in the middle; null removes it (back to the default)",
                     "oneOf": [
                         {
                             "enum": [
                                 "series",
-                                "reverse"
+                                "reverse",
+                                "inside-out"
                             ],
-                            "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                            "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); \"inside-out\" puts the largest series in the middle"
                         },
                         {
                             "type": "null"
@@ -611,16 +620,19 @@
                     "enum": [
                         "none",
                         "expand",
-                        "diverging"
+                        "diverging",
+                        "silhouette",
+                        "wiggle"
                     ],
-                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %"
+                    "description": "a value axis: where its stacks start. \"diverging\" (default) piles positive values up from zero and negative ones down, \"none\" is the running sum, \"expand\" makes every index total 100 %, \"silhouette\" centres each index on zero and \"wiggle\" moves the baseline for the least slope (streamgraphs)"
                 },
                 "stackOrder": {
                     "enum": [
                         "series",
-                        "reverse"
+                        "reverse",
+                        "inside-out"
                     ],
-                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\")"
+                    "description": "a value axis: its stacks' bottom series, the first (\"series\", default) or the last (\"reverse\"); \"inside-out\" puts the largest series in the middle"
                 }
             },
             "required": [
@@ -662,7 +674,7 @@
     },
     {
         "name": "series.add",
-        "description": "Add a series: its `kind` (\"line\", \"area\", \"scatter\" or \"bar\") and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series' values are not part of the command: the app puts them in its data store under the series id.",
+        "description": "Add a series: its `kind` (\"line\", \"area\", \"scatter\", \"bar\" or \"rule\": a segment per point, from its base to its value) and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, sizeRange, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series' values are not part of the command: the app puts them in its data store under the series id.",
         "payloadSchema": {
             "type": "object",
             "properties": {
@@ -676,6 +688,7 @@
                         "area",
                         "scatter",
                         "bar",
+                        "rule",
                         "layout"
                     ],
                     "description": "the marks the series draws; \"layout\" is a series the engine's own layout places, without axes"
@@ -695,7 +708,7 @@
                 },
                 "stack": {
                     "type": "string",
-                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes"
+                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none)"
                 },
                 "curve": {
                     "enum": [
@@ -716,7 +729,23 @@
                         "vertical",
                         "horizontal"
                     ],
-                    "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says \"horizontal\" (never inferred; not in a stack)"
+                },
+                "sizeRange": {
+                    "type": "array",
+                    "description": "a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24])",
+                    "prefixItems": [
+                        {
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        {
+                            "type": "number",
+                            "minimum": 0
+                        }
+                    ],
+                    "items": false,
+                    "minItems": 2
                 },
                 "index": {
                     "type": "integer",
@@ -742,6 +771,7 @@
                         "area",
                         "scatter",
                         "bar",
+                        "rule",
                         "layout"
                     ],
                     "description": "the marks the series draws; \"layout\" is a series the engine's own layout places, without axes"
@@ -757,7 +787,7 @@
                 },
                 "stack": {
                     "type": "string",
-                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes"
+                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none)"
                 },
                 "curve": {
                     "enum": [
@@ -778,7 +808,23 @@
                         "vertical",
                         "horizontal"
                     ],
-                    "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says \"horizontal\" (never inferred; not in a stack)"
+                },
+                "sizeRange": {
+                    "type": "array",
+                    "description": "a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24])",
+                    "prefixItems": [
+                        {
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        {
+                            "type": "number",
+                            "minimum": 0
+                        }
+                    ],
+                    "items": false,
+                    "minItems": 2
                 }
             },
             "required": [
@@ -793,7 +839,7 @@
     },
     {
         "name": "series.set",
-        "description": "Change a series: its kind (a line into bars), the axes it is drawn on, or its options (stack, curve, connectGaps, orientation). A field left out stays as it is; null removes an option, so the series goes back to its default. Its id, its place among the series (`series.move`) and whether it is hidden (`series.hide`, `series.show`) are not changed here. Refused when the chart would no longer be valid (an x axis given as its y axis, a stack on a log axis).",
+        "description": "Change a series: its kind (a line into bars), the axes it is drawn on, or its options (stack, curve, connectGaps, orientation, sizeRange). A field left out stays as it is; null removes an option, so the series goes back to its default. Its id, its place among the series (`series.move`) and whether it is hidden (`series.hide`, `series.show`) are not changed here. Refused when the chart would no longer be valid (an x axis given as its y axis, a stack on a log axis).",
         "payloadSchema": {
             "type": "object",
             "properties": {
@@ -807,6 +853,7 @@
                         "area",
                         "scatter",
                         "bar",
+                        "rule",
                         "layout"
                     ],
                     "description": "the marks the series draws; \"layout\" is a series the engine's own layout places, without axes"
@@ -820,11 +867,11 @@
                     "minLength": 1
                 },
                 "stack": {
-                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes; null removes it (back to the default)",
+                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none); null removes it (back to the default)",
                     "oneOf": [
                         {
                             "type": "string",
-                            "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes"
+                            "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none)"
                         },
                         {
                             "type": "null"
@@ -862,14 +909,38 @@
                     ]
                 },
                 "orientation": {
-                    "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not; null removes it (back to the default)",
+                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says \"horizontal\" (never inferred; not in a stack); null removes it (back to the default)",
                     "oneOf": [
                         {
                             "enum": [
                                 "vertical",
                                 "horizontal"
                             ],
-                            "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                            "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says \"horizontal\" (never inferred; not in a stack)"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "sizeRange": {
+                    "description": "a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]); null removes it (back to the default)",
+                    "oneOf": [
+                        {
+                            "type": "array",
+                            "description": "a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24])",
+                            "prefixItems": [
+                                {
+                                    "type": "number",
+                                    "minimum": 0
+                                },
+                                {
+                                    "type": "number",
+                                    "minimum": 0
+                                }
+                            ],
+                            "items": false,
+                            "minItems": 2
                         },
                         {
                             "type": "null"
@@ -895,6 +966,7 @@
                         "area",
                         "scatter",
                         "bar",
+                        "rule",
                         "layout"
                     ],
                     "description": "the marks the series draws; \"layout\" is a series the engine's own layout places, without axes"
@@ -910,7 +982,7 @@
                 },
                 "stack": {
                     "type": "string",
-                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes"
+                    "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none)"
                 },
                 "curve": {
                     "enum": [
@@ -931,7 +1003,23 @@
                         "vertical",
                         "horizontal"
                     ],
-                    "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says \"horizontal\" (never inferred; not in a stack)"
+                },
+                "sizeRange": {
+                    "type": "array",
+                    "description": "a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24])",
+                    "prefixItems": [
+                        {
+                            "type": "number",
+                            "minimum": 0
+                        },
+                        {
+                            "type": "number",
+                            "minimum": 0
+                        }
+                    ],
+                    "items": false,
+                    "minItems": 2
                 }
             },
             "required": [

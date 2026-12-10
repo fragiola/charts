@@ -25,8 +25,13 @@ export interface PlannedSeries {
     readonly id: string;
     readonly x: DataColumn;
     readonly y: DataColumn;
+    /** the column of its `base` field (`SeriesSpec.base`) */
+    readonly base: DataColumn | undefined;
+    /** the column of its `size` field (`SeriesSpec.size`) */
+    readonly size: DataColumn | undefined;
     readonly xAxisId: string;
     readonly yAxisId: string;
+    /** a horizontal bar, rule, line or area: laid along y, measured on x */
     readonly horizontal: boolean;
     readonly stack: string | undefined;
 }
@@ -38,7 +43,7 @@ export interface ChartPlan {
     readonly axes: PlannedAxis[];
 }
 
-const KINDS = new Set(["line", "area", "bar", "scatter"]);
+const KINDS = new Set(["line", "area", "bar", "scatter", "rule"]);
 const SCALE_OF = { number: "linear", time: "time", category: "band" } as const;
 
 /** The first row at which a column is not ascending (or has no value), if any. */
@@ -133,7 +138,56 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                     message: `names no field ("${entry.y}")`,
                 });
             }
-            if (!x || !y) return;
+            const base =
+                entry.base !== undefined
+                    ? table.columns[entry.base]
+                    : undefined;
+            if (entry.base !== undefined) {
+                if (!base) {
+                    issues.push({
+                        path: `${path}/base`,
+                        message: `names no field ("${entry.base}")`,
+                    });
+                } else if (
+                    entry.kind !== "bar" &&
+                    entry.kind !== "area" &&
+                    entry.kind !== "rule"
+                ) {
+                    issues.push({
+                        path: `${path}/base`,
+                        message: "is read by bars, areas and rules only",
+                    });
+                }
+            }
+            const size =
+                entry.size !== undefined
+                    ? table.columns[entry.size]
+                    : undefined;
+            if (entry.size !== undefined) {
+                if (!size) {
+                    issues.push({
+                        path: `${path}/size`,
+                        message: `names no field ("${entry.size}")`,
+                    });
+                } else if (entry.kind !== "scatter") {
+                    issues.push({
+                        path: `${path}/size`,
+                        message: "is read by scatters only",
+                    });
+                } else if (size.type !== "number") {
+                    issues.push({
+                        path: `${path}/size`,
+                        message: `must hold numbers, not ${size.type}`,
+                    });
+                }
+            }
+            if (
+                !x ||
+                !y ||
+                (entry.base !== undefined && !base) ||
+                (entry.size !== undefined && !size)
+            )
+                return;
             let horizontal = false;
             if (entry.kind === "bar") {
                 if ((x.type === "category") === (y.type === "category")) {
@@ -152,6 +206,50 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                         path: `${path}/${horizontal ? "y" : "x"}`,
                         message:
                             "a bar series takes one row per category, each with its category",
+                    });
+                }
+            } else if (entry.kind === "rule") {
+                // a rule stands on its category or its x, and measures the other field: sideways
+                // from a category on y (as a bar); its rows come in any order
+                if (x.type === "category" && y.type === "category") {
+                    issues.push({
+                        path,
+                        message:
+                            "a rule series measures one value field (numbers or dates)",
+                    });
+                    return;
+                }
+                horizontal = y.type === "category";
+                if (entry.stack !== undefined && entry.stack !== false) {
+                    issues.push({
+                        path: `${path}/stack`,
+                        message: "is not taken by a rule series",
+                    });
+                }
+            } else if (
+                (entry.kind === "line" || entry.kind === "area") &&
+                entry.orientation === "horizontal"
+            ) {
+                // a horizontal line or area (explicit only) runs along y and measures on x: its
+                // x is never a category, and its rows come in the order of y
+                horizontal = true;
+                if (x.type === "category") {
+                    issues.push({
+                        path: `${path}/x`,
+                        message: `a horizontal ${entry.kind} measures numbers or dates on x, not strings`,
+                    });
+                }
+                const row = firstDescent(y.values);
+                if (row >= 0) {
+                    issues.push({
+                        path: `${path}/y`,
+                        message: `is not ascending at row ${row} (a horizontal ${entry.kind} takes rows in the order of y)`,
+                    });
+                }
+                if (entry.stack !== undefined && entry.stack !== false) {
+                    issues.push({
+                        path: `${path}/stack`,
+                        message: `is not taken by a horizontal ${entry.kind} series`,
                     });
                 }
             } else {
@@ -174,6 +272,14 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                         });
                     }
                 }
+            }
+            // a base is on the axis the series measures: of the type of its values
+            const measured = horizontal ? x : y;
+            if (base && base.type !== measured.type) {
+                issues.push({
+                    path: `${path}/base`,
+                    message: `must hold values of its measured field's type (${measured.type}), not ${base.type}`,
+                });
             }
             if (issues.length > before) return;
             const measuredField = horizontal ? entry.x : entry.y;
@@ -208,11 +314,12 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
             value.measured = true;
             if (entry.kind === "scatter") xAxis.measured = true;
             if (entry.kind === "line" || entry.kind === "area") {
-                xAxis.spanned = true;
+                (horizontal ? yAxis : xAxis).spanned = true;
             }
             const stack =
                 entry.stack === true ? "stack" : entry.stack || undefined;
-            if (stack !== undefined && entry.kind !== "scatter") {
+            const piles = entry.kind !== "scatter" && entry.kind !== "rule";
+            if (stack !== undefined && piles) {
                 value.stacked = true;
             }
             series.push({
@@ -220,10 +327,12 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                 id,
                 x,
                 y,
+                base,
+                size,
                 xAxisId: xAxis.id,
                 yAxisId: yAxis.id,
                 horizontal,
-                stack: entry.kind === "scatter" ? undefined : stack,
+                stack: piles ? stack : undefined,
             });
         },
     );

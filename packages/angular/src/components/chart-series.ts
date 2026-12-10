@@ -15,6 +15,8 @@ import { ChartBars } from "../directives/chart-bars.ts";
 import { ChartLine } from "../directives/chart-line.ts";
 import { ChartPoint } from "../directives/chart-point.ts";
 import { ChartPoints } from "../directives/chart-points.ts";
+import { ChartRule } from "../directives/chart-rule.ts";
+import { ChartRules } from "../directives/chart-rules.ts";
 import { chartSeries } from "../inject/inject-chart-series.ts";
 import {
     CHART_PLOT_CLIP,
@@ -88,7 +90,7 @@ export class ChartSeriesGroup {
  * series (`data-charts-part="series"`, `data-series-id`, `data-series-index`, `data-kind`,
  * `data-selected`) around the app's `[chartSeriesTemplate]` for it. Without one, each series is
  * drawn by the bare part of its kind: a `[chartLine]`, a `[chartArea]` under its `[chartLine]`,
- * `*chartBars` or `*chartPoints`.
+ * `*chartBars`, `*chartPoints`, or a rule's `*chartRules` under its `*chartPoints`.
  */
 @Component({
     selector: "[chartSeries]",
@@ -102,8 +104,10 @@ export class ChartSeriesGroup {
         ChartBar,
         ChartPoints,
         ChartPoint,
+        ChartRules,
+        ChartRule,
     ],
-    template: `@for (view of visible(); track view.seriesId) {<svg:g [chartSeriesGroup]="view" [attr.class]="itemClass()">@if (item(); as given) {<ng-container [chartOutlet]="given.template" [chartOutletContext]="{ $implicit: view, series: view }" />} @else {@switch (view.kind) {@case ("line") {<svg:path chartLine />} @case ("area") {<svg:path chartArea /><svg:path chartLine />} @case ("bar") {<svg:rect *chartBars="let bar" [chartBar]="bar" />} @case ("scatter") {<svg:circle *chartPoints="let point" [chartPoint]="point" />}}}</svg:g>}`,
+    template: `@for (view of visible(); track view.seriesId) {<svg:g [chartSeriesGroup]="view" [attr.class]="itemClass()">@if (item(); as given) {<ng-container [chartOutlet]="given.template" [chartOutletContext]="{ $implicit: view, series: view }" />} @else {@switch (view.kind) {@case ("line") {<svg:path chartLine />} @case ("area") {<svg:path chartArea /><svg:path chartLine />} @case ("bar") {<svg:rect *chartBars="let bar" [chartBar]="bar" />} @case ("scatter") {<svg:circle *chartPoints="let point" [chartPoint]="point" />} @case ("rule") {<svg:path *chartRules="let rule" [chartRule]="rule" /><svg:circle *chartPoints="let point" [chartPoint]="point" />}}}</svg:g>}`,
 })
 export class ChartSeries {
     /** only the series of these kinds */

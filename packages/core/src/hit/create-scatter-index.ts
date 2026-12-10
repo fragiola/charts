@@ -86,6 +86,11 @@ export interface ScatterIndex {
         px: number,
         py: number,
         radius: number,
+        /**
+         * whether a point within `radius` can be the answer, by its index and its squared
+         * distance in pixels (a bubble's: within its own radius); absent: every one can
+         */
+        accept?: (index: number, distance2: number) => boolean,
     ): Omit<Hit, "seriesId"> | undefined;
     /** whether the grid was built (it is, on the first query, or by `prepare`) */
     readonly built: boolean;
@@ -482,7 +487,7 @@ export function createScatterIndex(
             }
             return total;
         },
-        nearest(xScale, yScale, px, py, radius) {
+        nearest(xScale, yScale, px, py, radius, accept) {
             if (length === 0) return undefined;
             grid ??= build();
             const { minX, minY, cellX, cellY, columns, rows, cellStart } = grid;
@@ -525,8 +530,10 @@ export function createScatterIndex(
                     const dy = yScale.map(y[i] as number) - py;
                     const distance = dx * dx + dy * dy;
                     if (
-                        distance < bestDistance ||
-                        (distance === bestDistance && (best < 0 || i < best))
+                        (distance < bestDistance ||
+                            (distance === bestDistance &&
+                                (best < 0 || i < best))) &&
+                        (accept === undefined || accept(i, distance))
                     ) {
                         bestDistance = distance;
                         best = i;

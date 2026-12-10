@@ -33,6 +33,8 @@ export { ChartPlot as Plot } from "./components/chart-plot.ts";
 export { ChartPoint as Point } from "./components/chart-point.ts";
 export { ChartPoints as Points } from "./components/chart-points.ts";
 export { ChartRoot as Root } from "./components/chart-root.ts";
+export { ChartRule as Rule } from "./components/chart-rule.ts";
+export { ChartRules as Rules } from "./components/chart-rules.ts";
 export { ChartSelectedPoints as SelectedPoints } from "./components/chart-selected-points.ts";
 export { ChartSeries as Series } from "./components/chart-series.ts";
 export { ChartTooltip as Tooltip } from "./components/chart-tooltip.ts";

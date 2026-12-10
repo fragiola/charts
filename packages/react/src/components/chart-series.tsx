@@ -12,6 +12,7 @@ import { ChartBars } from "./chart-bars.tsx";
 import { ChartLine } from "./chart-line.tsx";
 import { PlotClipContext } from "./chart-plot.tsx";
 import { ChartPoints } from "./chart-points.tsx";
+import { ChartRules } from "./chart-rules.tsx";
 
 /** The series layer's state. */
 export interface ChartSeriesLayerState {
@@ -28,7 +29,7 @@ export type ChartSeriesProps<T extends ChartTypes = ChartTypes> = SvgPartProps<
      * Called once per visible series, inside its `g` (`Chart.SeriesItem`); a stable function
      * re-renders only the series whose geometry changed. Without it, each series is drawn by
      * the bare part of its kind: a `Chart.Line`, a `Chart.Area` under its `Chart.Line`,
-     * `Chart.Bars` or `Chart.Points`.
+     * `Chart.Bars`, `Chart.Points`, or a rule's `Chart.Rules` under its `Chart.Points`.
      */
     children?: (series: SeriesView<T>) => React.ReactNode;
     /** props of each series' `g`, or a function of its state */
@@ -83,6 +84,13 @@ const drawByKind = (series: SeriesView): React.ReactNode => {
             return <ChartBars />;
         case "scatter":
             return <ChartPoints />;
+        case "rule":
+            return (
+                <>
+                    <ChartRules />
+                    <ChartPoints />
+                </>
+            );
         default:
             return null;
     }

@@ -3,6 +3,7 @@
 // use, so "next point" moves right on screen, not to the next index of the data.
 import type { StoredSeries } from "../data/create-chart-data.ts";
 import { streamWork } from "../data/stream-work.ts";
+import { swappedSeriesOf } from "../data/swapped-series.ts";
 
 export interface SeriesOrder {
     readonly length: number;
@@ -154,4 +155,39 @@ export function seriesOrder(stored: StoredSeries): SeriesOrder {
     }
     orders.set(stored, order);
     return order;
+}
+
+/**
+ * The order a series' points are laid along: its x order, or for a series that stands on a y
+ * axis (a horizontal rule, its categories on y; a horizontal line or area) its y order: as it is
+ * when the series is sorted along y, else a permutation. Built once per stored series.
+ */
+export function alongOrder(
+    stored: StoredSeries,
+    horizontal: boolean,
+): SeriesOrder {
+    return seriesOrder(horizontal ? swappedSeriesOf(stored) : stored);
+}
+
+/**
+ * The index of the point whose place is nearest `value` in an order (`placeAt`: a point's place;
+ * `has`: it can be chosen, so a gap is passed over); -1 when none can be.
+ */
+export function nearestInOrder(
+    order: SeriesOrder,
+    placeAt: (index: number) => number,
+    has: (index: number) => boolean,
+    value: number,
+): number {
+    const rank = order.rankAtX(value);
+    let left = rank - 1;
+    while (left >= 0 && !has(order.indexAt(left))) left--;
+    let right = rank;
+    while (right < order.length && !has(order.indexAt(right))) right++;
+    if (left < 0 && right >= order.length) return -1;
+    if (left < 0) return order.indexAt(right);
+    if (right >= order.length) return order.indexAt(left);
+    const a = order.indexAt(left);
+    const b = order.indexAt(right);
+    return Math.abs(placeAt(a) - value) <= Math.abs(placeAt(b) - value) ? a : b;
 }

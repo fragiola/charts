@@ -149,6 +149,31 @@ describe("a log axis in a chart", () => {
         ]);
     });
 
+    it("a streamgraph's stack (silhouette, wiggle) on a log axis is refused too", () => {
+        for (const stackOffset of ["silhouette", "wiggle"] as const) {
+            const base = document({ stackOffset });
+            expect(
+                validateChart({
+                    ...base,
+                    series: [
+                        {
+                            id: "a",
+                            kind: "area",
+                            xAxisId: "x",
+                            yAxisId: "y",
+                            stack: "s",
+                        },
+                    ],
+                }),
+            ).toEqual([
+                {
+                    path: "/series/0/stack",
+                    message: "must not pile on a log axis",
+                },
+            ]);
+        }
+    });
+
     it("bars in the unnamed stack (barMode: stacked) on a log axis are refused like a named stack", () => {
         const bars = (
             barMode: "stacked" | "grouped",

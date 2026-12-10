@@ -12,6 +12,13 @@ export interface GeometryCase {
     readonly only?: string;
     readonly centres?: boolean;
     readonly across?: "columns" | "rows";
+    /**
+     * the reason WebGL and the worker leave the case's series out (`get("unsupported")`): they
+     * must list every one with it, and draw none
+     */
+    readonly unsupported?: string;
+    /** the painters that leave it out (`unsupported`); default: WebGL and the worker */
+    readonly unsupportedBy?: readonly Renderer[];
 }
 
 export const CASES: readonly GeometryCase[] = [
@@ -62,6 +69,33 @@ export const CASES: readonly GeometryCase[] = [
     { id: "reversed-band-line", part: "line" },
     { id: "reversed-stacked-bars", part: "bar", centres: false },
     { id: "reversed-horizontal-bars", part: "bar", across: "rows" },
+    // two-field series (Issue #57): an area from its base (a gap where the base has none), and
+    // floating bars, some ending below their base
+    { id: "range-area", part: "area" },
+    { id: "range-bars", part: "bar" },
+    // rules (Issue #58): error-bar stems from their base on a linear x, and a dumbbell's bars
+    // on a band y axis, read across their rows
+    { id: "rules", part: "rule" },
+    { id: "rules-horizontal", part: "rule", across: "rows" },
+    // bubbles (Issue #59): a radius per point, on the canvas; WebGL and the worker list them
+    { id: "bubbles", part: "point", unsupported: "size" },
+    // streamgraphs and bump charts (Issue #60): areas on a moving baseline, the largest in the
+    // middle; ranks as monotone lines on a reversed axis, together and one alone for its centre
+    { id: "stream-areas", part: "area" },
+    { id: "bump-lines", part: "line", centres: false },
+    { id: "bump-lines", only: "two", part: "line" },
+    // a horizontal area (Issue #61): along y, a monotone curve with a gap, closed at the x axis'
+    // zero; drawn by the canvas and the worker, listed by WebGL. Read across its rows; zoomed on
+    // x, every row starts at the plot's clipped left edge, whose anti-aliasing a fractional ratio
+    // weighs differently in the two layers, so its edges are held by the distance
+    {
+        id: "horizontal-area",
+        part: "area",
+        across: "rows",
+        centres: false,
+        unsupported: "orientation",
+        unsupportedBy: ["webgl"],
+    },
 ];
 
 /** The painter of the red layer: the canvas', WebGL's, or the worker's. */
@@ -82,7 +116,15 @@ export const nameOf = ({ id, only }: GeometryCase) =>
  */
 export async function checkGeometry(
     page: Page,
-    { id, part, only, centres = true, across }: GeometryCase,
+    {
+        id,
+        part,
+        only,
+        centres = true,
+        across,
+        unsupported,
+        unsupportedBy = ["webgl", "worker"],
+    }: GeometryCase,
     label: string,
     /** device pixels left out at the picture's edges (`compareStrokes`) */
     frame = 0,
@@ -115,6 +157,26 @@ export async function checkGeometry(
         await expect(root.locator("canvas")).toHaveAttribute("width", /\d+/);
     }
     await painted();
+    if (unsupported && unsupportedBy.includes(renderer)) {
+        // every series listed with the reason, left out: nothing of the painter's to compare
+        const listed = await page.evaluate(
+            () => window.__chartsChart?.painter?.get("unsupported") ?? [],
+        );
+        const seriesIds = await page.evaluate(() =>
+            (window.__chartsChart?.engine.get("view").series ?? []).map(
+                (series) => series.seriesId,
+            ),
+        );
+        expect(seriesIds.length).toBeGreaterThan(0);
+        expect(listed).toEqual(
+            seriesIds.map((seriesId) => ({
+                seriesId,
+                reason: unsupported,
+                drawn: false,
+            })),
+        );
+        return;
+    }
     if (renderer !== "canvas") {
         // nothing the painter claims is left out
         expect(

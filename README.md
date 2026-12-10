@@ -65,7 +65,7 @@ The first version is the cartesian family, built on the architecture proven by t
 
 What the first version is built to do:
 
-- :chart_with_upwards_trend: **The cartesian family**: line, area, bar and scatter charts, production-grade.
+- :chart_with_upwards_trend: **The cartesian family**: line, area, bar and scatter charts, production-grade, plus range areas, floating bars, waterfalls, lollipops, dumbbells, error bars, bubbles, streamgraphs, bump and slope charts, horizontal lines and areas, and sparklines.
 
 - :straight_ruler: **Scales**: time, linear, log and band.
 

@@ -7,7 +7,10 @@ Svelte adapters give the same unstyled `Chart.*` parts. It ships behaviour, acce
 **no CSS, no colours, no icons, no rendered tooltip or legend look and no text**: every word a
 user reads or hears is the app's.
 
-v1 is the **cartesian family**: line, area, bar and scatter on time, linear, log and band scales.
+v1 is the **cartesian family**: line, area, bar and scatter on time, linear, log and band scales,
+with the types built on them: range areas, floating bars and waterfalls (`fields.base`), the `rule`
+kind (lollipop, dumbbell, error bars), bubbles, streamgraphs, bump and slope charts, horizontal
+lines and areas, and sparklines as a recipe ([`series-types`](site/docs/guides/series-types.mdx)).
 The other families of the catalogue come later, each as an opt-in subpath
 ([`docs/reports/production-scope.md`](docs/reports/production-scope.md)).
 

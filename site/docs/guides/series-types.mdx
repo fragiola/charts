@@ -1,0 +1,955 @@
+---
+title: Series types
+description: Every cartesian type, built, a recipe or not yet. Ranges, rules, bubbles, streams, ranks, horizontal lines and areas, sparklines.
+---
+
+A bar or an area is measured from zero. Give it a **second value field** and it is measured from
+that one instead: an area becomes a band between two values (a **range area**), a bar floats
+from one value to another (a **floating bar**, a **column range**, a schedule's task, a
+**waterfall**'s step). It is still one `"bar"` or `"area"` series, drawn by the same parts on every
+renderer: what changes is the data. A `"rule"` series draws the same span as a thin segment, a
+mark of its own: a **lollipop**'s stem, a **dumbbell**'s bar, an **error bar**. A scatter with a
+size field draws each point's area from it: a **bubble** chart. Stacked areas on a baseline that
+moves are a **streamgraph**; ranks drawn as lines are a **bump** chart, and two categories joined
+by lines a **slope** chart. A line or an area can run along y (a **vertical profile**, a
+**horizontal area**), and a chart with no axis in a table's cell is a **sparkline**.
+
+## Every cartesian type
+
+The cartesian family is four kinds of series (`"line"`, `"area"`, `"bar"`, `"scatter"`) and one
+mark of its own (`"rule"`), on time, linear, log and band axes. Every type below is one of them
+with an option, a field or a transform (**built**), a composition of the parts the app writes
+(**recipe**), or **not yet**, with what it waits for.
+
+| type | how | where |
+| --- | --- | --- |
+| line, spline, step line | built: `"line"`, its `curve` (`"monotone"`, `"step-before"`, `"step-after"`, `"step-middle"`) | [Bars, areas and stacking](/docs/guides/bars-and-stacking#curves-and-gaps) |
+| area, stacked area, 100 % area | built: `"area"`, `stack`, `stackOffset: "expand"` | [Bars, areas and stacking](/docs/guides/bars-and-stacking#areas-and-stacked-areas) |
+| range area, error band | built: an area with `fields.base` | [Range area](#range-area) |
+| streamgraph | built: `stackOffset: "silhouette"` or `"wiggle"`, `stackOrder: "inside-out"` | [Streamgraph](#streamgraph) |
+| bump | built: `rankColumns`, lines on a reversed rank axis | [Bump](#bump) |
+| slope | recipe: lines over a band axis of two categories | [Slope](#slope) |
+| bar, column (grouped, stacked, 100 %, horizontal) | built: `"bar"`, `barMode`, `stackOffset`, `orientation` | [Bars, areas and stacking](/docs/guides/bars-and-stacking) |
+| floating bar, column range | built: a bar with `fields.base` | [Floating bars](#floating-bars-and-column-ranges) |
+| x-range, timeline | recipe: floating bars on a band y axis and a time value axis (the `range-bars` example) | [Floating bars](#floating-bars-and-column-ranges) |
+| waterfall | built: `waterfallColumns`, floating bars | [Waterfall](#waterfall) |
+| lollipop, dumbbell | built: `"rule"`, with `fields.base` for a dumbbell | [Lollipops and dumbbells](#lollipops-and-dumbbells) |
+| error bars | built: `"rule"` from `base` to the value, with caps | [Error bars](#error-bars-and-error-bands) |
+| scatter | built: `"scatter"`, to millions of points on `/canvas`, `/webgl` or `/worker` | [Large data](/docs/guides/large-data) |
+| bubble | built: a scatter with `fields.size` | [Bubble](#bubble) |
+| horizontal line, horizontal area, vertical profile | built: a line or an area with `orientation: "horizontal"` | [Horizontal lines and areas](#horizontal-lines-and-areas) |
+| sparkline | recipe: a chart with no axis part and zero `insets` | [Sparkline](#sparkline) |
+| combination, dual axes | built: series of several kinds, a second value axis by `yAxisId` | the [bars and a line on two axes](/examples/mixed-axes) example |
+| strip plot, dot plot | recipe: a scatter over a band axis, one category per row | [Bubble](#bubble) for the scatter's options |
+| pareto | recipe: bars sorted by value, and a line of their running share on a second value axis | as the [two axes](/examples/mixed-axes) example |
+| bullet | recipe once guides are a part: bars, a target rule and bands behind them (bands and target lines come with the annotations of a later Epic) | — |
+| effect scatter (an animated ripple) | not yet: it needs animation, which the library does not have | — |
+| horizon graph | not yet: bands of an area folded over each other, a design of its own | — |
+| variwide, marimekko | not yet: bars whose width is a value, a band scale of its own | — |
+| pictorial bar (isotype) | not yet: symbols repeated and clipped to a bar | — |
+| beeswarm | not yet: points placed apart by a collision layout | — |
+| Gantt with dependencies | not yet: the links between tasks (the tasks alone are an x-range) | — |
+
+## The convention: `fields.base`
+
+A series' second value is its store's `fields.base`: where each mark **starts** on its value axis,
+`y` (a horizontal bar's `x`) being where it **ends**. From rows, name the field with `base` in the
+series spec; in a data store, set the column as `fields.base`.
+
+```ts
+const series = [{ kind: "area", x: "month", y: "high", base: "low" }] as const;
+```
+
+```ts title="range-store.ts"
+import { BASE_FIELD, createChartData } from "@fragiola/charts";
+
+export const data = createChartData();
+data.set("temperature", {
+    x: [0, 1, 2],
+    y: [9, 11, 14], // the highs
+    fields: { [BASE_FIELD]: [2, 3, 6] }, // the lows
+});
+```
+
+- The value axis spans the bases and the values, with **no forced zero**.
+- A base that is not a number is a **gap**: the bar is not drawn; the area's fill and lower edge
+  break there, its top edge (the series' own values) goes on.
+- A **stacked** series ignores its base: its stack places it.
+- `base` holds the type of the field it measures: numbers beside numbers, dates beside dates. On
+  a line or a scatter it is an issue of the spec (`/series/0/base`).
+- A rule with no `base` stands from its value axis' zero, as a bar does.
+
+What a ranged series adds to the parts:
+
+| where | what |
+| --- | --- |
+| [`Chart.Line edge="base"`](/docs/api/series#chartline) | an area's lower edge, with `data-edge="base"` (`SeriesView.baseLine`) |
+| [`Chart.Bar`](/docs/api/series#chartbar) | `base`, `decreasing` and `fields` in its state; `data-decreasing` when it ends below its base |
+| [`Chart.Rule`](/docs/api/series#chartrule) | `fields` in its state; its rule's `base` (`ChartRuleDatum`) |
+| [`Chart.Points end="base"`](/docs/api/series#chartpoints) | the points at the base ends: a dumbbell's other heads |
+| [`Chart.Tooltip`](/docs/api/tooltip) | the base as a second value of the item, with `data-field="base"` (`pointValues(...).fields`) |
+| [`Chart.DataTable`](/docs/api/data-table) | a column per stored field after the series' own, with `data-field` |
+| the focus and selection records | the point's `fields` ([Keyboard](/docs/guides/keyboard)) |
+
+## Range area
+
+An area from `base` to `y`. The default series structure draws the fill and the top edge; to draw
+the lower edge too, compose the series with a second `Chart.Line` and `edge="base"`.
+
+<Example id="range-area" />
+
+<Framework name="react">
+
+```tsx title="range-area.tsx"
+import { Chart } from "@fragiola/charts-react";
+import { chartFormat } from "@fragiola/charts-react/format";
+
+const temperatures = [
+    { month: "Jan", low: -3, high: 4 },
+    { month: "Feb", low: -2, high: 6 },
+    { month: "Mar", low: 1, high: 11 },
+    { month: "Apr", low: 5, high: 16 },
+];
+const series = [
+    { kind: "area", x: "month", y: "high", base: "low", id: "Temperature" },
+] as const;
+const format = chartFormat({ locale: "en" });
+
+const drawRange = () => (
+    <>
+        <Chart.Area className="band" />
+        <Chart.Line className="edge" />
+        <Chart.Line edge="base" className="edge" />
+    </>
+);
+
+export function RangeArea() {
+    return (
+        <Chart.Root rows={temperatures} series={series} format={format} aspect={2}>
+            <Chart.Plot
+                aria-label="Average daily low and high temperature per month"
+                aria-roledescription="range area chart"
+            >
+                <Chart.Series>{drawRange}</Chart.Series>
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.FocusIndicator />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="range-area.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+const temperatures = [
+    { month: "Jan", low: -3, high: 4 },
+    { month: "Feb", low: -2, high: 6 },
+    { month: "Mar", low: 1, high: 11 },
+    { month: "Apr", low: 5, high: 16 },
+];
+const series = [
+    { kind: "area", x: "month", y: "high", base: "low", id: "Temperature" },
+] as const;
+const format = chartFormat({ locale: "en" });
+</script>
+
+<template>
+    <Chart.Root :rows="temperatures" :series="series" :format="format" :aspect="2">
+        <Chart.Plot
+            aria-label="Average daily low and high temperature per month"
+            aria-roledescription="range area chart"
+        >
+            <Chart.Series>
+                <Chart.Area class="band" />
+                <Chart.Line class="edge" />
+                <Chart.Line edge="base" class="edge" />
+            </Chart.Series>
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="range-area.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+const temperatures = [
+    { month: "Jan", low: -3, high: 4 },
+    { month: "Feb", low: -2, high: 6 },
+    { month: "Mar", low: 1, high: 11 },
+    { month: "Apr", low: 5, high: 16 },
+];
+const series = [
+    { kind: "area", x: "month", y: "high", base: "low", id: "Temperature" },
+] as const;
+
+@Component({
+    selector: "app-range-area",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="temperatures" [series]="series" [format]="format" [aspect]="2">
+            <svg
+                chartPlot
+                aria-label="Average daily low and high temperature per month"
+                aria-roledescription="range area chart"
+            >
+                <svg:g chartSeries>
+                    <ng-template chartSeriesTemplate>
+                        <svg:path chartArea class="band" />
+                        <svg:path chartLine class="edge" />
+                        <svg:path chartLine edge="base" class="edge" />
+                    </ng-template>
+                </svg:g>
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class RangeArea {
+    readonly temperatures = temperatures;
+    readonly series = series;
+    readonly format = chartFormat({ locale: "en" });
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="range-area.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    const temperatures = [
+        { month: "Jan", low: -3, high: 4 },
+        { month: "Feb", low: -2, high: 6 },
+        { month: "Mar", low: 1, high: 11 },
+        { month: "Apr", low: 5, high: 16 },
+    ];
+    const series = [
+        { kind: "area", x: "month", y: "high", base: "low", id: "Temperature" },
+    ] as const;
+    const format = chartFormat({ locale: "en" });
+</script>
+
+<Chart.Root rows={temperatures} {series} {format} aspect={2}>
+    <Chart.Plot
+        aria-label="Average daily low and high temperature per month"
+        aria-roledescription="range area chart"
+    >
+        <Chart.Series>
+            {#snippet children()}
+                <Chart.Area class="band" />
+                <Chart.Line class="edge" />
+                <Chart.Line edge="base" class="edge" />
+            {/snippet}
+        </Chart.Series>
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
+The default tooltip writes the series' value and then its base, each a `tooltip-value` part; the
+base's carries `data-field="base"`, so a style can tell them apart.
+
+## Floating bars and column ranges
+
+A bar from `base` to its value: a column range on a band x axis, a floating bar on a band y axis.
+The rows are the same as any bar's, with one more field. A schedule is floating bars on a **time**
+value axis: the start and the end are dates.
+
+<Example id="range-bars" />
+
+```ts
+const series = [{ kind: "bar", x: "end", base: "start", y: "task" }] as const;
+```
+
+The bars keep their default structure. A bar's state says where it starts (`base`) and whether it
+goes down from there (`decreasing`, `data-decreasing`), and the brush meets a floating bar where
+its span crosses the brushed range on the value axis.
+
+## Waterfall
+
+A waterfall is floating bars whose bases are the running sum of the steps before them.
+`waterfallColumns(values, { totals })` computes them: each step's bar runs from the sum before it
+to the sum after it, and a **total** column runs from zero to the sum so far.
+
+<Example id="waterfall" />
+
+```ts title="waterfall.ts"
+import { waterfallColumns } from "@fragiola/charts";
+
+const steps = [420, -180, 0, -95, 24];
+const columns = waterfallColumns(steps, { totals: [2] });
+
+// the gross profit (index 2) is a total: from 0 to 420 - 180
+if (columns.y[2] !== 240 || columns.fields.base[2] !== 0) throw new Error("a total");
+// operating costs fall from 240 to 145
+if (columns.fields.base[3] !== 240 || columns.y[3] !== 145) throw new Error("a step");
+
+// as rows: each bar's end and its start
+export const rows = ["Revenue", "Cost of sales", "Gross profit", "Operating costs", "Other"].map(
+    (step, i) => ({ step, end: columns.y[i] ?? 0, start: columns.fields.base[i] ?? 0 }),
+);
+```
+
+```ts
+function waterfallColumns(
+    values: ArrayLike<number>,
+    options?: WaterfallOptions,
+): WaterfallColumns;
+```
+
+| `WaterfallColumns` | type | description |
+| --- | --- | --- |
+| `y` | `Float64Array` | where each bar ends: the running sum after its step (a total: the sum so far) |
+| `fields.base` | `Float64Array` | where each bar starts: the sum before its step (a total: 0) |
+| `fields.delta` | `Float64Array` | each bar's own value, `y - base` |
+| `fields.total` | `Float64Array` | the running sum after each step |
+
+`WaterfallOptions` has one field, `totals`: the indexes of the total columns (their own value is
+not read, and they do not change the sum). A step that is not a finite number is a gap: every
+column is `NaN` there and the sum goes on unchanged.
+
+To a data store the result goes as it is: `data.set("profit", { x, y: columns.y, fields:
+columns.fields })`. The extra fields `delta` and `total` are then columns of the data table and
+values of the focus record, next to `base`.
+
+A bar that falls is `decreasing`: style it apart with `data-decreasing`.
+
+```css
+.series [data-charts-part="bar"][data-decreasing] {
+    fill: var(--charts-series-2-color);
+}
+```
+
+## Lollipops and dumbbells
+
+A `"rule"` series draws a segment per point, from its base to its value, at the point's place on
+the other axis. With no `base` it stands from zero: a **lollipop**, a lighter bar chart for many
+categories. Its default structure draws the stems, then a head at each value end.
+
+<Example id="lollipop" />
+
+```ts
+const series = [{ kind: "rule", x: "language", y: "share" }] as const;
+```
+
+Give it a `base` and it runs between two values: a **dumbbell**, a before and an after per
+category. A string field as `y` lays it sideways, as it does a bar (`orientation: "horizontal"`,
+`data-orientation`); its values are then its `x`. Draw the heads at both ends with a second
+`Chart.Points` and `end="base"`, styled apart.
+
+<Example id="dumbbell" />
+
+<Framework name="react">
+
+```tsx title="dumbbell.tsx"
+import { Chart, type ChartPointDatum } from "@fragiola/charts-react";
+
+const teams = [
+    { team: "Platform", before: 62, after: 78 },
+    { team: "Payments", before: 71, after: 74 },
+    { team: "Search", before: 55, after: 69 },
+];
+const series = [
+    { kind: "rule", x: "after", base: "before", y: "team", id: "Score" },
+] as const;
+
+const drawBefore = (point: ChartPointDatum) => (
+    <Chart.Point point={point} className="head head-before" />
+);
+const drawDumbbell = () => (
+    <>
+        <Chart.Rules />
+        <Chart.Points end="base">{drawBefore}</Chart.Points>
+        <Chart.Points />
+    </>
+);
+
+export function Dumbbell() {
+    return (
+        <Chart.Root rows={teams} series={series} aspect={2}>
+            <Chart.Plot aria-label="Score per team, 2024 to 2025">
+                <Chart.Series>{drawDumbbell}</Chart.Series>
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+                <Chart.FocusIndicator />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="dumbbell.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const teams = [
+    { team: "Platform", before: 62, after: 78 },
+    { team: "Payments", before: 71, after: 74 },
+    { team: "Search", before: 55, after: 69 },
+];
+const series = [
+    { kind: "rule", x: "after", base: "before", y: "team", id: "Score" },
+] as const;
+</script>
+
+<template>
+    <Chart.Root :rows="teams" :series="series" :aspect="2">
+        <Chart.Plot aria-label="Score per team, 2024 to 2025">
+            <Chart.Series>
+                <Chart.Rules />
+                <Chart.Points end="base" v-slot="{ point }">
+                    <Chart.Point :point="point" class="head head-before" />
+                </Chart.Points>
+                <Chart.Points />
+            </Chart.Series>
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="dumbbell.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const teams = [
+    { team: "Platform", before: 62, after: 78 },
+    { team: "Payments", before: 71, after: 74 },
+    { team: "Search", before: 55, after: 69 },
+];
+const series = [
+    { kind: "rule", x: "after", base: "before", y: "team", id: "Score" },
+] as const;
+
+@Component({
+    selector: "app-dumbbell",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="teams" [series]="series" [aspect]="2">
+            <svg chartPlot aria-label="Score per team, 2024 to 2025">
+                <svg:g chartSeries>
+                    <ng-template chartSeriesTemplate>
+                        <svg:path *chartRules="let rule" [chartRule]="rule" />
+                        <svg:circle
+                            *chartPoints="let point; end: 'base'"
+                            [chartPoint]="point"
+                            class="head head-before"
+                        />
+                        <svg:circle *chartPoints="let point" [chartPoint]="point" />
+                    </ng-template>
+                </svg:g>
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:circle chartFocusIndicator />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class Dumbbell {
+    readonly teams = teams;
+    readonly series = series;
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="dumbbell.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const teams = [
+        { team: "Platform", before: 62, after: 78 },
+        { team: "Payments", before: 71, after: 74 },
+        { team: "Search", before: 55, after: 69 },
+    ];
+    const series = [
+        { kind: "rule", x: "after", base: "before", y: "team", id: "Score" },
+    ] as const;
+</script>
+
+<Chart.Root rows={teams} {series} aspect={2}>
+    <Chart.Plot aria-label="Score per team, 2024 to 2025">
+        <Chart.Series>
+            {#snippet children()}
+                <Chart.Rules />
+                <Chart.Points end="base">
+                    {#snippet children(point)}
+                        <Chart.Point {point} class="head head-before" />
+                    {/snippet}
+                </Chart.Points>
+                <Chart.Points />
+            {/snippet}
+        </Chart.Series>
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
+What a rule series does like the others:
+
+- **Hover** finds the nearest point along its place axis (x, or y when it lies sideways), then
+  the series whose segment is nearest across: a pointer anywhere on a stem is on it.
+- **Keys** walk its points in the order of that axis: Left and Right for upright rules, Up and
+  Down for sideways ones ([Keyboard](/docs/guides/keyboard)).
+- The **tooltip** writes its value and its base (`data-field="base"`); the **data table** has
+  the base as a column.
+- The **brush** meets a rule where its span crosses the brushed range, as a floating bar's.
+- Its rows are taken **in any order**: rules are not joined, so they are not sorted.
+- A rule series takes no `stack` (an issue of the spec, `/series/0/stack`).
+
+## Error bars and error bands
+
+An error bar is a rule from a low to a high with a **cap** across each end: give
+`Chart.Rules` (or each `Chart.Rule`) a `cap`, its length in pixels. Draw it over the bars or the
+points it qualifies: series are drawn in the order they are given. An **error band** is a range
+area from the low to the high, a continuous interval behind a line.
+
+<Example id="error-bars" />
+
+```ts
+const series = [
+    { kind: "area", x: "month", y: "normalHigh", base: "normalLow", id: "Normal" },
+    { kind: "bar", x: "month", y: "mean", id: "Mean" },
+    { kind: "rule", x: "month", y: "high", base: "low", id: "Range" },
+] as const;
+```
+
+On a canvas, the painters read a rule's look from its tokens: `--charts-cap` for the caps,
+`--charts-value-point-size` and `--charts-base-point-size` for the heads at either end (none of
+them drawn by default). The WebGL painter draws the stems alone, and lists a rule series that
+asks for caps or heads (`"rule-ends"`): see [Tokens](/docs/concepts/tokens) and
+[Painters](/docs/api/painters).
+
+**A limit: rules beside grouped bars.** A rule on a band axis stands at the **middle** of its
+category, not in a grouped bar's slot. Over one bar series per category (as above), or over
+points, the error bar lands on its bar; beside two or more grouped bar series, put the rules'
+values on a linear axis at the slots' places, or draw them over a single series.
+
+## Bubble
+
+A scatter whose data has a third value, its store's `fields.size`, draws each point with an
+**area proportional to its size**: from rows, name the field with `size` in the series spec. The
+series' `sizeRange` is the smallest and the largest radius, in CSS pixels (default `[2, 24]`).
+
+<Example id="bubble" />
+
+```ts
+const series = [
+    { kind: "scatter", x: "price", y: "rating", size: "sold", sizeRange: [4, 28] },
+] as const;
+```
+
+- **One scale for the chart.** The radius is `min + (max - min) × √(size / largest)`, where
+  `largest` is the largest `|size|` of every sized series of the chart, hidden ones included: two
+  series' bubbles compare, and hiding one never rescales the other. `sizeRadius(size, largest,
+  range)` is the same function, for a size legend of your own.
+- **No point** for a size of 0, below 0 or missing: the keys pass over it, the hover never finds
+  it.
+- `Chart.Point` draws each bubble at **its own radius** (`point.r`) until you give it an `r`;
+  don't set CSS `r` on a bubble's points. `Chart.FocusIndicator` circles a focused bubble at its
+  radius, and the tooltip opens past its edge.
+- The **hover** picks a bubble within its radius (at least 24 px from its centre, as any point).
+- The **tooltip** writes the size after the value (`data-field="size"`, written by the value
+  axis' format); the **data table** has it as a column; the **focus record** carries
+  `fields.size`.
+- On a canvas the painter draws each bubble at its radius, in the series' point shape. WebGL and
+  the worker have no program for a radius per point: they leave a sized series out and list it
+  in `get("unsupported")` with the reason `"size"` ([Painters](/docs/api/painters)).
+
+## Streamgraph
+
+A streamgraph is a stack of areas whose baseline is not zero: the layers flow around a centre.
+It is a stack like any other (`stack` on each area series) whose value axis sets two options:
+
+- `stackOffset: "silhouette"` centres each index's pile on zero; `"wiggle"` starts centred, then
+  moves the baseline so the layers slope as little as they can, weighted by their values (the
+  flattest stream).
+- `stackOrder: "inside-out"` puts the series with the largest total in the middle and the others,
+  largest first, on the lighter side of it.
+
+<Example id="streamgraph" />
+
+```ts
+const series = [
+    { kind: "area", x: "month", y: "Pop", stack: true, curve: "monotone" },
+    { kind: "area", x: "month", y: "Rock", stack: true, curve: "monotone" },
+    { kind: "area", x: "month", y: "Jazz", stack: true, curve: "monotone" },
+] as const;
+const axes = { y: { stackOffset: "wiggle", stackOrder: "inside-out" } } as const;
+```
+
+The value axis of a `"silhouette"` or `"wiggle"` stack spans its layers only: it does not reach
+zero, and its numbers say little, so a streamgraph usually leaves it out and lets the tooltip
+write each value. A missing value is a gap of its series, as in any stack: it adds nothing, and
+the layers above sit on the ones below. A stack on a log axis is refused, whatever its offset.
+`stackSeries` takes the same offsets and orders ([Scales and ticks](/docs/api/scales-and-ticks));
+every painter draws a stream as it draws stacked areas.
+
+## Bump
+
+A bump chart draws ranks instead of values: at each index, each series' place among the others.
+`rankColumns(columns, options)` ranks columns of values (one per series, aligned by index) and
+returns, per series, its ranks as `y` and the value it was ranked by as `fields.value`. Stored as
+they are, the ranks are drawn as lines and the values follow them: the tooltip writes a point's
+value after its rank (`data-field="value"`), the data table has it as a column, and the focus
+record carries `fields.value`.
+
+<Example id="bump" />
+
+```ts title="bump.ts"
+import { createChartData, rankColumns } from "@fragiola/charts";
+
+const visitors = {
+    Barcelona: [9.5, 1.6, 8.8],
+    Madrid: [7.6, 1.9, 9.0],
+    Lisbon: [4.2, 2.1, 5.4],
+};
+const cities = Object.keys(visitors) as (keyof typeof visitors)[];
+const ranked = rankColumns(cities.map((city) => visitors[city]));
+
+export const data = createChartData();
+cities.forEach((city, index) => {
+    const column = ranked[index];
+    if (column) data.set(city, { x: [0, 1, 2], y: column.y, fields: column.fields });
+});
+
+// Lisbon was first at index 1, with 2.1; third at the others
+if (data.get("Lisbon")?.y[1] !== 1) throw new Error("a rank");
+if (data.get("Lisbon")?.y[2] !== 3) throw new Error("a rank");
+if (data.get("Lisbon")?.fields?.value?.[1] !== 2.1) throw new Error("its value");
+```
+
+Draw the ranks on a `reversed` value axis, so rank 1 is at the top, with an extent half a rank
+past each end (`[0.5, n + 0.5]`): every line then sits on a whole rank, and a `monotone` curve
+never swings past the ranks it joins. A point at each index (`Chart.Points` beside `Chart.Line`)
+marks the ranks.
+
+```ts
+const rank = {
+    id: "rank",
+    dimension: "y",
+    scale: "linear",
+    reversed: true,
+    extent: [0.5, 5.5],
+    nice: false,
+    tickCount: 5,
+} as const;
+```
+
+`RankOptions`:
+
+| option | default | description |
+| --- | --- | --- |
+| `order` | `"descending"` | rank 1 is the largest value (`"descending"`) or the smallest (`"ascending"`) |
+| `ties` | `"min"` | equal values share the rank of the first of them: `"min"` skips the ranks they took (1, 2, 2, 4), `"dense"` does not (1, 2, 2, 3) |
+
+A value that is not a finite number has no rank (a gap in the line), and the others rank without
+it. [Data store](/docs/api/data-store) has the signature.
+
+## Slope
+
+A slope chart compares two moments per item: a line from each item's first value to its second.
+It is a recipe, not a kind: a line series per item over a **band x axis of two categories**, with
+points at both ends. From rows, the two moments are the rows and the items the series.
+
+```ts
+const rows = [
+    { year: "2024", Lisbon: 5.1, Porto: 4.0, Seville: 4.2 },
+    { year: "2025", Lisbon: 5.4, Porto: 4.1, Seville: 4.5 },
+];
+const series = [
+    { kind: "line", x: "year", y: "Lisbon" },
+    { kind: "line", x: "year", y: "Porto" },
+    { kind: "line", x: "year", y: "Seville" },
+] as const;
+```
+
+A string field is a band axis, so each line runs from the centre of the first band to the centre
+of the second. Draw `Chart.Points` beside `Chart.Line` for the ends, as the [bump](/examples/bump)
+example does, and label the ends with the values in your own `Chart.AxisTicks` or text: the
+tooltip already writes both values. Ranks instead of values (`rankColumns` over the two rows)
+make it a two-step bump chart.
+
+
+## Horizontal lines and areas
+
+A line or an area runs along x. With `orientation: "horizontal"` it runs along **y** and measures
+on **x**: a vertical profile (a temperature by depth, an atmospheric sounding), an area that grows
+sideways. It is never inferred: a line on a band y axis stays a vertical line until its series says
+so.
+
+<Example id="horizontal-area" />
+
+```ts
+const series = [
+    {
+        kind: "area",
+        x: "temperature",
+        y: "depth",
+        orientation: "horizontal",
+        curve: "monotone",
+    },
+] as const;
+// depth grows downwards
+const axes = { y: { reversed: true } } as const;
+```
+
+- **Sorted along y.** From rows, the rows come in the order of `y` (else `/series/0/y` is an
+  issue of the spec) and `x` is not a category field. In a data store, set it with
+  `{ sorted: "y" }`: a y that is not ascending is refused, on `set`, `append` and `update`; its x
+  comes in any order, and a missing x is a gap.
+- **Its x axis is the value axis.** An area closes on the x axis' zero, which the axis reaches; with
+  a `base` it is a horizontal range area, from its base to its value. A line keeps the data's own
+  ends.
+- **Everything follows y.** The curve and the steps bend along y; a long series is downsampled by
+  the plot's rows; the hover finds the point nearest the pointer's y; the arrows walk the points
+  along y (Up on a value axis, which runs bottom-up; Down when it is `reversed`); the tooltip
+  writes y as the place and x as the value; the data table joins the series on y.
+- **Not in a stack.** A horizontal line or area in a stack is refused (`/series/0/stack`): a stack
+  piles along x.
+- **Its series** carries `data-orientation="horizontal"`. SVG, the canvas and the worker draw it;
+  WebGL has no program for it yet and lists it in `get("unsupported")` with the reason
+  `"orientation"` ([Painters](/docs/api/painters)).
+
+```ts title="profile-store.ts"
+import { createChartData } from "@fragiola/charts";
+
+export const data = createChartData();
+
+// a temperature profile: by depth, ascending; the temperatures in any order
+const profile = data.set(
+    "profile",
+    { x: [24, 18, 9, 5], y: [0, 50, 200, 800] },
+    { sorted: "y" },
+);
+if (!profile.ok) throw new Error(profile.error.message);
+if (data.get("profile")?.sortedY !== true) throw new Error("sorted along y");
+
+// refused, not thrown: the depth goes back up
+const wrong = data.set("profile", { x: [24, 18], y: [50, 0] }, { sorted: "y" });
+if (wrong.ok) throw new Error("a y that descends should be refused");
+```
+
+## Sparkline
+
+A sparkline is a small chart in the flow of text or in a table's cell: a recipe, not a kind. It
+is a whole chart with **no axis part**, no gridline and **zero `insets`**, so the line reaches
+the edges of its root, and the root is the size the cell gives it. Name each plot by its row
+(`aria-label`), and describe it with the row's own numbers through `aria-describedby`: the
+library has no words, so the summary a reader hears is a cell the app writes. The plot stays a
+tab stop whose arrows walk the points; the hover and the tooltip work as on any chart, and a
+`Chart.Tooltip` is yours to add.
+
+<Example id="sparkline" />
+
+<Framework name="react">
+
+```tsx title="sparkline.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+const days = [
+    { day: 1, value: 18.2 },
+    { day: 2, value: 19.6 },
+    { day: 3, value: 21.1 },
+    { day: 4, value: 20.4 },
+];
+const series = [{ kind: "line", x: "day", y: "value" }] as const;
+const insets = { top: 0, bottom: 0, start: 0, end: 0 };
+
+export function LisbonRow() {
+    return (
+        <tr>
+            <th scope="row">Lisbon</th>
+            <td>
+                <Chart.Root rows={days} series={series} insets={insets} className="h-8 w-40">
+                    <Chart.Plot
+                        aria-label="Lisbon, daily highs"
+                        aria-describedby="lisbon-summary"
+                        aria-roledescription="sparkline"
+                    >
+                        <Chart.Series />
+                    </Chart.Plot>
+                </Chart.Root>
+            </td>
+            <td id="lisbon-summary">18.2 to 21.1, last 20.4</td>
+        </tr>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="sparkline.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const days = [
+    { day: 1, value: 18.2 },
+    { day: 2, value: 19.6 },
+    { day: 3, value: 21.1 },
+    { day: 4, value: 20.4 },
+];
+const series = [{ kind: "line", x: "day", y: "value" }] as const;
+const insets = { top: 0, bottom: 0, start: 0, end: 0 };
+</script>
+
+<template>
+    <tr>
+        <th scope="row">Lisbon</th>
+        <td>
+            <Chart.Root :rows="days" :series="series" :insets="insets" class="h-8 w-40">
+                <Chart.Plot
+                    aria-label="Lisbon, daily highs"
+                    aria-describedby="lisbon-summary"
+                    aria-roledescription="sparkline"
+                >
+                    <Chart.Series />
+                </Chart.Plot>
+            </Chart.Root>
+        </td>
+        <td id="lisbon-summary">18.2 to 21.1, last 20.4</td>
+    </tr>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="sparkline.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const days = [
+    { day: 1, value: 18.2 },
+    { day: 2, value: 19.6 },
+    { day: 3, value: 21.1 },
+    { day: 4, value: 20.4 },
+];
+const series = [{ kind: "line", x: "day", y: "value" }] as const;
+
+@Component({
+    selector: "tr[appLisbonRow]",
+    imports: [CHART],
+    template: `
+        <th scope="row">Lisbon</th>
+        <td>
+            <div chartRoot [rows]="days" [series]="series" [insets]="insets" class="h-8 w-40">
+                <svg
+                    chartPlot
+                    aria-label="Lisbon, daily highs"
+                    aria-describedby="lisbon-summary"
+                    aria-roledescription="sparkline"
+                >
+                    <svg:g chartSeries />
+                </svg>
+            </div>
+        </td>
+        <td id="lisbon-summary">18.2 to 21.1, last 20.4</td>
+    `,
+})
+export class LisbonRow {
+    readonly days = days;
+    readonly series = series;
+    readonly insets = { top: 0, bottom: 0, start: 0, end: 0 };
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="sparkline.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const days = [
+        { day: 1, value: 18.2 },
+        { day: 2, value: 19.6 },
+        { day: 3, value: 21.1 },
+        { day: 4, value: 20.4 },
+    ];
+    const series = [{ kind: "line", x: "day", y: "value" }] as const;
+    const insets = { top: 0, bottom: 0, start: 0, end: 0 };
+</script>
+
+<tr>
+    <th scope="row">Lisbon</th>
+    <td>
+        <Chart.Root rows={days} {series} {insets} class="h-8 w-40">
+            <Chart.Plot
+                aria-label="Lisbon, daily highs"
+                aria-describedby="lisbon-summary"
+                aria-roledescription="sparkline"
+            >
+                <Chart.Series />
+            </Chart.Plot>
+        </Chart.Root>
+    </td>
+    <td id="lisbon-summary">18.2 to 21.1, last 20.4</td>
+</tr>
+```
+
+</Framework>
+
+- **No axis part, no inset.** Leave every `Chart.Axis` and `Chart.Gridlines` out and pass
+  `insets` of zero: the default insets leave room for axes the sparkline does not have. The
+  scales are still there: the line fills the root's height between its lowest and highest value.
+- **Many in a page.** Each is its own chart, with its own engine and store: a table of a few
+  hundred rows is a few hundred small views. For thousands of rows, render only the rows on
+  screen.
+- **Any series.** An area, bars (a win-loss sparkline: bars of +1 and -1 on a band axis) or points
+  work the same way.

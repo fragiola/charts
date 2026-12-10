@@ -81,10 +81,12 @@ Their options are a `TraceOptions`:
 | --- | --- | --- | --- |
 | `curve` | `Curve` | `"linear"` | how the points are joined: `"linear"`, `"step-before"`, `"step-after"`, `"step-middle"` or `"monotone"` |
 | `connectGaps` | `boolean` | `false` | run over the missing points instead of breaking at them |
+| `along` | `"x" \| "y"` | `"x"` | the dimension the points run along: `"y"` for a horizontal line or area, whose steps and monotone curve follow y |
 
-An area's `base` is a pixel y (a flat base: the pixel of zero), or
+An area's `base` is a pixel y (a flat base: the pixel of zero; along y, a pixel x), or
 `{ points, length }` for a lower edge of its own (a stacked area: the top of the layer below,
-interleaved as the upper edge is, with the same gaps).
+interleaved as the upper edge is, with the same gaps; a horizontal area: a point at the x
+axis' zero across from each of its points).
 
 ### Right to left
 
@@ -136,8 +138,10 @@ if (rects[3]?.anchorY !== 260) throw new Error("the anchor is where the value is
 | `orientation` | `"vertical" \| "horizontal"` | `"vertical"` | vertical: the bands along x; horizontal: the bands along y, the values along x |
 | `base` | `number` | `0` | where a bar that is not in a pile starts (a log axis has no zero) |
 
-A `BarSeries` is `{ seriesId, values, stack? }`: one value per category (`NaN` draws no bar), and
-the name of the stack it piles in with the series of the same name. A `BandLayout` is
+A `BarSeries` is `{ seriesId, values, stack?, base? }`: one value per category (`NaN` draws no bar),
+the name of the stack it piles in with the series of the same name, and where each bar starts
+(`base`, one per category: a floating bar from `base` to its value; `NaN` draws no bar; a pile
+ignores it). A bar drawn from its own base carries it as `BarRect.base`, absent otherwise. A `BandLayout` is
 `{ bandwidth, position(index), domain? }`; with a `domain`, no bar is made past its last category.
 
 `BarRect`:
@@ -213,7 +217,7 @@ if (placed.side !== "left" || placed.x !== 252) throw new Error("it opens on the
 
 | option | type | default | description |
 | --- | --- | --- | --- |
-| `anchor` | `{ x: number; y: number }` | required | the point the tooltip is for, in the pixels of `bounds` |
+| `anchor` | `{ x: number; y: number; r?: number }` | required | the point the tooltip is for, in the pixels of `bounds`; `r`, its radius (a bubble's, from `tooltipAnchor`): the gap starts at its edge |
 | `size` | `{ width: number; height: number }` | required | the tooltip's own size |
 | `bounds` | `TooltipBounds` | required | where it must stay: the plot, as `{ x, y, width, height }` |
 | `side` | `TooltipSide` | `"right"` | the side asked for: `"top"`, `"right"`, `"bottom"` or `"left"` |
@@ -284,7 +288,7 @@ returns a `ScatterIndex`:
 
 | member | description |
 | --- | --- |
-| `nearest(xScale, yScale, px, py, radius)` | the point nearest the pixel `(px, py)` through the scales, within `radius` pixels, as `{ index, distance }`; the lower index on a tie |
+| `nearest(xScale, yScale, px, py, radius, accept?)` | the point nearest the pixel `(px, py)` through the scales, within `radius` pixels, as `{ index, distance }`; the lower index on a tie. `accept(index, distance2)`: whether a point within `radius` can be the answer (a bubble's: within its own radius) |
 | `built` | whether the grid was built (on the first query, or by `prepare`) |
 | `prepare(stop)` | builds the grid a step at a time: works until `stop()` returns true and returns whether the grid is built. A query finishes what is left |
 | `cellsIn(x0, x1, y0, y1)` | the box of cells holding the points of a data box (a `CellBox`), or `undefined` when the box misses the grid (built grid only). Their points are a superset of the box's |

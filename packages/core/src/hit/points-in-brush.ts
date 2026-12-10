@@ -1,5 +1,7 @@
 // The points a brush holds, for an app that selects with it (`selection.set`): the brush only
 // marks a region, and what happens there is the app's choice (decision 152).
+
+import { baseColumnOf } from "../data/base-column.ts";
 import type { ChartData } from "../data/create-chart-data.ts";
 import { lowerBound } from "../downsample/visible-range.ts";
 import type {
@@ -12,6 +14,10 @@ import { bandMiddle } from "../scale/band-middle.ts";
 import type { Range } from "../scale/range.ts";
 import { seriesStacks, valueAxisIdOf } from "../stack/series-stacks.ts";
 
+/** Whether the span between two values meets a range (a missing value: never). */
+const meets = (a: number, b: number, range: Range) =>
+    Math.max(a, b) >= range[0] && Math.min(a, b) <= range[1];
+
 export interface PointsInBrushOptions {
     /** stops after this many points (a brush over a million points is a million references) */
     readonly limit?: number;
@@ -23,7 +29,8 @@ export interface PointsInBrushOptions {
  * its place is inside every such range; a missing value is never inside. A point's place is
  * where it is drawn: a stacked series' value is where its layer ends (not its own value), and
  * on a band axis a point is at its band's middle (a bar in the band of its index, a line's, an
- * area's or a scatter's point in its category's).
+ * area's or a scatter's point in its category's); a floating bar or a rule with a `fields.base`
+ * is inside when its span from its base to its value meets the range on its value axis.
  */
 export function pointsInBrush<T extends ChartTypes = ChartTypes>(
     state: ChartState<T>,
@@ -67,6 +74,11 @@ export function pointsInBrush<T extends ChartTypes = ChartTypes>(
         // a missing value is never inside, whatever its layer holds (a bar's: its value's)
         const checkX = !byIndex || valueOnX;
         const checkY = !byIndex || !valueOnX;
+        // a floating bar or a rule is inside when its span from its base meets the range
+        const base =
+            byIndex || series.kind === "rule"
+                ? baseColumnOf(series, stored, state.axes)
+                : undefined;
         for (let index = from; index < stored.length; index++) {
             if (
                 (checkX && Number.isNaN(stored.x[index] as number)) ||
@@ -81,11 +93,23 @@ export function pointsInBrush<T extends ChartTypes = ChartTypes>(
                 yBand === undefined
                     ? (ys[index] as number)
                     : (byIndex ? index : (stored.y[index] as number)) + yBand;
-            if (xRange && !(x >= xRange[0] && x <= xRange[1])) {
+            const from = base ? (base[index] as number) : Number.NaN;
+            if (
+                xRange &&
+                !(base && valueOnX
+                    ? meets(from, x, xRange)
+                    : x >= xRange[0] && x <= xRange[1])
+            ) {
                 if (narrow && x > xRange[1]) break;
                 continue;
             }
-            if (yRange && !(y >= yRange[0] && y <= yRange[1])) continue;
+            if (
+                yRange &&
+                !(base && !valueOnX
+                    ? meets(from, y, yRange)
+                    : y >= yRange[0] && y <= yRange[1])
+            )
+                continue;
             points.push({ seriesId: series.id, index });
             if (points.length >= limit) break;
         }

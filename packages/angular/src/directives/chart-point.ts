@@ -31,9 +31,9 @@ export interface ChartPointState<T extends ChartTypes = ChartTypes> {
 
 /**
  * `[chartPoint]="point"`: a point at its pixels, on the app's `circle` (`cx`, `cy`; its radius is
- * the `r` attribute, 3 until the app gives its own, as an attribute or CSS `r`). With a `shape`
- * that is not a circle, put it on a `path`: its `d` draws that shape, as wide as `2 × r`
- * (`data-shape`).
+ * the `r` attribute, 3 until the app gives its own, as an attribute or CSS `r`; a bubble's, a
+ * sized scatter's point, its own radius `point.r`). With a `shape` that is not a circle, put it on
+ * a `path`: its `d` draws that shape, as wide as `2 × r` (`data-shape`).
  */
 @Directive({ selector: "[chartPoint]", exportAs: "chartPoint" })
 export class ChartPoint<T extends ChartTypes = ChartTypes> {
@@ -46,7 +46,7 @@ export class ChartPoint<T extends ChartTypes = ChartTypes> {
      * from another's. Another shape is drawn by the `path` it is on
      */
     readonly shape = input<PointShape | undefined>();
-    /** the radius (default 3): a circle's `r`, half a shape's width */
+    /** the radius (default 3, a bubble's own): a circle's `r`, half a shape's width */
     readonly r = input<number | undefined, unknown>(undefined, {
         transform: optionalNumber,
     });
@@ -89,14 +89,14 @@ export class ChartPoint<T extends ChartTypes = ChartTypes> {
                               shape,
                               point.px,
                               point.py,
-                              (this.r() ?? 3) * 2,
+                              (this.r() ?? point.r ?? 3) * 2,
                           ),
                       }),
             };
         });
         bindBaseAttributes(element, () =>
             (this.shape() ?? "circle") === "circle"
-                ? { r: String(this.r() ?? 3) }
+                ? { r: String(this.r() ?? this.point().r ?? 3) }
                 : {},
         );
     }
