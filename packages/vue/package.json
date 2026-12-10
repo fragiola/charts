@@ -58,6 +58,12 @@
             "import": "./dist/format.js",
             "default": "./dist/format.js"
         },
+        "./export": {
+            "@fragiola/source": "./src/export.ts",
+            "types": "./dist/export.d.ts",
+            "import": "./dist/export.js",
+            "default": "./dist/export.js"
+        },
         "./package.json": "./package.json"
     },
     "files": [
@@ -92,6 +98,11 @@
                 "types": "./dist/format.d.ts",
                 "import": "./dist/format.js",
                 "default": "./dist/format.js"
+            },
+            "./export": {
+                "types": "./dist/export.d.ts",
+                "import": "./dist/export.js",
+                "default": "./dist/export.js"
             },
             "./package.json": "./package.json"
         }

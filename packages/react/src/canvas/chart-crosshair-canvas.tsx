@@ -5,7 +5,7 @@ import {
     createCrosshairPainter,
 } from "@fragiola/charts/canvas";
 import * as React from "react";
-import { useChartContext } from "../hooks/internal.ts";
+import { useChartContext, usePainterRegistry } from "../hooks/internal.ts";
 import {
     dataAttributes,
     type HtmlPartProps,
@@ -69,6 +69,7 @@ export function ChartCrosshairCanvas(
     const painterHolder = React.useRef<CrosshairPainter | null>(null);
     const custom = paint !== undefined;
 
+    const register = usePainterRegistry();
     const attach = React.useCallback(
         (element: HTMLCanvasElement | null) => {
             if (!element) return;
@@ -88,13 +89,15 @@ export function ChartCrosshairCanvas(
             });
             painterHolder.current = painter;
             setRef(given.painterRef, painter);
+            const unlist = register(element, painter);
             return () => {
+                unlist();
                 painter.destroy();
                 painterHolder.current = null;
                 setRef(given.painterRef, null);
             };
         },
-        [engine, custom],
+        [engine, custom, register],
     );
 
     React.useEffect(() => {

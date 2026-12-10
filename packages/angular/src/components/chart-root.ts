@@ -51,6 +51,7 @@ import {
     CHART_INTERNAL,
     type ChartChange,
     type ChartContextValue,
+    type ChartExportRegistry,
     type ChartInternal,
     modelValue,
 } from "../inject/internal.ts";
@@ -279,6 +280,8 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
     /** @internal */
     readonly names: Signal<ChartTableNames | null>;
     /** @internal */
+    readonly exports: ChartExportRegistry;
+    /** @internal */
     protected readonly announcer = computed(
         () => this.announce() as AnnounceFormatter | undefined,
     );
@@ -293,6 +296,7 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
 
     constructor() {
         const element = injectHost<HTMLElement>();
+        this.exports = { element: { current: element }, painters: new Set() };
         // inside, ids are strings: the registry types only what the app's handlers get
         const props = this as unknown as ChartRoot<ChartTypes>;
 

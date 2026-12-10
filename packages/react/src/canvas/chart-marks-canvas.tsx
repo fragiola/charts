@@ -5,7 +5,7 @@ import {
     type MarksPainter,
 } from "@fragiola/charts/canvas";
 import * as React from "react";
-import { useChartContext } from "../hooks/internal.ts";
+import { useChartContext, usePainterRegistry } from "../hooks/internal.ts";
 import {
     type ChartGesture,
     useChartGesture,
@@ -57,6 +57,7 @@ export function ChartMarksCanvas(
     optionsRef.current = { host, painterRef };
     const painterHolder = React.useRef<MarksPainter | null>(null);
 
+    const register = usePainterRegistry();
     const attach = React.useCallback(
         (element: HTMLCanvasElement | null) => {
             if (!element) return;
@@ -70,13 +71,15 @@ export function ChartMarksCanvas(
             });
             painterHolder.current = painter;
             setRef(givenRef, painter);
+            const unlist = register(element, painter);
             return () => {
+                unlist();
                 painter.destroy();
                 painterHolder.current = null;
                 setRef(givenRef, null);
             };
         },
-        [engine],
+        [engine, register],
     );
 
     React.useEffect(() => {

@@ -25,6 +25,52 @@ export interface ChartContextValue<T extends ChartTypes = ChartTypes> {
 
 export const ChartContext = React.createContext<ChartContextValue | null>(null);
 
+/** @internal A canvas of the chart and the painter that draws it (`ExportPainter` of `/export`). */
+export interface MountedPainter {
+    readonly canvas: Element;
+    readonly painter: { snapshot(): Promise<ImageBitmap> };
+}
+
+/**
+ * @internal What `useChartExport` (`@fragiola/charts-react/export`) reads of its root: the root's
+ * element and the painters mounted in it now, one list per root (no module state).
+ */
+export interface ChartExportRegistry {
+    readonly element: { current: HTMLElement | null };
+    readonly painters: Set<MountedPainter>;
+}
+
+/** @internal The registry of the enclosing `Chart.Root`. */
+export const ExportRegistryContext =
+    React.createContext<ChartExportRegistry | null>(null);
+
+/** @internal A root's registry, made once. */
+export function createExportRegistry(): ChartExportRegistry {
+    return { element: { current: null }, painters: new Set() };
+}
+
+/**
+ * @internal Lists a painter in the enclosing root's registry while it is mounted; returns the
+ * cleanup. A painter part outside a registry (none in practice) is listed nowhere.
+ */
+export function usePainterRegistry(): (
+    canvas: Element,
+    painter: MountedPainter["painter"],
+) => () => void {
+    const registry = React.useContext(ExportRegistryContext);
+    return React.useCallback(
+        (canvas, painter) => {
+            if (!registry) return () => {};
+            const entry = { canvas, painter };
+            registry.painters.add(entry);
+            return () => {
+                registry.painters.delete(entry);
+            };
+        },
+        [registry],
+    );
+}
+
 /** The series a part inside `Chart.Series` draws. */
 export const SeriesContext = React.createContext<SeriesView | null>(null);
 

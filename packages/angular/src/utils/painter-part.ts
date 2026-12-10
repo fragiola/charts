@@ -16,6 +16,7 @@ import { injectChart } from "../inject/inject-chart.ts";
 import type { ChartContextValue } from "../inject/internal.ts";
 import { bindAttributes, dataAttributes } from "./bind-attributes.ts";
 import { bindStructuralStyle } from "./bind-structural-style.ts";
+import { injectExportRegistry, listPainter } from "./export-registry.ts";
 import { injectHost } from "./host.ts";
 
 /**
@@ -53,11 +54,12 @@ export interface PainterPartOptions<P> {
  * `deps`), destroyed with the directive. Returns the painter now, `null` before and after. Call it
  * in a directive's constructor. Not an app's API: the opt-in entries' (`ɵbindPainterPart`).
  */
-export function bindPainterPart<P extends { destroy(): void }>(
-    options: PainterPartOptions<P>,
-): Signal<P | null> {
+export function bindPainterPart<
+    P extends { destroy(): void; snapshot(): Promise<ImageBitmap> },
+>(options: PainterPartOptions<P>): Signal<P | null> {
     const element = injectHost<HTMLCanvasElement>();
     const chart = injectChart();
+    const registry = injectExportRegistry();
     const painter = signal<P | null>(null);
     // what makes another painter: its value, not each read of what it reads
     const deps = options.deps ? computed(options.deps) : undefined;
@@ -72,7 +74,9 @@ export function bindPainterPart<P extends { destroy(): void }>(
         untracked(() => {
             const made = options.create(current, element);
             painter.set(made);
+            const unlist = listPainter(registry, element, made);
             onCleanup(() => {
+                unlist();
                 made.destroy();
                 if (untracked(painter) === made) painter.set(null);
             });

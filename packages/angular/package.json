@@ -58,6 +58,12 @@
             "import": "./dist/fesm2022/fragiola-charts-angular-format.mjs",
             "default": "./dist/fesm2022/fragiola-charts-angular-format.mjs"
         },
+        "./export": {
+            "@fragiola/source": "./src/export.ts",
+            "types": "./dist/types/fragiola-charts-angular-export.d.ts",
+            "import": "./dist/fesm2022/fragiola-charts-angular-export.mjs",
+            "default": "./dist/fesm2022/fragiola-charts-angular-export.mjs"
+        },
         "./package.json": "./package.json"
     },
     "files": [
@@ -92,6 +98,11 @@
                 "types": "./dist/types/fragiola-charts-angular-format.d.ts",
                 "import": "./dist/fesm2022/fragiola-charts-angular-format.mjs",
                 "default": "./dist/fesm2022/fragiola-charts-angular-format.mjs"
+            },
+            "./export": {
+                "types": "./dist/types/fragiola-charts-angular-export.d.ts",
+                "import": "./dist/fesm2022/fragiola-charts-angular-export.mjs",
+                "default": "./dist/fesm2022/fragiola-charts-angular-export.mjs"
             },
             "./package.json": "./package.json"
         }

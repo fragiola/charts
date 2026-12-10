@@ -5,7 +5,7 @@ import {
     type WebglPainter,
 } from "@fragiola/charts/webgl";
 import * as React from "react";
-import { useChartContext } from "../hooks/internal.ts";
+import { useChartContext, usePainterRegistry } from "../hooks/internal.ts";
 import {
     type ChartGesture,
     useChartGesture,
@@ -49,6 +49,7 @@ export function ChartWebgl(props: ChartWebglProps): React.ReactElement {
     const optionsRef = React.useRef({ host, painterRef, kind });
     optionsRef.current = { host, painterRef, kind };
 
+    const register = usePainterRegistry();
     const attach = React.useCallback(
         (element: HTMLCanvasElement | null) => {
             if (!element) return;
@@ -66,12 +67,14 @@ export function ChartWebgl(props: ChartWebglProps): React.ReactElement {
                 ...(kinds !== undefined ? { kind: kinds } : {}),
             });
             setRef(givenRef, painter);
+            const unlist = register(element, painter);
             return () => {
+                unlist();
                 painter.destroy();
                 setRef(givenRef, null);
             };
         },
-        [engine, model, data],
+        [engine, model, data, register],
     );
 
     const gesture = useChartGesture();

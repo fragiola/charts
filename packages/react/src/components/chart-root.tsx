@@ -31,7 +31,10 @@ import * as React from "react";
 import {
     ChartContext,
     type ChartContextValue,
+    type ChartExportRegistry,
     ColumnNamesContext,
+    createExportRegistry,
+    ExportRegistryContext,
     useModelValue,
 } from "../hooks/internal.ts";
 import { type ChartFormat, FormatContext } from "../hooks/use-chart-format.ts";
@@ -409,6 +412,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         held.current,
     );
     const { chart: context, source, names, issues } = held.current;
+    const [registry] = React.useState(createExportRegistry);
     const { top, bottom, start, end } = held.current.insets;
     const { model, engine } = context;
     // before the first paint, so the first view has its insets
@@ -516,6 +520,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
                 <ColumnNamesContext.Provider value={names}>
                     <RootElement
                         {...rest}
+                        registry={registry}
                         dir={dir}
                         invalid={issues.length > 0}
                         aspect={aspect}
@@ -536,9 +541,21 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     );
 }
 
+/** Keeps the root's element in its export registry while it is mounted. */
+const registryRef =
+    (registry: ChartExportRegistry) => (element: HTMLDivElement | null) => {
+        registry.element.current = element;
+        return () => {
+            if (registry.element.current === element) {
+                registry.element.current = null;
+            }
+        };
+    };
+
 /** The root's element, inside the context its state is read from. */
 function RootElement(
     props: HtmlPartProps<ChartRootState, HTMLDivElement> & {
+        registry: ChartExportRegistry;
         dir: Direction | undefined;
         invalid: boolean;
         aspect: number | undefined;
@@ -547,7 +564,14 @@ function RootElement(
         children?: React.ReactNode;
     },
 ) {
-    const { dir, invalid, aspect, width, height, children, ...rest } = props;
+    const { registry, dir, invalid, aspect, width, height, children, ...rest } =
+        props;
+    const attach = React.useMemo(() => registryRef(registry), [registry]);
+    const exported = (
+        <ExportRegistryContext.Provider value={registry}>
+            {children}
+        </ExportRegistryContext.Provider>
+    );
     const zoomed = useModelValue(
         (state) => Object.keys(state.viewport).length > 0,
     );
@@ -555,6 +579,7 @@ function RootElement(
     const state: ChartRootState = { zoomed, ...gesture, invalid };
     return useRenderElement("div", rest, {
         state,
+        ref: attach as React.Ref<Element>,
         props: {
             ...dataAttributes({
                 "charts-part": "root",
@@ -565,7 +590,7 @@ function RootElement(
                 invalid,
             }),
             dir,
-            children,
+            children: exported,
         },
         // its size, when the app gives one as props: structure, like its position
         style: {

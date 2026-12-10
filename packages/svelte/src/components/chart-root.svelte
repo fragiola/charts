@@ -386,6 +386,7 @@
         get names() {
             return held.names;
         },
+        exports: { element: { current: null }, painters: new Set() },
     };
     setChartInternal(internal);
 
@@ -583,6 +584,7 @@
     const gesture = gestureOf(internal);
     const refs = refProps<HTMLDivElement>((element) => {
         ref = element;
+        internal.exports.element.current = element;
     });
     const partState = $derived<ChartRootState>({
         zoomed: zoomed.current,

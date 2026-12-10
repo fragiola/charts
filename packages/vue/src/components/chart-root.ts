@@ -58,6 +58,7 @@ import {
 } from "../utils/primitive.ts";
 import {
     dataAttributes,
+    elementRef,
     onClient,
     px,
     type RenderSlot,
@@ -402,8 +403,18 @@ export const ChartRoot: ChartComponent<
             ticks,
             format: () => toRaw(props.format) as ChartFormat | undefined,
             names: () => names.value,
+            exports: { element: { current: null }, painters: new Set() },
         };
         provide(ChartKey, internal);
+        // the root's element, for its exports
+        const attachRoot = elementRef((element) => {
+            internal.exports.element.current = element;
+            return () => {
+                if (internal.exports.element.current === element) {
+                    internal.exports.element.current = null;
+                }
+            };
+        });
 
         // on the client only: a server render never subscribes to a model other requests may share
         onClient(() => {
@@ -597,6 +608,7 @@ export const ChartRoot: ChartComponent<
                 attrs,
                 render: slots.render,
                 state,
+                ref: attachRoot,
                 props: {
                     ...dataAttributes({
                         "charts-part": "root",

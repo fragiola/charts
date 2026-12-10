@@ -53,7 +53,10 @@
     another engine, and destroyed with the element. The painter draws on the engine's changes
     itself, never through a Svelte render (packages/react's painter components, one shape each).
 -->
-<script lang="ts" generics="P extends { destroy(): void }, State extends object">
+<script
+    lang="ts"
+    generics="P extends { destroy(): void; snapshot(): Promise<ImageBitmap> }, State extends object"
+>
     import { untrack } from "svelte";
     import { useChartGesture } from "../runes/use-chart-gesture.svelte.js";
     import { useChartInternal } from "./context.js";
@@ -96,7 +99,11 @@
             const made = create(chart, element);
             current = made;
             painter = made;
+            // listed for the root's exports while it is mounted
+            const listed = { canvas: element, painter: made };
+            internal.exports.painters.add(listed);
             return () => {
+                internal.exports.painters.delete(listed);
                 made.destroy();
                 if (current === made) {
                     current = null;

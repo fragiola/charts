@@ -100,7 +100,7 @@ export function definePainterPart<
     Props extends PrimitiveProps & {
         painterRef?: ChartPainterRef<P> | undefined;
     },
-    P extends { destroy(): void },
+    P extends { destroy(): void; snapshot(): Promise<ImageBitmap> },
     State extends object,
 >(
     options: PainterPartOptions<Props, P>,
@@ -121,7 +121,11 @@ export function definePainterPart<
                     );
                     painter = made;
                     setPainterRef(ref, made);
+                    // listed for the root's exports while it is mounted
+                    const listed = { canvas: element, painter: made };
+                    internal.exports.painters.add(listed);
                     return () => {
+                        internal.exports.painters.delete(listed);
                         made.destroy();
                         if (painter === made) painter = null;
                         setPainterRef(ref, null);

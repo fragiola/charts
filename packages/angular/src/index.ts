@@ -161,7 +161,7 @@ export { injectChartSummary } from "./inject/inject-chart-summary.ts";
 export { injectChartView } from "./inject/inject-chart-view.ts";
 export type { ChartContextValue } from "./inject/internal.ts";
 export { CHART } from "./parts.ts";
-// What the adapter's own opt-in entries (`/canvas`, `/webgl`, `/worker`, `/format`) build on: an
+// What the adapter's own opt-in entries (`/canvas`, `/webgl`, `/worker`, `/format`, `/export`) build on: an
 // entry imports another only through its public API (Flow's precedent). Not an app's API: the `ɵ`
 // says so, as Angular's own.
 export {
@@ -172,6 +172,10 @@ export {
     bindStructuralStyle as ɵbindStructuralStyle,
     type StructuralStyle as ɵStructuralStyle,
 } from "./utils/bind-structural-style.ts";
+export {
+    injectExportRegistry as ɵinjectExportRegistry,
+    listPainter as ɵlistPainter,
+} from "./utils/export-registry.ts";
 export { injectHost as ɵinjectHost } from "./utils/host.ts";
 export {
     bindPainterPart as ɵbindPainterPart,
