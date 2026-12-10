@@ -44,6 +44,7 @@ import {
     onDestroy,
     optionalNumber,
 } from "../utils/host.ts";
+import { injectRenderSoon } from "../utils/render-soon.ts";
 
 /** The data table's state: its columns, the rows there are and the ones rendered now. */
 export interface ChartDataTableState<T extends ChartTypes = ChartTypes> {
@@ -260,6 +261,7 @@ export class ChartDataTable<T extends ChartTypes = ChartTypes>
     constructor() {
         const element = injectHost<HTMLElement>();
         const internal = this.internal;
+        const renderSoon = injectRenderSoon();
         const props = this as unknown as ChartDataTable<ChartTypes>;
         const data = computed(
             (): ChartData | undefined =>
@@ -330,6 +332,8 @@ export class ChartDataTable<T extends ChartTypes = ChartTypes>
             setSort: (next: ChartTableSort) => {
                 ownSort.set(next);
                 props.sortChange.emit(next);
+                // the new order before the next task, as a change of the chart
+                renderSoon();
             },
             columns,
         };

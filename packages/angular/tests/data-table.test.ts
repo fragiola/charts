@@ -390,6 +390,16 @@ describe("[chartDataTable]: sorting", () => {
         expect(buttons[0]?.getAttribute("type")).toBe("button");
     });
 
+    it("renders a sort before the next task, as a change of the chart (zoneless Angular would render it later)", async () => {
+        const { element } = await sortable();
+        all(element, "data-table-sort")[1]?.click();
+        await Promise.resolve();
+        expect(sorts(element)).toEqual([null, "ascending", null]);
+        expect(
+            all(element, "data-table-sort")[1]?.getAttribute("data-sorted"),
+        ).toBe("ascending");
+    });
+
     it("a sort button sorts by its column, ascending then descending; rows with no point stay last", async () => {
         const changes: ChartTableSort[] = [];
         const { fixture, element } = await sortable(

@@ -1,8 +1,6 @@
 import {
-    ApplicationRef,
     Component,
     computed,
-    ErrorHandler,
     effect,
     forwardRef,
     inject,
@@ -64,6 +62,7 @@ import {
 } from "../utils/bind-attributes.ts";
 import { bindStructuralStyle, px } from "../utils/bind-structural-style.ts";
 import { injectHost, onDestroy, optionalNumber } from "../utils/host.ts";
+import { injectRenderSoon } from "../utils/render-soon.ts";
 import { ChartLiveRegion } from "./chart-live-region.ts";
 
 /** The root's state. */
@@ -304,9 +303,13 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
         () => this.announce() as AnnounceFormatter | undefined,
     );
 
-    private readonly application = inject(ApplicationRef);
-    private readonly errorHandler = inject(ErrorHandler);
-    private renderQueued = false;
+    /**
+     * Renders a change of the chart before the next task (a microtask), as Vue flushes its own:
+     * zoneless Angular would render it in a later task, so a key that moved the focus would still
+     * show the old view to whatever reads the page right after it (an assistive technology, a
+     * test). One render per root and task (`injectRenderSoon`).
+     */
+    private readonly renderSoon = injectRenderSoon();
 
     constructor() {
         const element = injectHost<HTMLElement>();
@@ -697,27 +700,6 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
                 | PointRef
                 | null
                 | undefined,
-        });
-    }
-
-    /**
-     * Renders a change of the chart before the next task (a microtask), as Vue flushes its own:
-     * zoneless Angular would render it in a later task, so a key that moved the focus would still
-     * show the old view to whatever reads the page right after it (an assistive technology, a
-     * test). One render per root and task; none once the application is destroyed. An error of
-     * that render goes to the app's `ErrorHandler` (Flow's `renderSoon`).
-     */
-    private renderSoon(): void {
-        if (this.renderQueued) return;
-        this.renderQueued = true;
-        queueMicrotask(() => {
-            this.renderQueued = false;
-            if (this.application.destroyed) return;
-            try {
-                this.application.tick();
-            } catch (error) {
-                this.errorHandler.handleError(error);
-            }
         });
     }
 }
