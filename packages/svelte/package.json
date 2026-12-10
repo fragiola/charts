@@ -1,0 +1,80 @@
+{
+    "name": "@fragiola/charts-svelte",
+    "version": "0.0.0",
+    "description": "Composable, headless Svelte 5 primitives and runes for @fragiola/charts: accessible line, area, bar and scatter charts you assemble and style yourself, in SVG, canvas or WebGL.",
+    "keywords": [
+        "svelte",
+        "charts",
+        "chart",
+        "data-visualization",
+        "headless",
+        "accessibility"
+    ],
+    "license": "MIT",
+    "type": "module",
+    "author": {
+        "name": "Mauro de Souza",
+        "email": "maurodesouza.me@gmail.com",
+        "url": "https://github.com/maurodesouza"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/fragiola/charts.git",
+        "directory": "packages/svelte"
+    },
+    "homepage": "https://fragiola.com/charts",
+    "bugs": {
+        "url": "https://github.com/fragiola/charts/issues"
+    },
+    "sideEffects": false,
+    "svelte": "./dist/index.js",
+    "exports": {
+        ".": {
+            "@fragiola/source": "./src/index.ts",
+            "types": "./dist/index.d.ts",
+            "svelte": "./dist/index.js",
+            "default": "./dist/index.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "!dist/**/*.test.*",
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE"
+    ],
+    "publishConfig": {
+        "exports": {
+            ".": {
+                "types": "./dist/index.d.ts",
+                "svelte": "./dist/index.js",
+                "default": "./dist/index.js"
+            },
+            "./package.json": "./package.json"
+        }
+    },
+    "scripts": {
+        "build": "svelte-package --input src --output dist --tsconfig tsconfig.build.json",
+        "typecheck": "svelte-check --tsconfig tsconfig.json --fail-on-warnings",
+        "test": "vitest run"
+    },
+    "dependencies": {
+        "@fragiola/charts": "workspace:*"
+    },
+    "peerDependencies": {
+        "svelte": "^5.29.0"
+    },
+    "devDependencies": {
+        "@sveltejs/package": "3.0.2",
+        "@sveltejs/vite-plugin-svelte": "7.3.1",
+        "@testing-library/svelte": "5.4.2",
+        "axe-core": "4.14.1",
+        "jsdom": "31.0.1",
+        "svelte": "5.57.3",
+        "svelte-check": "4.7.8",
+        "typescript": "6.0.3",
+        "vite": "8.3.8",
+        "vitest": "5.1.2"
+    }
+}

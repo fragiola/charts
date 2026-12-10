@@ -1,0 +1,9 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "types": ["svelte"],
+        "allowJs": true,
+        "checkJs": true
+    },
+    "include": ["src", "tests", "*.config.ts", "*.config.js"]
+}

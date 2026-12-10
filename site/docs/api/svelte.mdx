@@ -1,0 +1,225 @@
+---
+title: Svelte
+description: "@fragiola/charts-svelte: the same Chart.* parts and the same lower layer as the React package, written the Svelte 5 way: snippets, bind:, callback props and runes."
+---
+
+`@fragiola/charts-svelte` renders every part of the SVG layer with the same contract as
+`@fragiola/charts-react`: the same `Chart.*` names, the same elements, the same `data-*`
+attributes, the same state, keyboard and ARIA. The rules (what the root makes, where a tick label
+goes, what a brush handle's slider ends are) live in the core and every adapter calls them
+([the rules every adapter shares](/docs/api/engine#the-rules-every-adapter-shares)); the adapter
+renders and wires. The core is re-exported, so an app installs one package. It is written for
+Svelte 5 with runes.
+
+```sh
+pnpm add @fragiola/charts-svelte svelte
+```
+
+```svelte title="sales-chart.svelte"
+<script lang="ts">
+    import { Chart, type SeriesSpec } from "@fragiola/charts-svelte";
+
+    const rows = [
+        { month: "Jan", revenue: 120 },
+        { month: "Feb", revenue: 180 },
+    ];
+    const series: SeriesSpec[] = [{ kind: "line", x: "month", y: "revenue" }];
+</script>
+
+<Chart.Root {rows} {series} aspect={2}>
+    <Chart.Plot aria-label="Revenue per month">
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Crosshair />
+    </Chart.Plot>
+    <Chart.Tooltip />
+    <Chart.Legend />
+</Chart.Root>
+```
+
+Every page of this reference describes a part's props, state and attributes; this page says how
+each one is written in Svelte. What is not listed here is the same in both adapters. The canvas,
+WebGL, worker and format entries and the data table are not in this package yet.
+
+## The contract in Svelte
+
+| React | Svelte |
+| --- | --- |
+| `Chart.Root`, `Chart.Plot`, ... | the same names, as the components of the `Chart` namespace (`import { Chart } from "@fragiola/charts-svelte"`) |
+| `render` prop (an element or a function) | the `render` snippet: `{#snippet render({ props, state, children })}`, spread `{...props}` on your element and `{@render children()}` inside it |
+| `className`, `style` (a value or a function of the state) | `class` (any of Svelte's forms) and `style` (a CSS string or a record), each a value or a function of the state, merged under the part's structural style (the structural keys win) |
+| `itemClassName` of `Chart.Series`, `lineClassName` of `Chart.Gridlines` | `itemClass`, `lineClass`: a value or a function of the state |
+| `ref` | `bind:ref`: the part's element, once mounted; an attachment (`{@attach}`) given to a part goes on its element |
+| `onClick` and the other handlers | `onclick` and the other event props, composed after the part's own: a legend item's toggle has run when yours runs |
+| a children function | the `children` snippet, with the part's arguments: see the parts below |
+| controlled `viewport` with `onViewportChange` | `bind:viewport`, or `viewport` with `onviewportchange`, which also gets the command event |
+| `onIssues` | `onissues` |
+| hooks | runes, called in a component's script: they return an object whose `current` is reactive, or `{ state, props }` as getters |
+| `useChartRef().current` | `useChartRef().current`, reactive |
+| `<Chart.Root<Types>>` | `typedChart<Types>()`: a template cannot pass type arguments |
+
+A prop given as `undefined` is not given, as in React: `role={undefined}` leaves the plot's own
+`group`.
+
+## The parts and their snippets
+
+| part | renders | `children` snippet |
+| --- | --- | --- |
+| `Chart.Root` | a `div` | the chart |
+| `Chart.Plot` | the `svg` | the SVG parts |
+| `Chart.Layer` | a `g` | the app's SVG, clipped to the plot |
+| `Chart.Series` | a `g` per visible series | `(series)`, per series; without it, the bare part of its kind |
+| `Chart.Line`, `Chart.Area` | a `path` | none |
+| `Chart.Bars` | one `Chart.Bar` per bar | `(bar)`, per bar |
+| `Chart.Bar` | a `path` | none |
+| `Chart.Points` | one `Chart.Point` per point | `(point)`, per point |
+| `Chart.Point` | a `circle`, or a `path` with a `shape` | none |
+| `Chart.SelectedPoints` | a `g` | `(point)`, per selected point |
+| `Chart.Marks` | a `g` | `(mark)`, per mark |
+| `Chart.Mark` | a `path` | none |
+| `Chart.Guides` | a `g` | `(guide)`, per guide |
+| `Chart.Guide` | a `path` | none |
+| `Chart.Axis` | a `g` | the axis' parts; without it, a line and the default ticks |
+| `Chart.AxisLine` | a `line` | none |
+| `Chart.AxisTicks` | no element | `(tick, axis)`, per tick |
+| `Chart.AxisTick` | a `g` | the tick's mark and label |
+| `Chart.AxisTickMark` | a `line` | none |
+| `Chart.AxisTickLabel` | a `text` | the app's label, instead of `lines` |
+| `Chart.Gridlines` | a `g` of `line` | none |
+| `Chart.Crosshair` | a `g`, while hovering | `(state)`: `{ hover, plot, targeted, points }` |
+| `Chart.CrosshairLine` | a `line` | none |
+| `Chart.CrosshairMarker` | a `circle` | none |
+| `Chart.FocusIndicator` | a `circle` or a `rect` | none |
+| `Chart.Tooltip` | a `div`, while hovering | `(target, state)`: the hover target, then `{ target, points, side, ... }` |
+| `Chart.Legend` | a `div` | `(series)`, per series |
+| `Chart.LegendItem` | a `button` | the app's label |
+| `Chart.Brush` | a `rect` | none |
+| `Chart.BrushHandle` | a `rect` | none |
+| `Chart.Empty` | a `div`, while empty | the app's content |
+| `Chart.LiveRegion` | a `div` | none |
+
+A collection part renders its snippet once per entity, in a component of its own: an entity the
+core keeps (the same series view, tick or mark) is not rendered again, so a hover or a zoom
+renders only what changed.
+
+```svelte
+<Chart.Series>
+    {#snippet children(series)}
+        {#if series.kind === "line"}
+            <Chart.Line class="line" />
+        {:else}
+            <Chart.Points>
+                {#snippet children(point)}
+                    <Chart.Point {point} shape="diamond" r={5} />
+                {/snippet}
+            </Chart.Points>
+        {/if}
+    {/snippet}
+</Chart.Series>
+```
+
+## The root's bindings and callbacks
+
+| prop | payload | when |
+| --- | --- | --- |
+| `bind:viewport` | the viewport | every commit that changes it |
+| `onviewportchange` | the viewport, the command event | the same |
+| `bind:hiddenSeries` | the hidden series' ids | every commit that shows or hides a series |
+| `onhiddenserieschange` | the ids, the command event | the same |
+| `bind:selection` | the selection | every commit that changes it |
+| `onselectionchange` | the selection, the command event | the same |
+| `bind:brush` | the brush, or `null` | every commit that changes it |
+| `onbrushchange` | the brush, the command event | the same |
+| `bind:focusedPoint` | the focused point, or `null` | every commit that moves it |
+| `onfocusedpointchange` | the point, the command event | the same |
+| `onfocuschange` | the keyboard's focus, the command event | every commit that moves it, at any level |
+| `oncommit` | the command event | every commit |
+| `onissues` | the rows' issues | the issues change (an empty list when they are gone) |
+
+A bound value is written back only when the app gave it (`bind:` or the prop); a callback alone
+leaves the value to the model. The `default*` props (`defaultViewport`, `defaultHiddenSeries`,
+`defaultSelection`, `defaultBrush`) seed a model the root creates, as in React. A controlled value
+is applied before the root's first render and whenever it changes; the same value in a new object
+runs no command, and mounting calls no callback.
+
+## Runes
+
+The hooks of [the lower layer](/docs/api/hooks), the Svelte way: each is called in a component's
+script, under `Chart.Root`, reads the slice it returns and nothing else, and returns an object
+read through getters (`ChartValue`: `current`). An argument (an axis id, a series id) may be a
+value or a getter (`MaybeGetter`), so it follows the app's state.
+
+| rune | returns |
+| --- | --- |
+| `useChart()` | the model, the engine and the data, as getters: another model is followed |
+| `useChartSelector(select, options?)` | `current`: the selected slice; outside the root, with `{ chart }` (`ChartSelectorOptions`) |
+| `useChartRef()` | a chart ref (`ChartRef`): `current` is the chart, or `null` |
+| `useChartView()` | `current`: the whole view |
+| `useChartAxis(axisId, edge?)` | `{ state, props }`: `ChartAxisState` and its `data-*` |
+| `useChartSeries(series?)` | `{ state, props }`: `ChartSeriesState` and its `data-*` |
+| `useChartLegendItem(seriesId)` | `{ state, props }`: `ChartLegendItemState`, and `ChartLegendToggleProps` to spread on the app's own control |
+| `useChartHover()` | `current`: the hover |
+| `useChartHoverPoints()` | `current`: the points at the hover's place |
+| `useChartBrush()` | `current`: the brush as drawn |
+| `useChartGesture()` | `current`: the gesture under way (`ChartGesture`) |
+| `useChartEmpty()` | `current`: whether the chart has no data |
+| `useChartSummary()` | `current`: the summary |
+| `useChartLayout()` | `current`: the layout's view |
+| `useChartFormat()` | `current`: the root's `format` |
+
+```svelte
+<script lang="ts">
+    import { Chart, type ChartState, useChartRef, useChartSelector } from "@fragiola/charts-svelte";
+
+    let { document, data } = $props();
+    const chart = useChartRef();
+    const zoomed = useChartSelector(
+        (state: ChartState) => Object.keys(state.viewport).length > 0,
+        { chart },
+    );
+</script>
+
+<button disabled={!zoomed.current} onclick={() => chart.current?.model.run("viewport.reset", {})}>
+    Reset
+</button>
+<Chart.Root {document} {data} chartRef={chart}>...</Chart.Root>
+```
+
+`chartRef` also takes a function, called with the chart and then with `null`.
+
+## Typed ids
+
+`typedChart<Types>()` returns the same components with the registry bound: every `seriesId`,
+`axisId`, bound value, callback and snippet argument is typed, and a typo is a compile error under
+`svelte-check`. The runes take the registry as a type argument (`useChartRef<Types>()`).
+
+```ts
+import { typedChart } from "@fragiola/charts-svelte";
+
+type Types = { seriesId: "revenue" | "cost"; axisId: "time" | "amount" };
+export const Chart = typedChart<Types>();
+```
+
+## The Svelte package's own types
+
+The props and state types are the React package's names (`ChartLineProps`, `ChartBarState`,
+...), with Svelte's own props. These are the Svelte package's own:
+
+| type | what it is |
+| --- | --- |
+| `TypedChart` | the parts with the registry bound (`typedChart`) |
+| `PartProps` | what every part takes besides its element's attributes: `render`, `class`, `style`, `ref` |
+| `SvgPartProps` | an SVG part's props: its element's attributes and `PartProps` |
+| `HtmlPartProps` | an HTML part's props: the same, for an HTML element |
+| `RenderSnippet` | the `render` snippet every part takes |
+| `RenderSnippetProps` | its argument: `props`, `state`, `children` |
+| `RenderedProps` | the `props` to spread on the element it renders |
+| `StyleValue` | a style as a part takes it: a CSS string or a record |
+| `ChartRootOwnProps` | the root's own props, above, without the `div`'s attributes |
+| `ChartValue` | what a rune returns: `current` |
+| `MaybeGetter` | a rune's argument: a value or a getter |
+| `ChartRef` | a chart ref of `useChartRef` |
+| `ChartContextValue` | the model, the engine and the data |
+| `ChartFormat` | the root's `format`: `ChartTickFormatter` and `ChartTickFormatOptions` for the ticks |

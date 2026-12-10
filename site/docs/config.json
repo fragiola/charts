@@ -216,6 +216,10 @@
                 {
                     "label": "Angular",
                     "path": "api/angular"
+                },
+                {
+                    "label": "Svelte",
+                    "path": "api/svelte"
                 }
             ]
         },

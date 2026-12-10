@@ -58,6 +58,7 @@ const ROOT = join(import.meta.dirname, "../..");
 const REACT_SRC = join(ROOT, "packages/react/src");
 const VUE_SRC = join(ROOT, "packages/vue/src");
 const ANGULAR_SRC = join(ROOT, "packages/angular/src");
+const SVELTE_SRC = join(ROOT, "packages/svelte/src");
 const CORE_SRC = join(ROOT, "packages/core/src");
 const EXAMPLES = join(ROOT, "examples/react/src/examples");
 const META = join(ROOT, "examples/shared/src/meta");
@@ -119,6 +120,11 @@ const ENTRIES: Record<string, Set<string>> = {
             ]),
         ]),
     ),
+    // the main entry only: the opt-in entries are the data table's Issue's (#49)
+    "@fragiola/charts-svelte": new Set([
+        ...exportedNames(read(join(SVELTE_SRC, "index.ts"))),
+        ...CORE,
+    ]),
 };
 const REACT = new Set(
     Object.entries(ENTRIES)
@@ -131,6 +137,11 @@ const VUE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
     (entry) => exportedNames(read(join(VUE_SRC, `${entry}.ts`))),
 );
 const VUE_PARTS = new Set(exportedNames(read(join(VUE_SRC, "parts.ts"))));
+/** The Svelte package's own exports, the core's names aside. */
+const SVELTE_OWN = exportedNames(read(join(SVELTE_SRC, "index.ts")));
+const SVELTE_PARTS = new Set(exportedNames(read(join(SVELTE_SRC, "parts.ts"))));
+/** The React parts the Svelte package does not have yet: the data table's (#49). */
+const SVELTE_LATER = new Set(["DataTable", "DataTableHeader", "DataTableSort"]);
 /**
  * The Angular package's own exports: every entry's, the core's names aside, and the `ɵ` names its
  * opt-in entries build on (no app's API).
@@ -247,7 +258,8 @@ describe("what the pages name", () => {
             expect(
                 REACT.has(name) ||
                     VUE_OWN.includes(name) ||
-                    ANGULAR_OWN.includes(name),
+                    ANGULAR_OWN.includes(name) ||
+                    SVELTE_OWN.includes(name),
                 `${path}: ${name}`,
             ).toBe(true);
         }
@@ -600,6 +612,45 @@ describe("the reference's coverage: the Angular package", () => {
         expect(
             injections.filter((name) => !page.includes(`\`${name}(`)),
         ).toEqual([]);
+    });
+});
+
+describe("the reference's coverage: the Svelte package", () => {
+    it("names every export of @fragiola/charts-svelte on an API page", () => {
+        const names = SVELTE_OWN.filter((name) => name !== "Chart");
+        expect(names.length).toBeGreaterThan(60);
+        expect(
+            names.filter((name) => !mentions(apiSource, name)),
+            "exports no API page names",
+        ).toEqual([]);
+    });
+
+    it("renders every part of the SVG layer of the React package, each named on the Svelte page", () => {
+        const page = pageOf("svelte");
+        expect(SVELTE_PARTS.size).toBeGreaterThan(30);
+        expect(
+            [...PARTS].filter(
+                (name) => !SVELTE_PARTS.has(name) && !SVELTE_LATER.has(name),
+            ),
+        ).toEqual([]);
+        expect([...SVELTE_PARTS].filter((name) => !PARTS.has(name))).toEqual(
+            [],
+        );
+        expect(
+            [...SVELTE_PARTS].filter(
+                (name) => !page.includes(`\`Chart.${name}\``),
+            ),
+        ).toEqual([]);
+    });
+
+    it("gives every React hook its rune, each named on the Svelte page", () => {
+        const page = pageOf("svelte");
+        const hooks = reactExports("").filter((name) => /^use[A-Z]/.test(name));
+        expect(hooks.length).toBeGreaterThan(10);
+        expect(hooks.filter((name) => !SVELTE_OWN.includes(name))).toEqual([]);
+        expect(hooks.filter((name) => !page.includes(`\`${name}(`))).toEqual(
+            [],
+        );
     });
 });
 

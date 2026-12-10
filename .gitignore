@@ -5,6 +5,8 @@ node_modules/
 dist/
 dist-ssr/
 packages/*/dist
+# svelte-package's scratch output (packages/svelte)
+.svelte-kit/
 
 # Test output
 coverage/
