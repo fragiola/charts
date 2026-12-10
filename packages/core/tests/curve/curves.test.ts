@@ -258,6 +258,53 @@ describe("areas", () => {
         );
     });
 
+    it("a range whose base breaks where its top does not (each edge sampled on its own): a shape per stretch both edges have", () => {
+        // the top runs over 0..40; the base misses 20 (its own sampling: other points)
+        const top = points(0, 10, 10, 12, 20, 14, 30, 16, 40, 18);
+        const base = {
+            points: points(
+                0,
+                40,
+                5,
+                41,
+                10,
+                42,
+                20,
+                GAP,
+                30,
+                44,
+                35,
+                45,
+                40,
+                46,
+            ),
+            length: 7,
+        };
+        expect(areaPath(top, 5, base)).toBe(
+            "M0,10L10,12L10,42L5,41L0,40ZM30,16L40,18L40,46L35,45L30,44Z",
+        );
+        // and a top that breaks where its base does not: the same stretches
+        const broken = points(0, 10, 5, 11, 10, 12, 20, GAP, 30, 16, 40, 18);
+        const whole = {
+            points: points(0, 40, 10, 42, 20, 43, 30, 44, 40, 46),
+            length: 5,
+        };
+        expect(areaPath(broken, 6, whole)).toBe(
+            "M0,10L5,11L10,12L10,42L0,40ZM30,16L40,18L40,46L30,44Z",
+        );
+    });
+
+    it("a range's missing base breaks its fill even with connectGaps; the top's own gap is run over", () => {
+        const top = points(0, 10, 10, 20, 20, 30, 30, GAP, 40, 50);
+        const base = {
+            points: points(0, 60, 10, GAP, 20, 70, 30, 75, 40, 80),
+            length: 5,
+        };
+        expect(areaPath(top, 5, base, { connectGaps: true })).toBe(
+            "M0,10L0,60ZM20,30L40,50L40,80L20,70Z",
+        );
+    });
+
     it("traces a canvas the same pieces as the path data", () => {
         const top = points(0, 10, 10, 20, 20, 5, 30, 30);
         const base = {
