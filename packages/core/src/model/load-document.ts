@@ -95,6 +95,9 @@ export function loadDocument(
         version: 1,
         // absent means the host's zone, and stays absent: a round trip writes nothing new
         ...(input.timeZone !== undefined ? { timeZone: input.timeZone } : {}),
+        ...(input.weekStart !== undefined
+            ? { weekStart: input.weekStart }
+            : {}),
         axes,
         series,
         viewport: input.viewport ?? {},

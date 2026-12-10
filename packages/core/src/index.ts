@@ -475,6 +475,7 @@ export {
     windowRows,
 } from "./table/window-rows.ts";
 export { linearTickStep, linearTicks } from "./tick/linear-ticks.ts";
+export { type BarInterval, timeBarSpan } from "./tick/time-bar-span.ts";
 export {
     type TimeInterval,
     type TimeTicks,
@@ -482,6 +483,7 @@ export {
     timeIntervalBounds,
     timeTickInterval,
     timeTicks,
+    type WeekStart,
 } from "./tick/time-ticks.ts";
 export { isTimeZone } from "./time-zone/is-time-zone.ts";
 export { LOCAL_TIME_ZONE } from "./time-zone/resolve-time-zone.ts";

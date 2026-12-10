@@ -7,17 +7,23 @@ import type { AxisDescriptor, SeriesDescriptor } from "./chart-types.ts";
 export type BarOrientation = "vertical" | "horizontal";
 
 /**
- * A bar series' orientation: its own `orientation`, else horizontal when its y axis is a band
- * axis and its x axis is not (the axes swapped), else vertical.
+ * A bar series' orientation: its own `orientation`, else horizontal when its y axis places bars
+ * (a band axis, or a time axis with a `barInterval`) and its x axis does not (the axes swapped),
+ * else vertical.
  */
 export function barOrientation(
     series: SeriesDescriptor,
     axes: readonly AxisDescriptor[],
 ): BarOrientation {
     if (series.orientation) return series.orientation;
-    const scaleOf = (id: string) => axes.find((axis) => axis.id === id)?.scale;
-    return scaleOf(series.yAxisId) === "band" &&
-        scaleOf(series.xAxisId) !== "band"
+    const placesBars = (id: string) => {
+        const axis = axes.find((entry) => entry.id === id);
+        return (
+            axis?.scale === "band" ||
+            (axis?.scale === "time" && axis.barInterval !== undefined)
+        );
+    };
+    return placesBars(series.yAxisId) && !placesBars(series.xAxisId)
         ? "horizontal"
         : "vertical";
 }

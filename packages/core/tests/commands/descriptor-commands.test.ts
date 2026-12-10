@@ -529,7 +529,7 @@ describe("chart.set", () => {
         const model = createChartModel(DOCUMENT);
         expect(model.run("chart.set", { timeZone: "Asia/Tokyo" })).toEqual({
             ok: true,
-            value: { timeZone: "Asia/Tokyo" },
+            value: { timeZone: "Asia/Tokyo", weekStart: null },
         });
         expect(model.get("time-zone")).toBe("Asia/Tokyo");
         expect(model.check("chart.set", { timeZone: "Nowhere/Land" })).toEqual({
@@ -543,11 +543,43 @@ describe("chart.set", () => {
         // a field left out stays
         expect(model.run("chart.set", {})).toEqual({
             ok: true,
-            value: { timeZone: "Asia/Tokyo" },
+            value: { timeZone: "Asia/Tokyo", weekStart: null },
         });
         model.run("chart.set", { timeZone: null });
         expect("timeZone" in model.get("chart-state")).toBe(false);
         expect("timeZone" in model.get("chart-json")).toBe(false);
+    });
+
+    it("sets and removes the first day of the week, beside the zone (Issue #66)", () => {
+        const model = createChartModel(DOCUMENT);
+        expect(
+            model.run("chart.set", { timeZone: "UTC", weekStart: 7 }),
+        ).toEqual({ ok: true, value: { timeZone: "UTC", weekStart: 7 } });
+        expect(model.get("chart-state").weekStart).toBe(7);
+        expect(model.get("chart-json").weekStart).toBe(7);
+        // one field changed, the other kept
+        expect(model.run("chart.set", { timeZone: null })).toEqual({
+            ok: true,
+            value: { timeZone: null, weekStart: 7 },
+        });
+        expect(
+            model.check("chart.set", { weekStart: 8 as unknown as 7 }),
+        ).toMatchObject({
+            ok: false,
+            error: { code: "invalid_payload", path: "/weekStart" },
+        });
+        model.run("chart.set", { weekStart: null });
+        expect("weekStart" in model.get("chart-state")).toBe(false);
+        // a document's own, loaded and refused like the schema says
+        expect(
+            createChartModel({ ...DOCUMENT, weekStart: 3 }).get("chart-state")
+                .weekStart,
+        ).toBe(3);
+        expect(
+            validateChart({ ...DOCUMENT, weekStart: 0 }).map(
+                (issue) => issue.path,
+            ),
+        ).toContain("/weekStart");
     });
 });
 

@@ -84,6 +84,22 @@ export const axisOptionSchemas = {
         description:
             'a time axis\' own zone when it is not the chart\'s: an IANA name, "UTC" or "local"',
     },
+    weekStart: {
+        enum: [1, 2, 3, 4, 5, 6, 7],
+        description:
+            "a time axis' own first day of the week when it is not the chart's, ISO 8601: 1 (Monday) to 7 (Sunday)",
+    },
+    barInterval: {
+        enum: ["minute", "hour", "day", "week", "month", "quarter", "year"],
+        description:
+            "a time axis' bars: each spans the calendar interval its x is in, on the axis' zone (bandPadding, barGap and barMode apply); without it a time axis draws no bars",
+    },
+    alignTicks: {
+        type: "string",
+        minLength: 1,
+        description:
+            "a linear axis' ticks on another linear axis' gridlines: the id of an axis of the same dimension; this axis' unzoomed domain widens to as many ticks on a round step covering its data",
+    },
     tickCount: {
         type: "integer",
         minimum: 1,
@@ -255,6 +271,12 @@ export const seriesDescriptorSchema = {
     additionalProperties: false,
 } as const;
 
+export const weekStartSchema = {
+    enum: [1, 2, 3, 4, 5, 6, 7],
+    description:
+        "the day the chart's weeks start on (weekly ticks, weekly bars), ISO 8601: 1 (Monday) to 7 (Sunday); absent: Monday",
+} as const;
+
 export const timeZoneSchema = {
     type: "string",
     minLength: 1,
@@ -394,6 +416,7 @@ export const chartSchema = {
     properties: {
         version: { const: 1 },
         timeZone: timeZoneSchema,
+        weekStart: weekStartSchema,
         axes: { type: "array", items: axisSchema },
         series: { type: "array", items: seriesSchema },
         viewport: viewportSchema,

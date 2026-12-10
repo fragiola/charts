@@ -116,8 +116,14 @@ const TABLE: { readonly [C in CommandName]: Row } = {
         invalid: [{}, { annotationId: "" }, { id: "target" }],
     },
     "chart.set": {
-        valid: { timeZone: "UTC" },
-        invalid: [{ timeZone: 3 }, { timeZone: "" }, { zone: "UTC" }],
+        valid: { timeZone: "UTC", weekStart: 7 },
+        invalid: [
+            { timeZone: 3 },
+            { timeZone: "" },
+            { zone: "UTC" },
+            { weekStart: 0 },
+            { weekStart: "monday" },
+        ],
     },
     "axis.add": {
         valid: { id: "z", dimension: "y", scale: "log", nice: true },

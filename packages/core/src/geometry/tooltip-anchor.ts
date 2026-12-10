@@ -52,7 +52,7 @@ export interface PointValues<T extends ChartTypes = ChartTypes> {
      * on it
      */
     readonly alongAxisId: T["axisId"] | undefined;
-    /** a bar's place is its category's band: its index */
+    /** a bar's place is its category's band: its index (a bar on a time axis: its value) */
     readonly along: number;
     /** the axis the series measures on, and the value */
     readonly valueAxisId: T["axisId"] | undefined;
@@ -97,7 +97,7 @@ export function pointValues<T extends ChartTypes = ChartTypes>(
     return {
         alongAxisId: horizontal ? series?.yAxisId : series?.xAxisId,
         along:
-            series?.kind === "bar"
+            series?.kind === "bar" && series.barInterval === undefined
                 ? point.index
                 : horizontal
                   ? point.y

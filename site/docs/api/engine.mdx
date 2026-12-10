@@ -285,6 +285,7 @@ An `AxisView<T>` is an axis as drawn now. `AxisScale` is `LinearScale | TimeScal
 | `zoomed` | `boolean` | the axis shows part of its extent |
 | `ticks` | `readonly Tick[]` | the ticks, on round values: by default about one per 80 px along x and per 40 px along y (at least two asked for), unless the axis' `tickCount` says how many; a band axis ticks every category it shows |
 | `interval` | `TimeInterval` | a time axis' tick interval: the app picks its label format from it ([Format](/docs/api/format)) |
+| `barInterval` | `BarInterval` | a time axis' bars' calendar interval (`AxisDescriptor.barInterval`), when it has one |
 
 A `Tick`:
 
@@ -326,6 +327,7 @@ arrays for a canvas, buffers for the painters.
 | `sizeRange` | `readonly [number, number]` | a sized scatter's (`fields.size`, bubbles) radius bounds in CSS pixels, its descriptor's `sizeRange` or `[2, 24]`; absent: not sized |
 | `radii` | `Float32Array` | a sized scatter's radius per data point in CSS pixels on the chart's size scale (`sizeRadius`), 0 where it draws no point; computed when first read, and its circle run's `r` column; absent: not sized |
 | `orientation` | `BarOrientation` | which way a bar series' bars grow, a rule series' rules stand, a line or an area runs (`"horizontal"`: along y, measured on x); `"vertical"` for a scatter |
+| `barInterval` | `BarInterval` | a bar series on a time axis: the calendar interval each bar spans; its bars are placed, and its points joined, by their x (a horizontal one's y), not by index |
 | `buffers` | `MarkBuffers` | the series' marks in data space, which the painters draw through `transform` ([Layouts and marks](/docs/api/layouts-and-marks)) |
 | `transform` | `ViewTransform` | the buffers' space to pixels: the series' axes |
 

@@ -4,6 +4,7 @@
 import { baseColumnOf } from "../data/base-column.ts";
 import type { ChartData } from "../data/create-chart-data.ts";
 import { lowerBound } from "../downsample/visible-range.ts";
+import { barIntervalOf } from "../model/bar-interval-of.ts";
 import type {
     Brush,
     ChartState,
@@ -69,14 +70,17 @@ export function pointsInBrush<T extends ChartTypes = ChartTypes>(
         const from = narrow
             ? lowerBound(stored.x, xRange[0], stored.length)
             : 0;
-        // on a band axis a bar is in the band of its index, any other point in its value's
-        const byIndex = series.kind === "bar";
+        // on a band axis a bar is in the band of its index, any other point (a bar on a time
+        // axis too) in its value's
+        const byIndex =
+            series.kind === "bar" &&
+            barIntervalOf(series, state.axes) === undefined;
         // a missing value is never inside, whatever its layer holds (a bar's: its value's)
         const checkX = !byIndex || valueOnX;
         const checkY = !byIndex || !valueOnX;
         // a floating bar or a rule is inside when its span from its base meets the range
         const base =
-            byIndex || series.kind === "rule"
+            series.kind === "bar" || series.kind === "rule"
                 ? baseColumnOf(series, stored, state.axes)
                 : undefined;
         for (let index = from; index < stored.length; index++) {

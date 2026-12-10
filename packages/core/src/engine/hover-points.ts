@@ -1,8 +1,10 @@
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
+import { lowerBound } from "../downsample/visible-range.ts";
 import { nearestByX } from "../hit/nearest-by-x.ts";
 import type { SeriesKind } from "../model/chart-types.ts";
 import { alongOrder, nearestInOrder } from "../navigation/series-order.ts";
 import { pointScale } from "../scale/point-scale.ts";
+import { timeBarSpan } from "../tick/time-bar-span.ts";
 import type { ChartView, Hover, HoverTarget } from "./engine-types.ts";
 import { withFields } from "./hover-at.ts";
 import { pointPixels } from "./point-pixels.ts";
@@ -35,10 +37,33 @@ function nearestAlong(
 }
 
 /**
+ * The first point of a bar series whose place is in `[start, end)`, or -1: by binary search when
+ * it is sorted along x, else by a scan.
+ */
+function barIn(
+    along: Float64Array,
+    stored: StoredSeries,
+    start: number,
+    end: number,
+): number {
+    if (stored.sorted && along === stored.x) {
+        const index = lowerBound(along, start, stored.length);
+        return index < stored.length && (along[index] as number) < end
+            ? index
+            : -1;
+    }
+    for (let index = 0; index < stored.length; index++) {
+        const at = along[index] as number;
+        if (at >= start && at < end) return index;
+    }
+    return -1;
+}
+
+/**
  * Every visible series' point at the hover's place: what a tooltip that lists all the series at
  * one x shows. The place is the hovered point's own value on each series' category or x axis
  * (the pointer's while no point is hovered); a bar series answers with the bar of the band
- * there, a horizontal one along y (as a horizontal rule); a series on a continuous axis whose points do not reach the
+ * there (on a time axis, of the calendar interval there), a horizontal one along y (as a horizontal rule); a series on a continuous axis whose points do not reach the
  * place (it starts after it or ends before it) has none. Scatter series are left out but for the
  * hovered point itself: their points share no x. In the view's series order; empty when nothing
  * is there.
@@ -100,6 +125,21 @@ export function hoverPoints(
             }
             if (index < 0 || index >= stored.length) continue;
             // a category with no value draws no bar
+            if (!series.bars.some((bar) => bar.index === index)) continue;
+        } else if (series.kind === "bar" && series.barInterval) {
+            // a bar on a time axis: the bar of the interval the place is in (Issue #66; the
+            // hovered point's place is its bar's middle, inside its interval)
+            if (along.scale.kind !== "time") continue;
+            const { timeZone, weekStart } = along.scale;
+            const place = along.scale.invert(pixel);
+            const [start, end] = timeBarSpan(
+                place,
+                series.barInterval,
+                timeZone,
+                weekStart,
+            );
+            index = barIn(horizontal ? stored.y : stored.x, stored, start, end);
+            if (index < 0) continue;
             if (!series.bars.some((bar) => bar.index === index)) continue;
         } else {
             // a series whose points do not reach the place has no point there (never its

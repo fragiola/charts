@@ -47,6 +47,7 @@ instant in epoch milliseconds.
 | --- | --- | --- |
 | `version` | `1` | the format version; version 1 accepts only `1` |
 | `timeZone` | `string` | the chart's time zone: where its time axes put midnight, and what the formats write dates in. An IANA name, `"UTC"` or `"local"`; default: the host's zone |
+| `weekStart` | `WeekStart` | the day the chart's weeks start on (weekly ticks, weekly bars), ISO 8601: `1` (Monday) to `7` (Sunday); default `1`. `chart.set` changes it |
 | `axes` | `AxisJson<T>[]` | the axes ([below](#axes)); may be empty |
 | `series` | `SeriesJson<T>[]` | the series, in drawing order ([below](#series)); may be empty |
 | `viewport` | `Viewport` | the zoomed domain of each zoomed axis, by axis id; default `{}` |
@@ -77,6 +78,9 @@ state, where `id` is always present. `dimension` and `scale` are required.
 | `nice` | `boolean` | `false` | widen the unzoomed domain to round tick values |
 | `reversed` | `boolean` | `false` | run the axis against its usual direction. Usually an x axis runs along the reading direction (left to right, mirrored in a right-to-left page), a value y axis bottom-up and a band y axis top-down, the first category on top; reversed, each runs the other way: x from the reading direction's end, a value y from the top, a band y bottom-up. Its ticks, the marks, the hover, the brush, the arrow keys and the data table's default order follow |
 | `timeZone` | `string` | the chart's | a time axis' own zone when it is not the chart's: an IANA name, `"UTC"` or `"local"` |
+| `weekStart` | `WeekStart` | the chart's | a time axis' own first day of the week when it is not the chart's, `1` (Monday) to `7` (Sunday) |
+| `barInterval` | `BarInterval` | none | a time axis' bars: each spans the calendar interval its x is in (`"minute"`, `"hour"`, `"day"`, `"week"`, `"month"`, `"quarter"` or `"year"`) on the axis' zone, laid out like a band axis' bars (`bandPadding`, `barGap` and `barMode` apply). Only on a time axis; without it, bar series draw nothing on a time axis |
+| `alignTicks` | `T["axisId"]` | none | a linear axis' ticks on another linear axis' gridlines: the id of an axis of the same dimension. That axis is drawn first, then this one's unzoomed domain widens to as many ticks, on a round step that covers its data; `nice` is not read on it, and a zoomed aligned axis keeps its own domain. Refused: a missing axis, another dimension, a scale that is not linear, a loop |
 | `tickCount` | `number` | from the plot's size | about how many ticks the axis shows, a whole number from 1: the ticks land on round values, so the axis shows roughly that many ([Scales and ticks](/docs/api/scales-and-ticks)). Default: the plot's length over 80 px along x, over 40 px along y, never under two. A band axis ticks every category |
 | `categories` | `string[]` | none | a band axis' categories, in order |
 | `barMode` | `"grouped" \| "stacked"` | `"grouped"` | a band axis' bars: side by side, or piled in one stack |

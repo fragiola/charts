@@ -14,6 +14,7 @@ import type {
 } from "../model/chart-types.ts";
 import type { Range } from "../scale/range.ts";
 import type { ValidationIssue } from "../schema/json-schema.ts";
+import type { WeekStart } from "../tick/time-ticks.ts";
 
 /** An empty payload or result object. */
 export type Empty = { readonly [key: string]: never };
@@ -85,8 +86,14 @@ export type BatchEntry<T extends ChartTypes = ChartTypes> = {
 /** Every command: its payload and its result. Keys are `<entity>.<verb>`. */
 export interface CommandMap<T extends ChartTypes = ChartTypes> {
     "chart.set": {
-        payload: { readonly timeZone?: string | null };
-        result: { readonly timeZone: string | null };
+        payload: {
+            readonly timeZone?: string | null;
+            readonly weekStart?: WeekStart | null;
+        };
+        result: {
+            readonly timeZone: string | null;
+            readonly weekStart: WeekStart | null;
+        };
     };
     "axis.add": { payload: AxisJson<T>; result: AxisDescriptor<T> };
     "axis.set": {

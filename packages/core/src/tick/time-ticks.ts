@@ -1,6 +1,7 @@
 // Time ticks across zoom levels, from milliseconds to years, calendar-aligned on the wall clock of
 // a zone: hours on multiples of the step within the day, days at midnight (or when the day starts,
-// on a DST day whose midnight is skipped), weeks on their Monday (ISO 8601), months on their first
+// on a DST day whose midnight is skipped), weeks on their first day (Monday by default, ISO 8601;
+// `weekStart` names another), months on their first
 // day, years on January 1. No date library: wall clocks go through `Intl` (src/time-zone/). Values
 // only; formatting is the app's.
 //
@@ -95,11 +96,17 @@ export function timeTickInterval(span: number, count: number): TimeInterval {
     return best;
 }
 
+/**
+ * The day a week starts on, ISO 8601: 1 is Monday (the default), 7 is Sunday.
+ */
+export type WeekStart = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
 /** The local-epoch candidates (wall clocks counted as UTC) of an interval over a local range. */
 function localCandidates(
     interval: TimeInterval,
     localStart: number,
     localEnd: number,
+    weekStart: WeekStart,
 ): number[] {
     const { unit, step } = interval;
     const candidates: number[] = [];
@@ -131,9 +138,9 @@ function localCandidates(
         return candidates;
     }
     if (unit === "week") {
-        // Mondays: the local epoch's day 0 (1970-01-01) is a Thursday
+        // the weeks' first days: the local epoch's day 0 (1970-01-01) is a Thursday (ISO day 4)
         let epochDay = Math.floor(localStart / DAY);
-        epochDay -= (((epochDay + 3) % 7) + 7) % 7;
+        epochDay -= (((epochDay + 4 - weekStart) % 7) + 7) % 7;
         while (candidates.length < MAX_CANDIDATES) {
             const local = epochDay * DAY;
             if (local > localEnd) {
@@ -174,15 +181,16 @@ function localCandidates(
 
 /**
  * About `count` calendar-aligned ticks between the instants `start` and `end`, on the wall clock
- * of `timeZone` (`"UTC"`, an IANA name, or `"local"` for the host's zone). A wall clock a DST
- * change skips lands past the gap and a repeated one at its first instant, so ticks stay unique
- * and ascending.
+ * of `timeZone` (`"UTC"`, an IANA name, or `"local"` for the host's zone); weekly ticks on the
+ * `weekStart` day (default 1, Monday). A wall clock a DST change skips lands past the gap and a
+ * repeated one at its first instant, so ticks stay unique and ascending.
  */
 export function timeTicks(
     start: number,
     end: number,
     count: number,
     timeZone = "UTC",
+    weekStart: WeekStart = 1,
 ): TimeTicks {
     const low = Math.min(start, end);
     const high = Math.max(start, end);
@@ -205,6 +213,7 @@ export function timeTicks(
         interval,
         localLow,
         instantToLocal(high, zone) + DAY,
+        weekStart,
     )) {
         let instant = localToInstant(local, zone);
         if (repeats && instant < low) {
@@ -233,11 +242,15 @@ export function timeTicks(
     return { values, interval };
 }
 
-/** The first tick boundary at or before `at`, and the first at or after it, for `interval`. */
+/**
+ * The first tick boundary at or before `at`, and the first at or after it, for `interval` (weeks
+ * start on `weekStart`, default 1, Monday).
+ */
 export function timeIntervalBounds(
     at: number,
     interval: TimeInterval,
     timeZone = "UTC",
+    weekStart: WeekStart = 1,
 ): readonly [number, number] {
     const zone = resolveTimeZone(timeZone);
     const local = instantToLocal(at, zone);
@@ -246,6 +259,7 @@ export function timeIntervalBounds(
         interval,
         local - span * 2,
         local + span * 2,
+        weekStart,
     ).map((candidate) => localToInstant(candidate, zone));
     let floor = at;
     let ceil = at;

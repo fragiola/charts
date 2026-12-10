@@ -1,6 +1,8 @@
 import type { Curve } from "../curve/curve.ts";
 import type { Range } from "../scale/range.ts";
 import type { StackOffset, StackOrder } from "../stack/stack-series.ts";
+import type { BarInterval } from "../tick/time-bar-span.ts";
+import type { WeekStart } from "../tick/time-ticks.ts";
 import type { BarOrientation } from "./bar-orientation.ts";
 
 /**
@@ -103,6 +105,23 @@ export interface AxisDescriptor<T extends ChartTypes = ChartTypes> {
      * IANA name, or `"local"` (the host's zone)
      */
     readonly timeZone?: string;
+    /**
+     * a time axis' own first day of the week, when it is not the chart's (`ChartState.weekStart`):
+     * ISO 8601, 1 (Monday) to 7 (Sunday)
+     */
+    readonly weekStart?: WeekStart;
+    /**
+     * a time axis' bars: each bar spans the calendar interval its `x` is in (`"month"`: from the
+     * first of its month to the next first), on the axis' zone, laid out as a band axis' bars
+     * (`bandPadding`, `barGap`, `barMode` apply). Without it a time axis draws no bars
+     */
+    readonly barInterval?: BarInterval;
+    /**
+     * a linear axis' ticks on another linear axis' gridlines: the id of an axis of the same
+     * dimension, drawn first; this axis' domain, when not zoomed, widens to as many ticks on a
+     * round step covering its data (a zoomed axis is not realigned; `nice` is not read)
+     */
+    readonly alignTicks?: T["axisId"];
     /**
      * about how many ticks the axis shows; default: from the plot's pixels (one per 80 px along
      * x, per 40 px along y, never under two). A band axis ticks every category
@@ -259,6 +278,11 @@ export interface ChartState<T extends ChartTypes = ChartTypes> {
      * (`get("time-zone")` resolves it)
      */
     readonly timeZone?: string;
+    /**
+     * the day the chart's weeks start on (its time axes' weekly ticks, a `"week"` bar), ISO 8601:
+     * 1 (Monday) to 7 (Sunday); absent: Monday
+     */
+    readonly weekStart?: WeekStart;
     readonly axes: readonly AxisDescriptor<T>[];
     readonly series: readonly SeriesDescriptor<T>[];
     readonly viewport: Viewport;
@@ -306,6 +330,8 @@ export interface ChartDocument<T extends ChartTypes = ChartTypes> {
     readonly version: 1;
     /** the chart's time zone (an IANA name, `"UTC"` or `"local"`); absent: the host's zone */
     readonly timeZone?: string;
+    /** the day the chart's weeks start on, ISO 8601: 1 (Monday) to 7 (Sunday); absent: Monday */
+    readonly weekStart?: WeekStart;
     readonly axes: readonly AxisJson<T>[];
     readonly series: readonly SeriesJson<T>[];
     readonly viewport?: Viewport;

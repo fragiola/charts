@@ -14,6 +14,7 @@ import type { LogScale } from "../scale/create-log-scale.ts";
 import type { TimeScale } from "../scale/create-time-scale.ts";
 import type { Range } from "../scale/range.ts";
 import type { StackedColumn } from "../stack/stack-series.ts";
+import type { BarInterval } from "../tick/time-bar-span.ts";
 import type { TimeInterval } from "../tick/time-ticks.ts";
 
 /** Space kept around the plot for the axes, in pixels; sides are logical. */
@@ -51,6 +52,8 @@ export interface AxisView<T extends ChartTypes = ChartTypes> {
     readonly ticks: readonly Tick[];
     /** a time axis' tick interval (the app picks its format from it) */
     readonly interval?: TimeInterval;
+    /** a time axis' bars' calendar interval (`AxisDescriptor.barInterval`), when it has bars */
+    readonly barInterval?: BarInterval;
 }
 
 /** A visible series as drawn now: its downsampled geometry, for any renderer. */
@@ -117,6 +120,12 @@ export interface SeriesView<T extends ChartTypes = ChartTypes> {
      * along y, measured on x); `"vertical"` for a scatter
      */
     readonly orientation: BarOrientation;
+    /**
+     * a bar series on a time axis (`AxisDescriptor.barInterval`): the calendar interval each of
+     * its bars spans; its bars are placed, and its points joined, by their `x` (a horizontal
+     * one's `y`), not by their index
+     */
+    readonly barInterval?: BarInterval;
     /**
      * the series' marks on the render pipeline: a scatter's points and a line's or an
      * area's vertices in data space (the data store's own arrays, or a stacked series' layer), a

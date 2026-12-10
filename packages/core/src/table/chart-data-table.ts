@@ -5,6 +5,7 @@
 import type { ChartData, DataChange } from "../data/create-chart-data.ts";
 import { shownFieldsOf } from "../data/shown-fields.ts";
 import type { ChartSource } from "../defaults/chart-source.ts";
+import { barIntervalOf } from "../model/bar-interval-of.ts";
 import { seriesOrientation } from "../model/bar-orientation.ts";
 import type {
     AxisDescriptor,
@@ -69,7 +70,7 @@ export interface ChartTableColumn<T extends ChartTypes = ChartTypes> {
     readonly field?: string;
     /** the series' place among the chart's series, from 1; undefined beside a chart */
     readonly seriesIndex: number | undefined;
-    /** a bar: joined on its points' indexes (its categories) */
+    /** a bar on a band axis: joined on its points' indexes (its categories) */
     readonly byIndex: boolean;
     /** a horizontal bar's (a horizontal rule's) values are its `x`, joined on its `y` */
     readonly values: "x" | "y";
@@ -167,7 +168,14 @@ export const chartDataTable = {
             const place = series?.findIndex((entry) => entry.id === seriesId);
             const descriptor =
                 place === undefined || place < 0 ? undefined : series?.[place];
-            const bar = descriptor?.kind === "bar";
+            // a bar on a band axis is joined on its category (its index); on a time axis, on
+            // its value
+            const bar =
+                descriptor?.kind === "bar" &&
+                barIntervalOf(
+                    descriptor as SeriesDescriptor,
+                    (axes ?? []) as readonly AxisDescriptor[],
+                ) === undefined;
             // a horizontal bar or rule stands on its categories on y
             const horizontal =
                 descriptor !== undefined &&

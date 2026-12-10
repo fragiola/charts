@@ -36,6 +36,8 @@ interface ChartLike {
         readonly scale: string;
         readonly extent?: readonly number[];
         readonly barMode?: string;
+        readonly barInterval?: string;
+        readonly alignTicks?: string;
     }[];
     readonly series: readonly {
         readonly id?: string;
@@ -106,6 +108,46 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
         axes.set(axis.id, axis);
     });
     input.axes.forEach((axis, index) => {
+        if (axis.barInterval !== undefined && axis.scale !== "time") {
+            issues.push({
+                path: `/axes/${index}/barInterval`,
+                message: "is read by a time axis only",
+            });
+        }
+        if (axis.alignTicks !== undefined) {
+            const path = `/axes/${index}/alignTicks`;
+            const target = axes.get(axis.alignTicks);
+            if (!target) {
+                issues.push({ path, message: "names no axis" });
+            } else if (target.dimension !== axis.dimension) {
+                issues.push({
+                    path,
+                    message: `names a ${target.dimension} axis`,
+                });
+            } else if (axis.scale !== "linear" || target.scale !== "linear") {
+                // log and band axes have no even steps to share, a time axis' follow the calendar
+                issues.push({
+                    path,
+                    message: "aligns a linear axis on a linear axis only",
+                });
+            } else {
+                // a chain of aligned axes must end: one that comes back is a loop
+                const seen = new Set([axis.id]);
+                let next: string | undefined = axis.alignTicks;
+                while (next !== undefined && !seen.has(next)) {
+                    seen.add(next);
+                    next = input.axes.find(
+                        (entry) => entry.id === next,
+                    )?.alignTicks;
+                }
+                if (next !== undefined) {
+                    issues.push({
+                        path,
+                        message: "makes a loop of aligned axes",
+                    });
+                }
+            }
+        }
         if (axis.timeZone !== undefined && !isTimeZone(axis.timeZone)) {
             issues.push({
                 path: `/axes/${index}/timeZone`,

@@ -219,6 +219,7 @@ unchanged parts shared, so `===` tells whether a part moved.
 | --- | --- | --- |
 | `version` | `1` | the format version |
 | `timeZone` | `string` | the chart's time zone: where its time axes put midnight, and what the formats write dates in. An IANA name, `"UTC"` or `"local"`; absent: the host's zone (`get("time-zone")` resolves it) |
+| `weekStart` | `WeekStart` | the day the chart's weeks start on, ISO 8601: `1` (Monday) to `7` (Sunday); absent: Monday |
 | `axes` | `readonly AxisDescriptor<T>[]` | the axes, each with its id |
 | `series` | `readonly SeriesDescriptor<T>[]` | the series, in drawing order, each with its id and its `hidden` flag |
 | `viewport` | `Viewport` | the zoomed domains by axis id; `{}` when nothing is zoomed |
