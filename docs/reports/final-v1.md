@@ -31,7 +31,8 @@ about the library built from it. Every number here is a report from one machine 
 i7-10700F, headless Chromium on a software GPU): it compares only with the numbers beside it, and
 nothing in the repository asserts a time or a size.
 
-**Nothing is published.** The packages are at `0.0.0`; releasing waits for the maintainer
+**Releasing is set up.** The packages are at `0.0.0` until the first Version Packages PR is
+merged; `.github/workflows/release.yml` then publishes them
 ([after the validation](#after-the-maintainer-validates)).
 
 ## What v1 delivers
@@ -444,12 +445,15 @@ Three things no agent can do.
 
 ## After the maintainer validates
 
-In this order, as in every Fragiola library ([`docs/releasing.md`](../releasing.md)); none of it
-is done, and none of it is an agent's to start. fragiola.com already lists Charts (fragiola/www#142)
-and CI's `Trigger www build` job refreshes it on every push to `main`, so the site shows `main` for
-the validation itself.
+As in every Fragiola library ([`docs/releasing.md`](../releasing.md)): the stubs and `npm trust`
+before the first Version Packages PR is merged.
+fragiola.com already lists Charts (fragiola/www#142) and CI's `Trigger www build` job refreshes it
+on every push to `main`, so the site shows `main` for the validation itself.
 
-1. the manual `0.0.0` stubs of both packages on npm, and `npm trust` for the release workflow;
-2. `.github/workflows/release.yml`: the Version Packages pull request from the changesets, then
-   publishing through npm trusted publishing, always with pnpm (it applies the dist-only
-   `publishConfig.exports`).
+1. `.github/workflows/release.yml`: the Version Packages pull request from the changesets, then
+   the packages built, packed with pnpm (it applies the dist-only `publishConfig.exports`),
+   checked as packed (`scripts/check-package.ts --tarballs`) and published through npm trusted
+   publishing. It is in the repository.
+2. the manual `0.0.0` stubs of the five packages on npm, and `npm trust` for the release workflow:
+   the maintainer's steps, never an agent's ([`docs/releasing.md`](../releasing.md), *The first
+   release*).

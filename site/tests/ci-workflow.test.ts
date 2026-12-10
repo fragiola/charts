@@ -1,8 +1,9 @@
 // The CI workflow's rules (guidelines repository.md#ci), each one a test: the jobs and when they
 // run (a push to main runs only the www trigger), the Playwright image tied to the apps' pin, no
-// browser install, no performance harness, no size or time gate; and the manifests' exact pins. The helpers from Pivot Table
-// (fragiola/pivot-table, site/tests/ci-workflow.test.ts), same author and licence (itself from
-// Query Builder's, Calendar's and Flow's).
+// browser install, no performance harness, no size or time gate; the release workflow's guards
+// (this repository only, the `npm` environment, the tarball check); and the manifests' exact pins.
+// The helpers from Pivot Table (fragiola/pivot-table, site/tests/ci-workflow.test.ts), same author
+// and licence (itself from Query Builder's, Calendar's and Flow's).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -144,10 +145,28 @@ describe("the CI workflow", () => {
             "site-export",
             "trigger-www-build",
         ]);
-        expect(readdirSync(join(root, ".github/workflows"))).toEqual([
-            "ci.yml",
-        ]);
         expect(workflow).not.toMatch(/run: .*\bperf\b/);
+    });
+
+    it("releases from this repository only, checking the tarballs it publishes (docs/releasing.md)", () => {
+        expect(readdirSync(join(root, ".github/workflows")).sort()).toEqual([
+            "ci.yml",
+            "release.yml",
+        ]);
+        const release = read(".github/workflows/release.yml");
+        expect(release).toContain("if: github.repository == 'fragiola/charts'");
+        expect(release).toContain('run: pnpm --filter "./packages/*" build');
+        expect(release).toContain('node scripts/check-package.ts --tarballs "');
+        // npm trusts the publisher by this filename and this environment
+        expect(release).toMatch(/^ {4}environment: npm$/m);
+        expect(release).toMatch(/^permissions: \{\}$/m);
+        expect(release).not.toMatch(/run: pnpm (?:perf|bench|size)\b/);
+        const scripts = (
+            JSON.parse(read("package.json")) as {
+                scripts: Record<string, string>;
+            }
+        ).scripts;
+        expect(scripts["release:version"]).toBe("changeset version");
     });
 
     it("runs on pull requests, manual runs and pushes to main", () => {
