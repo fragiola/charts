@@ -59,6 +59,12 @@
             "import": "./dist/format.js",
             "default": "./dist/format.js"
         },
+        "./export": {
+            "@fragiola/source": "./src/export.ts",
+            "types": "./dist/export.d.ts",
+            "import": "./dist/export.js",
+            "default": "./dist/export.js"
+        },
         "./schema/chart.json": "./schema/chart.json",
         "./schema/commands.json": "./schema/commands.json",
         "./package.json": "./package.json"
@@ -96,6 +102,11 @@
                 "types": "./dist/format.d.ts",
                 "import": "./dist/format.js",
                 "default": "./dist/format.js"
+            },
+            "./export": {
+                "types": "./dist/export.d.ts",
+                "import": "./dist/export.js",
+                "default": "./dist/export.js"
             },
             "./schema/chart.json": "./schema/chart.json",
             "./schema/commands.json": "./schema/commands.json",

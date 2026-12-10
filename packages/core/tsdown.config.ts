@@ -9,6 +9,7 @@ export default defineConfig({
         webgl: "src/webgl.ts",
         worker: "src/worker.ts",
         format: "src/format.ts",
+        export: "src/export.ts",
     },
     format: "esm",
     platform: "browser",
