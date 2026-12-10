@@ -5,7 +5,8 @@
 // log axis, lines, an area and points over categories (a band axis), stacked areas (with a gap), 100 %
 // areas on a monotone curve, a streamgraph (wiggle, inside-out), ranks as lines (a bump chart), bars grouped, stacked with negatives, 100 %, and horizontal grouped
 // and stacked, and scatter points square and round; a range area and floating bars; rules
-// standing and sideways; bubbles (a scatter's sizes); a horizontal area along y; and lines, areas, a log axis, categories and bars on reversed axes. In the stacked cases the middle series is
+// standing and sideways; bubbles (a scatter's sizes); a horizontal area along y; bars on a time
+// axis, one per month; and lines, areas, a log axis, categories and bars on reversed axes. In the stacked cases the middle series is
 // drawn nearly white in both layers, so both of its edges count in the comparison.
 import {
     type BarRect,
@@ -440,6 +441,42 @@ function ranges(kind: "area" | "bar"): Case {
 }
 
 /**
+ * Bars on a time axis (Issue #66): two series side by side in each month of 2025 on a UTC time
+ * axis, each month as wide as its days (February the narrowest).
+ */
+function timeBars(): Case {
+    const data = createChartData();
+    const x = new Float64Array(12).map((_, month) => Date.UTC(2025, month, 1));
+    ["one", "two"].forEach((id, index) => {
+        data.set(id, { x, y: wave(12, index * 1.7, 5, 40) });
+    });
+    return {
+        title: "Bars on a time axis, one per month",
+        data,
+        document: {
+            version: 1,
+            timeZone: "UTC",
+            axes: [
+                {
+                    id: "x",
+                    dimension: "x",
+                    scale: "time",
+                    barInterval: "month",
+                    barGap: 0.1,
+                },
+                { id: "y", dimension: "y", scale: "linear" },
+            ],
+            series: ["one", "two"].map((id) => ({
+                id,
+                kind: "bar" as const,
+                xAxisId: "x",
+                yAxisId: "y",
+            })),
+        },
+    };
+}
+
+/**
  * Rules (Issue #58): error-bar stems from their base to their value on a linear x, or a
  * dumbbell's bars from a base to a value along x, one per category on a band y axis. Stems
  * only: the WebGL painter has no program for caps or heads.
@@ -591,6 +628,7 @@ const CASES: Record<string, (only: string | null) => Case> = {
     "range-area": () => ranges("area"),
     "horizontal-area": horizontalArea,
     "range-bars": () => ranges("bar"),
+    "time-bars": timeBars,
     rules: () => rules(false),
     "rules-horizontal": () => rules(true),
     "expand-areas": () =>
