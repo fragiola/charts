@@ -2,8 +2,8 @@
     "contract": 1,
     "slug": "charts",
     "title": "Charts",
-    "description": "Headless, accessible charts for React and Vue: line, area, bar and scatter in SVG, canvas or WebGL, with keyboard navigation, a data table and no CSS.",
-    "frameworks": ["react", "vue"],
+    "description": "Headless, accessible charts for React, Vue and Angular: line, area, bar and scatter in SVG, canvas or WebGL, with keyboard navigation and a data table.",
+    "frameworks": ["react", "vue", "angular"],
     "defaultFramework": "react",
     "repository": "https://github.com/fragiola/charts",
     "keywords": [
@@ -11,9 +11,9 @@
         "headless ui",
         "react",
         "vue",
+        "angular",
         "data visualization",
         "webgl",
-        "time series",
         "accessibility"
     ]
 }

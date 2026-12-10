@@ -20,13 +20,14 @@
 #   Changes           the E2E suites the pull request can affect (scripts/e2e-suites.ts, a `git
 #                     diff --no-renames` against the base): none for docs only (site/docs, *.md,
 #                     AGENTS.md); packages/react or examples/react: the playground and examples
-#                     react; packages/vue or examples/vue: examples vue; anything else (the core, the datasets, examples/shared, the
+#                     react; packages/vue or examples/vue: examples vue; packages/angular or
+#                     examples/angular: examples angular; anything else (the core, the datasets, examples/shared, the
 #                     playground, the perf harness, the lockfile, root configs, .github, scripts,
 #                     site) and a manual run: every suite. A renamed file counts under both its
 #                     paths.
 #   E2E               the playground's suite and each examples app's (a matrix over every
-#                     examples/<framework> with a playwright.config.ts: examples/react and
-#                     examples/vue), in
+#                     examples/<framework> with a playwright.config.ts: examples/react,
+#                     examples/vue and examples/angular), in
 #                     Playwright's image (no browser install), when Changes selects them. The
 #                     performance harness (apps/perf) is not a suite: CI never runs it.
 #   Site export       fragiola.com builds /charts from `pnpm site:export` (contract v1.10,

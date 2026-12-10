@@ -13,6 +13,14 @@
 // - a `vue` block titled `<name>.vue`, and a titled `ts` block inside `<Framework name="vue">`, is
 //   a Vue module: written to `…/vue/<page>/<title>` with the page's titled blocks outside any
 //   framework, and type-checked by `vue-tsc` (an unknown component in a template is an error).
+// - a titled `ts` block inside `<Framework name="angular">` is an Angular module: written to
+//   `…/angular/<page>/<title>` with the page's titled blocks outside any framework, and compiled
+//   by `ngc` with strict templates (its components' templates are type-checked against the
+//   directives, an unknown element or binding is an error). Angular modules are compiled, not
+//   rendered: the Angular package does not render on a server (decision 201). An `html` block
+//   (a template shown on its own) is a fragment, like any untitled block.
+// - a page about one adapter (`api/vue`, `api/angular`) shows that adapter's code outside any
+//   `<Framework>`: its blocks are that framework's.
 // - titles are unique on a page, per framework.
 // - a titled `.ts` module that imports only `@fragiola/charts` (and its `/format` entry, and
 //   sibling modules that do the same) and has no `declare` statement also **runs** in the test,
@@ -32,7 +40,20 @@ export const SNIPPETS_DIR = join(
 );
 
 /** The frameworks a page shows code for, each in its own `<Framework name="…">`. */
-export type SnippetFramework = "react" | "vue";
+export type SnippetFramework = "react" | "vue" | "angular";
+
+/** Every framework, in the order the projects are written. */
+export const SNIPPET_FRAMEWORKS: readonly SnippetFramework[] = [
+    "react",
+    "vue",
+    "angular",
+];
+
+/** The pages about one adapter: their blocks are that adapter's, with no `<Framework>`. */
+export const ONE_ADAPTER_PAGES: Readonly<Record<string, SnippetFramework>> = {
+    "api/vue": "vue",
+    "api/angular": "angular",
+};
 
 /** A fenced code block of a page. */
 export interface Snippet {
@@ -51,7 +72,8 @@ export interface Snippet {
 export function snippetsOf(page: string, source: string): Snippet[] {
     const snippets: Snippet[] = [];
     const lines = source.split("\n");
-    let framework: SnippetFramework | undefined;
+    const outside = ONE_ADAPTER_PAGES[page];
+    let framework: SnippetFramework | undefined = outside;
     for (let index = 0; index < lines.length; index++) {
         const text = lines[index] ?? "";
         const tag = /^\s*<Framework\s+name="(\w+)"\s*>/.exec(text);
@@ -60,7 +82,7 @@ export function snippetsOf(page: string, source: string): Snippet[] {
             continue;
         }
         if (/^\s*<\/Framework>/.test(text)) {
-            framework = undefined;
+            framework = outside;
             continue;
         }
         const open = /^(\s*)(`{3,})([\w+-]+)(?:\s+title="([^"]*)")?\s*$/.exec(
@@ -93,7 +115,7 @@ export function snippetsOf(page: string, source: string): Snippet[] {
 /** The blocks that are whole TypeScript modules for React or the core: a titled `ts` / `tsx`. */
 export function isModule(snippet: Snippet): boolean {
     return (
-        snippet.framework !== "vue" &&
+        (snippet.framework === undefined || snippet.framework === "react") &&
         (snippet.lang === "ts" || snippet.lang === "tsx") &&
         snippet.title !== undefined &&
         /^[\w.-]+\.tsx?$/.test(snippet.title)
@@ -111,6 +133,16 @@ export function isVueModule(snippet: Snippet): boolean {
     );
 }
 
+/** The blocks that are whole Angular modules: a titled `ts` block in Angular's. */
+export function isAngularModule(snippet: Snippet): boolean {
+    return (
+        snippet.framework === "angular" &&
+        snippet.lang === "ts" &&
+        snippet.title !== undefined &&
+        /^[\w.-]+\.ts$/.test(snippet.title)
+    );
+}
+
 /** A titled CSS or JSON block: a file a module may import. */
 const isAsset = (snippet: Snippet) =>
     snippet.title !== undefined && /^[\w.-]+\.(css|json)$/.test(snippet.title);
@@ -124,11 +156,10 @@ export function filesOf(
         if (snippet.framework !== undefined && snippet.framework !== framework)
             return false;
         if (isAsset(snippet)) return true;
-        if (framework === "vue") {
-            return (
-                isVueModule(snippet) ||
-                (snippet.framework === undefined && isModule(snippet))
-            );
+        const shared = snippet.framework === undefined && isModule(snippet);
+        if (framework === "vue") return isVueModule(snippet) || shared;
+        if (framework === "angular") {
+            return isAngularModule(snippet) || shared;
         }
         return isModule(snippet);
     });
@@ -201,7 +232,8 @@ const LOOSE = {
 
 /**
  * Writes every titled block of the pages under `site/.snippets`, one project per framework
- * (`react/`, checked by `tsc`; `vue/`, checked by `vue-tsc`), each with its tsconfig.
+ * (`react/`, checked by `tsc`; `vue/`, checked by `vue-tsc`; `angular/`, compiled by `ngc`), each
+ * with its tsconfig.
  */
 export function writeSnippets(pages: Map<string, string>): Snippet[] {
     rmSync(SNIPPETS_DIR, { recursive: true, force: true });
@@ -209,7 +241,7 @@ export function writeSnippets(pages: Map<string, string>): Snippet[] {
         snippetsOf(page, source),
     );
     const written: Snippet[] = [];
-    for (const framework of ["react", "vue"] as const) {
+    for (const framework of SNIPPET_FRAMEWORKS) {
         for (const snippet of filesOf(framework, all)) {
             const file = fileOf(snippet, framework);
             mkdirSync(dirname(file), { recursive: true });
@@ -239,6 +271,30 @@ export function writeSnippets(pages: Map<string, string>): Snippet[] {
             include: ["**/*.ts", "**/*.vue"],
             // a part used in a template but not imported is an error
             vueCompilerOptions: { checkUnknownComponents: true },
+        }),
+    );
+    mkdirSync(join(SNIPPETS_DIR, "angular"), { recursive: true });
+    writeFileSync(
+        join(SNIPPETS_DIR, "angular", "tsconfig.json"),
+        json({
+            extends: "../../../../tsconfig.base.json",
+            compilerOptions: {
+                types: ["node"],
+                // the Angular compiler's own (examples/angular, packages/angular)
+                useDefineForClassFields: false,
+                ...LOOSE,
+            },
+            // the templates checked as the examples app's are: an unknown element, input or
+            // binding, or a value of the wrong type, is an error
+            angularCompilerOptions: {
+                strictTemplates: true,
+                strictInjectionParameters: true,
+                strictInputAccessModifiers: true,
+                strictStandalone: true,
+                typeCheckHostBindings: true,
+            },
+            // the adapter from its sources (the source condition), compiled with the pages
+            include: ["**/*.ts", "../../../../packages/angular/src/**/*.ts"],
         }),
     );
     return written;

@@ -273,7 +273,7 @@ describe("project.json", () => {
             contract: 1,
             slug: "charts",
             title: "Charts",
-            frameworks: ["react", "vue"],
+            frameworks: ["react", "vue", "angular"],
             defaultFramework: "react",
             repository: "https://github.com/fragiola/charts",
         });

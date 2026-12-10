@@ -1,8 +1,10 @@
 // The pages' code is compiled and run, never trusted: every titled `ts` / `tsx` / `vue` block is
 // written out as the file its title names and type-checked against the packages' sources (React's
-// and the core's by `tsc`, Vue's by `vue-tsc`), every titled core module runs in Node against the
-// real model, and the React and Vue components render once on the server (site/snippets.ts has
-// the rules). The AI and automation guide is held to the strictest one: all of its TypeScript runs.
+// and the core's by `tsc`, Vue's by `vue-tsc`, Angular's by `ngc` with strict templates), every
+// titled core module runs in Node against the real model, and the React and Vue components render
+// once on the server; Angular's are compiled only (the package does not render on a server). An
+// untitled block, an Angular `html` template among them, is a fragment (site/snippets.ts has the
+// rules). The AI and automation guide is held to the strictest one: all of its TypeScript runs.
 
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -14,10 +16,13 @@ import {
     fileOf,
     filesOf,
     importsOf,
+    isAngularModule,
     isModule,
     isRunnable,
     isVueModule,
+    ONE_ADAPTER_PAGES,
     removeSnippets,
+    SNIPPET_FRAMEWORKS,
     SNIPPETS_DIR,
     type Snippet,
     type SnippetFramework,
@@ -68,12 +73,21 @@ const VUE_PACKAGES = new Set([
     "vue/server-renderer",
 ]);
 
+/** What an Angular module may import: the core, the Angular package, Angular, and its page's files. */
+const ANGULAR_PACKAGES = new Set([
+    ...CORE,
+    "@fragiola/charts-angular",
+    "@fragiola/charts-angular/canvas",
+    "@fragiola/charts-angular/webgl",
+    "@fragiola/charts-angular/worker",
+    "@fragiola/charts-angular/format",
+    "@angular/core",
+    "@angular/platform-browser",
+]);
+
 /** The adapters: a block that imports one is that framework's code. */
 const ADAPTER =
-    /^@fragiola\/charts-(react|vue)(\/|$)|^(react|react-dom|vue)(\/|$)/;
-
-/** The pages about one adapter, whose blocks need no `<Framework>`. */
-const ONE_ADAPTER_PAGES = new Set(["api/vue"]);
+    /^@fragiola\/charts-(react|vue|angular)(\/|$)|^(react|react-dom|vue|@angular\/[a-z-]+)(\/|$)/;
 
 /** What a module may import: the packages, React, and the files of its own page. */
 const PACKAGES = new Set([
@@ -89,9 +103,13 @@ const PACKAGES = new Set([
     "react-dom/server",
 ]);
 
-/** The compilers: TypeScript 7 for React and the core, vue-tsc (on TypeScript 6) for Vue. */
+/**
+ * The compilers: TypeScript 7 for React and the core, vue-tsc (on TypeScript 6) for Vue, the
+ * Angular compiler (on TypeScript 6) for Angular.
+ */
 const TSC = join(SITE, "node_modules/.bin/tsc");
 const VUE_TSC = join(SITE, "../packages/vue/node_modules/.bin/vue-tsc");
+const NGC = join(SITE, "../packages/angular/node_modules/.bin/ngc");
 
 /** A framework's project's type errors, each naming its page and its title ("" when none). */
 function typeErrors(compiler: string, framework: SnippetFramework): string {
@@ -136,28 +154,33 @@ describe("the pages' code blocks", () => {
         expect(all.filter(isModule).length).toBeGreaterThan(60);
     });
 
-    it.skipIf(only.length > 0)("show Vue wherever they show React", () => {
-        expect(all.filter(isVueModule).length).toBeGreaterThan(60);
-        for (const [page, snippets] of byPage) {
-            const react = snippets.filter(
-                (snippet) => snippet.framework === "react",
-            ).length;
-            const vue = snippets.filter(
-                (snippet) => snippet.framework === "vue",
-            ).length;
-            if (react > 0) {
+    it.skipIf(only.length > 0)(
+        "show Vue and Angular wherever they show React",
+        () => {
+            expect(all.filter(isVueModule).length).toBeGreaterThan(60);
+            expect(all.filter(isAngularModule).length).toBeGreaterThan(60);
+            for (const [page, snippets] of byPage) {
+                const count = (framework: SnippetFramework) =>
+                    snippets.filter(
+                        (snippet) => snippet.framework === framework,
+                    ).length;
+                if (count("react") === 0) continue;
                 expect(
-                    vue,
+                    count("vue"),
                     `${page}.mdx: React code and no Vue code`,
                 ).toBeGreaterThan(0);
+                expect(
+                    count("angular"),
+                    `${page}.mdx: React code and no Angular code`,
+                ).toBeGreaterThan(0);
             }
-        }
-    });
+        },
+    );
 
     it("hold an adapter's code inside its <Framework>, outside one only the core's", () => {
         for (const snippet of all) {
             if (snippet.framework !== undefined) continue;
-            if (ONE_ADAPTER_PAGES.has(snippet.page)) continue;
+            if (snippet.page in ONE_ADAPTER_PAGES) continue;
             if (snippet.lang === "tsx" && snippet.title !== undefined) {
                 expect.fail(
                     `${where(snippet)}: a React module outside <Framework name="react">`,
@@ -174,7 +197,7 @@ describe("the pages' code blocks", () => {
 
     it("give every file a title that is unique on its page, in each framework", () => {
         for (const [page, snippets] of byPage) {
-            for (const framework of ["react", "vue"] as const) {
+            for (const framework of SNIPPET_FRAMEWORKS) {
                 const titles = filesOf(framework, snippets).map(
                     ({ title }) => title,
                 );
@@ -217,6 +240,7 @@ describe("the pages' code blocks", () => {
         };
         check("react", all.filter(isModule), PACKAGES);
         check("vue", all.filter(isVueModule), VUE_PACKAGES);
+        check("angular", all.filter(isAngularModule), ANGULAR_PACKAGES);
     });
 
     it("type-check against the packages' sources (React's and the core's with tsc)", () => {
@@ -225,6 +249,10 @@ describe("the pages' code blocks", () => {
 
     it("type-check against the packages' sources (Vue's with vue-tsc)", () => {
         expect(typeErrors(VUE_TSC, "vue")).toBe("");
+    }, 300_000);
+
+    it("compile against the packages' sources (Angular's with ngc, strict templates)", () => {
+        expect(typeErrors(NGC, "angular")).toBe("");
     }, 300_000);
 
     it("parse as JSON where they say json, and validate where they are a chart document", async () => {
