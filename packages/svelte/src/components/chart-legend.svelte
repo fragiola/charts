@@ -21,9 +21,9 @@
         /**
          * called per series, shown or hidden (`{#snippet children(series)}`, with a
          * `Chart.LegendItem` in it). Without it, each series is a `Chart.LegendItem` holding a
-         * marker (`data-charts-part="legend-marker"`, hidden from assistive technology) and the
-         * series' id, the app's own string: name the series in the snippet when its id is not its
-         * name
+         * `Chart.LegendMarker` (hidden from assistive technology) and a `Chart.LegendLabel` (the
+         * series' id, the app's own string): name the series in the snippet when its id is not
+         * its name
          */
         children?: Snippet<[SeriesDescriptor<T>]> | undefined;
     };
@@ -45,6 +45,8 @@
         type RenderedProps,
     } from "../utils/render.js";
     import ChartLegendItem from "./chart-legend-item.svelte";
+    import ChartLegendLabel from "./chart-legend-label.svelte";
+    import ChartLegendMarker from "./chart-legend-marker.svelte";
 
     let {
         reversed,
@@ -88,8 +90,8 @@
             {@render children(descriptor)}
         {:else}
             <ChartLegendItem seriesId={descriptor.id}>
-                <span data-charts-part="legend-marker" aria-hidden="true"></span>
-                <span data-charts-part="legend-label">{descriptor.id}</span>
+                <ChartLegendMarker />
+                <ChartLegendLabel />
             </ChartLegendItem>
         {/if}
     {/each}
