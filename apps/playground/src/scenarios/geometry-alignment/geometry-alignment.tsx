@@ -5,7 +5,7 @@
 // log axis, lines, an area and points over categories (a band axis), stacked areas (with a gap), 100 %
 // areas on a monotone curve, a streamgraph (wiggle, inside-out), ranks as lines (a bump chart), bars grouped, stacked with negatives, 100 %, and horizontal grouped
 // and stacked, and scatter points square and round; a range area and floating bars; rules
-// standing and sideways; bubbles (a scatter's sizes); and lines, areas, a log axis, categories and bars on reversed axes. In the stacked cases the middle series is
+// standing and sideways; bubbles (a scatter's sizes); a horizontal area along y; and lines, areas, a log axis, categories and bars on reversed axes. In the stacked cases the middle series is
 // drawn nearly white in both layers, so both of its edges count in the comparison.
 import {
     type BarRect,
@@ -522,6 +522,39 @@ function bump(only: string | null): Case {
     };
 }
 
+/**
+ * A horizontal area (Issue #61): it runs along y (its data sorted along y) and is measured on x,
+ * from the x axis' zero, on a monotone curve that follows y, with a gap in its values.
+ */
+function horizontalArea(): Case {
+    const data = createChartData();
+    // (as many points down the plot as the vertical cases have across it, per pixel)
+    const x = wave(14, 0.4, 5, 30);
+    x.fill(Number.NaN, 6, 8);
+    data.set("one", { x, y: indices(14) }, { sorted: "y" });
+    return {
+        title: "A horizontal area along y, monotone, with a gap",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                { id: "y", dimension: "y", scale: "linear" },
+            ],
+            series: [
+                {
+                    id: "one",
+                    kind: "area",
+                    xAxisId: "x",
+                    yAxisId: "y",
+                    orientation: "horizontal",
+                    curve: "monotone",
+                },
+            ],
+        },
+    };
+}
+
 /** A case with every axis run against its usual direction (`reversed`, Issue #34). */
 function reversed(title: string, of: Case): Case {
     return {
@@ -556,6 +589,7 @@ const CASES: Record<string, (only: string | null) => Case> = {
         ),
     "bump-lines": bump,
     "range-area": () => ranges("area"),
+    "horizontal-area": horizontalArea,
     "range-bars": () => ranges("bar"),
     rules: () => rules(false),
     "rules-horizontal": () => rules(true),

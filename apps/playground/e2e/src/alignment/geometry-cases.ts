@@ -17,6 +17,8 @@ export interface GeometryCase {
      * must list every one with it, and draw none
      */
     readonly unsupported?: string;
+    /** the painters that leave it out (`unsupported`); default: WebGL and the worker */
+    readonly unsupportedBy?: readonly Renderer[];
 }
 
 export const CASES: readonly GeometryCase[] = [
@@ -82,6 +84,18 @@ export const CASES: readonly GeometryCase[] = [
     { id: "stream-areas", part: "area" },
     { id: "bump-lines", part: "line", centres: false },
     { id: "bump-lines", only: "two", part: "line" },
+    // a horizontal area (Issue #61): along y, a monotone curve with a gap, closed at the x axis'
+    // zero; drawn by the canvas and the worker, listed by WebGL. Read across its rows; zoomed on
+    // x, every row starts at the plot's clipped left edge, whose anti-aliasing a fractional ratio
+    // weighs differently in the two layers, so its edges are held by the distance
+    {
+        id: "horizontal-area",
+        part: "area",
+        across: "rows",
+        centres: false,
+        unsupported: "orientation",
+        unsupportedBy: ["webgl"],
+    },
 ];
 
 /** The painter of the red layer: the canvas', WebGL's, or the worker's. */
@@ -102,7 +116,15 @@ export const nameOf = ({ id, only }: GeometryCase) =>
  */
 export async function checkGeometry(
     page: Page,
-    { id, part, only, centres = true, across, unsupported }: GeometryCase,
+    {
+        id,
+        part,
+        only,
+        centres = true,
+        across,
+        unsupported,
+        unsupportedBy = ["webgl", "worker"],
+    }: GeometryCase,
     label: string,
     /** device pixels left out at the picture's edges (`compareStrokes`) */
     frame = 0,
@@ -135,7 +157,7 @@ export async function checkGeometry(
         await expect(root.locator("canvas")).toHaveAttribute("width", /\d+/);
     }
     await painted();
-    if (renderer !== "canvas" && unsupported) {
+    if (unsupported && unsupportedBy.includes(renderer)) {
         // every series listed with the reason, left out: nothing of the painter's to compare
         const listed = await page.evaluate(
             () => window.__chartsChart?.painter?.get("unsupported") ?? [],
