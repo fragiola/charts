@@ -23,8 +23,9 @@ const STYLE = {
     "--charts-line-width": "2",
     "--charts-area-opacity": "0.5",
     "--charts-point-size": "1",
-    // a rule's caps and base heads (no other kind reads them)
+    // a rule's caps and heads (no other kind reads them)
     "--charts-cap": "4",
+    "--charts-value-point-size": "1",
     "--charts-base-point-size": "3",
 };
 

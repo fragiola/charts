@@ -94,7 +94,7 @@ export interface WebglPainterOptions {
  *   the driver draws (`ALIASED_POINT_SIZE_RANGE`).
  * - `"dash"`: a line or an area whose `dash` token lists more lengths than the programs take
  *   (`MAX_DASH`, an odd list counting twice): the series is drawn (`drawn` true), solid.
- * - `"rule-ends"`: a rule series whose `cap`, `point-size` or `base-point-size` token is set:
+ * - `"rule-ends"`: a rule series whose `cap`, `value-point-size` or `base-point-size` token is set:
  *   its stems are drawn (`drawn` true), its caps and heads are not.
  */
 export interface WebglUnsupported {

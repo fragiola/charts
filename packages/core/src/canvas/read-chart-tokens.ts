@@ -34,10 +34,7 @@ export interface SeriesTokens {
     readonly barRadius: number;
     /** a rule's caps (whiskers) across each end, their length in CSS pixels; default 0: none */
     readonly cap: number;
-    /**
-     * a rule's head at its value end, in `pointShape`: its `point-size` when that token is set;
-     * default 0, no head (a scatter's default size is 2)
-     */
+    /** a rule's head at its value end, in `pointShape` (`value-point-size`); default 0: none */
     readonly valuePointSize: number;
     /** a rule's head at its base end, in `pointShape` (`base-point-size`); default 0: none */
     readonly basePointSize: number;
@@ -54,7 +51,7 @@ export interface ChartTokens {
  * A series' tokens are `--charts-series-<id>-<token>`, then `--charts-series-<n>-<token>` (`n`
  * its place among the document's series, from 1: what a theme sets once for every chart), then
  * the chart-wide `--charts-<token>`: `color`, `line-width`, `dash`, `point-size`, `point-shape`,
- * `area-opacity`, `bar-opacity`, `bar-radius`, and a rule's `cap` and `base-point-size`. A series id is used as it is in the property name; characters a custom
+ * `area-opacity`, `bar-opacity`, `bar-radius`, and a rule's `cap`, `value-point-size` and `base-point-size`. A series id is used as it is in the property name; characters a custom
  * property name cannot hold become `_`.
  */
 export const TOKEN_NAMES = {
@@ -107,7 +104,7 @@ export function readChartTokens(
         barOpacity: numberOr(chart("bar-opacity"), 1),
         barRadius: numberOr(chart("bar-radius"), 0),
         cap: numberOr(chart("cap"), 0),
-        valuePointSize: numberOr(chart("point-size"), 0),
+        valuePointSize: numberOr(chart("value-point-size"), 0),
         basePointSize: numberOr(chart("base-point-size"), 0),
     };
     const series: Record<string, SeriesTokens> = {};
@@ -135,7 +132,7 @@ export function readChartTokens(
             cap: Math.max(0, numberOr(own("cap"), defaults.cap)),
             valuePointSize: Math.max(
                 0,
-                numberOr(own("point-size"), defaults.valuePointSize),
+                numberOr(own("value-point-size"), defaults.valuePointSize),
             ),
             basePointSize: Math.max(
                 0,

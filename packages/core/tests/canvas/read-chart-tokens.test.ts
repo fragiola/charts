@@ -31,7 +31,7 @@ describe("readChartTokens", () => {
             barOpacity: 1,
             barRadius: 0,
             cap: 0,
-            valuePointSize: 4,
+            valuePointSize: 0,
             basePointSize: 0,
         });
         expect(tokens.series.b).toEqual({
@@ -86,7 +86,7 @@ describe("readChartTokens", () => {
                 "--charts-cap": "8px",
                 "--charts-base-point-size": "5",
                 "--charts-series-2-cap": "0",
-                "--charts-series-b-point-size": "6",
+                "--charts-series-b-value-point-size": "6",
             }),
             ["a", "b"],
         );
@@ -98,7 +98,8 @@ describe("readChartTokens", () => {
         expect(tokens.series.b).toMatchObject({
             cap: 0,
             valuePointSize: 6,
-            pointSize: 6,
+            // a scatter's point size is not a rule's head
+            pointSize: 2,
             basePointSize: 5,
         });
     });

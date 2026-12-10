@@ -567,9 +567,6 @@ const LOOKS: Record<string, string> = {
 /** a scatter case's point shape on the canvas (the SVG draws the same shape, below) */
 const CANVAS_SHAPE: Record<string, string> = {
     "scatter-circles": "[--charts-point-shape:circle]",
-    // a rule's stems alone: no head at its value end
-    rules: "[--charts-series-one-point-size:0]",
-    "rules-horizontal": "[--charts-series-one-point-size:0]",
 };
 /** the cases whose series pile on each other: the middle one is drawn faint */
 const PILED = new Set([

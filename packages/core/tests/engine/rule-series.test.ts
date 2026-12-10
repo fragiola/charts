@@ -212,8 +212,9 @@ describe("a vertical rule", () => {
         });
         const axis = banded.engine.get("view").axisBy.x;
         if (axis?.scale.kind !== "band") throw new Error("no band axis");
+        const band = axis.scale;
         const middle = (index: number) =>
-            Math.fround(axis.scale.position(index) + axis.scale.bandwidth / 2);
+            Math.fround(band.position(index) + band.bandwidth / 2);
         const view = banded.series("r");
         expect(pairs(view.points).map(([x]) => x)).toEqual([
             middle(0),
@@ -325,8 +326,9 @@ describe("a horizontal rule", () => {
         expect(view.orientation).toBe("horizontal");
         const axis = engine.get("view").axisBy.y;
         if (axis?.scale.kind !== "band") throw new Error("no band axis");
+        const band = axis.scale;
         const middle = (index: number) =>
-            Math.fround(axis.scale.position(index) + axis.scale.bandwidth / 2);
+            Math.fround(band.position(index) + band.bandwidth / 2);
         expect(pairs(view.points)).toEqual([
             [1000, middle(2)],
             [200, middle(0)],

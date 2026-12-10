@@ -202,7 +202,7 @@ describe("the WebGL painter's programs", () => {
         // the base end, the value end and a break, per rule: one upload
         expect(gl.named("bufferData").map(slots)).toEqual([12]);
         expect(gl.named("drawArraysInstanced").length).toBeGreaterThan(0);
-        for (const token of ["cap", "point-size", "base-point-size"]) {
+        for (const token of ["cap", "value-point-size", "base-point-size"]) {
             const ends = setup([{ id: "r", kind: "rule" }], {
                 base,
                 tokens: { [`--charts-${token}`]: "6" },
