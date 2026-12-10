@@ -34,8 +34,10 @@
 <!--
     @component
     `Chart.Point`: a point's `circle` at its pixels. Its radius is the `r` attribute, 3 until the app
-    gives its own: as a prop (`r={5}`) or in CSS (`r: 5px`, which wins over the attribute). With a
-    `shape` that is not a circle it is a `path` of that shape instead, sized by the `r` prop alone.
+    gives its own: as a prop (`r={5}`) or in CSS (`r: 5px`, which wins over the attribute). A
+    bubble's (a sized scatter's point) is its own radius, `point.r`, until the app gives another.
+    With a `shape` that is not a circle it is a `path` of that shape instead, sized by the `r` prop
+    alone (a bubble's: its own).
 -->
 <script lang="ts" generics="T extends ChartTypes = ChartTypes">
     import { pointShapePath } from "@fragiola/charts";
@@ -96,17 +98,24 @@
             selected: partState.selected,
             hovered: partState.hovered,
         });
+        // a bubble's own radius until the app's
+        const fallback = point.r ?? 3;
         if (circle) {
-            return { ...attributes, cx: point.px, cy: point.py, r: r ?? 3 };
+            return {
+                ...attributes,
+                cx: point.px,
+                cy: point.py,
+                r: r ?? fallback,
+            };
         }
-        const radius = Number(r ?? 3);
+        const radius = Number(r ?? fallback);
         return {
             ...attributes,
             d: pointShapePath(
                 shape,
                 point.px,
                 point.py,
-                (Number.isFinite(radius) ? radius : 3) * 2,
+                (Number.isFinite(radius) ? radius : fallback) * 2,
             ),
         };
     });

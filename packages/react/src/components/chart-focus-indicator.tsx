@@ -39,8 +39,8 @@ export type ChartFocusIndicatorProps<T extends ChartTypes = ChartTypes> =
  * is in view; on a series it is a `rect` around the box the series' data takes in the plot.
  * `data-level` says which (`point`, `series`), with `data-series-id`, `data-series-index` and,
  * for a point, `data-index`. Inside `Chart.Plot`, over the marks (SVG, canvas or WebGL alike);
- * its look is the app's (`className`; a circle's radius is the `r` attribute, 5 until the app's
- * prop or CSS `r`).
+ * its look is the app's (`className`; a circle's radius is the `r` attribute, 5, or a focused
+ * bubble's own radius, until the app's prop or CSS `r`).
  */
 export function ChartFocusIndicator<T extends ChartTypes = ChartTypes>(
     props: ChartFocusIndicatorProps<T>,
@@ -89,7 +89,7 @@ function FocusMark(
                   ...dataAttributes({ ...shared, index: point.index }),
                   cx: point.px,
                   cy: point.py,
-                  r: 5,
+                  r: point.r ?? 5,
                   pointerEvents: "none",
               }
             : {

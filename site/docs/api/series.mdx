@@ -917,7 +917,9 @@ A point's `circle` at its pixels.
 </Framework>
 
 **The radius** is the `r` attribute: 3 until you give your own, as a prop (`r={5}`, `:r="5"`, `r="5"`) or in CSS
-(`r: 5px`, which wins over the attribute).
+(`r: 5px`, which wins over the attribute). A bubble's (a sized scatter's point,
+[Series types](/docs/guides/series-types#bubble)) is its own radius, `point.r`, until you give
+another.
 
 **The shape** is the cue beside colour that tells one series' points from another's. With a
 `shape` that is not `"circle"` the part renders a `path` of that shape instead, as wide as twice
@@ -947,6 +949,8 @@ its pixels.
 | `y` | `number` | its y value |
 | `px` | `number` | its x in the plot's pixels |
 | `py` | `number` | its y in the plot's pixels |
+| `r` | `number \| undefined` | a bubble's (a sized scatter's point) radius in CSS pixels on the chart's size scale: `Chart.Point`'s default radius; absent for the others |
+| `size` | `number \| undefined` | a bubble's size (`fields.size`); absent for the others |
 
 ### State
 

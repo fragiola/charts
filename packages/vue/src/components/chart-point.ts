@@ -45,8 +45,9 @@ export type ChartPointSlots<T extends ChartTypes = ChartTypes> = RenderSlot<
 
 /**
  * `Chart.Point`: a point's `circle` at its pixels. Its radius is the `r` attribute, 3 until the
- * app gives its own (`r="5"`, or CSS `r: 5px`). With a `shape` that is not a circle it is a
- * `path` of that shape instead, sized by the `r` attribute alone.
+ * app gives its own (`r="5"`, or CSS `r: 5px`). A bubble's (a sized scatter's point) is its own
+ * radius, `point.r`, until the app gives another. With a `shape` that is not a circle it is a
+ * `path` of that shape instead, sized by the `r` attribute alone (a bubble's: its own).
  */
 export const ChartPoint: ChartComponent<ChartPointProps, ChartPointSlots> =
     definePrimitive<ChartPointProps, ChartPointSlots>(
@@ -71,6 +72,8 @@ export const ChartPoint: ChartComponent<ChartPointProps, ChartPointSlots> =
             return () => {
                 const { point } = props;
                 const shape = props.shape ?? "circle";
+                // a bubble's own radius until the app's
+                const fallback = point.r ?? 3;
                 const state: ChartPointState = {
                     point,
                     seriesIndex: series.value?.index ?? 0,
@@ -97,12 +100,12 @@ export const ChartPoint: ChartComponent<ChartPointProps, ChartPointSlots> =
                             ...attributes,
                             cx: point.px,
                             cy: point.py,
-                            r: 3,
+                            r: fallback,
                         },
                     });
                 }
                 const { r, ...shaped } = attrs;
-                const radius = Number(r ?? 3);
+                const radius = Number(r ?? fallback);
                 return renderElement({
                     tag: "path",
                     as: props.as,
@@ -115,7 +118,7 @@ export const ChartPoint: ChartComponent<ChartPointProps, ChartPointSlots> =
                             shape,
                             point.px,
                             point.py,
-                            (Number.isFinite(radius) ? radius : 3) * 2,
+                            (Number.isFinite(radius) ? radius : fallback) * 2,
                         ),
                     },
                 });

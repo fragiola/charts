@@ -5,7 +5,7 @@
 // log axis, lines, an area and points over categories (a band axis), stacked areas (with a gap), 100 %
 // areas on a monotone curve, bars grouped, stacked with negatives, 100 %, and horizontal grouped
 // and stacked, and scatter points square and round; a range area and floating bars; rules
-// standing and sideways; and lines, areas, a log axis, categories and bars on reversed axes. In the stacked cases the middle series is
+// standing and sideways; bubbles (a scatter's sizes); and lines, areas, a log axis, categories and bars on reversed axes. In the stacked cases the middle series is
 // drawn nearly white in both layers, so both of its edges count in the comparison.
 import {
     type BarRect,
@@ -179,6 +179,45 @@ function scatter(title: string): Case {
                 { id: "y", dimension: "y", scale: "linear" },
             ],
             series: IDS.slice(0, 3).map((id) => ({
+                id,
+                kind: "scatter" as const,
+                xAxisId: "x",
+                yAxisId: "y",
+            })),
+        },
+    };
+}
+
+/**
+ * Bubbles (Issue #59): two sized scatters on one square-root scale, their radii from 2 to 24 px,
+ * a size of 0 and a missing one drawing no point. Round, as `Chart.Point` draws them at their
+ * own radius.
+ */
+function bubbles(): Case {
+    const data = createChartData();
+    IDS.slice(0, 2).forEach((id, index) => {
+        const x = new Float64Array(14).map((_, at) => at * 7 + index * 3);
+        const y = wave(14, index * 2.3 + 0.5, 10, 90);
+        const size = wave(14, index * 1.7 + 2.1, 0, 400);
+        size[3] = 0;
+        size[9] = Number.NaN;
+        data.set(id, { x, y, fields: { size } }, { sorted: false });
+    });
+    return {
+        title: "Bubbles: two sized scatters on one scale",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                {
+                    id: "x",
+                    dimension: "x",
+                    scale: "linear",
+                    extent: [-10, 100],
+                },
+                { id: "y", dimension: "y", scale: "linear", extent: [0, 100] },
+            ],
+            series: IDS.slice(0, 2).map((id) => ({
                 id,
                 kind: "scatter" as const,
                 xAxisId: "x",
@@ -481,6 +520,7 @@ const CASES: Record<string, (only: string | null) => Case> = {
     "log-lines": logLines,
     "scatter-squares": () => scatter("Scatter, square points"),
     "scatter-circles": () => scatter("Scatter, round points"),
+    bubbles,
     "grouped-bars": () =>
         bars("Bars, grouped, with negatives", {
             band: { barGap: 0.1 },
@@ -567,6 +607,7 @@ const LOOKS: Record<string, string> = {
 /** a scatter case's point shape on the canvas (the SVG draws the same shape, below) */
 const CANVAS_SHAPE: Record<string, string> = {
     "scatter-circles": "[--charts-point-shape:circle]",
+    bubbles: "[--charts-point-shape:circle]",
 };
 /** the cases whose series pile on each other: the middle one is drawn faint */
 const PILED = new Set([
@@ -599,6 +640,10 @@ const drawBar = (bar: BarRect) => (
 const drawCircle = (point: ChartPointDatum) => (
     <Chart.Point point={point} r={3} className="fill-current" />
 );
+// a bubble at its own radius (`Chart.Point`'s default)
+const drawBubble = (point: ChartPointDatum) => (
+    <Chart.Point point={point} className="fill-current" />
+);
 // a 6 px square about the point, as the canvas' square points are
 const drawSquare = (point: ChartPointDatum) => (
     <rect
@@ -618,7 +663,9 @@ const drawSeries = (round: boolean) => (series: SeriesView) =>
     ) : series.kind === "rule" ? (
         <Chart.Rules>{drawRule}</Chart.Rules>
     ) : series.kind === "scatter" ? (
-        <Chart.Points>{round ? drawCircle : drawSquare}</Chart.Points>
+        <Chart.Points>
+            {series.sizeRange ? drawBubble : round ? drawCircle : drawSquare}
+        </Chart.Points>
     ) : (
         <>
             {series.kind === "area" ? (

@@ -12,6 +12,11 @@ export interface GeometryCase {
     readonly only?: string;
     readonly centres?: boolean;
     readonly across?: "columns" | "rows";
+    /**
+     * the reason WebGL and the worker leave the case's series out (`get("unsupported")`): they
+     * must list every one with it, and draw none
+     */
+    readonly unsupported?: string;
 }
 
 export const CASES: readonly GeometryCase[] = [
@@ -70,6 +75,8 @@ export const CASES: readonly GeometryCase[] = [
     // on a band y axis, read across their rows
     { id: "rules", part: "rule" },
     { id: "rules-horizontal", part: "rule", across: "rows" },
+    // bubbles (Issue #59): a radius per point, on the canvas; WebGL and the worker list them
+    { id: "bubbles", part: "point", unsupported: "size" },
 ];
 
 /** The painter of the red layer: the canvas', WebGL's, or the worker's. */
@@ -90,7 +97,7 @@ export const nameOf = ({ id, only }: GeometryCase) =>
  */
 export async function checkGeometry(
     page: Page,
-    { id, part, only, centres = true, across }: GeometryCase,
+    { id, part, only, centres = true, across, unsupported }: GeometryCase,
     label: string,
     /** device pixels left out at the picture's edges (`compareStrokes`) */
     frame = 0,
@@ -123,6 +130,26 @@ export async function checkGeometry(
         await expect(root.locator("canvas")).toHaveAttribute("width", /\d+/);
     }
     await painted();
+    if (renderer !== "canvas" && unsupported) {
+        // every series listed with the reason, left out: nothing of the painter's to compare
+        const listed = await page.evaluate(
+            () => window.__chartsChart?.painter?.get("unsupported") ?? [],
+        );
+        const seriesIds = await page.evaluate(() =>
+            (window.__chartsChart?.engine.get("view").series ?? []).map(
+                (series) => series.seriesId,
+            ),
+        );
+        expect(seriesIds.length).toBeGreaterThan(0);
+        expect(listed).toEqual(
+            seriesIds.map((seriesId) => ({
+                seriesId,
+                reason: unsupported,
+                drawn: false,
+            })),
+        );
+        return;
+    }
     if (renderer !== "canvas") {
         // nothing the painter claims is left out
         expect(
