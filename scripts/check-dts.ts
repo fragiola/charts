@@ -40,8 +40,34 @@ export function anyUses(source: string): string[] {
         .map((line) => line.trim());
 }
 
-/** The entries of a package: `dist/<entry>.d.ts`. Every other declaration file is a shared chunk. */
-const ENTRIES = ["index", "canvas", "webgl", "worker", "format"];
+/**
+ * The entries of a package: `dist/<entry>.d.ts`. Every other declaration file is a shared chunk.
+ * A package built by ng-packagr names its one declaration file after itself
+ * (`dist/types/fragiola-charts-angular.d.ts`): its entries are the `types` of its `exports`.
+ */
+const ENTRIES = ["index", "canvas", "webgl", "worker", "format"].map(
+    (entry) => `${entry}.d.ts`,
+);
+
+/** The declaration files a package's `exports` name (`./dist/types/x.d.ts`: `types/x.d.ts`). */
+export function exportedTypes(manifest: { exports?: unknown }): string[] {
+    const found = new Set<string>();
+    const visit = (value: unknown, key?: string) => {
+        if (typeof value === "string") {
+            if (key === "types" && value.startsWith("./dist/")) {
+                found.add(value.slice("./dist/".length));
+            }
+            return;
+        }
+        if (value && typeof value === "object") {
+            for (const [name, inner] of Object.entries(value)) {
+                visit(inner, name);
+            }
+        }
+    };
+    visit(manifest.exports);
+    return [...found];
+}
 
 const DECLARED =
     /^(export\s+)?(?:declare\s+)?(?:interface|type|class|function|const|enum)\s+([A-Za-z_$][\w$]*)/gm;
@@ -125,10 +151,11 @@ const OWN_PROPS = /^Chart\w+OwnProps$/;
 export function unexportedNames(
     files: ReadonlyMap<string, string>,
     inherited: readonly string[] = [],
+    entries: readonly string[] = ENTRIES,
 ): string[] {
     const exported = new Set(inherited);
     for (const [file, source] of files) {
-        if (!ENTRIES.some((entry) => file === `${entry}.d.ts`)) continue;
+        if (!entries.includes(file)) continue;
         for (const name of publicNames(source)) exported.add(name);
     }
     const problems: string[] = [];
@@ -164,12 +191,20 @@ function main() {
                 problems.push(`${file.slice(root.length + 1)}: ${line}`);
             }
         }
-        for (const problem of unexportedNames(files, inherited)) {
+        const manifest = JSON.parse(
+            readFileSync(join(root, "packages", pkg, "package.json"), "utf8"),
+        ) as { exports?: unknown };
+        const entries = exportedTypes(manifest);
+        for (const problem of unexportedNames(
+            files,
+            inherited,
+            entries.length > 0 ? entries : ENTRIES,
+        )) {
             unexported.push(`packages/${pkg}/dist/${problem}`);
         }
         if (pkg === "core") {
             inherited = [...files]
-                .filter(([file]) => ENTRIES.includes(file.replace(".d.ts", "")))
+                .filter(([file]) => ENTRIES.includes(file))
                 .flatMap(([, source]) => publicNames(source));
         }
     }
