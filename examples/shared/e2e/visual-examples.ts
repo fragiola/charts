@@ -12,6 +12,7 @@ export const VISUAL_EXAMPLES = [
     "area",
     "basic-line",
     "bubble",
+    "bump",
     "composed-line",
     "custom-legend",
     "custom-render",
@@ -28,6 +29,7 @@ export const VISUAL_EXAMPLES = [
     "scatter",
     "stacked-area",
     "stacked-bars",
+    "streamgraph",
     "time-lines",
     "waterfall",
 ] as const;

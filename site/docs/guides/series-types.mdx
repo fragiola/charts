@@ -1,6 +1,6 @@
 ---
 title: Series types
-description: One convention, fields.base, for range areas, floating bars and waterfalls; rule series for lollipops, dumbbells and error bars; bubbles from fields.size.
+description: Range areas, floating bars and waterfalls from fields.base; lollipops, dumbbells and error bars; bubbles; streamgraphs, bump and slope charts.
 ---
 
 A bar or an area is measured from zero. Give it a **second value field** and it is measured from
@@ -9,7 +9,9 @@ from one value to another (a **floating bar**, a **column range**, a schedule's 
 **waterfall**'s step). It is still one `"bar"` or `"area"` series, drawn by the same parts on every
 renderer: what changes is the data. A `"rule"` series draws the same span as a thin segment, a
 mark of its own: a **lollipop**'s stem, a **dumbbell**'s bar, an **error bar**. A scatter with a
-size field draws each point's area from it: a **bubble** chart.
+size field draws each point's area from it: a **bubble** chart. Stacked areas on a baseline that
+moves are a **streamgraph**; ranks drawn as lines are a **bump** chart, and two categories joined
+by lines a **slope** chart.
 
 ## The convention: `fields.base`
 
@@ -567,3 +569,118 @@ const series = [
 - On a canvas the painter draws each bubble at its radius, in the series' point shape. WebGL and
   the worker have no program for a radius per point: they leave a sized series out and list it
   in `get("unsupported")` with the reason `"size"` ([Painters](/docs/api/painters)).
+
+## Streamgraph
+
+A streamgraph is a stack of areas whose baseline is not zero: the layers flow around a centre.
+It is a stack like any other (`stack` on each area series) whose value axis sets two options:
+
+- `stackOffset: "silhouette"` centres each index's pile on zero; `"wiggle"` starts centred, then
+  moves the baseline so the layers slope as little as they can, weighted by their values (the
+  flattest stream).
+- `stackOrder: "inside-out"` puts the series with the largest total in the middle and the others,
+  largest first, on the lighter side of it.
+
+<Example id="streamgraph" />
+
+```ts
+const series = [
+    { kind: "area", x: "month", y: "Pop", stack: true, curve: "monotone" },
+    { kind: "area", x: "month", y: "Rock", stack: true, curve: "monotone" },
+    { kind: "area", x: "month", y: "Jazz", stack: true, curve: "monotone" },
+] as const;
+const axes = { y: { stackOffset: "wiggle", stackOrder: "inside-out" } } as const;
+```
+
+The value axis of a `"silhouette"` or `"wiggle"` stack spans its layers only: it does not reach
+zero, and its numbers say little, so a streamgraph usually leaves it out and lets the tooltip
+write each value. A missing value is a gap of its series, as in any stack: it adds nothing, and
+the layers above sit on the ones below. A stack on a log axis is refused, whatever its offset.
+`stackSeries` takes the same offsets and orders ([Scales and ticks](/docs/api/scales-and-ticks));
+every painter draws a stream as it draws stacked areas.
+
+## Bump
+
+A bump chart draws ranks instead of values: at each index, each series' place among the others.
+`rankColumns(columns, options)` ranks columns of values (one per series, aligned by index) and
+returns, per series, its ranks as `y` and the value it was ranked by as `fields.value`. Stored as
+they are, the ranks are drawn as lines and the values follow them: the tooltip writes a point's
+value after its rank (`data-field="value"`), the data table has it as a column, and the focus
+record carries `fields.value`.
+
+<Example id="bump" />
+
+```ts title="bump.ts"
+import { createChartData, rankColumns } from "@fragiola/charts";
+
+const visitors = {
+    Barcelona: [9.5, 1.6, 8.8],
+    Madrid: [7.6, 1.9, 9.0],
+    Lisbon: [4.2, 2.1, 5.4],
+};
+const cities = Object.keys(visitors) as (keyof typeof visitors)[];
+const ranked = rankColumns(cities.map((city) => visitors[city]));
+
+export const data = createChartData();
+cities.forEach((city, index) => {
+    const column = ranked[index];
+    if (column) data.set(city, { x: [0, 1, 2], y: column.y, fields: column.fields });
+});
+
+// Lisbon was first at index 1, with 2.1; third at the others
+if (data.get("Lisbon")?.y[1] !== 1) throw new Error("a rank");
+if (data.get("Lisbon")?.y[2] !== 3) throw new Error("a rank");
+if (data.get("Lisbon")?.fields?.value?.[1] !== 2.1) throw new Error("its value");
+```
+
+Draw the ranks on a `reversed` value axis, so rank 1 is at the top, with an extent half a rank
+past each end (`[0.5, n + 0.5]`): every line then sits on a whole rank, and a `monotone` curve
+never swings past the ranks it joins. A point at each index (`Chart.Points` beside `Chart.Line`)
+marks the ranks.
+
+```ts
+const rank = {
+    id: "rank",
+    dimension: "y",
+    scale: "linear",
+    reversed: true,
+    extent: [0.5, 5.5],
+    nice: false,
+    tickCount: 5,
+} as const;
+```
+
+`RankOptions`:
+
+| option | default | description |
+| --- | --- | --- |
+| `order` | `"descending"` | rank 1 is the largest value (`"descending"`) or the smallest (`"ascending"`) |
+| `ties` | `"min"` | equal values share the rank of the first of them: `"min"` skips the ranks they took (1, 2, 2, 4), `"dense"` does not (1, 2, 2, 3) |
+
+A value that is not a finite number has no rank (a gap in the line), and the others rank without
+it. [Data store](/docs/api/data-store) has the signature.
+
+## Slope
+
+A slope chart compares two moments per item: a line from each item's first value to its second.
+It is a recipe, not a kind: a line series per item over a **band x axis of two categories**, with
+points at both ends. From rows, the two moments are the rows and the items the series.
+
+```ts
+const rows = [
+    { year: "2024", Lisbon: 5.1, Porto: 4.0, Seville: 4.2 },
+    { year: "2025", Lisbon: 5.4, Porto: 4.1, Seville: 4.5 },
+];
+const series = [
+    { kind: "line", x: "year", y: "Lisbon" },
+    { kind: "line", x: "year", y: "Porto" },
+    { kind: "line", x: "year", y: "Seville" },
+] as const;
+```
+
+A string field is a band axis, so each line runs from the centre of the first band to the centre
+of the second. Draw `Chart.Points` beside `Chart.Line` for the ends, as the [bump](/examples/bump)
+example does, and label the ends with the values in your own `Chart.AxisTicks` or text: the
+tooltip already writes both values. Ranks instead of values (`rankColumns` over the two rows)
+make it a two-step bump chart.
+
