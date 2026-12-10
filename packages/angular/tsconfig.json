@@ -1,0 +1,23 @@
+{
+    // TypeScript 6.0.3, pinned in this package only: the Angular compiler (ngc, ng-packagr) supports
+    // `typescript >=6.0 <6.1` (Flow's Angular package, the `vue-tsc` precedent of packages/vue)
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "types": [],
+        "stripInternal": true,
+        "rewriteRelativeImportExtensions": true,
+        "experimentalDecorators": false,
+        "useDefineForClassFields": false
+    },
+    "angularCompilerOptions": {
+        "strictTemplates": true,
+        "strictInjectionParameters": true,
+        "strictInputAccessModifiers": true,
+        "strictStandalone": true,
+        "typeCheckHostBindings": true,
+        "extendedDiagnostics": {
+            "defaultCategory": "error"
+        }
+    },
+    "include": ["src", "tests", "*.config.ts"]
+}

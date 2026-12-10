@@ -1,0 +1,80 @@
+// `CHART`: every part of the main entry, for a component's `imports` (React's `Chart` namespace:
+// the same parts, each a directive on the app's own element).
+import { ChartAxis } from "./components/chart-axis.ts";
+import { ChartAxisTickLabel } from "./components/chart-axis-tick-label.ts";
+import { ChartCrosshair } from "./components/chart-crosshair.ts";
+import { ChartGridlines } from "./components/chart-gridlines.ts";
+import { ChartGuides, ChartGuidesTemplate } from "./components/chart-guides.ts";
+import { ChartLayer } from "./components/chart-layer.ts";
+import { ChartLegend, ChartLegendTemplate } from "./components/chart-legend.ts";
+import { ChartLiveRegion } from "./components/chart-live-region.ts";
+import { ChartMarks, ChartMarksTemplate } from "./components/chart-marks.ts";
+import { ChartPlot } from "./components/chart-plot.ts";
+import { ChartRoot } from "./components/chart-root.ts";
+import {
+    ChartSelectedPoints,
+    ChartSelectedPointsTemplate,
+} from "./components/chart-selected-points.ts";
+import { ChartSeries, ChartSeriesTemplate } from "./components/chart-series.ts";
+import { ChartTooltip } from "./components/chart-tooltip.ts";
+import { ChartArea } from "./directives/chart-area.ts";
+import { ChartAxisLine } from "./directives/chart-axis-line.ts";
+import { ChartAxisTick } from "./directives/chart-axis-tick.ts";
+import { ChartAxisTickMark } from "./directives/chart-axis-tick-mark.ts";
+import { ChartAxisTicks } from "./directives/chart-axis-ticks.ts";
+import { ChartBar } from "./directives/chart-bar.ts";
+import { ChartBars } from "./directives/chart-bars.ts";
+import { ChartBrush } from "./directives/chart-brush.ts";
+import { ChartBrushHandle } from "./directives/chart-brush-handle.ts";
+import { ChartCrosshairLine } from "./directives/chart-crosshair-line.ts";
+import { ChartCrosshairMarker } from "./directives/chart-crosshair-marker.ts";
+import { ChartEmpty } from "./directives/chart-empty.ts";
+import { ChartFocusIndicator } from "./directives/chart-focus-indicator.ts";
+import { ChartGuide } from "./directives/chart-guide.ts";
+import { ChartLegendItem } from "./directives/chart-legend-item.ts";
+import { ChartLine } from "./directives/chart-line.ts";
+import { ChartMark } from "./directives/chart-mark.ts";
+import { ChartPoint } from "./directives/chart-point.ts";
+import { ChartPoints } from "./directives/chart-points.ts";
+
+/** Every part of the main entry, React's `Chart.*` (and their item templates): `imports: [CHART]`. */
+export const CHART = [
+    ChartArea,
+    ChartAxis,
+    ChartAxisLine,
+    ChartAxisTick,
+    ChartAxisTickLabel,
+    ChartAxisTickMark,
+    ChartAxisTicks,
+    ChartBar,
+    ChartBars,
+    ChartBrush,
+    ChartBrushHandle,
+    ChartCrosshair,
+    ChartCrosshairLine,
+    ChartCrosshairMarker,
+    ChartEmpty,
+    ChartFocusIndicator,
+    ChartGridlines,
+    ChartGuide,
+    ChartGuides,
+    ChartGuidesTemplate,
+    ChartLayer,
+    ChartLegend,
+    ChartLegendItem,
+    ChartLegendTemplate,
+    ChartLine,
+    ChartLiveRegion,
+    ChartMark,
+    ChartMarks,
+    ChartMarksTemplate,
+    ChartPlot,
+    ChartPoint,
+    ChartPoints,
+    ChartRoot,
+    ChartSelectedPoints,
+    ChartSelectedPointsTemplate,
+    ChartSeries,
+    ChartSeriesTemplate,
+    ChartTooltip,
+] as const;

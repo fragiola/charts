@@ -515,7 +515,7 @@ describe("the sidebar", () => {
             "Getting started",
             "Concepts",
             "Guides",
-            "API: primitives (@fragiola/charts-react, @fragiola/charts-vue)",
+            "API: primitives (@fragiola/charts-react, @fragiola/charts-vue, @fragiola/charts-angular)",
             "API: core (@fragiola/charts)",
             "More",
         ]);

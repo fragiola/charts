@@ -43,13 +43,14 @@
 
 Charts are where web apps get heavy: many chart libraries ship their own markup and styles, slow down on large data sets and leave keyboard and screen reader users out. **A chart should be as styleable as the rest of the app, fast on real data and readable without a mouse.** 📊
 
-**Fragiola Charts is headless, accessible and fast charts for the web**: `@fragiola/charts`, a framework-free core with zero runtime dependencies that computes everything but pixels, and its adapters, `@fragiola/charts-react` and `@fragiola/charts-vue`, the same unstyled `Chart.*` parts with hooks (composables in Vue). 🎨
+**Fragiola Charts is headless, accessible and fast charts for the web**: `@fragiola/charts`, a framework-free core with zero runtime dependencies that computes everything but pixels, and its adapters, `@fragiola/charts-react`, `@fragiola/charts-vue` and `@fragiola/charts-angular`, the same unstyled `Chart.*` parts with hooks (composables in Vue, injection functions in Angular). 🎨
 
 | package | what it is |
 | --- | --- |
 | `@fragiola/charts` | the core: scales, ticks, the data store, the model API, the engine and the painters (`/canvas`, `/webgl`, `/worker`) |
 | `@fragiola/charts-react` | the React adapter (React 19): the `Chart.*` parts, the hooks and the painter components; it re-exports the core |
 | `@fragiola/charts-vue` | the Vue adapter (Vue 3.5): the same parts, with scoped slots, `v-model` and composables; it re-exports the core |
+| `@fragiola/charts-angular` | the Angular adapter (Angular 22, zoneless): the same parts as directives on your own elements, with signals, two-way bindings and injection functions; it re-exports the core |
 
 **It is in progress and not published yet.** The first version is the cartesian family, built on the architecture proven by the maintainer's proof of concept ([`maurodesouza/poc-headless-chart`](https://github.com/maurodesouza/poc-headless-chart)). It is part of the [Fragiola](https://fragiola.com) ecosystem. 🚧
 
