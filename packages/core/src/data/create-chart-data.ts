@@ -42,6 +42,11 @@ export interface StoredSeries extends SeriesData {
     readonly revision: number;
     /** x is ascending (required for lines and areas) */
     readonly sorted: boolean;
+    /**
+     * y is ascending (`sorted: "y"`: what a horizontal line or area, which runs along y,
+     * requires); its x is then in any order (`sorted` is false). Absent: false
+     */
+    readonly sortedY?: boolean;
     /** the extents of x and y, gaps left out; undefined for a series with no finite value */
     readonly extent: { readonly x: Range; readonly y: Range } | undefined;
     /**
@@ -57,8 +62,12 @@ export interface StoredSeries extends SeriesData {
 }
 
 export interface SetOptions {
-    /** `false` for a series whose x is not ascending (a scatter); default `true`, validated */
-    readonly sorted?: boolean;
+    /**
+     * `false` for a series whose x is not ascending (a scatter); `"y"` for one sorted along y
+     * instead (a horizontal line or area: y ascending, x in any order, a missing x a gap);
+     * default `true` (x ascending). Validated
+     */
+    readonly sorted?: boolean | "y";
     /**
      * the most points the series keeps: the oldest are dropped as newer ones are appended;
      * default: the store's, else no limit
@@ -107,7 +116,7 @@ export interface ChartData<T extends ChartTypes = ChartTypes> {
      * proportion to the points appended. Refused, never thrown, and nothing is appended: values
      * that are not arrays of numbers or dates, columns of different lengths, other fields than
      * the series has (`invalid_payload`), or, for a sorted series, an x older than the one
-     * before it (`refused`, with the index in `path`).
+     * before it (a series sorted along y: a lower y; `refused`, with the index in `path`).
      */
     append(
         seriesId: T["seriesId"],
@@ -115,7 +124,8 @@ export interface ChartData<T extends ChartTypes = ChartTypes> {
     ): CommandResult<AppendResult<T>>;
     /**
      * Replaces values of a series' last point (a bar still forming). Refused when the series
-     * is empty or unknown (`not_found`), or when the x would be older than the point before.
+     * is empty or unknown (`not_found`), or when the x would be older than the point before (a
+     * series sorted along y: its y lower, or missing).
      */
     update(
         seriesId: T["seriesId"],
@@ -206,6 +216,8 @@ function readColumns(values: SeriesInput): Columns | Failure {
 interface Slot {
     lineage: object;
     sorted: boolean;
+    /** sorted along y (`sorted: "y"`) */
+    sortedY: boolean;
     maxLength: number | undefined;
     hasFields: boolean;
     /** the field names, in order */
@@ -352,6 +364,7 @@ export function createChartData<T extends ChartTypes = ChartTypes>(
             length: slot.length,
             revision,
             sorted: slot.sorted,
+            ...(slot.sortedY ? { sortedY: true } : {}),
             extent:
                 slot.x0 <= slot.x1
                     ? { x: [slot.x0, slot.x1], y: [slot.y0, slot.y1] }
@@ -398,19 +411,23 @@ export function createChartData<T extends ChartTypes = ChartTypes>(
     const set: ChartData["set"] = (seriesId, values, setOptions = {}) => {
         const columns = readColumns(values);
         if ("ok" in columns) return columns;
-        const sorted = setOptions.sorted ?? true;
-        if (sorted) {
-            const { x } = columns;
-            for (let i = 0; i < x.length; i++) {
-                const value = x[i] as number;
+        const sortedY = setOptions.sorted === "y";
+        const sorted = !sortedY && (setOptions.sorted ?? true);
+        if (sorted || sortedY) {
+            const along = sortedY ? columns.y : columns.x;
+            const name = sortedY ? "y" : "x";
+            for (let i = 0; i < along.length; i++) {
+                const value = along[i] as number;
                 if (
                     Number.isNaN(value) ||
-                    (i > 0 && value < (x[i - 1] as number))
+                    (i > 0 && value < (along[i - 1] as number))
                 ) {
                     return fail(
                         "invalid_payload",
-                        `x is not ascending at index ${i} (pass { sorted: false } for a scatter)`,
-                        `/x/${i}`,
+                        sortedY
+                            ? `y is not ascending at index ${i}`
+                            : `x is not ascending at index ${i} (pass { sorted: false } for a scatter)`,
+                        `/${name}/${i}`,
                     );
                 }
             }
@@ -429,6 +446,7 @@ export function createChartData<T extends ChartTypes = ChartTypes>(
         const slot: Slot = {
             lineage: {},
             sorted,
+            sortedY,
             maxLength,
             hasFields: columns.hasFields,
             names,
@@ -489,18 +507,21 @@ export function createChartData<T extends ChartTypes = ChartTypes>(
                 );
             }
             const count = columns.x.length;
-            if (slot.sorted) {
+            if (slot.sorted || slot.sortedY) {
+                const along = slot.sortedY ? columns.y : columns.x;
                 let before =
                     slot.length > 0
-                        ? xOf(slot, slot.length - 1)
+                        ? (slot.sortedY ? yOf : xOf)(slot, slot.length - 1)
                         : Number.NEGATIVE_INFINITY;
                 for (let i = 0; i < count; i++) {
-                    const value = columns.x[i] as number;
+                    const value = along[i] as number;
                     if (Number.isNaN(value) || value < before) {
                         return fail(
                             "refused",
-                            `x is older than the point before it at index ${i} of the appended points`,
-                            `/x/${i}`,
+                            slot.sortedY
+                                ? `y is lower than the point before it at index ${i} of the appended points`
+                                : `x is older than the point before it at index ${i} of the appended points`,
+                            `/${slot.sortedY ? "y" : "x"}/${i}`,
                         );
                     }
                     before = value;
@@ -595,6 +616,20 @@ export function createChartData<T extends ChartTypes = ChartTypes>(
                     "x is older than the point before the last",
                     "/x",
                 );
+            }
+            if (slot.sortedY && point.y !== undefined) {
+                const y = point.y ?? Number.NaN;
+                if (
+                    typeof y !== "number" ||
+                    Number.isNaN(y) ||
+                    (last > 0 && y < yOf(slot, last - 1))
+                ) {
+                    return fail(
+                        "refused",
+                        "y is lower than the point before the last",
+                        "/y",
+                    );
+                }
             }
             const unknown = Object.keys(point.fields ?? {}).find(
                 (name) => !slot.names.includes(name),

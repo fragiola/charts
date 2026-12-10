@@ -41,8 +41,14 @@ export function drawnPoints<T extends ChartTypes = ChartTypes>(
     const stored = data.get(view.seriesId);
     if (!stored || view.downsampled || view.length > max) return [];
     const base = end === "base";
-    // a mark's base end, drawn point for point (a stacked or ranged area's lower edge, a rule's)
-    if (base && view.baseLength !== view.length) return [];
+    // a mark's base end, drawn point for point (a stacked or ranged area's lower edge, a rule's);
+    // a horizontal area's flat base (its points at zero, no base line of its own) has none
+    if (
+        base &&
+        (view.baseLength !== view.length ||
+            (view.kind === "area" && view.baseLine === ""))
+    )
+        return [];
     const pixels = base ? view.base : view.points;
     const radii = view.sizeRange ? view.radii : undefined;
     const sizes = stored.fields?.[SIZE_FIELD];

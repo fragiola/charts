@@ -19,7 +19,10 @@ export interface ChartSeriesState<T extends ChartTypes = ChartTypes> {
     readonly curve: Curve;
     /** it piles in a stack (`data-stacked`) */
     readonly stacked: boolean;
-    /** which way its bars or rules stand (`data-orientation` on a bar or rule series) */
+    /**
+     * which way its bars or rules stand, or its line or area runs (`data-orientation` on a bar or
+     * rule series, and on a horizontal line or area)
+     */
     readonly orientation: BarOrientation;
     /** a point of this series is selected */
     readonly selected: boolean;
@@ -56,8 +59,12 @@ export function useChartSeries<T extends ChartTypes = ChartTypes>(
     });
     const props = computed(() => {
         const { series: current, stacked } = state.value;
-        // a bar and a rule stand one way; a line and an area follow a curve
-        const stands = current.kind === "bar" || current.kind === "rule";
+        // a bar and a rule stand one way, and so does a line or an area that runs along y; a line
+        // and an area follow a curve
+        const stands =
+            current.kind === "bar" ||
+            current.kind === "rule" ||
+            current.orientation === "horizontal";
         const traced = current.kind === "line" || current.kind === "area";
         return dataAttributes({
             "series-id": current.seriesId,

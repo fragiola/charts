@@ -31,6 +31,7 @@ export interface PlannedSeries {
     readonly size: DataColumn | undefined;
     readonly xAxisId: string;
     readonly yAxisId: string;
+    /** a horizontal bar, rule, line or area: laid along y, measured on x */
     readonly horizontal: boolean;
     readonly stack: string | undefined;
 }
@@ -225,6 +226,32 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                         message: "is not taken by a rule series",
                     });
                 }
+            } else if (
+                (entry.kind === "line" || entry.kind === "area") &&
+                entry.orientation === "horizontal"
+            ) {
+                // a horizontal line or area (explicit only) runs along y and measures on x: its
+                // x is never a category, and its rows come in the order of y
+                horizontal = true;
+                if (x.type === "category") {
+                    issues.push({
+                        path: `${path}/x`,
+                        message: `a horizontal ${entry.kind} measures numbers or dates on x, not strings`,
+                    });
+                }
+                const row = firstDescent(y.values);
+                if (row >= 0) {
+                    issues.push({
+                        path: `${path}/y`,
+                        message: `is not ascending at row ${row} (a horizontal ${entry.kind} takes rows in the order of y)`,
+                    });
+                }
+                if (entry.stack !== undefined && entry.stack !== false) {
+                    issues.push({
+                        path: `${path}/stack`,
+                        message: `is not taken by a horizontal ${entry.kind} series`,
+                    });
+                }
             } else {
                 // a point on a category axis is in the middle of its category's band; a line or
                 // an area runs along x and measures on y, so its y is never a category
@@ -287,7 +314,7 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
             value.measured = true;
             if (entry.kind === "scatter") xAxis.measured = true;
             if (entry.kind === "line" || entry.kind === "area") {
-                xAxis.spanned = true;
+                (horizontal ? yAxis : xAxis).spanned = true;
             }
             const stack =
                 entry.stack === true ? "stack" : entry.stack || undefined;

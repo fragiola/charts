@@ -173,6 +173,16 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
             });
         } else if (
             entry.stack !== undefined &&
+            (entry.kind === "line" || entry.kind === "area") &&
+            entry.orientation === "horizontal"
+        ) {
+            // a stack piles along x: a horizontal line or area is not stacked (Issue #61)
+            issues.push({
+                path: `/series/${index}/stack`,
+                message: `is not taken by a horizontal ${entry.kind} series`,
+            });
+        } else if (
+            entry.stack !== undefined &&
             (axes.get(entry.xAxisId ?? "")?.scale === "log" ||
                 axes.get(entry.yAxisId ?? "")?.scale === "log")
         ) {

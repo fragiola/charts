@@ -59,7 +59,8 @@ export interface SeriesDescriptor<T extends ChartTypes = ChartTypes> {
     /**
      * which way a bar grows (a rule stands); default: `"horizontal"` when its y axis is a band
      * axis and its x axis is not, else `"vertical"`. A horizontal bar's (a rule's) values are its
-     * `x`, one per category
+     * `x`, one per category. A line or an area runs along y and measures on x only when this says
+     * `"horizontal"` (never inferred; its data sorted along y, `sorted: "y"`; not in a stack)
      */
     readonly orientation?: BarOrientation;
     /**

@@ -109,7 +109,7 @@ required by the schema; a cartesian kind also needs its two axes.
 | `stack` | `string` | none | the stack a line, area or bar series piles in: the series with the same name on the same two axes (lines and areas together, bars among themselves), aligned by index. Its offset and order are its value axis' |
 | `curve` | `Curve` | `"linear"` | how a line or an area joins its points: `"linear"`, `"step-before"`, `"step-after"`, `"step-middle"` or `"monotone"` |
 | `connectGaps` | `boolean` | `false` | a line or an area runs over its missing values instead of breaking |
-| `orientation` | `BarOrientation` | from the axes | which way a bar grows: `"horizontal"` when its y axis is a band axis and its x axis is not, else `"vertical"`. A horizontal bar's values are its `x`, one per category |
+| `orientation` | `BarOrientation` | from the axes | which way a bar grows: `"horizontal"` when its y axis is a band axis and its x axis is not, else `"vertical"`. A horizontal bar's values are its `x`, one per category. A line or an area runs along y and measures on x only when it says `"horizontal"` (never inferred; its data sorted along y, `sorted: "y"`; not in a stack: refused) ([Series types](/docs/guides/series-types#horizontal-lines-and-areas)) |
 | `sizeRange` | `readonly [number, number]` | `[2, 24]` | a sized scatter's (`fields.size`, a bubble chart) radius bounds in CSS pixels, `[min, max]`, ascending and not below 0: the chart's size scale mapped to them ([Series types](/docs/guides/series-types#bubble)) |
 
 A `"layout"` series names no axes: in the state its `xAxisId` and `yAxisId` are empty strings,

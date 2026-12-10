@@ -64,7 +64,10 @@ export interface WorkerPath {
     /** the line's dash, lengths in CSS pixels; empty: solid */
     readonly dash: readonly number[];
     readonly areaOpacity: number;
-    /** a rule's: which way it stands, its caps' length and its heads (CSS pixels, 0: none) */
+    /**
+     * which way a rule stands, or a line or an area runs (horizontal: along y); a rule's caps'
+     * length and heads (CSS pixels, 0: none)
+     */
     readonly orientation?: BarOrientation;
     readonly cap?: number;
     readonly valuePointSize?: number;

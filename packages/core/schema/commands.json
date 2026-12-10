@@ -729,7 +729,7 @@
                         "vertical",
                         "horizontal"
                     ],
-                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says \"horizontal\" (never inferred; not in a stack)"
                 },
                 "sizeRange": {
                     "type": "array",
@@ -808,7 +808,7 @@
                         "vertical",
                         "horizontal"
                     ],
-                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says \"horizontal\" (never inferred; not in a stack)"
                 },
                 "sizeRange": {
                     "type": "array",
@@ -909,14 +909,14 @@
                     ]
                 },
                 "orientation": {
-                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not; null removes it (back to the default)",
+                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says \"horizontal\" (never inferred; not in a stack); null removes it (back to the default)",
                     "oneOf": [
                         {
                             "enum": [
                                 "vertical",
                                 "horizontal"
                             ],
-                            "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                            "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says \"horizontal\" (never inferred; not in a stack)"
                         },
                         {
                             "type": "null"
@@ -1003,7 +1003,7 @@
                         "vertical",
                         "horizontal"
                     ],
-                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                    "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says \"horizontal\" (never inferred; not in a stack)"
                 },
                 "sizeRange": {
                     "type": "array",

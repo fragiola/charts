@@ -684,3 +684,60 @@ example does, and label the ends with the values in your own `Chart.AxisTicks` o
 tooltip already writes both values. Ranks instead of values (`rankColumns` over the two rows)
 make it a two-step bump chart.
 
+
+## Horizontal lines and areas
+
+A line or an area runs along x. With `orientation: "horizontal"` it runs along **y** and measures
+on **x**: a vertical profile (a temperature by depth, an atmospheric sounding), an area that grows
+sideways. It is never inferred: a line on a band y axis stays a vertical line until its series says
+so.
+
+```ts
+const series = [
+    {
+        kind: "area",
+        x: "temperature",
+        y: "depth",
+        orientation: "horizontal",
+        curve: "monotone",
+    },
+] as const;
+// depth grows downwards
+const axes = { y: { reversed: true } } as const;
+```
+
+- **Sorted along y.** From rows, the rows come in the order of `y` (else `/series/0/y` is an
+  issue of the spec) and `x` is not a category field. In a data store, set it with
+  `{ sorted: "y" }`: a y that is not ascending is refused, on `set`, `append` and `update`; its x
+  comes in any order, and a missing x is a gap.
+- **Its x axis is the value axis.** An area closes on the x axis' zero, which the axis reaches; with
+  a `base` it is a horizontal range area, from its base to its value. A line keeps the data's own
+  ends.
+- **Everything follows y.** The curve and the steps bend along y; a long series is downsampled by
+  the plot's rows; the hover finds the point nearest the pointer's y; the arrows walk the points
+  along y (Up on a value axis, which runs bottom-up; Down when it is `reversed`); the tooltip
+  writes y as the place and x as the value; the data table joins the series on y.
+- **Not in a stack.** A horizontal line or area in a stack is refused (`/series/0/stack`): a stack
+  piles along x.
+- **Its series** carries `data-orientation="horizontal"`. SVG, the canvas and the worker draw it;
+  WebGL has no program for it yet and lists it in `get("unsupported")` with the reason
+  `"orientation"` ([Painters](/docs/api/painters)).
+
+```ts title="profile-store.ts"
+import { createChartData } from "@fragiola/charts";
+
+export const data = createChartData();
+
+// a temperature profile: by depth, ascending; the temperatures in any order
+const profile = data.set(
+    "profile",
+    { x: [24, 18, 9, 5], y: [0, 50, 200, 800] },
+    { sorted: "y" },
+);
+if (!profile.ok) throw new Error(profile.error.message);
+if (data.get("profile")?.sortedY !== true) throw new Error("sorted along y");
+
+// refused, not thrown: the depth goes back up
+const wrong = data.set("profile", { x: [24, 18], y: [50, 0] }, { sorted: "y" });
+if (wrong.ok) throw new Error("a y that descends should be refused");
+```

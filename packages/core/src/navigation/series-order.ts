@@ -3,6 +3,7 @@
 // use, so "next point" moves right on screen, not to the next index of the data.
 import type { StoredSeries } from "../data/create-chart-data.ts";
 import { streamWork } from "../data/stream-work.ts";
+import { swappedSeriesOf } from "../data/swapped-series.ts";
 
 export interface SeriesOrder {
     readonly length: number;
@@ -156,37 +157,16 @@ export function seriesOrder(stored: StoredSeries): SeriesOrder {
     return order;
 }
 
-/** By stored series: its columns swapped, so a y order is an x order. */
-const swappedSeries = new WeakMap<StoredSeries, StoredSeries>();
-/** By a stored series' lineage: its swapped series' own lineage (its permutation grows with it). */
-const swappedLineages = new WeakMap<object, object>();
-
 /**
  * The order a series' points are laid along: its x order, or for a series that stands on a y
- * axis (a horizontal rule, its categories on y) its y order. Built once per stored series.
+ * axis (a horizontal rule, its categories on y; a horizontal line or area) its y order: as it is
+ * when the series is sorted along y, else a permutation. Built once per stored series.
  */
 export function alongOrder(
     stored: StoredSeries,
     horizontal: boolean,
 ): SeriesOrder {
-    if (!horizontal) return seriesOrder(stored);
-    let swapped = swappedSeries.get(stored);
-    if (!swapped) {
-        let lineage = swappedLineages.get(stored.lineage);
-        if (!lineage) {
-            lineage = {};
-            swappedLineages.set(stored.lineage, lineage);
-        }
-        swapped = {
-            ...stored,
-            x: stored.y,
-            y: stored.x,
-            sorted: false,
-            lineage,
-        };
-        swappedSeries.set(stored, swapped);
-    }
-    return seriesOrder(swapped);
+    return seriesOrder(horizontal ? swappedSeriesOf(stored) : stored);
 }
 
 /**

@@ -608,6 +608,11 @@ export function createWorkerPainter(
                     lineWidth: own.lineWidth,
                     dash: own.dash,
                     areaOpacity: own.areaOpacity,
+                    // (a horizontal line or area runs along y)
+                    ...(entry.kind !== "rule" &&
+                    entry.orientation === "horizontal"
+                        ? { orientation: entry.orientation }
+                        : {}),
                     ...(entry.kind === "rule"
                         ? {
                               orientation: entry.orientation,

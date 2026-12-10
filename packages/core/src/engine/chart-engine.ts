@@ -1219,9 +1219,9 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
     };
 
     /**
-     * How the arrows walk the points: down or up the screen when every shown series is a
-     * horizontal bar or rule (its categories on a y band axis, top-down unless reversed), else
-     * inline.
+     * How the arrows walk the points: down or up the screen when every shown series is laid
+     * along y (a horizontal bar or rule, a horizontal line or area) the way its y axis runs (a
+     * band axis' categories top-down, a value axis bottom-up, unless reversed), else inline.
      */
     const keyWalk = (): KeyWalk => {
         const { series, axes } = model.get("chart-state");
@@ -1231,10 +1231,9 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             if (seriesOrientation(entry, axes) !== "horizontal") {
                 return "inline";
             }
-            const reversed =
-                axes.find((axis) => axis.id === entry.yAxisId)?.reversed ===
-                true;
-            const own: KeyWalk = reversed ? "up" : "down";
+            const axis = axes.find((each) => each.id === entry.yAxisId);
+            const down = (axis?.scale === "band") !== (axis?.reversed === true);
+            const own: KeyWalk = down ? "down" : "up";
             if (walk !== undefined && walk !== own) return "inline";
             walk = own;
         }

@@ -81,10 +81,12 @@ Their options are a `TraceOptions`:
 | --- | --- | --- | --- |
 | `curve` | `Curve` | `"linear"` | how the points are joined: `"linear"`, `"step-before"`, `"step-after"`, `"step-middle"` or `"monotone"` |
 | `connectGaps` | `boolean` | `false` | run over the missing points instead of breaking at them |
+| `along` | `"x" \| "y"` | `"x"` | the dimension the points run along: `"y"` for a horizontal line or area, whose steps and monotone curve follow y |
 
-An area's `base` is a pixel y (a flat base: the pixel of zero), or
+An area's `base` is a pixel y (a flat base: the pixel of zero; along y, a pixel x), or
 `{ points, length }` for a lower edge of its own (a stacked area: the top of the layer below,
-interleaved as the upper edge is, with the same gaps).
+interleaved as the upper edge is, with the same gaps; a horizontal area: a point at the x
+axis' zero across from each of its points).
 
 ### Right to left
 

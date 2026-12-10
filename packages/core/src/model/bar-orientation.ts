@@ -1,8 +1,8 @@
 import type { AxisDescriptor, SeriesDescriptor } from "./chart-types.ts";
 
 /**
- * Which way a bar grows (a rule stands): up and down from its band on x, or sideways from its
- * band on y.
+ * Which way a bar grows (a rule stands, a line or an area runs): up and down from its band on x,
+ * or sideways from its band on y (a horizontal line or area runs along y and measures on x).
  */
 export type BarOrientation = "vertical" | "horizontal";
 
@@ -23,14 +23,19 @@ export function barOrientation(
 }
 
 /**
- * The way a series' marks stand: a bar's or a rule's orientation (`barOrientation`); a line, an
- * area and a scatter run along x.
+ * The way a series' marks stand: a bar's or a rule's orientation (`barOrientation`); a line's or
+ * an area's own `orientation`, never inferred (`"vertical"`: it runs along x); a scatter runs
+ * along x.
  */
 export function seriesOrientation(
     series: SeriesDescriptor,
     axes: readonly AxisDescriptor[],
 ): BarOrientation {
-    return series.kind === "bar" || series.kind === "rule"
-        ? barOrientation(series, axes)
+    if (series.kind === "bar" || series.kind === "rule") {
+        return barOrientation(series, axes);
+    }
+    return (series.kind === "line" || series.kind === "area") &&
+        series.orientation === "horizontal"
+        ? "horizontal"
         : "vertical";
 }

@@ -245,14 +245,25 @@ export function hoverAt(
             }
             continue;
         }
-        const index = nearestByX(stored.x, xScale.invert(x), stored.y);
+        // a horizontal line or area runs along y: its point nearest the pointer's y
+        const horizontal = series.orientation === "horizontal";
+        const index = horizontal
+            ? nearestInOrder(
+                  alongOrder(stored, true),
+                  (i) => stored.y[i] as number,
+                  (i) =>
+                      !Number.isNaN(stored.x[i] as number) &&
+                      !Number.isNaN(stored.y[i] as number),
+                  yScale.invert(y),
+              )
+            : nearestByX(stored.x, xScale.invert(x), stored.y);
         if (index < 0) continue;
         const valueX = stored.x[index] as number;
         const valueY = stored.y[index] as number;
         const px = xScale.map(valueX);
         // a stacked series is where its layer ends, not where its own value would be
         const py = yScale.map(series.stack?.y1[index] ?? valueY);
-        const distance = Math.abs(py - y);
+        const distance = horizontal ? Math.abs(px - x) : Math.abs(py - y);
         if (distance < bestDistance) {
             bestDistance = distance;
             best = {

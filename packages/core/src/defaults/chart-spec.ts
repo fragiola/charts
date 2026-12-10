@@ -26,14 +26,20 @@ export interface SeriesSpec {
      */
     readonly size?: string;
     /**
-     * default: the field it measures (`y`, or `x` for a horizontal bar or rule), numbered when
-     * taken
+     * default: the field it measures (`y`, or `x` for a horizontal bar, rule, line or area),
+     * numbered when taken
      */
     readonly id?: string;
     /** piles with the series of the same stack; `true` is the stack named `"stack"` (not a rule) */
     readonly stack?: string | boolean;
     readonly curve?: Curve;
     readonly connectGaps?: boolean;
+    /**
+     * a line's or an area's way: `"horizontal"` runs along y and measures on x (a vertical
+     * profile, a horizontal area), its rows in the order of y, never stacked; default
+     * `"vertical"`, never inferred. A bar's and a rule's come from where their category field is
+     */
+    readonly orientation?: "vertical" | "horizontal";
     /** a sized scatter's radius bounds in CSS pixels, `[min, max]` (default `[2, 24]`) */
     readonly sizeRange?: readonly [number, number];
     readonly hidden?: boolean;

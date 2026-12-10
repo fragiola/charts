@@ -316,7 +316,7 @@ arrays for a canvas, buffers for the painters.
 | `path` | `string` | SVG path data: the line, or the area down to zero (a stacked area: down to the layer below), along the series' curve; a rule series' segments, each from its base end to its value end; empty for scatter and bars |
 | `line` | `string` | SVG path data of the line through the points (an area's top edge); empty for scatter and bars |
 | `baseLine` | `string` | SVG path data of an area's lower edge (a range area's `fields.base`, a stacked area's layer below), along the series' curve; empty when the area's base is flat, and for the other kinds |
-| `base` | `Float32Array` | a stacked area's lower edge in pixels, interleaved as `points`; a rule series' base ends; empty when the area's base is flat |
+| `base` | `Float32Array` | a stacked area's lower edge in pixels, interleaved as `points`; a rule series' base ends; empty when the area's base is flat, but for a horizontal area, whose flat base is a point at its x axis' zero across from each of its points (`baseLine` stays empty) |
 | `baseLength` | `number` | how many points `base` holds |
 | `curve` | `Curve` | how the line joins its points (a downsampled line is drawn straight whatever it is) |
 | `connectGaps` | `boolean` | the line runs over its missing points |
@@ -324,7 +324,7 @@ arrays for a canvas, buffers for the painters.
 | `bars` | `readonly BarRect[]` | a bar series' rectangles, in pixels ([Geometry and hit-testing](/docs/api/geometry-and-hit)) |
 | `sizeRange` | `readonly [number, number]` | a sized scatter's (`fields.size`, bubbles) radius bounds in CSS pixels, its descriptor's `sizeRange` or `[2, 24]`; absent: not sized |
 | `radii` | `Float32Array` | a sized scatter's radius per data point in CSS pixels on the chart's size scale (`sizeRadius`), 0 where it draws no point; computed when first read, and its circle run's `r` column; absent: not sized |
-| `orientation` | `BarOrientation` | which way a bar series' bars grow, a rule series' rules stand (`"vertical"` for the other kinds) |
+| `orientation` | `BarOrientation` | which way a bar series' bars grow, a rule series' rules stand, a line or an area runs (`"horizontal"`: along y, measured on x); `"vertical"` for a scatter |
 | `buffers` | `MarkBuffers` | the series' marks in data space, which the painters draw through `transform` ([Layouts and marks](/docs/api/layouts-and-marks)) |
 | `transform` | `ViewTransform` | the buffers' space to pixels: the series' axes |
 

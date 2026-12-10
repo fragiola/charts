@@ -37,12 +37,17 @@ export function fillChartData(
                       }
                     : {}),
             },
-            // a scatter's and a rule's x is in any order, and a horizontal bar's x is its values
+            // a scatter's and a rule's x is in any order, and a horizontal bar's x is its values;
+            // a horizontal line's or area's rows are in the order of y
             {
                 sorted:
-                    series.spec.kind !== "scatter" &&
-                    series.spec.kind !== "rule" &&
-                    !series.horizontal,
+                    (series.spec.kind === "line" ||
+                        series.spec.kind === "area") &&
+                    series.horizontal
+                        ? "y"
+                        : series.spec.kind !== "scatter" &&
+                          series.spec.kind !== "rule" &&
+                          !series.horizontal,
             },
         );
         if (!result.ok) return result;

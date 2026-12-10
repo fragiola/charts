@@ -268,7 +268,7 @@ loaded at run time is validated for its references, never against the union.
 | `CARTESIAN_SERIES_KINDS` | `readonly CartesianSeriesKind[]` | the cartesian kinds as a frozen array: what a kind picker lists |
 | `isCartesianKind(kind)` | `kind is CartesianSeriesKind` | whether a series kind is drawn on two cartesian axes |
 | `ScaleKind` | `"linear" \| "time" \| "band" \| "log"` | how an axis maps its values ([Scales and ticks](/docs/api/scales-and-ticks)) |
-| `BarOrientation` | `"vertical" \| "horizontal"` | which way a bar grows: up and down from its band on x, or sideways from its band on y |
+| `BarOrientation` | `"vertical" \| "horizontal"` | which way a bar grows (a rule stands, a line or an area runs): up and down from its band on x, or sideways from its band on y |
 | `barOrientation(series, axes)` | `BarOrientation` | a bar series' orientation: its own `orientation`, else horizontal when its y axis is a band axis and its x axis is not, else vertical |
 
 ```ts title="kinds.ts"

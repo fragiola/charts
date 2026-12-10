@@ -21,6 +21,7 @@ import {
     sizeColumnOf,
     sizeMaxOf,
 } from "../data/size-column.ts";
+import { swappedSeriesOf } from "../data/swapped-series.ts";
 import { downsampleMinMax } from "../downsample/downsample-min-max.ts";
 import {
     createGrowingMinMaxIndex,
@@ -49,6 +50,7 @@ import { seriesRadii } from "../marks/series-radii.ts";
 import {
     type BarOrientation,
     barOrientation,
+    seriesOrientation,
 } from "../model/bar-orientation.ts";
 import type {
     AxisDescriptor,
@@ -206,6 +208,7 @@ function untouched(
         !stored ||
         stack !== undefined ||
         (descriptor.kind !== "line" && descriptor.kind !== "area") ||
+        descriptor.orientation === "horizontal" ||
         xAxis.scale.kind === "band" ||
         !stored.sorted ||
         before.lineage !== stored.lineage ||
@@ -397,10 +400,10 @@ function stackedSourceOf(
 }
 
 /**
- * A ranged series' lower edge as columns to draw and downsample: its x and its `base`. By stored
- * series (one per snapshot, made with no copy), with a lineage of its own per stored lineage, so
- * the block index of a long series grows with it (`minMaxIndexOf`) and is never made again on a
- * frame or an append.
+ * A ranged series' lower edge as columns to draw and downsample: its x and its `base` (a
+ * horizontal one's swapped series: its y and its `base`). By stored series (one per snapshot,
+ * made with no copy), with a lineage of its own per stored lineage, so the block index of a long
+ * series grows with it (`minMaxIndexOf`) and is never made again on a frame or an append.
  */
 const lowerSources = new WeakMap<StoredSeries, StoredSeries>();
 const lowerLineages = new WeakMap<object, object>();
@@ -436,7 +439,10 @@ function buildSeries(
      * (`fields.base`); a rule's base, per index or one value for all
      */
     baseColumn: Float64Array | number | undefined,
-    /** which way its marks stand (a bar's, a rule's; the others: vertical) */
+    /**
+     * which way its marks stand (a bar's, a rule's; a line or an area its own; a scatter:
+     * vertical)
+     */
     orientation: BarOrientation,
     /** a sized scatter's sizes (`fields.size`), the chart's size scale top and its radius bounds */
     size: SizeScale | undefined,
@@ -524,9 +530,15 @@ function buildSeries(
     if (descriptor.kind === "scatter") {
         return scatterView(base, stored, size, transform, timed, buffersOf);
     }
-    const yScale = yAxis.scale;
-    const stacked = stack ? stackedSourceOf(stack, stored) : undefined;
-    const source: SeriesData = stacked?.upper ?? stored;
+    // a horizontal line or area runs along y: its columns swapped, it is sampled along y as a
+    // vertical one is along x, and its points projected back in place (a stack refuses it)
+    const horizontal = orientation === "horizontal";
+    const along = horizontal ? yAxis : xAxis;
+    const valueAxis = horizontal ? xAxis : yAxis;
+    const own = horizontal ? swappedSeriesOf(stored) : stored;
+    const stacked =
+        stack && !horizontal ? stackedSourceOf(stack, stored) : undefined;
+    const source: SeriesData = stacked?.upper ?? own;
     const ranged =
         descriptor.kind === "area" &&
         !stacked &&
@@ -534,15 +546,26 @@ function buildSeries(
     const lower =
         descriptor.kind === "area"
             ? (stacked?.lower ??
-              (ranged ? lowerSourceOf(stored, baseColumn) : undefined))
+              (ranged ? lowerSourceOf(own, baseColumn) : undefined))
             : undefined;
+    // (a horizontal area's buffers are its edge in data space: WebGL has no program for it)
     const buffers = buffersOf(() =>
-        seriesBuffers(descriptor.id, descriptor.kind, source, {
-            curve,
-            connectGaps,
-            ...(lower ? { base: lower.y } : {}),
-        }),
+        seriesBuffers(
+            descriptor.id,
+            descriptor.kind,
+            horizontal ? stored : source,
+            {
+                curve,
+                connectGaps,
+                ...(lower && !horizontal ? { base: lower.y } : {}),
+            },
+        ),
     );
+    // sampled columns to pixels: a horizontal series' are swapped back
+    const project = (x: Float64Array, y: Float64Array, length: number) =>
+        horizontal
+            ? projectPoints(y, x, length, transform.x, transform.y)
+            : projectPoints(x, y, length, transform.x, transform.y);
     // downsampled and projected on first read: a renderer that draws the data itself (WebGL,
     // zoomed by uniforms) never pays for it, and neither does a frame nobody draws lines in
     let geometry:
@@ -559,13 +582,16 @@ function buildSeries(
           }
         | undefined;
     const build = () => {
-        const [from, to] = xAxis.domain;
+        const [from, to] = along.domain;
         // a band axis' domain is in band places: the point of value `i` is inside place `i`
-        const lead = xAxis.scale.kind === "band" ? 1 : 0;
+        const lead = along.scale.kind === "band" ? 1 : 0;
         const sampling = {
             from: Math.min(from, to) - lead,
             to: Math.max(from, to),
-            buckets: Math.max(1, Math.round(plot.width)),
+            buckets: Math.max(
+                1,
+                Math.round(horizontal ? plot.height : plot.width),
+            ),
             // the segment entering the plot from a point outside it: one point past each edge,
             // two for a smooth curve, and never a gap the line runs over
             margin: edgeMargin(curve),
@@ -576,19 +602,14 @@ function buildSeries(
             sampling,
             minMaxIndexOf(source),
         );
-        const points = projectPoints(
-            sampled.x,
-            sampled.y,
-            sampled.length,
-            transform.x,
-            transform.y,
-        );
+        const points = project(sampled.x, sampled.y, sampled.length);
         const downsampled = sampled.length < sampled.end - sampled.start;
         // a downsampled line has more points than pixels: its pieces are under a pixel wide, so
         // it is drawn straight whatever its curve
         const trace = {
             curve: downsampled ? ("linear" as const) : curve,
             connectGaps,
+            ...(horizontal ? { along: "y" as const } : {}),
         };
         let edge: Float32Array = EMPTY_POINTS;
         let edgeLength = 0;
@@ -606,29 +627,40 @@ function buildSeries(
                           y: lower.y.subarray(sampled.start, sampled.end),
                           length: sampled.length,
                       };
-                edge = projectPoints(
-                    below.x,
-                    below.y,
-                    below.length,
-                    transform.x,
-                    transform.y,
-                );
+                edge = project(below.x, below.y, below.length);
                 edgeLength = below.length;
                 // a point with no base is a gap of the fill, which traceArea shares between
                 // edges drawn point for point; the top edge keeps its own values
                 baseLine = linePath(edge, edgeLength, trace);
                 areaBase = { points: edge, length: edgeLength };
             } else {
-                const [d0, d1] = yAxis.domain;
-                areaBase =
-                    yScale.kind === "band"
-                        ? plot.y + plot.height
-                        : yScale.map(
+                // the value axis' zero (clamped to its domain; a band axis: its start)
+                const [d0, d1] = valueAxis.domain;
+                const valueScale = valueAxis.scale;
+                const zero =
+                    valueScale.kind === "band"
+                        ? horizontal
+                            ? (valueScale.range[0] as number)
+                            : plot.y + plot.height
+                        : valueScale.map(
                               Math.min(
                                   Math.max(0, Math.min(d0, d1)),
                                   Math.max(d0, d1),
                               ),
                           );
+                if (horizontal) {
+                    // a horizontal area's base: a point at the zero across from each of its
+                    // points, so every painter closes it along y (no flat base line of its own)
+                    edgeLength = sampled.length;
+                    edge = new Float32Array(edgeLength * 2);
+                    for (let i = 0; i < edgeLength; i++) {
+                        edge[i * 2] = zero;
+                        edge[i * 2 + 1] = points[i * 2 + 1] as number;
+                    }
+                    areaBase = { points: edge, length: edgeLength };
+                } else {
+                    areaBase = zero;
+                }
             }
             path = areaPath(points, sampled.length, areaBase, trace);
         }
@@ -1135,9 +1167,7 @@ export function createViewComputer(
                                   : undefined,
                             descriptor.kind === "bar"
                                 ? bars.orientation
-                                : descriptor.kind === "rule"
-                                  ? barOrientation(descriptor, chart.axes)
-                                  : "vertical",
+                                : seriesOrientation(descriptor, chart.axes),
                             sizes
                                 ? {
                                       column: sizes,

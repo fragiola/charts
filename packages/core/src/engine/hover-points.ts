@@ -9,8 +9,8 @@ import { pointPixels } from "./point-pixels.ts";
 
 /**
  * The point nearest a place along a series' axis: a line's or an area's by binary search in its
- * sorted x, a rule's in its order along x (or y, standing on a y axis), in any order it is
- * stored; `skipGaps`: a point with no value is passed over.
+ * sorted x, a rule's or a horizontal line's or area's in its order along x (or y, standing on a y
+ * axis), in any order it is stored; `skipGaps`: a point with no value is passed over.
  */
 function nearestAlong(
     stored: StoredSeries,
@@ -19,7 +19,7 @@ function nearestAlong(
     place: number,
     skipGaps: boolean,
 ): number {
-    if (kind !== "rule") {
+    if (kind !== "rule" && !horizontal) {
         return nearestByX(stored.x, place, skipGaps ? stored.y : undefined);
     }
     const along = horizontal ? stored.y : stored.x;
@@ -62,7 +62,7 @@ export function hoverPoints(
         if (series.kind === "scatter" || series.kind === "layout") continue;
         const stored = data.get(series.seriesId);
         if (!stored) continue;
-        // a horizontal bar or rule is laid along y
+        // a horizontal bar, rule, line or area is laid along y
         const horizontal = series.orientation === "horizontal";
         // the axis the series' points are laid along, and the pointer's pixel on it
         const along = view.axisBy[horizontal ? series.yAxisId : series.xAxisId];

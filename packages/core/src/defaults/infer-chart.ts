@@ -82,7 +82,9 @@ export function inferChart(spec: ChartSpec, table: DataTable): ChartDocument {
                 : {}),
             ...(entry.spec.kind === "bar" || entry.spec.kind === "rule"
                 ? { orientation: entry.horizontal ? "horizontal" : "vertical" }
-                : {}),
+                : entry.horizontal
+                  ? { orientation: "horizontal" }
+                  : {}),
         }),
     );
     const chart: ChartDocument = {

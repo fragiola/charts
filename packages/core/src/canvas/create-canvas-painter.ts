@@ -393,6 +393,10 @@ function traceOf(mark: PaintMark): TraceOptions {
     return {
         curve: mark.series.downsampled ? "linear" : mark.series.curve,
         connectGaps: mark.series.connectGaps,
+        // a horizontal line or area runs along y
+        ...(mark.series.orientation === "horizontal"
+            ? { along: "y" as const }
+            : {}),
     };
 }
 
@@ -434,8 +438,13 @@ function drawLine(
         context.setLineDash([]);
         return;
     }
-    // (a line that runs over its gaps is stroked: the envelope breaks at them)
-    if (mark.series.downsampled && !mark.series.connectGaps) {
+    // (a line that runs over its gaps is stroked: the envelope breaks at them; so is a
+    // horizontal one: the envelope fills pixel columns)
+    if (
+        mark.series.downsampled &&
+        !mark.series.connectGaps &&
+        mark.series.orientation !== "horizontal"
+    ) {
         const spans: number[] | undefined = recording ? [] : undefined;
         traceEnvelope(
             context,

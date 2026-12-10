@@ -204,10 +204,11 @@ draw; `validateChartSpec` returns the issues instead.
 | `y` | `string` | the field of its y values |
 | `base` | `string` | a bar's or an area's second value field: where each mark starts on its value axis (its store's `fields.base`; a range area's lower edge, a floating bar's start), numbers or dates as the field it measures. Ignored in a stack ([Series types](/docs/guides/series-types)) |
 | `size` | `string` | a scatter's size field, numbers (its store's `fields.size`): a bubble chart, each point's area proportional to its size ([Series types](/docs/guides/series-types#bubble)) |
-| `id` | `string` | the series' id. Default: the field it measures (`y`, or `x` for a horizontal bar), numbered when taken (`visits`, `visits-2`) |
+| `id` | `string` | the series' id. Default: the field it measures (`y`, or `x` for a horizontal bar, rule, line or area), numbered when taken (`visits`, `visits-2`) |
 | `stack` | `string \| boolean` | piles with the series of the same stack; `true` is the stack named `"stack"`. A scatter does not stack |
 | `curve` | `Curve` | how a line or an area joins its points |
 | `connectGaps` | `boolean` | a line or an area runs over its missing values |
+| `orientation` | `"vertical" \| "horizontal"` | a line's or an area's way: `"horizontal"` runs along y and measures on x (a vertical profile, a horizontal area), its rows in the order of y and its x not a category field; never stacked. Default `"vertical"`, never inferred ([Series types](/docs/guides/series-types#horizontal-lines-and-areas)) |
 | `sizeRange` | `readonly [number, number]` | a sized scatter's radius bounds in CSS pixels, `[min, max]` (default `[2, 24]`) |
 | `hidden` | `boolean` | the series starts hidden; default `false` |
 | `xAxisId` | `string` | the id of its x axis, to give it one of its own or one it shares by name. Default: the axis inferred for its dimension and scale (`"x"`, then `"x-2"`, …) |
@@ -228,6 +229,7 @@ and `dimension` (`Partial<Omit<AxisDescriptor, "id" | "dimension">>`), so `nice`
 | domains | each axis' `extent`, from the table's values, by the data store's own rules ([Data store](/docs/api/data-store#extents)): bars, areas and stacks reach zero, lines and scatters keep the data's own ends, a single value gets a domain around it. A band axis has its categories instead. `extents: "data"` writes none |
 | `nice` | `true` on every linear axis something is measured on, and not on the axis a line or an area runs along |
 | bars | a bar series takes one category field and one value field, one row per category. Its `orientation` follows where the category field is: on `y`, the bar is horizontal and measures `x` |
+| lines and areas | run along x, their rows in the order of x; with `orientation: "horizontal"` (written to the document, never inferred), along y, their rows in the order of y, measuring `x` |
 | stacks | a stacked series' value axis gets `stackOffset: "diverging"` and `stackOrder: "series"`, written out |
 | ids | a series' id is the field it measures, numbered when two series measure the same field |
 | options | `curve`, `connectGaps` and `hidden` are copied from the spec; `hidden` is written as `false` when absent |
@@ -318,8 +320,9 @@ function fillChartData(
 `fillChartData` stores each series of a spec from the table's columns, under the ids `inferChart`
 gives them. The columns are stored as they are, with no copy: series that read the same field
 share its array. A series with a `base` stores its column as `fields.base`, one with a `size` as
-`fields.size`. A scatter, and a
-horizontal bar, are stored unsorted; the others with an ascending x.
+`fields.size`. A scatter, a rule
+and a horizontal bar are stored unsorted; a horizontal line or area sorted along y
+(`sorted: "y"`); the others with an ascending x.
 
 It returns the ids it stored. A series the spec gets wrong is left out, the others are stored,
 and the result is the first issue as an `invalid_payload` error with every issue in

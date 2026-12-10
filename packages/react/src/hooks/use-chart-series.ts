@@ -19,7 +19,10 @@ export interface ChartSeriesState<T extends ChartTypes = ChartTypes> {
     readonly curve: Curve;
     /** it piles in a stack (`data-stacked`) */
     readonly stacked: boolean;
-    /** which way its bars or rules stand (`data-orientation` on a bar or rule series) */
+    /**
+     * which way its bars or rules stand, or its line or area runs (`data-orientation` on a bar or
+     * rule series, and on a horizontal line or area)
+     */
     readonly orientation: BarOrientation;
     /** a point of this series is selected */
     readonly selected: boolean;
@@ -40,8 +43,12 @@ export function useChartSeries<T extends ChartTypes = ChartTypes>(
     );
     return React.useMemo(() => {
         const stacked = view.stack !== undefined;
-        // a bar and a rule stand one way; a line and an area follow a curve
-        const stands = view.kind === "bar" || view.kind === "rule";
+        // a bar and a rule stand one way, and so does a line or an area that runs along y; a line
+        // and an area follow a curve
+        const stands =
+            view.kind === "bar" ||
+            view.kind === "rule" ||
+            view.orientation === "horizontal";
         const traced = view.kind === "line" || view.kind === "area";
         return {
             state: {

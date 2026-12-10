@@ -1,12 +1,14 @@
 import { createCurveStream, reverseCurve } from "./curve-stream.ts";
 import type { PathSink } from "./path-sink.ts";
+import { swapSink } from "./swap-sink.ts";
 import type { TraceOptions } from "./trace-line.ts";
 
 /**
- * An area's lower edge: a pixel y (a flat base), or points of its own (a stacked area's, the
- * top of the layer below, a range's base). Drawn point for point (the same x at each point), a
- * point either edge misses is a gap of the area; else its points have the same runs as the upper
- * edge's, gap for gap, and may be other points (each edge is downsampled on its own).
+ * An area's lower edge: a pixel y (a flat base; along y: a pixel x), or points of its own (a
+ * stacked area's, the top of the layer below, a range's base, a horizontal area's zero). Drawn
+ * point for point (the same x at each point; along y, the same y), a point either edge misses is
+ * a gap of the area; else its points have the same runs as the upper edge's, gap for gap, and may
+ * be other points (each edge is downsampled on its own).
  */
 export type AreaBase =
     | number
@@ -16,17 +18,21 @@ const missing = (points: ArrayLike<number>, i: number) =>
     Number.isNaN(points[i * 2] as number) ||
     Number.isNaN(points[i * 2 + 1] as number);
 
-/** Whether two edges are drawn point for point: as many points, at the same x. */
+/**
+ * Whether two edges are drawn point for point: as many points, at the same place along the
+ * area (`at`: 0 for x, 1 for y).
+ */
 function pointForPoint(
     a: ArrayLike<number>,
     b: ArrayLike<number>,
     length: number,
     other: number,
+    at: number,
 ): boolean {
     if (length !== other) return false;
     for (let i = 0; i < length; i++) {
-        const x = a[i * 2] as number;
-        const y = b[i * 2] as number;
+        const x = a[i * 2 + at] as number;
+        const y = b[i * 2 + at] as number;
         if (x !== y && !(Number.isNaN(x) && Number.isNaN(y))) return false;
     }
     return true;
@@ -63,10 +69,11 @@ function runsOf(
 /**
  * Traces the area between the line through `length` interleaved points and its base into a
  * path: one closed shape per run between gaps (or one in all with `connectGaps`), both edges
- * following the curve.
+ * following the curve. Along y (`options.along`), the points are in order along y and a flat
+ * base is a pixel x.
  */
 export function traceArea(
-    sink: PathSink,
+    target: PathSink,
     points: ArrayLike<number>,
     length: number,
     base: AreaBase,
@@ -74,11 +81,14 @@ export function traceArea(
 ): void {
     const curve = options.curve ?? "linear";
     const connect = options.connectGaps ?? false;
-    // a lower edge drawn point for point (the same x at each point) shares its gaps with the
-    // top: a range's point with no base is a gap of the area
+    // along y: traced as if along x, each point's x and y read the other way and swapped back
+    const at = options.along === "y" ? 1 : 0;
+    const sink = at === 1 ? swapSink(target) : target;
+    // a lower edge drawn point for point (the same place at each point) shares its gaps with
+    // the top: a range's point with no base is a gap of the area
     const shared =
         typeof base !== "number" &&
-        pointForPoint(points, base.points, length, base.length)
+        pointForPoint(points, base.points, length, base.length, at)
             ? base.points
             : undefined;
     const top = createCurveStream(sink, curve);
@@ -96,7 +106,10 @@ export function traceArea(
                 !missing(from, i) &&
                 (shared === undefined || !missing(shared, i))
             ) {
-                stream.point(from[i * 2] as number, from[i * 2 + 1] as number);
+                stream.point(
+                    from[i * 2 + at] as number,
+                    from[i * 2 + 1 - at] as number,
+                );
             }
         }
         stream.end();
@@ -106,10 +119,10 @@ export function traceArea(
         for (let r = 0; r < runs.length; r += 2) {
             const first = runs[r] as number;
             const last = runs[r + 1] as number;
-            sink.moveTo(points[first * 2] as number, base);
+            sink.moveTo(points[first * 2 + at] as number, base);
             top.begin(true);
             feed(top, points, first, last);
-            sink.lineTo(points[last * 2] as number, base);
+            sink.lineTo(points[last * 2 + at] as number, base);
             sink.closePath();
         }
         return;

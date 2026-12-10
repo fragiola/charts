@@ -98,7 +98,7 @@ copied once into a `Float64Array`: a `Date` becomes its epoch milliseconds, `nul
 
 | option | type | description |
 | --- | --- | --- |
-| `sorted` | `boolean` | `false` for a series whose x is not ascending (a scatter, a horizontal bar). Default `true`, and validated: lines and areas need an ascending x |
+| `sorted` | `boolean \| "y"` | `false` for a series whose x is not ascending (a scatter, a horizontal bar). `"y"` for a series sorted along y instead (a horizontal line or area: y ascending, x in any order, a missing x a gap). Default `true`, and validated: lines and areas need an ascending x (a horizontal one, an ascending y) |
 | `maxLength` | `number` | the most points the series keeps: the oldest are dropped as newer ones are appended. Default: the store's, else no limit. A `set` with more points keeps the last ones |
 
 `set` is refused with `invalid_payload` when:
@@ -109,6 +109,7 @@ copied once into a `Float64Array`: a `Date` becomes its epoch milliseconds, `nul
 | `x` and `y` have different lengths | `/y` |
 | a field is not such an array, or has another length | `/fields/<name>` |
 | `x` is not ascending (or has a `NaN`) in a sorted series | `/x/<index>` |
+| `y` is not ascending (or has a `NaN`) in a series sorted along y | `/y/<index>` |
 
 ```ts title="set.ts"
 import { createChartData } from "@fragiola/charts";
@@ -133,6 +134,13 @@ if (!cloud.ok) throw new Error(cloud.error.message);
 const wrong = data.set("line", { x: [1, 3, 2], y: [1, 2, 3] });
 if (wrong.ok) throw new Error("an unsorted line should be refused");
 wrong.error.path; // "/x/2"
+
+// a vertical profile (a horizontal line): sorted along y, its x in any order
+const profile = data.set("profile", { x: [12, 9, 14], y: [0, 10, 20] }, { sorted: "y" });
+if (!profile.ok) throw new Error(profile.error.message);
+const upside = data.set("profile", { x: [12, 9], y: [10, 0] }, { sorted: "y" });
+if (upside.ok) throw new Error("a profile whose y descends should be refused");
+upside.error.path; // "/y/1"
 ```
 
 ## Streaming: `append` and `update`
@@ -154,7 +162,8 @@ with a `maxLength` drops its oldest points by moving where it starts.
 `append` is refused, and nothing is appended, when the values are not arrays of numbers or
 dates, the columns have different lengths, or the fields are not exactly the series' own
 (`invalid_payload`); and, for a sorted series, when an x is older than the one before it
-(`refused`, with the index in `path`: `/x/0`). An x equal to the one before is accepted.
+(`refused`, with the index in `path`: `/x/0`; a series sorted along y: a y lower than the one
+before, `/y/0`). An x equal to the one before is accepted.
 
 `update` replaces values of the last point only. Its `PointInput`:
 
@@ -165,7 +174,8 @@ dates, the columns have different lengths, or the fields are not exactly the ser
 | `fields` | `{ [name: string]: number \| null }` | new values of the series' fields, by name; a field left out is unchanged |
 
 It is refused with `not_found` when the series is unknown or empty, `refused` when the x would
-be older than the point before (a sorted series), and `invalid_payload` for an `x` that is not a
+be older than the point before (a sorted series; a series sorted along y: when its y would be
+lower than the point before, or missing), and `invalid_payload` for an `x` that is not a
 number or a date, or a field the series does not have.
 
 ```ts title="stream.ts"
@@ -227,6 +237,7 @@ scales, the downsamplers and the hit tests take.
 | `length` | `number` | the number of points |
 | `revision` | `number` | the series' revision: how many times it changed |
 | `sorted` | `boolean` | x is ascending (required for lines and areas) |
+| `sortedY` | `boolean \| undefined` | y is ascending (`sorted: "y"`, what a horizontal line or area requires); its `sorted` is then `false` |
 | `extent` | `{ x: Range, y: Range } \| undefined` | the extents of x and y, gaps left out; `undefined` for a series with no finite value |
 | `first` | `number` | how many points left the head since the series was set (`maxLength`): point `index` is the `first + index`-th point the series was given |
 | `lineage` | `object` | the same object through `append` and `update`, a new one on every `set`: what a cache that extends itself for appended points is kept by |

@@ -98,10 +98,17 @@ export interface WebglPainterOptions {
  *   its stems are drawn (`drawn` true), its caps and heads are not.
  * - `"size"`: a sized scatter (bubbles, `fields.size`): a radius per point, which no program
  *   draws yet.
+ * - `"orientation"`: a horizontal line or area (it runs along y): no program draws one yet.
  */
 export interface WebglUnsupported {
     readonly seriesId: string;
-    readonly reason: "color" | "point-size" | "dash" | "rule-ends" | "size";
+    readonly reason:
+        | "color"
+        | "point-size"
+        | "dash"
+        | "rule-ends"
+        | "size"
+        | "orientation";
     /** whether the series is drawn all the same, without the part named */
     readonly drawn: boolean;
 }
@@ -268,6 +275,11 @@ interface Programs {
     readonly fills: Program;
     readonly bars: Program;
 }
+
+/** A horizontal line or area: it runs along y, which no program draws. */
+const runsAlongY = (series: SeriesView) =>
+    (series.kind === "line" || series.kind === "area") &&
+    series.orientation === "horizontal";
 
 /** Creates the WebGL painter of one canvas, over a chart's engine and data. */
 export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
@@ -1280,7 +1292,7 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
             const own = current.series[series.seriesId];
             const color = colorOf(current, series.seriesId);
             const axes = axesOf(series);
-            if (!own || !color || !axes) continue;
+            if (!own || !color || !axes || runsAlongY(series)) continue;
             const latest = uploadOf(context, series);
             // (a series still arriving after a change it could not resume: its last whole one)
             const upload = latest?.previous ?? latest;
@@ -1375,6 +1387,15 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 next.push({
                     seriesId: entry.seriesId,
                     reason: "color",
+                    drawn: false,
+                });
+                continue;
+            }
+            if (runsAlongY(entry)) {
+                // a horizontal line or area: no program for it (`unsupported`, never drawn wrong)
+                next.push({
+                    seriesId: entry.seriesId,
+                    reason: "orientation",
                     drawn: false,
                 });
                 continue;

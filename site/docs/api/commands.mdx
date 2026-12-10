@@ -200,7 +200,7 @@ Add a series: its `kind` ("line", "area", "scatter", "bar" or "rule": a segment 
 | `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
-| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says "horizontal" (never inferred; not in a stack) |
 | `sizeRange` | `[number, number]` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]) |
 | `index` | `integer` | no | where the series goes among the series, from 0 (default: last) |
 
@@ -216,7 +216,7 @@ Add a series: its `kind` ("line", "area", "scatter", "bar" or "rule": a segment 
 | `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
-| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says "horizontal" (never inferred; not in a stack) |
 | `sizeRange` | `[number, number]` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]) |
 
 ```ts
@@ -239,7 +239,7 @@ Change a series: its kind (a line into bars), the axes it is drawn on, or its op
 | `stack` | `string \| null` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none); null removes it (back to the default) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone" \| null` | no | how a line or an area joins its points (default "linear"); null removes it (back to the default) |
 | `connectGaps` | `boolean \| null` | no | a line or an area runs over its missing values instead of breaking (default false); null removes it (back to the default) |
-| `orientation` | `"vertical" \| "horizontal" \| null` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not; null removes it (back to the default) |
+| `orientation` | `"vertical" \| "horizontal" \| null` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says "horizontal" (never inferred; not in a stack); null removes it (back to the default) |
 | `sizeRange` | `[number, number] \| null` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]); null removes it (back to the default) |
 
 **Result**
@@ -254,7 +254,7 @@ Change a series: its kind (a line into bars), the axes it is drawn on, or its op
 | `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
-| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says "horizontal" (never inferred; not in a stack) |
 | `sizeRange` | `[number, number]` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]) |
 
 ```ts

@@ -204,7 +204,7 @@ export const seriesOptionSchemas = {
     orientation: {
         enum: ["vertical", "horizontal"],
         description:
-            'which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not',
+            'which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not. A line or an area runs along y and measures on x only when it says "horizontal" (never inferred; not in a stack)',
     },
     sizeRange: {
         type: "array",

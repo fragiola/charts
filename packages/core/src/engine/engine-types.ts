@@ -86,7 +86,9 @@ export interface SeriesView<T extends ChartTypes = ChartTypes> {
     /**
      * an area's lower edge in pixels (a stacked area's layer below, a ranged area's base),
      * interleaved as `points` (its own points when the series is downsampled, with the same runs
-     * between gaps); empty when the area's base is flat
+     * between gaps); empty when the area's base is flat, but for a horizontal area, whose flat
+     * base is a point at its value axis' zero across from each of its points (what the canvas and
+     * the worker close it on; `baseLine` stays empty)
      */
     readonly base: Float32Array;
     readonly baseLength: number;
@@ -109,7 +111,10 @@ export interface SeriesView<T extends ChartTypes = ChartTypes> {
      * of 0, below 0 or missing). Computed when first read; absent: not sized
      */
     readonly radii?: Float32Array;
-    /** which way a bar series' bars grow (`"vertical"` for the other kinds) */
+    /**
+     * which way a bar series' bars grow, a rule stands, or a line or an area runs (`"horizontal"`:
+     * along y, measured on x); `"vertical"` for a scatter
+     */
     readonly orientation: BarOrientation;
     /**
      * the series' marks on the render pipeline: a scatter's points and a line's or an
