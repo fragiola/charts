@@ -16,7 +16,10 @@ import { styles } from "./styles";
 // series' point at the pointer's place (`state.points`), so it can sort them, add a total and
 // draw each one's share; the crosshair takes the same scope, so the markers on the lines are the
 // rows of the tooltip. The part places the tooltip (above the pointer here, flipping and staying
-// inside the plot) and says where it ended in `data-side`; everything it shows is this file's.
+// inside the plot) and says where it ended in `data-side`. Its title, rows, swatches, names and
+// values are the tooltip's parts (`Chart.TooltipTitle`, `Chart.TooltipItem`, ...) rendered as the
+// table's own elements with `render`; the words, the order, the shares and the total are this
+// file's.
 
 const NAMES: Record<string, string> = {
     core: "Core",
@@ -67,37 +70,39 @@ const tooltipContent = (target: HoverTarget, state: ChartTooltipState) => {
     const rows = [...state.points].sort((a, b) => b.y - a.y);
     return (
         <>
-            <div className={styles.tooltipTitle}>
+            <Chart.TooltipTitle className={styles.tooltipTitle}>
                 {format.month(target.index)} 2025
-            </div>
+            </Chart.TooltipTitle>
             <table className={styles.tooltipTable}>
                 <tbody>
                     {rows.map((point) => (
-                        <tr
+                        <Chart.TooltipItem
                             key={point.seriesId}
-                            data-series-id={point.seriesId}
-                            // the series under the pointer, when the pointer is on one
-                            data-target={
-                                state.hover.target?.seriesId === point.seriesId
-                                    ? ""
-                                    : undefined
-                            }
+                            point={point}
+                            // a row of the table, with the item's `data-series-id` and
+                            // `data-target` (the series under the pointer)
+                            render={<tr />}
                             className={styles.tooltipRow}
                         >
-                            <th scope="row" className={styles.tooltipName}>
-                                <span
-                                    aria-hidden="true"
+                            <Chart.TooltipLabel
+                                render={<th scope="row" />}
+                                className={styles.tooltipName}
+                            >
+                                <Chart.TooltipMarker
                                     className={styles.swatch(point.seriesId)}
                                 />
                                 {NAMES[point.seriesId]}
-                            </th>
-                            <td className={styles.tooltipValue}>
+                            </Chart.TooltipLabel>
+                            <Chart.TooltipValue
+                                render={<td />}
+                                className={styles.tooltipValue}
+                            >
                                 ${format.number(point.y)}k
-                            </td>
+                            </Chart.TooltipValue>
                             <td className={styles.tooltipShare}>
                                 {format.percent(point.y / total)}
                             </td>
-                        </tr>
+                        </Chart.TooltipItem>
                     ))}
                 </tbody>
                 <tfoot>

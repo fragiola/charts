@@ -10,7 +10,9 @@
     // is named after the field it measures and the axes are `x` and `y`. `chart.ts` reads them
     // from the spec into the registry and binds it with `typedChart`, so a part's `seriesId`, a
     // rune's argument, a `bind:` value and a command's payload are checked like those of a chart
-    // made from a document. Change `"stores"` to `"store"` below and it does not compile.
+    // made from a document. Change `"stores"` to `"store"` below and it does not compile; in
+    // `chart.ts` the series are checked against the rows' type (`defineSeries<Sale>()`) the same
+    // way.
 
     const chartValues = chartFormat({ locale: "en" });
     /** room for the legend over the plot */
@@ -56,8 +58,8 @@
             <Chart.Legend role="group" aria-label="Channels" class={styles.legend}>
                 {#snippet children(series)}
                     <Chart.LegendItem seriesId={series.id} class={styles.legendItem}>
-                        <span aria-hidden="true" class={styles.swatch(series.id)}></span>
-                        {NAMES[series.id]}
+                        <Chart.LegendMarker class={styles.swatch(series.id)} />
+                        <Chart.LegendLabel>{NAMES[series.id]}</Chart.LegendLabel>
                     </Chart.LegendItem>
                 {/snippet}
             </Chart.Legend>

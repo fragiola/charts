@@ -12,7 +12,8 @@ import { styles } from "./styles";
 // the spec into the registry; the root takes it from the selection it is bound to, so an
 // injection function's argument, a two-way binding and a command's payload are checked like those
 // of a chart made from a document. Change `"stores"` to `"store"` in stores-switch.ts and it does not
-// compile.
+// compile; in `chart.ts` the series are checked against the rows' type (`defineSeries<Sale>()`)
+// the same way.
 
 const chartValues = chartFormat({ locale: "en" });
 /** room for the legend over the plot */
@@ -58,8 +59,8 @@ const insets = { top: 40 };
                             [chartLegendItem]="series.id"
                             [class]="styles.legendItem"
                         >
-                            <span aria-hidden="true" [class]="swatch(series.id)"></span>
-                            {{ name(series.id) }}
+                            <span chartLegendMarker [class]="swatch(series.id)"></span>
+                            <span chartLegendLabel>{{ name(series.id) }}</span>
                         </button>
                     </div>
                 </div>
