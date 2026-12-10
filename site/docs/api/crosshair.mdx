@@ -67,6 +67,32 @@ import { Chart } from "@fragiola/charts-vue";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="axis-crosshair.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+// inside `<svg chartPlot>`, after the series and the axes: a line on each axis, and a marker on
+// every series' point at the pointer's day
+@Component({
+    selector: "svg:g[appAxisCrosshair]",
+    imports: [CHART],
+    template: `
+        <svg:g chartCrosshair scope="axis" #crosshair="chartCrosshair">
+            <svg:line chartCrosshairLine axisId="day" class="crosshair" />
+            <svg:line chartCrosshairLine axisId="output" [snap]="false" class="crosshair" />
+            @for (point of crosshair.state()?.points ?? []; track point.seriesId) {
+                <svg:circle [chartCrosshairMarker]="point" r="5" class="marker" />
+            }
+        </svg:g>
+    `,
+})
+export class AxisCrosshair {}
+```
+
+</Framework>
+
 ```css title="crosshair.css"
 .crosshair {
     stroke: currentColor;
@@ -116,6 +142,15 @@ With no children it renders its default structure: one `Chart.CrosshairLine`, th
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<svg:g chartCrosshair />
+<svg:g chartCrosshair scope="axis" class="crosshair-group" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartCrosshairProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -124,12 +159,12 @@ attributes of an SVG `g`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `scope` | `"point" \| "axis"` | `"point"` | which points it shows: `"point"`, the one under the pointer; `"axis"`, every visible series' point at that place |
-| `children` | `ReactNode \| ((state: ChartCrosshairState<T>) => ReactNode)`; in Vue the default slot, with the state as its scope | a line and a marker per point | the lines and markers. A function gets the state, so it can map `state.points` to markers; pass a stable function |
+| `children` | `ReactNode \| ((state: ChartCrosshairState<T>) => ReactNode)`; in Vue the default slot, with the state as its scope; in Angular your content, reading `#crosshair="chartCrosshair"` | a line and a marker per point | the lines and markers. A function gets the state, so it can map `state.points` to markers; pass a stable function |
 
 ### State
 
 `ChartCrosshairState<T>`: what `className`, `style`, `render` and a children function receive
-(in Vue, the default slot's and the `#render` slot's scope).
+(in Vue, the default slot's and the `#render` slot's scope; in Angular, the part's `state` signal).
 
 | field | type | description |
 | --- | --- | --- |
@@ -182,6 +217,15 @@ It must be inside `Chart.Crosshair`: outside one it throws.
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<svg:line chartCrosshairLine class="crosshair" />
+<svg:line chartCrosshairLine axisId="output" [snap]="false" class="crosshair" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartCrosshairLineProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -209,7 +253,8 @@ attributes of an SVG `line`, less `x1`, `x2`, `y1` and `y2`, which the part writ
 | `value` | `number \| undefined` | the value at the line on its axis, in the axis' units (a band axis: the band's index). Undefined without an `axisId` |
 
 A label that follows the line is a `render` function (the `#render` slot in Vue): it gets the
-line's props and this state.
+line's props and this state. In Angular the line is your own element: put the label beside it,
+reading the line's `state` signal (`#line="chartCrosshairLine"`).
 
 <Framework name="react">
 
@@ -268,6 +313,38 @@ const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="value-line.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// the line, and the value it stands on written at the start edge of the plot: the text reads the
+// line's state, beside it
+@Component({
+    selector: "svg:g[appValueLine]",
+    imports: [CHART],
+    template: `
+        <svg:line chartCrosshairLine axisId="output" [snap]="false" #line="chartCrosshairLine" />
+        @if (line.state(); as state) {
+            <svg:text
+                [attr.x]="state.plot.x - 8"
+                [attr.y]="state.position"
+                text-anchor="end"
+                dy="0.32em"
+            >{{ state.value === undefined ? "" : number.format(state.value) }}</svg:text>
+        }
+    `,
+})
+export class ValueLine {
+    protected readonly number = number;
+}
+```
+
+</Framework>
+
 ### Data attributes and ARIA
 
 | attribute | value |
@@ -299,6 +376,15 @@ It must be inside `Chart.Crosshair`: outside one it throws.
 ```vue
 <Chart.CrosshairMarker class="marker" />
 <Chart.CrosshairMarker :point="point" :r="6" class="marker" />
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<svg:circle chartCrosshairMarker class="marker" />
+<svg:circle [chartCrosshairMarker]="point" r="6" class="marker" />
 ```
 
 </Framework>

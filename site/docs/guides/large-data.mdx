@@ -224,6 +224,58 @@ const painted = computed(() => props.points >= PAINT_FROM);
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="measurements.ts"
+import { Component, computed, input } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { ChartCanvas } from "@fragiola/charts-angular/canvas";
+
+/** From this many points in a series, paint instead of rendering an element per point. */
+const PAINT_FROM = 2000;
+
+// the painter is an opt-in entry, used only inside `@defer`: a separate chunk, fetched on demand
+@Component({
+    selector: "app-measurements",
+    imports: [CHART, ChartCanvas],
+    template: `
+        <div chartRoot [document]="document()" [data]="data()" [insets]="insets" class="chart">
+            <svg chartLayer>
+                <svg:g chartGridlines axisId="y" lineClass="gridline" />
+            </svg>
+            @if (painted()) {
+                @defer {
+                    <canvas chartCanvas class="marks"></canvas>
+                }
+            }
+            <svg chartPlot aria-label="Measurements by region">
+                @if (painted()) {
+                    <svg:g chartSelectedPoints />
+                } @else {
+                    <svg:g chartSeries />
+                }
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:g chartCrosshair />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class Measurements {
+    readonly document = input.required<ChartDocument>();
+    readonly data = input.required<ChartData>();
+    /** the largest series' length: your app knows it when it loads the data */
+    readonly points = input.required<number>();
+    protected readonly insets = { top: 16, bottom: 32, start: 48, end: 16 };
+    protected readonly painted = computed(() => this.points() >= PAINT_FROM);
+}
+```
+
+</Framework>
+
 Everything but the marks is the same in both branches: the axes, the crosshair, the focus
 indicator and the tooltip are DOM parts over whichever layer draws the points. The threshold is
 your app's number, tuned on your own devices.
@@ -305,8 +357,38 @@ const renderer = computed(() => rendererFor(props.points));
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="painted-marks.ts"
+import { Component, computed, input } from "@angular/core";
+import { ChartCanvas } from "@fragiola/charts-angular/canvas";
+import { ChartWebgl } from "@fragiola/charts-angular/webgl";
+import { rendererFor } from "./gpu";
+
+/** The painted layer for this many points, or none when the chart draws SVG. */
+@Component({
+    selector: "app-painted-marks",
+    imports: [ChartCanvas, ChartWebgl],
+    // the host takes no box: the canvas is a layer of the root, in document order
+    host: { style: "display: contents" },
+    template: `
+        @if (renderer() === "webgl") {
+            <canvas chartWebgl class="marks"></canvas>
+        } @else if (renderer() === "canvas") {
+            <canvas chartCanvas class="marks"></canvas>
+        }
+    `,
+})
+export class PaintedMarks {
+    readonly points = input.required<number>();
+    protected readonly renderer = computed(() => rendererFor(this.points()));
+}
+```
+
+</Framework>
+
 Whichever you pick, a painter tells you what it did not draw as asked:
-`painter.get("unsupported")`, through `painterRef` (`painter-ref` in Vue). See
+`painter.get("unsupported")`, through `painterRef` (`painter-ref` in Vue, the directive's `painter` signal in Angular). See
 [Renderers and layers](/docs/concepts/renderers-and-layers).
 
 ## More levers
@@ -319,7 +401,7 @@ Whichever you pick, a painter tells you what it did not draw as asked:
 - **Progressive painting.** From 2,000,000 scatter points, `ChartCanvas` paints an exact frame a
   chunk at a time across frames, and draws gesture steps from real points. The `progressive` prop
   moves that size, or turns it off with `false`.
-- **Stable children functions and slots.** A part calls your function (your slot, in Vue) again
+- **Stable children functions and slots.** A part calls your function (your slot in Vue, your item template in Angular) again
   only for the series, ticks and bars that changed, when the function itself is the same one:
   [Composition](/docs/concepts/composition).
 - **Shared memory for a worker.** Columns on a `SharedArrayBuffer` are posted to the worker

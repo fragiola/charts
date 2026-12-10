@@ -3,7 +3,7 @@ title: Styling with Tailwind
 description: Style a chart with utility classes. Data variants for each part's state, arbitrary variants for default structure, and series colours by data-series-index.
 ---
 
-The parts take a class (`className` in React, `class` in Vue) and render their state as `data-*`
+The parts take a class (`className` in React, `class` in Vue and Angular) and render their state as `data-*`
 attributes, which is all Tailwind needs: a utility on the part, a `data-*` variant for its state. Nothing in the packages depends
 on Tailwind, and no preset or plugin is involved. The classes below are Tailwind 4.
 
@@ -93,6 +93,43 @@ export const styles = {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="styles.ts"
+// whole class names: Tailwind finds classes by scanning the source, so never build one from parts
+const SERIES_COLOR: Record<string, string> = {
+    orders: "text-blue-600",
+    returns: "text-orange-600",
+};
+
+export const styles = {
+    root: "relative h-80 w-full select-none rounded-xl border border-zinc-200 bg-white text-zinc-900",
+    plot: "cursor-crosshair rounded-xl outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-blue-600 data-panning:cursor-grabbing",
+    gridline: "stroke-zinc-200",
+    // a group of the series sets the colour: its marks draw in `currentColor`
+    series: (seriesId: string) => SERIES_COLOR[seriesId] ?? "",
+    bar: "fill-current opacity-85 [rx:3px] data-hovered:opacity-100 data-selected:stroke-zinc-900 data-selected:stroke-2 data-negative:opacity-60",
+    line: "stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]",
+    area: "fill-current opacity-20",
+    point: "fill-current [r:4px] data-hovered:[r:6px] data-selected:fill-none data-selected:stroke-current data-selected:stroke-2",
+    axisLine: "stroke-zinc-400",
+    tickMark: "stroke-zinc-400",
+    tickLabel: "fill-zinc-600 text-[11px] tabular-nums",
+    crosshairLine: "stroke-zinc-400 [stroke-dasharray:3_3]",
+    crosshairMarker: "fill-white stroke-zinc-900 stroke-2 [r:4px]",
+    // the body takes the pointer: a drag on it moves the region
+    brush: "cursor-grab fill-blue-600/10 stroke-blue-600 data-brushing:cursor-grabbing",
+    focus: "fill-none stroke-blue-600 stroke-2 data-[level=point]:[r:7px]",
+    tooltip: "flex flex-col gap-0.5 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs shadow-md",
+    legend: "absolute end-3 top-2 flex gap-1",
+    legendItem: "flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-0.5 text-xs hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-blue-600 data-hidden:text-zinc-500 data-hidden:line-through",
+    swatch: (seriesId: string) =>
+        `size-2.5 rounded-full bg-current ${SERIES_COLOR[seriesId] ?? ""}`,
+};
+```
+
+</Framework>
+
 Three things to read in it:
 
 - **`data-hovered:`, `data-selected:`, `data-hidden:`** are Tailwind's variants for a boolean
@@ -107,7 +144,7 @@ Three things to read in it:
 ## The composed chart
 
 Each part takes its class. What repeats (a children function declared at module level in React, a
-slot in Vue) is called again only for what changed.
+slot in Vue, an item template in Angular) is rendered again only for what changed.
 
 <Framework name="react">
 
@@ -315,6 +352,97 @@ of yours inside the series' slot, from its id. `line-class` is the class of each
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="orders.ts"
+import { Component, computed, input } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { styles } from "./styles";
+
+const names: Record<string, string> = { orders: "Orders", returns: "Returns" };
+
+@Component({
+    selector: "app-orders",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document()" [data]="data()" [insets]="insets" [class]="styles.root">
+            <svg
+                chartPlot
+                aria-label="Orders and returns per month"
+                aria-roledescription="bar chart"
+                [class]="styles.plot"
+            >
+                <svg:g chartGridlines axisId="count" [lineClass]="styles.gridline" />
+                <svg:g chartSeries>
+                    <ng-template chartSeriesTemplate let-series>
+                        <svg:g [class]="styles.series(series.seriesId)">
+                            <svg:rect *chartBars="let bar" [chartBar]="bar" [class]="styles.bar" />
+                        </svg:g>
+                    </ng-template>
+                </svg:g>
+                <svg:g chartAxis axisId="month">
+                    <svg:line chartAxisLine [class]="styles.axisLine" />
+                    <!-- a band axis' tick value is its category's index -->
+                    <svg:g *chartAxisTicks="let tick" [chartAxisTick]="tick">
+                        <svg:text chartAxisTickLabel [class]="styles.tickLabel">{{ months()[tick.value] }}</svg:text>
+                    </svg:g>
+                </svg:g>
+                <svg:g chartAxis axisId="count">
+                    <svg:g *chartAxisTicks="let tick" [chartAxisTick]="tick">
+                        <svg:line chartAxisTickMark [class]="styles.tickMark" />
+                        <svg:text chartAxisTickLabel [class]="styles.tickLabel">{{ number.format(tick.value) }}</svg:text>
+                    </svg:g>
+                </svg:g>
+                <svg:rect chartBrush [class]="styles.brush" />
+                <svg:g chartCrosshair>
+                    <svg:line chartCrosshairLine [class]="styles.crosshairLine" />
+                    <svg:circle chartCrosshairMarker [class]="styles.crosshairMarker" />
+                </svg:g>
+                <svg:rect chartFocusIndicator [class]="styles.focus" />
+                <svg:circle chartFocusIndicator [class]="styles.focus" />
+            </svg>
+            <div chartTooltip [offset]="12" [class]="styles.tooltip" #tooltip="chartTooltip">
+                @if (tooltip.state(); as state) {
+                    <span class="font-medium">{{ names[state.target.seriesId] }}</span>
+                    <span class="tabular-nums">{{ months()[state.target.index] }}: {{ number.format(state.target.y) }}</span>
+                }
+            </div>
+            <div chartLegend aria-label="Series" [class]="styles.legend">
+                <button *chartLegendTemplate="let entry" [chartLegendItem]="entry.id" [class]="styles.legendItem">
+                    <span aria-hidden="true" [class]="styles.swatch(entry.id)"></span>{{ names[entry.id] }}
+                </button>
+            </div>
+        </div>
+    `,
+})
+export class Orders {
+    readonly data = input.required<ChartData>();
+    readonly months = input.required<readonly string[]>();
+
+    readonly document = computed<ChartDocument>(() => ({
+        version: 1,
+        axes: [
+            { id: "month", dimension: "x", scale: "band", categories: this.months() },
+            { id: "count", dimension: "y", scale: "linear", nice: true },
+        ],
+        series: [
+            { id: "orders", kind: "bar", xAxisId: "month", yAxisId: "count" },
+            { id: "returns", kind: "bar", xAxisId: "month", yAxisId: "count" },
+        ],
+    }));
+
+    readonly styles = styles;
+    readonly insets = { top: 40, bottom: 32, start: 48, end: 16 };
+    readonly names = names;
+    readonly number = new Intl.NumberFormat("en");
+}
+```
+
+`itemClass` is the class of each series' `g`, a plain value: the colour by series goes on a `g`
+of yours inside the `chartSeriesTemplate`, from its id. `lineClass` is the class of each gridline.
+
+</Framework>
+
 The tooltip places itself with a structural `transform`: leave `translate-*`, `left-*` and
 `top-*` off it. The legend has no position of its own: `absolute end-3 top-2` puts it over the
 plot, in the room the top inset leaves.
@@ -368,7 +496,38 @@ import { styles } from "./styles";
 
 </Framework>
 
-A point given a `shape` other than a circle is a `path`: size it with the `r` prop instead of
+<Framework name="angular">
+
+```ts title="marks.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { styles } from "./styles";
+
+// inside <svg chartPlot>: <svg:g appMarks />
+@Component({
+    selector: "svg:g[appMarks]",
+    imports: [CHART],
+    template: `
+        <svg:g chartSeries>
+            <ng-template chartSeriesTemplate let-series>
+                @if (series.kind === "area") {
+                    <svg:path chartArea [class]="styles.area" />
+                    <svg:path chartLine [class]="styles.line" />
+                } @else if (series.kind === "scatter") {
+                    <svg:circle *chartPoints="let point" [chartPoint]="point" [class]="styles.point" />
+                }
+            </ng-template>
+        </svg:g>
+    `,
+})
+export class Marks {
+    readonly styles = styles;
+}
+```
+
+</Framework>
+
+A point given a `shape` other than a circle is a `path`: size it with the `r` prop (the `r` input in Angular) instead of
 `[r:…]`.
 
 ## Styling a default structure
@@ -509,6 +668,57 @@ const insets = { top: 40 };
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="few-lines.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+import { defaults } from "./defaults";
+
+const rows = [
+    { month: "Jan", orders: 310, returns: 24 },
+    { month: "Feb", orders: 420, returns: 31 },
+    { month: "Mar", orders: 390, returns: 28 },
+];
+const series = [
+    { kind: "bar", x: "month", y: "orders" },
+    { kind: "bar", x: "month", y: "returns" },
+] as const;
+
+@Component({
+    selector: "app-few-lines",
+    imports: [CHART],
+    template: `
+        <div
+            chartRoot
+            [rows]="rows"
+            [series]="series"
+            [format]="format"
+            [insets]="insets"
+            [class]="defaults.root"
+        >
+            <svg chartPlot aria-label="Orders and returns per month">
+                <svg:g chartSeries [class]="defaults.series" />
+                <svg:g chartAxis axisId="x" [class]="defaults.axis" />
+                <svg:g chartAxis axisId="y" [class]="defaults.axis" />
+            </svg>
+            <div chartTooltip scope="axis" [class]="defaults.tooltip"></div>
+            <div chartLegend aria-label="Series" [class]="defaults.legend"></div>
+        </div>
+    `,
+})
+export class FewLines {
+    readonly rows = rows;
+    readonly series = series;
+    readonly format = chartFormat({ locale: "en" });
+    readonly insets = { top: 40 };
+    readonly defaults = defaults;
+}
+```
+
+</Framework>
+
 `data-series-index` is on each series' group, on the default tooltip's items and on the default
 legend's items, so the one `--series` property set on the root colours all three.
 
@@ -518,7 +728,8 @@ When the list of variants grows long, a few rules of plain CSS in a layer say th
 ## Classes from the state
 
 For what an attribute cannot say, a class follows the part's state: a `className` function in
-React, the `#render` slot's state in Vue.
+React, the `#render` slot's state in Vue, the part's `state` signal (through its `exportAs`) in
+Angular.
 
 <Framework name="react">
 
@@ -564,6 +775,36 @@ const TARGET = 400;
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="threshold.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const TARGET = 400;
+
+// inside a chartSeriesTemplate: <svg:g appThresholdBars />
+@Component({
+    selector: "svg:g[appThresholdBars]",
+    imports: [CHART],
+    template: `
+        <svg:rect
+            *chartBars="let bar"
+            [chartBar]="bar"
+            #rect="chartBar"
+            [class]="fill(rect.state().bar.value)"
+        />
+    `,
+})
+export class ThresholdBars {
+    fill(value: number): string {
+        return value >= TARGET ? "fill-emerald-600" : "fill-zinc-400";
+    }
+}
+```
+
+</Framework>
+
 ## Painted marks
 
 A canvas has no element per mark, so utilities cannot reach a painted series. Its look is CSS
@@ -605,6 +846,32 @@ const tokens = [
 <template>
     <ChartCanvas :class="tokens" />
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="painted.ts"
+import { Component } from "@angular/core";
+import { ChartCanvas } from "@fragiola/charts-angular/canvas";
+
+const tokens = [
+    "[--charts-series-1-color:var(--color-blue-600)]",
+    "[--charts-series-2-color:var(--color-orange-600)]",
+    "[--charts-point-size:3]",
+    "[--charts-point-shape:circle]",
+].join(" ");
+
+// inside [chartRoot]: <app-marks />
+@Component({
+    selector: "app-marks",
+    imports: [ChartCanvas],
+    template: `<canvas chartCanvas [class]="tokens"></canvas>`,
+})
+export class Marks {
+    readonly tokens = tokens;
+}
 ```
 
 </Framework>

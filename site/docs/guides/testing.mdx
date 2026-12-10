@@ -387,7 +387,67 @@ const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
 
 </Framework>
 
-The tests, here with Vitest in jsdom, and Testing Library in React or Vue Test Utils in Vue:
+<Framework name="angular">
+
+```ts title="output-chart.ts"
+import { Component, input } from "@angular/core";
+import {
+    CHART,
+    type ChartDocument,
+    type ChartHost,
+    type ChartRef,
+    createChartData,
+} from "@fragiola/charts-angular";
+
+const chart: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear" },
+        { id: "output", dimension: "y", scale: "linear" },
+    ],
+    series: [
+        { id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" },
+        { id: "wind", kind: "line", xAxisId: "day", yAxisId: "output" },
+    ],
+};
+
+function createData() {
+    const data = createChartData();
+    data.set("solar", { x: [1, 2, 3, 4, 5], y: [40, 44, 52, 49, 58] });
+    data.set("wind", { x: [1, 2, 3, 4, 5], y: [35, 31, 38, 42, 36] });
+    return data;
+}
+
+@Component({
+    selector: "app-output-chart",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="chart" [data]="data" [host]="host()" [chartRef]="chartRef()" [height]="320">
+            <svg chartPlot aria-label="Daily output of the solar and wind farms" aria-roledescription="line chart">
+                <svg:g chartSeries><svg:path *chartSeriesTemplate chartLine /></svg:g>
+                <svg:circle chartFocusIndicator r="6" />
+            </svg>
+            <div chartTooltip #tooltip="chartTooltip">@if (tooltip.state(); as state) {{{ names[state.target.seriesId] }}: {{ state.target.y }}}</div>
+            <div chartLegend role="group" aria-label="Series">
+                <button *chartLegendTemplate="let series" [chartLegendItem]="series.id">{{ names[series.id] }}</button>
+            </div>
+        </div>
+    `,
+})
+export class OutputChart {
+    /** `host` is for tests: an app leaves it out. `chartRef` hands the chart to what is around it. */
+    readonly host = input<ChartHost>();
+    readonly chartRef = input<ChartRef>();
+    protected readonly chart = chart;
+    protected readonly data = createData();
+    protected readonly names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+}
+```
+
+</Framework>
+
+The tests, here with Vitest in jsdom, and Testing Library in React, Vue Test Utils in Vue or
+`TestBed` in Angular:
 
 <Framework name="react">
 
@@ -491,6 +551,81 @@ it("the keys zoom the plot and walk to a point", async () => {
 
 </Framework>
 
+<Framework name="angular">
+
+In Angular, `TestBed` renders the component, zoneless (`provideZonelessChangeDetection`), and the
+test waits for the chart to draw after each change it makes:
+
+```ts
+import { provideZonelessChangeDetection } from "@angular/core";
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { beforeEach, expect, it } from "vitest";
+import { OutputChart } from "./output-chart";
+import { sizedHost } from "./test-host";
+
+beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+});
+
+/** The root draws a change in a microtask, then Angular renders: wait for both. */
+async function settle(fixture: ComponentFixture<unknown>) {
+    await Promise.resolve();
+    await fixture.whenStable();
+}
+
+async function render() {
+    const fixture = TestBed.createComponent(OutputChart);
+    fixture.componentRef.setInput("host", sizedHost(600, 320));
+    await settle(fixture);
+    return fixture;
+}
+
+const parts = (name: string) => [
+    ...document.querySelectorAll(`[data-charts-part="${name}"]`),
+];
+const key = (target: Element, key: string) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+it("draws a line per series, across the plot", async () => {
+    await render();
+    const lines = parts("line");
+    expect(lines).toHaveLength(2);
+    // five points from the left edge to the right one
+    expect(lines[0]?.getAttribute("d")).toMatch(/^M0,[\d.]+(L[\d.]+,[\d.]+){3}L600,/);
+});
+
+it("a legend item hides its series", async () => {
+    const fixture = await render();
+    const wind = document.querySelector<HTMLButtonElement>(
+        '[data-charts-part="legend-item"][data-series-id="wind"]',
+    );
+    expect(wind?.getAttribute("aria-pressed")).toBe("true");
+    wind?.click();
+    await settle(fixture);
+    expect(wind?.getAttribute("aria-pressed")).toBe("false");
+    expect(wind?.hasAttribute("data-hidden")).toBe(true);
+    expect(parts("series").map((g) => g.getAttribute("data-series-id"))).toEqual(["solar"]);
+});
+
+it("the keys zoom the plot and walk to a point", async () => {
+    const fixture = await render();
+    const plot = document.querySelector<SVGSVGElement>('[data-charts-part="plot"]');
+    if (!plot) throw new Error("no plot");
+    expect(plot.getAttribute("data-focus-level")).toBe("chart");
+    plot.focus(); // the keys are the focused plot's
+    key(plot, "+");
+    await settle(fixture);
+    expect(plot.hasAttribute("data-zoomed")).toBe(true);
+    key(plot, "ArrowRight"); // the first series
+    key(plot, "Enter"); // its first point
+    await settle(fixture);
+    expect(plot.getAttribute("data-focus-level")).toBe("point");
+    expect(parts("focus-indicator")).toHaveLength(1);
+});
+```
+
+</Framework>
+
 What to select by, at this level and the next:
 
 | select | with | for |
@@ -517,7 +652,8 @@ What to select by, at this level and the next:
   focus: focus the plot, then send a key.
 
 A server render needs no host at all: with `initialSize`, `renderToString` (React DOM's or Vue's
-server renderer) gives the whole chart as markup, which a test can assert on as a string.
+server renderer) gives the whole chart as markup, which a test can assert on as a string. The
+Angular package does not render on a server.
 
 ## End to end with Playwright
 
@@ -631,7 +767,7 @@ test("the wheel zooms, and the app's button resets", async ({ page }) => {
 ```
 
 A wheel says that the chart zoomed, not where to. For an exact view, run the command. Outside the
-root, a chart is reached through `useChartRef`: that is how the page's own "Reset zoom" button
+root, a chart is reached through `useChartRef` (`injectChartRef` in Angular): that is how the page's own "Reset zoom" button
 works, and the same handle can give a test the model.
 
 <Framework name="react">
@@ -701,6 +837,43 @@ watch(
     <button type="button" @click="chart.value?.model.run('viewport.reset', {})">Reset zoom</button>
     <OutputChart :chart-ref="chart" />
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="output-page.ts"
+import { Component, effect, input } from "@angular/core";
+import { type ChartContextValue, injectChartRef } from "@fragiola/charts-angular";
+import { OutputChart } from "./output-chart";
+
+declare global {
+    interface Window {
+        /** the chart, for the end-to-end tests of a test build */
+        outputChart?: ChartContextValue | null;
+    }
+}
+
+@Component({
+    selector: "app-output-page",
+    imports: [OutputChart],
+    template: `
+        <button type="button" (click)="chart.current?.model?.run('viewport.reset', {})">Reset zoom</button>
+        <app-output-chart [chartRef]="chart" />
+    `,
+})
+export class OutputPage {
+    readonly exposeForTests = input(false);
+    protected readonly chart = injectChartRef();
+
+    constructor() {
+        // `current` reads a signal: the effect runs again when the chart mounts
+        effect(() => {
+            if (this.exposeForTests()) window.outputChart = this.chart.current;
+        });
+    }
+}
 ```
 
 </Framework>

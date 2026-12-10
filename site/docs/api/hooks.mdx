@@ -3,8 +3,8 @@ title: Hooks
 description: The hooks and composables under the parts. useChart gives the model, engine and data, useChartSelector reads a slice of state, the rest wire your elements.
 ---
 
-The `Chart.*` parts are built on hooks (composables in Vue, with the same names), and they are
-exported as the lower layer. Use them
+The `Chart.*` parts are built on hooks (composables in Vue, with the same names; injection
+functions in Angular, `injectChart…`), and they are exported as the lower layer. Use them
 when a part's element does not fit your markup, or when a component of yours needs something the
 chart knows: the hovered point for a readout, the zoom for a reset button, the plot's rectangle
 for a drawing of your own.
@@ -19,6 +19,17 @@ In Vue each composable is called in `setup` and returns computed refs (`.value` 
 unwrapped in a template), or `{ state, props }` of computed refs; an argument (an axis id, a series
 id) may be a value, a ref or a getter. "Re-renders" below means the computed changes, and so the
 renders that read it run again ([Vue](/docs/api/vue#composables)).
+
+</Framework>
+
+<Framework name="angular">
+
+In Angular each hook is an injection function of the same name with `inject` for `use`
+(`useChartHover` is `injectChartHover`). It is called in an injection context (a field or the
+constructor of your directive or component) and returns signals, or `{ state, props }` of signals;
+an argument (an axis id, a series id) may be a value, a signal or a getter. "Re-renders" below
+means the signal changes, and so the templates and computeds that read it run again
+([Angular](/docs/api/angular#injection-functions)).
 
 </Framework>
 
@@ -44,10 +55,11 @@ renders that read it run again ([Vue](/docs/api/vue#composables)).
 it. `useChartSelector` works inside `Chart.Root`, and outside it with the `chart` option.
 `useChartFormat` returns `undefined` outside a root. Every other hook must be called under
 `Chart.Root` and throws outside one; `useChartSeries` also needs a `Chart.Series` around it, or a
-series as its argument.
+series as its argument. The Angular injection functions work in the same places: inside
+`[chartRoot]`, and `injectChartSeries` inside a `[chartSeries]` item.
 
 **Typed ids.** A hook that returns ids takes the app's registry as a type argument
-(`useChart<Types>()`), which types the series and axis ids of what it returns. A child cannot infer it through context: the
+(`useChart<Types>()`, `injectChart<Types>()` in Angular), which types the series and axis ids of what it returns. A child cannot infer it through context: the
 argument states which registry you know the chart has. See [typed ids](/docs/concepts/typed-ids).
 
 ## useChart
@@ -113,6 +125,35 @@ function showAll() {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="show-all.ts"
+import { Component } from "@angular/core";
+import { injectChart } from "@fragiola/charts-angular";
+
+// inside [chartRoot]: one undo step for the whole change
+@Component({
+    selector: "app-show-all",
+    template: `<button type="button" (click)="showAll()">Show all</button>`,
+})
+export class ShowAll {
+    private readonly chart = injectChart();
+
+    protected showAll(): void {
+        const commands = this.chart.model
+            .get("chart-state")
+            .series.filter((series) => series.hidden)
+            .map((series) => ({
+                command: "series.show" as const,
+                payload: { seriesId: series.id },
+            }));
+        if (commands.length > 0) this.chart.model.run("batch", { commands });
+    }
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -130,6 +171,18 @@ function useChart<T extends ChartTypes = ChartTypes>(): ChartContextValue<T>
 Call it in `setup`. Its fields are read when used: the root makes another model and engine for
 another `document`, `model` or `data`, and a render or a computed that reads `chart.model` follows
 it, so do not destructure it once in `setup` when the root's model can change.
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChart<T extends ChartTypes = ChartTypes>(): ChartContextValue<T>
+```
+
+Call it in an injection context. Its fields are read when used: the root makes another model and
+engine for another `document`, `model` or `data`, and a template or a computed that reads
+`chart.model` follows it, so do not keep `chart.model` in a field of its own.
 
 </Framework>
 
@@ -206,6 +259,38 @@ const hidden = useChartSelector(hiddenIds, { equal: sameIds });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="hidden-count.ts"
+import { Component, computed } from "@angular/core";
+import { type ChartState, injectChartSelector } from "@fragiola/charts-angular";
+
+const isZoomed = (state: ChartState) => Object.keys(state.viewport).length > 0;
+const hiddenIds = (state: ChartState) =>
+    state.series.filter((series) => series.hidden).map((series) => series.id);
+
+// the selector builds a new array each time: compare its content
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((id, index) => id === b[index]);
+
+// inside [chartRoot]
+@Component({
+    selector: "app-status",
+    template: `<output>{{ text() }}</output>`,
+})
+export class Status {
+    private readonly zoomed = injectChartSelector(isZoomed);
+    private readonly hidden = injectChartSelector(hiddenIds, { equal: sameIds });
+
+    protected readonly text = computed(() => {
+        const count = this.hidden().length;
+        return (this.zoomed() ? "Zoomed. " : "") + (count > 0 ? `${count} series hidden.` : "");
+    });
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -230,6 +315,19 @@ A computed ref of the selected value: `.value` in a script, unwrapped in a templ
 
 </Framework>
 
+<Framework name="angular">
+
+```ts
+function injectChartSelector<V, T extends ChartTypes = ChartTypes>(
+    select: (state: ChartState<T>) => V,
+    options?: ChartSelectorOptions<V, T>,
+): Signal<V>
+```
+
+A signal of the selected value: `zoomed()` in a class and in a template.
+
+</Framework>
+
 With the `chart` option the result is `V | undefined`: `undefined` until that chart is mounted.
 
 `ChartSelectorOptions<V, T>`:
@@ -240,7 +338,8 @@ With the `chart` option the result is `V | undefined`: `undefined` until that ch
 | `equal` | `(a: V, b: V) => boolean` | whether two selected values are the same (default `Object.is`): while they are, the last one is kept and the component does not re-render |
 
 `useChartSelector(select, { equal })` subscribes to a slice. It is `useSyncExternalStore` over
-`model.subscribe` in React, and a computed over the same subscription in Vue, so:
+`model.subscribe` in React, and a computed over the same subscription in Vue and in Angular (a
+computed signal), so:
 
 - `select` runs after every commit of the model, transient ones included (a drag commits on each
   move): keep it cheap and pure;
@@ -250,7 +349,7 @@ With the `chart` option the result is `V | undefined`: `undefined` until that ch
   builds an array or an object on each call needs an `equal` that compares contents, or the
   component re-renders on every commit;
 - pass a stable `select` (React: an inline closure works and costs one more run per render; Vue's
-  `setup` runs once, so it is stable);
+  `setup` runs once, and so does an Angular field's initialiser, so it is stable);
 - inside a root without `chart`, it reads the enclosing chart. Outside a root without `chart`, it
   throws.
 
@@ -261,7 +360,7 @@ that follow a stream's end), the brush, the selection, the focus. The hover, the
 ## useChartRef
 
 A handle to a chart for the components outside its `Chart.Root`: a toolbar, a side panel, another
-chart. Give it to the root's `chartRef` (`chart-ref` in Vue) and read the chart from wherever the
+chart. Give it to the root's `chartRef` (`chart-ref` in Vue, `[chartRef]` in Angular) and read the chart from wherever the
 handle goes. It is the one hook that needs no root around it.
 
 <Framework name="react">
@@ -346,6 +445,51 @@ const zoomed = useChartSelector(isZoomed, { chart });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="dashboard.ts"
+import { Component, input } from "@angular/core";
+import {
+    CHART,
+    type ChartData,
+    type ChartDocument,
+    type ChartState,
+    injectChartRef,
+    injectChartSelector,
+} from "@fragiola/charts-angular";
+
+const isZoomed = (state: ChartState) => Object.keys(state.viewport).length > 0;
+
+@Component({
+    selector: "app-dashboard",
+    imports: [CHART],
+    template: `
+        <button
+            type="button"
+            [disabled]="!zoomed()"
+            (click)="chart.current?.model.run('viewport.reset', {})"
+        >
+            Reset zoom
+        </button>
+        <div chartRoot [chartRef]="chart" [document]="document()" [data]="data()" class="chart">
+            <svg chartPlot aria-label="Daily output in 2025" aria-roledescription="line chart">
+                <svg:g chartSeries />
+            </svg>
+        </div>
+    `,
+})
+export class Dashboard {
+    readonly document = input.required<ChartDocument>();
+    readonly data = input.required<ChartData>();
+
+    protected readonly chart = injectChartRef();
+    // undefined until the chart is rendered
+    protected readonly zoomed = injectChartSelector(isZoomed, { chart: this.chart });
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -365,6 +509,20 @@ function useChartRef<T extends ChartTypes = ChartTypes>(): ChartRef<T>
 it, and `:chart-ref="chart"` passes the handle itself). A render or a computed that reads
 `chart.value` follows the chart as it mounts, is replaced and unmounts. `chart-ref` also takes a
 function, called with the chart and then with `null`.
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartRef<T extends ChartTypes = ChartTypes>(): ChartRef<T>
+```
+
+`ChartRef<T>` is `{ readonly current: ChartContextValue<T> | null }`: `current` reads a signal, so
+a template, a computed or an effect that reads `chart.current` follows the chart as it is
+rendered, replaced and destroyed. It needs no injection context: a field of the component that
+holds both the root and the controls is the usual place. `[chartRef]` also takes a function,
+called with the chart and then with `null`.
 
 </Framework>
 
@@ -458,6 +616,42 @@ const view = useChartView();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="plot-frame.ts"
+import { Component } from "@angular/core";
+import { type AxisView, injectChartView } from "@fragiola/charts-angular";
+
+// inside [chartPlot]: a frame around the plot area, and the day axis' zoomed span as a note
+@Component({
+    selector: "svg:g[appPlotFrame]",
+    template: `
+        @let plot = view().plot;
+        <svg:rect
+            [attr.x]="plot.x"
+            [attr.y]="plot.y"
+            [attr.width]="plot.width"
+            [attr.height]="plot.height"
+            fill="none"
+            class="plot-frame"
+        />
+        @let day = view().axisBy["day"];
+        @if (day?.zoomed) {
+            <svg:text [attr.x]="plot.x + plot.width" [attr.y]="plot.y - 4" text-anchor="end">{{ days(day) }} days</svg:text>
+        }
+    `,
+})
+export class PlotFrame {
+    protected readonly view = injectChartView();
+
+    protected days(axis: AxisView): number {
+        return Math.round((axis.domain[1] - axis.domain[0]) / 86_400_000);
+    }
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -470,6 +664,14 @@ function useChartView<T extends ChartTypes = ChartTypes>(): ChartView<T>
 
 ```ts
 function useChartView<T extends ChartTypes = ChartTypes>(): ComputedRef<ChartView<T>>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartView<T extends ChartTypes = ChartTypes>(): Signal<ChartView<T>>
 ```
 
 </Framework>
@@ -546,6 +748,34 @@ const { state, props: attributes } = useChartAxis(() => props.axisId, "bottom");
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="axis-title.ts"
+import { Component, input } from "@angular/core";
+import { injectChartAxis } from "@fragiola/charts-angular";
+
+// inside [chartPlot]: a title centred under an x axis, in the bottom inset
+// <svg:text appAxisTitle axisId="day">Day</svg:text>
+@Component({
+    selector: "svg:text[appAxisTitle]",
+    host: {
+        "[attr.x]": "axis.state().plot.x + axis.state().plot.width / 2",
+        "[attr.y]": "axis.state().edgePosition + 28",
+        "text-anchor": "middle",
+        class: "axis-title",
+    },
+    template: `<ng-content />`,
+})
+export class AxisTitle {
+    readonly axisId = input.required<string>();
+
+    // its props (the axis' data-*) are bound on this element
+    protected readonly axis = injectChartAxis(this.axisId, "bottom");
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -570,6 +800,20 @@ The id and the edge may be values, refs or getters (`() => props.axisId`).
 
 </Framework>
 
+<Framework name="angular">
+
+```ts
+function injectChartAxis<T extends ChartTypes = ChartTypes>(
+    axisId: ValueOrSignal<T["axisId"]>,
+    edge?: ValueOrSignal<AxisEdge | undefined>,
+): { state: Signal<ChartAxisState<T>>; props: Signal<Record<string, string | undefined>> }
+```
+
+The id and the edge may be values, signals or getters (an `input()` as it is). `props` is bound
+on the host of the directive or component it is called in.
+
+</Framework>
+
 `AxisEdge` is `"top" | "bottom" | "start" | "end"`: the plot edge an axis is drawn on, physical
 for an x axis (`top`, `bottom`) and logical for a y axis (`start` is the left in LTR and the right
 in RTL). `edge` defaults to `"bottom"` for an x axis and `"start"` for a y axis.
@@ -590,7 +834,8 @@ in RTL). `edge` defaults to `"bottom"` for an x axis and `"start"` for a y axis.
 | `axis` | `AxisView<T> \| undefined` | the axis as the engine drew it: its scale (`axis.scale.position(value)`, `invert(pixel)`), its domain |
 
 `props` holds `data-axis-id`, `data-dimension`, `data-edge` and, while the axis is zoomed,
-`data-zoomed`: spread it on your element so the same CSS selectors match.
+`data-zoomed`: spread it on your element so the same CSS selectors match (Angular binds it on the
+host for you).
 
 The result is the same object while the axis, the plot and the direction are: a pointer move, a
 selection or a zoom of another axis does not re-render the component.
@@ -686,6 +931,59 @@ import EndLabel from "./end-label.vue";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="end-label.ts"
+import { Component } from "@angular/core";
+import { injectChartSeries } from "@fragiola/charts-angular";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+
+// the series' name beside its last drawn point; the series' data-* are bound on the host g
+@Component({
+    selector: "svg:g[appEndLabel]",
+    template: `
+        @let drawn = part.state().series;
+        @if (drawn.length > 0) {
+            <svg:text
+                [attr.x]="drawn.points[(drawn.length - 1) * 2]"
+                [attr.y]="drawn.points[(drawn.length - 1) * 2 + 1]"
+                dx="6"
+                dy="0.32em"
+                class="end-label"
+            >{{ names[part.state().seriesId] }}</svg:text>
+        }
+    `,
+})
+export class EndLabel {
+    protected readonly names = names;
+    protected readonly part = injectChartSeries();
+}
+```
+
+```ts title="labelled-lines.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { EndLabel } from "./end-label";
+
+// the item template of [chartSeries]: rendered once per series
+@Component({
+    selector: "svg:g[appLabelledLines]",
+    imports: [CHART, EndLabel],
+    template: `
+        <svg:g chartSeries>
+            <ng-template chartSeriesTemplate>
+                <svg:path chartLine class="line" />
+                <svg:g appEndLabel />
+            </ng-template>
+        </svg:g>
+    `,
+})
+export class LabelledLines {}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -703,6 +1001,19 @@ function useChartSeries<T extends ChartTypes = ChartTypes>(
     series?: MaybeRefOrGetter<SeriesView<T> | undefined>,
 ): { state: ComputedRef<ChartSeriesState<T>>; props: ComputedRef<Record<string, string>> }
 ```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartSeries<T extends ChartTypes = ChartTypes>(
+    series?: ValueOrSignal<SeriesView<T> | undefined>,
+): { state: Signal<ChartSeriesState<T>>; props: Signal<Record<string, string | undefined>> }
+```
+
+Inside a `[chartSeries]` item template it reads that item's series. `props` is bound on the host
+of the directive or component it is called in.
 
 </Framework>
 
@@ -776,6 +1087,34 @@ const { state, props: toggle } = useChartLegendItem(() => props.seriesId);
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="series-chip.ts"
+import { Component, input } from "@angular/core";
+import { injectChartLegendItem } from "@fragiola/charts-angular";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+
+// inside [chartRoot]: your own button, with the toggle's attributes and its click on it
+// <button appSeriesChip seriesId="solar"></button>
+@Component({
+    selector: "button[appSeriesChip]",
+    host: {
+        type: "button",
+        "[class]": "item.state().hidden ? 'chip chip-off' : 'chip'",
+    },
+    template: `<span aria-hidden="true" [class]="'swatch swatch-' + item.state().kind"></span>{{ names[seriesId()] }}`,
+})
+export class SeriesChip {
+    readonly seriesId = input.required<string>();
+
+    protected readonly names = names;
+    protected readonly item = injectChartLegendItem(this.seriesId);
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -795,6 +1134,24 @@ function useChartLegendItem<T extends ChartTypes = ChartTypes>(
 ```
 
 Bind `props` with `v-bind`: its `onClick` becomes the element's click listener.
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartLegendItem<T extends ChartTypes = ChartTypes>(
+    seriesId: ValueOrSignal<T["seriesId"]>,
+): {
+    state: Signal<ChartLegendItemState<T>>;
+    props: Signal<ChartLegendToggleProps>;
+    toggle: () => void;
+}
+```
+
+The props and the click (`toggle`, which runs `series.toggle`) are bound on the host of the
+directive or component it is called in. In Angular `props` has no `onClick`, and `aria-pressed`
+is the string `"true"` or `"false"`.
 
 </Framework>
 
@@ -865,6 +1222,32 @@ const hover = useChartHover();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="readout.ts"
+import { Component, computed } from "@angular/core";
+import { injectChartHover } from "@fragiola/charts-angular";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// inside [chartRoot], beside the plot: the hovered point in a fixed place
+@Component({
+    selector: "app-readout",
+    template: `<output class="readout">{{ text() }}</output>`,
+})
+export class Readout {
+    private readonly hover = injectChartHover();
+
+    protected readonly text = computed(() => {
+        const target = this.hover()?.target;
+        return target ? `${day.format(target.x)}: ${number.format(target.y)} MWh` : "";
+    });
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -877,6 +1260,14 @@ function useChartHover<T extends ChartTypes = ChartTypes>(): Hover<T> | null
 
 ```ts
 function useChartHover<T extends ChartTypes = ChartTypes>(): ComputedRef<Hover<T> | null>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartHover<T extends ChartTypes = ChartTypes>(): Signal<Hover<T> | null>
 ```
 
 </Framework>
@@ -958,6 +1349,38 @@ const points = useChartHoverPoints();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="hover-list.ts"
+import { Component } from "@angular/core";
+import { injectChartHoverPoints } from "@fragiola/charts-angular";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// inside [chartRoot]: a row per series at the pointer's place
+@Component({
+    selector: "app-hover-list",
+    template: `
+        <dl class="hover-list">
+            @for (point of points(); track point.seriesId) {
+                <div [attr.data-series-id]="point.seriesId">
+                    <dt>{{ names[point.seriesId] }}</dt>
+                    <dd>{{ number.format(point.y) }} MWh</dd>
+                </div>
+            }
+        </dl>
+    `,
+})
+export class HoverList {
+    protected readonly names = names;
+    protected readonly number = number;
+    protected readonly points = injectChartHoverPoints();
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -970,6 +1393,14 @@ function useChartHoverPoints<T extends ChartTypes = ChartTypes>(): readonly Hove
 
 ```ts
 function useChartHoverPoints<T extends ChartTypes = ChartTypes>(): ComputedRef<readonly HoverTarget<T>[]>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartHoverPoints<T extends ChartTypes = ChartTypes>(): Signal<readonly HoverTarget<T>[]>
 ```
 
 </Framework>
@@ -1033,6 +1464,40 @@ const days = computed(() => brush.value?.ranges.find((range) => range.dimension 
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="brush-label.ts"
+import { Component, computed } from "@angular/core";
+import { injectChartBrush } from "@fragiola/charts-angular";
+
+const day = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" });
+
+// inside [chartPlot]: the brushed days, written over the region
+@Component({
+    selector: "svg:g[appBrushLabel]",
+    template: `
+        @let region = brush();
+        @let range = days();
+        @if (region && range) {
+            <svg:text
+                [attr.x]="region.x + region.width / 2"
+                [attr.y]="region.y + 14"
+                text-anchor="middle"
+            >{{ day.format(range.range[0]) }} to {{ day.format(range.range[1]) }}</svg:text>
+        }
+    `,
+})
+export class BrushLabel {
+    protected readonly day = day;
+    protected readonly brush = injectChartBrush();
+    protected readonly days = computed(() =>
+        this.brush()?.ranges.find((range) => range.dimension === "x"),
+    );
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1045,6 +1510,14 @@ function useChartBrush<T extends ChartTypes = ChartTypes>(): ChartBrushView<T> |
 
 ```ts
 function useChartBrush<T extends ChartTypes = ChartTypes>(): ComputedRef<ChartBrushView<T> | null>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartBrush<T extends ChartTypes = ChartTypes>(): Signal<ChartBrushView<T> | null>
 ```
 
 </Framework>
@@ -1113,6 +1586,29 @@ const gesture = useChartGesture();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="gesture-hint.ts"
+import { Component, computed } from "@angular/core";
+import { injectChartGesture } from "@fragiola/charts-angular";
+
+// inside [chartRoot]: a hint while the user drags
+@Component({
+    selector: "app-gesture-hint",
+    template: `<output class="hint">{{ hint() }}</output>`,
+})
+export class GestureHint {
+    private readonly gesture = injectChartGesture();
+
+    protected readonly hint = computed(() => {
+        const { panning, brushing } = this.gesture();
+        return panning ? "Release to stop panning" : brushing ? "Release to set the range" : "";
+    });
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1125,6 +1621,14 @@ function useChartGesture(): ChartGesture
 
 ```ts
 function useChartGesture(): ComputedRef<ChartGesture>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartGesture(): Signal<ChartGesture>
 ```
 
 </Framework>
@@ -1182,6 +1686,30 @@ const empty = useChartEmpty();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="loading-note.ts"
+import { Component, input } from "@angular/core";
+import { injectChartEmpty } from "@fragiola/charts-angular";
+
+// inside [chartRoot]
+@Component({
+    selector: "app-loading-note",
+    template: `
+        @if (empty()) {
+            <p class="chart-note">{{ loading() ? "Loading the readings" : "No readings yet" }}</p>
+        }
+    `,
+})
+export class LoadingNote {
+    readonly loading = input(false);
+
+    protected readonly empty = injectChartEmpty();
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1194,6 +1722,14 @@ function useChartEmpty(): boolean
 
 ```ts
 function useChartEmpty(): ComputedRef<boolean>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartEmpty(): Signal<boolean>
 ```
 
 </Framework>
@@ -1259,6 +1795,36 @@ const output = computed(
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="summary.ts"
+import { Component, computed } from "@angular/core";
+import { injectChartSummary } from "@fragiola/charts-angular";
+
+const number = new Intl.NumberFormat("en");
+
+// inside [chartRoot]; give the same id to aria-describedby on [chartPlot]
+// <p appSummary id="output-summary"></p>
+@Component({
+    selector: "p[appSummary]",
+    template: `{{ text() }}`,
+})
+export class Summary {
+    private readonly summary = injectChartSummary();
+
+    protected readonly text = computed(() => {
+        const { shown, points, axes } = this.summary();
+        const output = axes.find((axis) => axis.axisId === "output")?.extent;
+        const range = output
+            ? `, between ${number.format(output[0])} and ${number.format(output[1])} MWh`
+            : "";
+        return `${shown} ${shown === 1 ? "line" : "lines"}, ${number.format(points)} points${range}.`;
+    });
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1271,6 +1837,14 @@ function useChartSummary<T extends ChartTypes = ChartTypes>(): ChartSummary<T>
 
 ```ts
 function useChartSummary<T extends ChartTypes = ChartTypes>(): ComputedRef<ChartSummary<T>>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartSummary<T extends ChartTypes = ChartTypes>(): Signal<ChartSummary<T>>
 ```
 
 </Framework>
@@ -1343,6 +1917,36 @@ const frame = computed(() => layout.value?.frame);
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="donut-total.ts"
+import { Component } from "@angular/core";
+import { injectChartLayout } from "@fragiola/charts-angular";
+
+// inside [chartPlot]: text in the hole of a donut
+// <svg:g appDonutTotal><svg:tspan>1,204 MWh</svg:tspan></svg:g>
+@Component({
+    selector: "svg:g[appDonutTotal]",
+    template: `
+        @let frame = layout()?.frame;
+        @if (frame && frame.innerRadius !== 0) {
+            <svg:text
+                [attr.x]="frame.cx"
+                [attr.y]="frame.cy"
+                text-anchor="middle"
+                dy="0.32em"
+                class="donut-total"
+            ><ng-content /></svg:text>
+        }
+    `,
+})
+export class DonutTotal {
+    protected readonly layout = injectChartLayout();
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1355,6 +1959,14 @@ function useChartLayout(): BufferView | undefined
 
 ```ts
 function useChartLayout(): ComputedRef<BufferView | undefined>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartLayout(): Signal<BufferView | undefined>
 ```
 
 </Framework>
@@ -1424,6 +2036,40 @@ const text = computed(() => {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="formatted-readout.ts"
+import { Component, computed, input } from "@angular/core";
+import { injectChartAxis, injectChartFormat, injectChartHover } from "@fragiola/charts-angular";
+
+// inside [chartRoot]: the hovered value, written as the root's format writes the axis
+@Component({
+    selector: "app-formatted-readout",
+    template: `
+        @if (text()) {
+            <output>{{ text() }}</output>
+        }
+    `,
+})
+export class FormattedReadout {
+    readonly axisId = input.required<string>();
+
+    private readonly format = injectChartFormat();
+    // the axis' data-* are bound on this component's element
+    private readonly axis = injectChartAxis(this.axisId);
+    private readonly hover = injectChartHover();
+
+    protected readonly text = computed(() => {
+        const format = this.format();
+        const axis = this.axis.state().axis;
+        const target = this.hover()?.target;
+        return format && axis && target ? format.value(axis, target.y, {}) : "";
+    });
+}
+```
+
+</Framework>
+
 <Framework name="react">
 
 ```ts
@@ -1439,6 +2085,16 @@ function useChartFormat<T extends ChartTypes = ChartTypes>(): ComputedRef<ChartF
 ```
 
 `chartFormat()` of `@fragiola/charts-vue/format` makes one, with the same `Intl` formats.
+
+</Framework>
+
+<Framework name="angular">
+
+```ts
+function injectChartFormat<T extends ChartTypes = ChartTypes>(): Signal<ChartFormat<T> | undefined>
+```
+
+`chartFormat()` of `@fragiola/charts-angular/format` makes one, with the same `Intl` formats.
 
 </Framework>
 
@@ -1529,7 +2185,16 @@ typo, `series-id="revenu"`, is an error under `vue-tsc`.
 
 </Framework>
 
-A typo, `seriesId="revenu"`, is a compile error.
+<Framework name="angular">
+
+Angular has no `typedChart`. A part is a directive of its own, and Angular gives it no type from
+the root it sits in: a part's `axisId` and `seriesId` take any string. The registry goes to the
+root's `document` or `model`, which types the root's own inputs and outputs, and to the injection
+functions as their type argument. See [typed ids in Angular](/docs/api/angular#typed-ids).
+
+</Framework>
+
+In React and Vue, a typo, `seriesId="revenu"`, is a compile error.
 
 <Framework name="react">
 
@@ -1591,4 +2256,6 @@ of `Chart`, each with its props bound to `T`:
 | `Guide` | `ChartGuideProps` | [Marks and guides](/docs/api/marks) |
 
 The hooks take the same registry as their type argument: `useChart<Types>()`,
-`useChartLegendItem<Types>("revenue")`, `useChartAxis<Types>("time")`.
+`useChartLegendItem<Types>("revenue")`, `useChartAxis<Types>("time")`; in Angular,
+`injectChart<Types>()`, `injectChartLegendItem<Types>("revenue")`,
+`injectChartAxis<Types>("time")`.

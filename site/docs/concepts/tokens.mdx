@@ -61,6 +61,24 @@ import "./chart.css";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="marks.ts"
+import { Component } from "@angular/core";
+import { ChartCanvas } from "@fragiola/charts-angular/canvas";
+import "./chart.css";
+
+/** Inside `[chartRoot]`, before the plot. */
+@Component({
+    selector: "app-marks",
+    imports: [ChartCanvas],
+    template: `<canvas chartCanvas class="points"></canvas>`,
+})
+export class Marks {}
+```
+
+</Framework>
+
 Custom properties inherit, so a token set on the root, on a theme's wrapper or on `:root` reaches
 the canvas too. That is how one theme file styles every chart of an app: see
 [Theming](/docs/guides/theming).
@@ -164,6 +182,24 @@ import "./crosshair.css";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="crosshair.ts"
+import { Component } from "@angular/core";
+import { ChartCrosshairCanvas } from "@fragiola/charts-angular/canvas";
+import "./crosshair.css";
+
+/** Inside `[chartRoot]`, after the plot. */
+@Component({
+    selector: "app-crosshair",
+    imports: [ChartCrosshairCanvas],
+    template: `<canvas chartCrosshairCanvas lines="both" class="crosshair"></canvas>`,
+})
+export class Crosshair {}
+```
+
+</Framework>
+
 ## Read once per theme change
 
 Reading a computed style is not free, so a painter never does it per frame. It reads the tokens
@@ -239,6 +275,42 @@ watch(
         <ChartCanvas :painter-ref="keep" />
     </div>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="theme-switch.ts"
+import { afterRenderEffect, Component, input, viewChild } from "@angular/core";
+import { ChartCanvas } from "@fragiola/charts-angular/canvas";
+
+@Component({
+    selector: "app-marks",
+    imports: [ChartCanvas],
+    template: `
+        <div [class]="accentClass()">
+            <canvas chartCanvas></canvas>
+        </div>
+    `,
+})
+export class Marks {
+    readonly accent = input.required<string>();
+    readonly canvas = viewChild.required(ChartCanvas);
+
+    constructor() {
+        // the wrapper's class changed (after the render that wrote it): read the tokens again
+        // and repaint
+        afterRenderEffect(() => {
+            this.accent();
+            this.canvas().painter()?.run("refresh-tokens");
+        });
+    }
+
+    accentClass(): string {
+        return `accent-${this.accent()}`;
+    }
+}
 ```
 
 </Framework>
@@ -364,6 +436,51 @@ const paintRings: PaintFunction = (context, mark, state) => {
 <template>
     <ChartCanvas :paint="paintRings" class="points" />
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="rings.ts"
+import { Component } from "@angular/core";
+import {
+    ChartCanvas,
+    type PaintFunction,
+    paintMark,
+} from "@fragiola/charts-angular/canvas";
+
+// stable: a new function repaints, the same one never does
+const paintRings: PaintFunction = (context, mark, state) => {
+    // every other kind as token mode draws it
+    if (mark.kind !== "scatter") {
+        paintMark(context, mark, state);
+        return;
+    }
+    const radius = state.tokens.pointSize;
+    context.strokeStyle = state.tokens.color;
+    context.globalAlpha =
+        state.selecting && !state.selected ? state.chartTokens.unselectedOpacity : 1;
+    context.beginPath();
+    for (let index = 0; index < mark.length; index++) {
+        const x = mark.points[index * 2] ?? Number.NaN;
+        const y = mark.points[index * 2 + 1] ?? Number.NaN;
+        if (Number.isNaN(y)) continue;
+        context.moveTo(x + radius, y);
+        context.arc(x, y, radius, 0, Math.PI * 2);
+    }
+    context.stroke();
+};
+
+/** Inside `[chartRoot]`, before the plot. */
+@Component({
+    selector: "app-marks",
+    imports: [ChartCanvas],
+    template: `<canvas chartCanvas [paint]="paintRings" class="points"></canvas>`,
+})
+export class Marks {
+    readonly paintRings = paintRings;
+}
 ```
 
 </Framework>

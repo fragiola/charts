@@ -108,6 +108,55 @@ const insets = { top: 16, bottom: 32, start: 48, end: 16 };
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="output-chart.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartDocument, createChartData } from "@fragiola/charts-angular";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear" },
+        { id: "output", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [{ id: "solar", kind: "line", xAxisId: "day", yAxisId: "output" }],
+};
+
+const data = createChartData();
+data.set("solar", {
+    x: Float64Array.from({ length: 90 }, (_, day) => day),
+    y: Float64Array.from({ length: 90 }, (_, day) => 40 + 20 * Math.sin(day / 9)),
+});
+
+@Component({
+    selector: "app-output-chart",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [insets]="insets" class="chart">
+            <svg
+                chartPlot
+                aria-label="Daily output of the solar farm"
+                aria-roledescription="line chart"
+            >
+                <svg:g chartSeries>
+                    <svg:path *chartSeriesTemplate chartLine class="line" />
+                </svg:g>
+                <svg:g chartAxis axisId="day" />
+                <svg:g chartAxis axisId="output" />
+            </svg>
+        </div>
+    `,
+})
+export class OutputChart {
+    protected readonly document = document;
+    protected readonly data = data;
+    protected readonly insets = { top: 16, bottom: 32, start: 48, end: 16 };
+}
+```
+
+</Framework>
+
 With **rows**, the root writes the document for you: give it your records and one entry per
 series, and it infers the scales, the axes (`"x"` and `"y"`), the domains and the categories, and
 keeps the values in a store of its own.
@@ -205,17 +254,71 @@ const report = (issues: readonly ValidationIssue[]) => {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="sales-chart.ts"
+import { Component } from "@angular/core";
+import { CHART, type ValidationIssue } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+interface Sale {
+    month: string;
+    revenue: number;
+}
+
+declare const sales: readonly Sale[];
+
+@Component({
+    selector: "app-sales-chart",
+    imports: [CHART],
+    template: `
+        <div
+            chartRoot
+            [rows]="sales"
+            [series]="series"
+            [axes]="axes"
+            [format]="format"
+            [aspect]="2"
+            (issues)="report($event)"
+        >
+            <svg chartPlot aria-label="Revenue per month" aria-roledescription="line chart">
+                <svg:g chartGridlines axisId="y" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class SalesChart {
+    protected readonly sales = sales;
+    protected readonly series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+    protected readonly axes = { y: { tickCount: 4 } };
+    protected readonly format = chartFormat({ locale: "en" });
+
+    protected report(issues: readonly ValidationIssue[]) {
+        for (const issue of issues) console.warn(issue.message);
+    }
+}
+```
+
+</Framework>
+
 The root has **no height of its own**: give it one in CSS, or with `aspect` or `height`. See
 [Sizing the chart](/docs/getting-started/sizing).
 
 `Chart.Root` is generic over the chart's ids, as `ChartRootProps<T>`: with a typed document, the
 callbacks and the controlled values are typed by its series and axis ids (in Vue, through
-`typedChart<T>()`). See [Typed ids](/docs/concepts/typed-ids).
+`typedChart<T>()`; in Angular, inferred from its `document` or `model`). See [Typed ids](/docs/concepts/typed-ids).
 
 The props below are named as in React. In Vue a template writes them in kebab-case
 (`zoom-axis-id`, `default-viewport`), a callback is an event (`onIssues` is `@issues`,
 `onCommit` is `@commit`), and a controlled value is a `v-model` (`v-model:viewport`): the root's
-events are listed on the [Vue page](/docs/api/vue#the-roots-events).
+events are listed on the [Vue page](/docs/api/vue#the-roots-events). In Angular an input keeps
+its name (`[zoomAxisId]`), a callback is an output (`(issues)`, `(commit)`) and a controlled value
+is a two-way binding (`[(viewport)]`): the [Angular page](/docs/api/angular#the-roots-outputs)
+lists the outputs.
 
 ### Props
 
@@ -291,10 +394,10 @@ The rest:
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `chartRef` | `ChartRef<T> \| Ref<ChartContextValue<T>>` | none | the chart, for the components outside this root: the handle of [`useChartRef`](/docs/api/hooks#usechartref), or a React ref (in Vue, a ref or a function called with the chart and then with `null`). It holds the model, the engine and the data while the root is mounted |
+| `chartRef` | `ChartRef<T> \| Ref<ChartContextValue<T>>` | none | the chart, for the components outside this root: the handle of [`useChartRef`](/docs/api/hooks#usechartref), or a React ref (in Vue, a ref or a function called with the chart and then with `null`; in Angular, `[chartRef]` takes the handle of `injectChartRef` or such a function). It holds the model, the engine and the data while the root is mounted |
 | `host` | `ChartHost` | the element's window | frames, timers and size. Read when the engine is created. A test gives a fake one |
 | `layout` | `ChartLayout` | none: the cartesian chart | a layout that places the chart's marks, drawn by [`Chart.Marks`](/docs/api/marks#chartmarks). One layout per chart: a layout keeps its chart's keyboard and hit state, so two roots never share one. Another layout is followed. See [Layouts and marks](/docs/api/layouts-and-marks) |
-| `children` | `ReactNode` (in Vue, the default slot) | none | the chart's parts: a `Chart.Plot`, canvases and layers under it, a `Chart.Tooltip`, a `Chart.Legend`, and anything else |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the root element's content) | none | the chart's parts: a `Chart.Plot`, canvases and layers under it, a `Chart.Tooltip`, a `Chart.Legend`, and anything else |
 
 ### How the root follows its props
 
@@ -320,11 +423,11 @@ are made from changes.
 - **`host`** and **`announceData`** are read when an engine is created.
 - **`default*`** props seed only a model the root creates, once, before anything listens. A
   `model` of the app's is left as it is.
-- The callbacks (`onCommit`, `onViewportChange`, …; Vue's events) may be new functions on every
+- The callbacks (`onCommit`, `onViewportChange`, …; Vue's events, Angular's outputs) may be new functions on every
   render: the latest one is called.
 
 A controlled value is semi-controlled: a gesture commits to the model first and calls your
-callback (emits its `update:*` event in Vue), and the value you pass on the next render wins.
+callback (emits its `update:*` event in Vue, its `…Change` output in Angular), and the value you pass on the next render wins.
 
 <Framework name="react">
 
@@ -409,10 +512,55 @@ const hidden = ref<readonly string[]>([]);
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="controlled-chart.ts"
+import { Component, signal } from "@angular/core";
+import {
+    CHART,
+    type ChartData,
+    type ChartDocument,
+    type Viewport,
+} from "@fragiola/charts-angular";
+
+declare const chartDocument: ChartDocument;
+declare const chartData: ChartData;
+
+@Component({
+    selector: "app-controlled-chart",
+    imports: [CHART],
+    template: `
+        <button type="button" (click)="viewport.set({})">Show the whole range</button>
+        <div
+            chartRoot
+            [(viewport)]="viewport"
+            [(hiddenSeries)]="hidden"
+            [document]="document"
+            [data]="data"
+            class="chart"
+        >
+            <svg chartPlot aria-label="Daily output">
+                <svg:g chartSeries>
+                    <svg:path *chartSeriesTemplate chartLine class="line" />
+                </svg:g>
+            </svg>
+        </div>
+    `,
+})
+export class ControlledChart {
+    protected readonly document = chartDocument;
+    protected readonly data = chartData;
+    protected readonly viewport = signal<Viewport>({});
+    protected readonly hidden = signal<readonly string[]>([]);
+}
+```
+
+</Framework>
+
 ### State
 
 `ChartRootState`, passed to the root's `render`, `className` and `style` functions (in Vue, the
-`state` of its `#render` slot).
+`state` of its `#render` slot; in Angular, the root's `state` signal, `#root="chartRoot"`).
 
 | field | type | description |
 | --- | --- | --- |
@@ -446,7 +594,8 @@ your `style`. Everything else, colours and spacing included, is yours.
 
 ### Behaviour
 
-- Provides the context the parts and the hooks (the composables in Vue) read:
+- Provides the context the parts and the hooks (the composables in Vue, the injection functions
+  in Angular) read:
   [`useChart`](/docs/api/hooks#usechart) gives the model, the engine and the data store.
 - Subscribes to the model once, and calls your callbacks from its commits.
 - With `announce`, renders one visually hidden `Chart.LiveRegion` after its children.
@@ -561,6 +710,59 @@ const plotClass = (state: ChartPlotState) =>
 ```
 
 See [Vue](/docs/api/vue) for the whole contract in Vue.
+
+</Framework>
+
+<Framework name="angular">
+
+In Angular a part is a directive on your own element: there is no `render`, `as` or `asChild`,
+since the element is already yours, and every attribute, class, style and event binding you write
+on it stays there. `class` and `style` are plain values, kept under the part's structural style
+(its keys win); a class that follows the part's state reads its `data-*` attributes, or its
+`state` signal through the directive's `exportAs` (the part's name: `#plot="chartPlot"`).
+
+| React | Angular |
+| --- | --- |
+| `render` | none: the part is on your element. A part with default content renders it only when you give none |
+| `className`, `style` | `class`, `style`, `[class]`, `[style]`: values; the state from `data-*` or the `state` signal |
+| `ref` | a template reference: `#plot` is the element, `#plot="chartPlot"` the directive |
+| `onClick` and the other handlers | `(click)` and the other event bindings, after the part's own |
+
+The structural keys the part sets (position, size, `pointer-events`) always win, and a plain
+attribute you write wins over the part's default (`role`, `tabindex`, `fill`), except the geometry a
+part owns (`d`, `x`, `cx`, `transform`).
+
+```ts title="common-props.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartPlotState } from "@fragiola/charts-angular";
+
+@Component({
+    selector: "app-parts",
+    imports: [CHART],
+    template: `
+        <section chartRoot aria-label="Output" class="chart">
+            <svg chartPlot #plot="chartPlot" aria-label="Daily output" [class]="plotClass(plot.state())">
+                <svg:g chartSeries>
+                    <svg:path
+                        *chartSeriesTemplate
+                        chartLine
+                        #line="chartLine"
+                        class="line"
+                        [attr.stroke-dasharray]="line.state().selected ? null : '4 2'"
+                    />
+                </svg:g>
+            </svg>
+        </section>
+    `,
+})
+export class Parts {
+    protected plotClass(state: ChartPlotState) {
+        return state.panning ? "plot plot-panning" : "plot";
+    }
+}
+```
+
+See [Angular](/docs/api/angular) for the whole contract in Angular.
 
 </Framework>
 

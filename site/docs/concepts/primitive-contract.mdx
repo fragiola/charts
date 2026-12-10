@@ -89,6 +89,50 @@ attributes, the listeners and the structural style.
 
 </Framework>
 
+<Framework name="angular">
+
+Nothing to replace: a part is a directive on **your own element**, so the element is whichever
+you write. Its attributes, its `data-*`, its ARIA and its structural style go on that element.
+
+```ts title="legend-section.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+/** Inside `[chartRoot]`. */
+@Component({
+    selector: "app-legend-section",
+    imports: [CHART],
+    template: `<section chartLegend class="legend"></section>`,
+})
+export class LegendSection {}
+```
+
+The part's state is a signal on the directive, read through its `exportAs`:
+
+```ts title="legend-item.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+/** Inside `[chartRoot]`. */
+@Component({
+    selector: "app-cost-item",
+    imports: [CHART],
+    template: `
+        <button
+            chartLegendItem="cost"
+            #item="chartLegendItem"
+            [title]="item.state().hidden ? 'Show cost' : 'Hide cost'"
+        >Cost</button>
+    `,
+})
+export class CostItem {}
+```
+
+A part with default content (an axis' line and ticks, a tooltip's rows) renders it only when you
+give it none.
+
+</Framework>
+
 Keep the element's kind when the part has geometry: a `Chart.Bar` writes `x`, `y`, `width` and
 `height`, which mean something on a `rect` and nothing on a `div`.
 
@@ -142,10 +186,39 @@ const focusPlot = () => (plot.value?.$el as SVGSVGElement | undefined)?.focus();
 
 </Framework>
 
+<Framework name="angular">
+
+Your element is the part's: a template reference (`#plot`) or `viewChild` reaches it, and the
+directive registers it with the engine itself.
+
+```ts title="plot-ref.ts"
+import { Component, type ElementRef, viewChild } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+/** Inside `[chartRoot]`. */
+@Component({
+    selector: "app-plot",
+    imports: [CHART],
+    template: `
+        <button type="button" (click)="focusPlot()">Go to the chart</button>
+        <svg chartPlot #plot aria-label="Revenue per month"></svg>
+    `,
+})
+export class Plot {
+    readonly plot = viewChild.required<ElementRef<SVGSVGElement>>("plot");
+
+    focusPlot() {
+        this.plot().nativeElement.focus();
+    }
+}
+```
+
+</Framework>
+
 ## Props are forwarded, internal handlers run first
 
 Anything else you pass lands on the element: `id`, `aria-*`, `data-*`, `title`, event handlers
-(listeners in Vue). A plain prop of yours wins over the part's. An event handler is **composed**
+(listeners in Vue, bindings and event bindings on your element in Angular). A plain prop of yours wins over the part's. An event handler is **composed**
 with the part's own for the same event: the internal one runs first, then yours.
 
 <Framework name="react">
@@ -184,6 +257,33 @@ const emit = defineEmits<{ key: [key: string] }>();
         @keydown="(event: KeyboardEvent) => emit('key', event.key)"
     />
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="plot-handlers.ts"
+import { Component, output } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+/** Inside `[chartRoot]`. */
+@Component({
+    selector: "app-plot",
+    imports: [CHART],
+    template: `
+        <!-- the plot has already handled the key when this runs -->
+        <svg
+            chartPlot
+            aria-label="Revenue per month"
+            data-testid="revenue"
+            (keydown)="key.emit($event.key)"
+        ></svg>
+    `,
+})
+export class Plot {
+    readonly key = output<string>();
+}
 ```
 
 </Framework>
@@ -238,6 +338,34 @@ import { Chart } from "@fragiola/charts-vue";
 
 </Framework>
 
+<Framework name="angular">
+
+`class` and `style` are plain bindings on your element, kept under the part's structural style. A
+look that follows the state reads the part's `state` signal:
+
+```ts title="bar-state.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+/** Inside a series' template: `<svg:g appBars />`. */
+@Component({
+    selector: "svg:g[appBars]",
+    imports: [CHART],
+    template: `
+        <svg:rect
+            *chartBars="let bar"
+            [chartBar]="bar"
+            #part="chartBar"
+            [class]="part.state().selected ? 'bar bar-selected' : 'bar'"
+            [style.opacity]="part.state().hovered ? 1 : 0.85"
+        />
+    `,
+})
+export class Bars {}
+```
+
+</Framework>
+
 Each part's state is on its reference page. The same values are on the element as `data-*`
 attributes, so a static class with attribute selectors is usually simpler:
 [State and part attributes](/docs/concepts/state-attributes).
@@ -276,7 +404,8 @@ absent. [State and part attributes](/docs/concepts/state-attributes) lists them.
 
 A part renders only its children. It sets no `aria-label` of its own and writes no word: no
 "Legend", no "Loading", no unit, no summary. Every name comes from you, as an `aria-label`, as
-children (a slot in Vue), or through `render` (`#render` in Vue).
+children (a slot in Vue, your content in Angular), or through `render` (`#render` in Vue, your own
+element in Angular).
 
 Two things a part may write are **data**, not text of the library's:
 

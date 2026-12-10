@@ -11,8 +11,8 @@ them, so an app that writes its own labels ships none of this. Which locale, whi
 any unit around a number stay yours.
 
 Every package has the entry. `@fragiola/charts/format` holds the functions;
-`@fragiola/charts-react/format` and `@fragiola/charts-vue/format` re-export them all and add what
-renders them: `chartFormat` and `ChartAxisTickLabels`.
+`@fragiola/charts-react/format`, `@fragiola/charts-vue/format` and `@fragiola/charts-angular/format`
+re-export them all and add what renders them: `chartFormat` and `ChartAxisTickLabels`.
 
 ```ts title="formats.ts"
 import { formatDate, formatNumber, formatNumberTicks } from "@fragiola/charts/format";
@@ -287,12 +287,12 @@ export function describeValue(axisId: string, value: number, locale: string): st
 function chartFormat(options?: ChartFormatOptions): ChartFormat;
 ```
 
-From `@fragiola/charts-react/format` and `@fragiola/charts-vue/format`. It makes the `format` of `Chart.Root`: what the default
+From `@fragiola/charts-react/format`, `@fragiola/charts-vue/format` and `@fragiola/charts-angular/format`. It makes the `format` of `Chart.Root`: what the default
 parts write values with, the tick labels of a `Chart.Axis` with no children and the values of a
 `Chart.Tooltip` with none. Ticks go through `formatAxisTicks` and values through
 `formatAxisValue`, with the options given here: numbers at the precision of their tick step,
 dates as fine as they are, a band axis' categories as the document names them. The result is
-frozen; make it once, at module level or in `useMemo`, so a render does not make a new one.
+frozen; make it once, at module level, in `useMemo` or in a component's field, so a render does not make a new one.
 
 `ChartFormatOptions`:
 
@@ -388,11 +388,55 @@ const format: ChartFormat = {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="format.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartFormat } from "@fragiola/charts-angular";
+import { chartFormat, formatNumber } from "@fragiola/charts-angular/format";
+
+const compact = chartFormat({ locale: "en", notation: "compact" });
+
+@Component({
+    selector: "app-energy",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="readings" [series]="series" [format]="format" [aspect]="2">
+            <svg chartPlot aria-label="Energy per day" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:g chartCrosshair />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class Energy {
+    protected readonly readings = [
+        { day: new Date(2026, 0, 5), energy: 1840 },
+        { day: new Date(2026, 0, 6), energy: 2210 },
+        { day: new Date(2026, 0, 7), energy: 1975 },
+    ];
+    protected readonly series = [{ kind: "line", x: "day", y: "energy" }] as const;
+    // short ticks, and the tooltip's value in full with the app's unit
+    protected readonly format: ChartFormat = {
+        ticks: compact.ticks,
+        value: (axis, value, options) =>
+            axis.dimension === "y"
+                ? `${formatNumber(value, { locale: "en" })} kWh`
+                : compact.value(axis, value, options),
+    };
+}
+```
+
+</Framework>
+
 Without a `format`, the default parts render their marks and no text.
 
 ## ChartAxisTickLabels
 
-From `@fragiola/charts-react/format` and `@fragiola/charts-vue/format`. `ChartAxisTickLabels` is `Chart.AxisTicks` with every
+From `@fragiola/charts-react/format`, `@fragiola/charts-vue/format` and `@fragiola/charts-angular/format` (in Angular, `[chartAxisTickLabels]` on your `<svg:g>`, which gets `data-charts-part="axis-tick-labels"`). `ChartAxisTickLabels` is `Chart.AxisTicks` with every
 tick's value formatted by `Intl`, for one axis: it goes inside `Chart.Axis`, beside
 `Chart.AxisLine`. Use it when one axis needs another locale, zone or notation than the chart's
 `format`, or when the chart has no `format` at all. It renders no element of its own: per tick,
@@ -466,6 +510,43 @@ const series = [{ kind: "line", x: "day", y: "total" }] as const;
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="tick-labels.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { ChartAxisTickLabels } from "@fragiola/charts-angular/format";
+
+@Component({
+    selector: "app-visits",
+    imports: [CHART, ChartAxisTickLabels],
+    template: `
+        <div chartRoot [rows]="visits" [series]="series" [aspect]="2">
+            <svg chartPlot aria-label="Visits per day" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x">
+                    <svg:line chartAxisLine />
+                    <svg:g chartAxisTickLabels locale="pt-BR" />
+                </svg:g>
+                <svg:g chartAxis axisId="y">
+                    <svg:g chartAxisTickLabels locale="pt-BR" notation="compact" />
+                </svg:g>
+            </svg>
+        </div>
+    `,
+})
+export class Visits {
+    protected readonly visits = [
+        { day: new Date(2026, 0, 5), total: 1_240_000 },
+        { day: new Date(2026, 0, 6), total: 1_810_000 },
+        { day: new Date(2026, 0, 7), total: 1_560_000 },
+    ];
+    protected readonly series = [{ kind: "line", x: "day", y: "total" }] as const;
+}
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTickLabelsProps`:
@@ -476,7 +557,7 @@ const series = [{ kind: "line", x: "day", y: "total" }] as const;
 | `timeZone` | `string` | the axis' own, the chart's | the zone a time axis' dates are written in |
 | `notation` | `NumberNotation` | `"standard"` | how a linear or a log axis' numbers are written |
 
-It takes no `className`, `render` or children (no `class`, `as` or slot in Vue): the elements are the tick parts', styled by
+It takes no `className`, `render` or children (no `class`, `as` or slot in Vue; no content in Angular): the elements are the tick parts', styled by
 their own part names ([Chart.AxisTick](/docs/api/axis#chartaxistick)).
 
 ### Your own tick markup
@@ -528,6 +609,39 @@ const celsius: ChartTickFormatter = (axis, options) =>
         <Chart.AxisTicks :format="celsius" />
     </Chart.Axis>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="unit-ticks.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartTickFormatter } from "@fragiola/charts-angular";
+import { formatAxisTicks } from "@fragiola/charts-angular/format";
+
+const celsius: ChartTickFormatter = (axis, options) =>
+    formatAxisTicks(axis, { ...options, locale: "en" }).map((label) => ({
+        lines: label.lines.map((line) => `${line} °C`),
+    }));
+
+// inside `<svg chartPlot>`: each tick's element is yours, its label the formatter's `lines`
+@Component({
+    selector: "svg:g[appTemperatureAxis]",
+    imports: [CHART],
+    template: `
+        <svg:g chartAxis axisId="y">
+            <svg:line chartAxisLine />
+            <svg:g *chartAxisTicks="let tick; let lines = lines; format: celsius" [chartAxisTick]="tick">
+                <svg:line chartAxisTickMark />
+                <svg:text chartAxisTickLabel [lines]="lines" />
+            </svg:g>
+        </svg:g>
+    `,
+})
+export class TemperatureAxis {
+    protected readonly celsius = celsius;
+}
 ```
 
 </Framework>

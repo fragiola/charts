@@ -185,6 +185,51 @@ const layout = createColumnsLayout();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="columns-chart.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartDocument, createChartData } from "@fragiola/charts-angular";
+import { createColumnsLayout } from "./columns-layout";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [],
+    series: [{ id: "share", kind: "layout" }],
+};
+
+const data = createChartData();
+data.set("share", {
+    x: Float64Array.of(0, 1, 2, 3),
+    y: Float64Array.of(12, 30, 18, 24),
+});
+
+@Component({
+    selector: "app-columns-chart",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [layout]="layout" class="chart">
+            <svg chartPlot aria-label="Share per region" aria-roledescription="column chart">
+                <svg:g chartGuides class="guides" />
+                <svg:g chartMarks>
+                    <svg:path *chartMarksTemplate="let mark" [chartMark]="mark" class="column" />
+                </svg:g>
+                <svg:rect chartFocusIndicator class="focus" />
+                <svg:circle chartFocusIndicator r="6" class="focus" />
+            </svg>
+        </div>
+    `,
+})
+export class ColumnsChart {
+    protected readonly document = document;
+    protected readonly data = data;
+    // one layout per chart, made once with the component
+    protected readonly layout = createColumnsLayout();
+}
+```
+
+</Framework>
+
 ```css title="columns-chart.css"
 .column {
     fill: royalblue;
@@ -232,6 +277,17 @@ canvas shows its selection and its hover in the DOM, over the canvas.
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<svg:g chartMarks [part]="null" />
+<svg:g chartMarks part="head" class="heads" />
+<svg:g chartMarks selected class="selected-marks" />
+<svg:g chartMarks hovered class="hovered-mark" />
+```
+
+</Framework>
+
 **During a gesture.** When the layout expresses its viewport as a transform, a zoom or a pan
 does not render the marks again: the marks drawn at rest stay, the layer takes one `transform`
 that follows the viewport, and the marks are drawn again when the gesture rests. The `selected`
@@ -253,7 +309,7 @@ of a `g`.
 | `part` | `string \| null` | every part | only the marks of this part (`"stem"`, `"head"`: the layout names them); `null`: only the marks that name no part |
 | `selected` | `boolean` | `false` | only the selected marks: the main mark of each selected point |
 | `hovered` | `boolean` | `false` | only the hovered mark |
-| `children` | `(mark: Mark) => ReactNode` | a bare `Chart.Mark` | called per mark. Pass a stable function, declared at module level or with `useCallback`: a mark is then rendered again only when it changes. Vue: the default slot, its scope `{ mark }` |
+| `children` | `(mark: Mark) => ReactNode` | a bare `Chart.Mark` | called per mark. Pass a stable function, declared at module level or with `useCallback`: a mark is then rendered again only when it changes. Vue: the default slot, its scope `{ mark }`. Angular: `*chartMarksTemplate="let mark"` on your element |
 
 With `hovered` or `selected`, the `seriesId` and `part` filters are not applied.
 
@@ -303,6 +359,14 @@ look is yours.
 
 ```vue
 <Chart.Mark :mark="mark" class="mark" />
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<svg:path *chartMarksTemplate="let mark" [chartMark]="mark" class="mark" />
 ```
 
 </Framework>
@@ -367,6 +431,37 @@ defineProps<{ mark: Mark }>();
         </template>
     </Chart.Mark>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="toned-marks.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartMarkState } from "@fragiola/charts-angular";
+
+// inside [chartPlot]: a class from each mark's state, read through its `state` signal
+@Component({
+    selector: "svg:g[appTonedMarks]",
+    imports: [CHART],
+    template: `
+        <svg:g chartMarks>
+            <svg:path
+                *chartMarksTemplate="let mark"
+                [chartMark]="mark"
+                #cell="chartMark"
+                [class]="markClass(cell.state())"
+            />
+        </svg:g>
+    `,
+})
+export class TonedMarks {
+    // a class per tone step, for a layout that gives marks a tone
+    protected markClass(state: ChartMarkState): string {
+        return `cell cell-${Math.round((state.mark.tone ?? 0) * 4)}`;
+    }
+}
 ```
 
 </Framework>
@@ -441,6 +536,36 @@ const number = new Intl.NumberFormat("en");
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="labelled-guides.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const number = new Intl.NumberFormat("en");
+
+// inside [chartPlot]
+@Component({
+    selector: "svg:g[appGuides]",
+    imports: [CHART],
+    template: `
+        <svg:g chartGuides kind="baseline" class="baselines" />
+        <!-- a guide gives the place for its label; the text is yours -->
+        <svg:g chartGuides kind="grid">
+            <ng-template chartGuidesTemplate let-guide>
+                <svg:path [chartGuide]="guide" class="grid-line" />
+                <svg:text [attr.x]="guide.x" [attr.y]="guide.y" class="grid-label">{{ number.format(guide.value) }}</svg:text>
+            </ng-template>
+        </svg:g>
+    `,
+})
+export class Guides {
+    protected readonly number = number;
+}
+```
+
+</Framework>
+
 Like `Chart.Marks`, the layer follows a zoom or a pan with one `transform` when the layout has
 one, and draws the guides again at rest.
 
@@ -452,7 +577,7 @@ a `g`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `kind` | `string` | every kind | only the guides of this kind (`"baseline"`, `"grid"`, …): the layout names them |
-| `children` | `(guide: Guide) => ReactNode` | a bare `Chart.Guide` | called per guide. Its labels are yours. Vue: the default slot, its scope `{ guide }` |
+| `children` | `(guide: Guide) => ReactNode` | a bare `Chart.Guide` | called per guide. Its labels are yours. Vue: the default slot, its scope `{ guide }`. Angular: a `chartGuidesTemplate`, `let-guide` |
 
 A `Guide` has a `kind`, an `index` among the guides of its kind, a `shape`, the place for a label
 (`x`, `y`), the `value` it marks, and the `seriesId` it belongs to when it has one.
@@ -488,6 +613,14 @@ One guide as a `path`. It is unstyled: a line needs a stroke and `fill: none` fr
 
 ```vue
 <Chart.Guide :guide="guide" class="guide" />
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<svg:path *chartGuidesTemplate="let guide" [chartGuide]="guide" class="guide" />
 ```
 
 </Framework>

@@ -23,12 +23,13 @@ picture from each of them, and one DOM layer on top that is the same on all four
 | Worker | `/worker` | `ChartWorkerCanvas` | a canvas handed to a worker of yours, off the main thread |
 
 The entries are the adapter's: `@fragiola/charts-react/canvas` in React,
-`@fragiola/charts-vue/canvas` in Vue, and so on.
+`@fragiola/charts-vue/canvas` in Vue, `@fragiola/charts-angular/canvas` in Angular, and so on.
+In Angular each painter is a directive on a `canvas` of yours (`<canvas chartCanvas>`).
 
 The main entry never imports a painter: an app that draws in SVG never downloads one. The three
 painter components take no pointer input (`pointer-events: none`), are hidden from assistive
 technology (`aria-hidden`) and fill the root. They paint when the engine's view changes, never
-through a render of React or Vue.
+through a render of the framework.
 
 [Large data: which renderer when](/docs/guides/large-data) says which one fits which mark and
 volume.
@@ -181,6 +182,84 @@ const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="measurements.ts"
+import { Component, input } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { ChartCanvas } from "@fragiola/charts-angular/canvas";
+
+const document: ChartDocument = {
+    version: 1,
+    axes: [
+        { id: "x", dimension: "x", scale: "linear", nice: true },
+        { id: "y", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "north", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+        { id: "south", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+    ],
+};
+
+const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+@Component({
+    selector: "app-measurements",
+    imports: [CHART, ChartCanvas],
+    template: `
+        <div chartRoot [document]="document" [data]="data()" [insets]="insets" class="chart">
+            <!-- 1. under the marks -->
+            <svg chartLayer>
+                <svg:g chartGridlines axisId="x" lineClass="gridline" />
+                <svg:g chartGridlines axisId="y" lineClass="gridline" />
+            </svg>
+            <!-- 2. the marks -->
+            <canvas chartCanvas class="points"></canvas>
+            <!-- 3. everything a person reads and touches -->
+            <svg
+                chartPlot
+                aria-label="Measurements in the North and South regions"
+                aria-roledescription="scatter plot"
+            >
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:rect chartBrush class="brush" />
+                <svg:g chartSelectedPoints>
+                    <svg:circle
+                        *chartSelectedPointsTemplate="let point"
+                        [chartPoint]="point"
+                        r="5"
+                        class="selected-point"
+                    />
+                </svg:g>
+                <svg:g chartCrosshair>
+                    <svg:circle chartCrosshairMarker r="5" class="marker" />
+                </svg:g>
+                <svg:rect chartFocusIndicator class="focus" />
+                <svg:circle chartFocusIndicator r="7" class="focus" />
+            </svg>
+            <div chartTooltip class="tooltip" #tooltip="chartTooltip">
+                @if (tooltip.state(); as shown) {
+                    <span>{{ number.format(shown.target.x) }}, {{ number.format(shown.target.y) }}</span>
+                }
+            </div>
+        </div>
+    `,
+})
+export class Measurements {
+    // the app's store: two `Float64Array`s per series
+    readonly data = input.required<ChartData>();
+    readonly document = document;
+    readonly insets = insets;
+    readonly number = number;
+}
+```
+
+`[chartLayer]` goes on an `svg` of yours, beside the plot, and the canvas painter on a `canvas`.
+
+</Framework>
+
 The canvas has no element per point to put a class on. Its look comes from CSS custom properties
 on the canvas element, set by the class you give it (`points` above): see
 [Tokens for canvas and WebGL](/docs/concepts/tokens).
@@ -294,6 +373,39 @@ const painted = ["line", "area"] as const;
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="mixed.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { ChartWorkerCanvas } from "@fragiola/charts-angular/worker";
+import { startWorker } from "./start-worker";
+
+const painted = ["line", "area"] as const;
+
+/** Inside `[chartRoot]`: `<app-mixed-layers />`. */
+@Component({
+    selector: "app-mixed-layers",
+    imports: [CHART, ChartWorkerCanvas],
+    template: `
+        <svg chartLayer>
+            <svg:g chartSeries kind="bar" class="bars" />
+        </svg>
+        <canvas *chartWorkerCanvas="startWorker; kind: painted"></canvas>
+        <svg chartPlot aria-label="Orders and revenue per day">
+            <svg:g chartAxis axisId="x" />
+            <svg:g chartAxis axisId="y" />
+        </svg>
+    `,
+})
+export class MixedLayers {
+    readonly painted = painted;
+    readonly startWorker = startWorker;
+}
+```
+
+</Framework>
+
 `kind` is read when the painter mounts.
 
 ## The worker painter
@@ -318,6 +430,17 @@ serveWorkerPainter(self);
 
 ```ts title="paint-worker.ts"
 import { serveWorkerPainter } from "@fragiola/charts-vue/worker";
+
+// the worker's own scope is the port the page posts to
+serveWorkerPainter(self);
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="paint-worker.ts"
+import { serveWorkerPainter } from "@fragiola/charts-angular/worker";
 
 // the worker's own scope is the port the page posts to
 serveWorkerPainter(self);
@@ -365,6 +488,29 @@ import { startWorker } from "./start-worker";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="worker-chart.ts"
+import { Component } from "@angular/core";
+import { ChartWorkerCanvas } from "@fragiola/charts-angular/worker";
+import { startWorker } from "./start-worker";
+
+/** Inside `[chartRoot]`, before the plot. */
+@Component({
+    selector: "app-points",
+    imports: [ChartWorkerCanvas],
+    template: `<canvas *chartWorkerCanvas="startWorker" class="points"></canvas>`,
+})
+export class Points {
+    readonly startWorker = startWorker;
+}
+```
+
+The directive is structural: a canvas is handed to a worker only once, so for another engine it
+renders your `canvas` again.
+
+</Framework>
+
 The page posts each scatter series' values once (then only the tail of an append), and one small
 message per view change; a newer view replaces a frame that is still waiting, so a slow paint
 drops stale frames instead of queueing them. The engine, the hit-testing and the DOM layer stay
@@ -377,7 +523,9 @@ which (`"worker"` or `"main-thread"`).
 ## The painter, through its ref
 
 Each painter component takes a `painterRef` (`painter-ref` in Vue: a function, or a ref whose
-`value` is set): it receives the core painter while the canvas is mounted, and `null` after. A painter has the model API's verbs: `get` reads, `run` acts and never
+`value` is set): it receives the core painter while the canvas is mounted, and `null` after. In
+Angular the directive's `painter` signal is that painter (`viewChild(ChartWebgl)`, or
+`#webgl="chartWebgl"` in the template). A painter has the model API's verbs: `get` reads, `run` acts and never
 throws.
 
 <Framework name="react">
@@ -436,6 +584,36 @@ const check = () => {
     <ChartWebgl :painter-ref="keep" class="points" />
     <button type="button" @click="check">Check the painter</button>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="painter-ref.ts"
+import { Component, output, viewChild } from "@angular/core";
+import { ChartWebgl } from "@fragiola/charts-angular/webgl";
+
+/** Inside `[chartRoot]`, before the plot. */
+@Component({
+    selector: "app-points",
+    imports: [ChartWebgl],
+    template: `
+        <canvas chartWebgl class="points"></canvas>
+        <button type="button" (click)="check()">Check the painter</button>
+    `,
+})
+export class Points {
+    readonly leftOut = output<string[]>();
+    readonly webgl = viewChild.required(ChartWebgl);
+
+    check(): void {
+        const unsupported = this.webgl().painter()?.get("unsupported") ?? [];
+        this.leftOut.emit(
+            unsupported.filter((entry) => !entry.drawn).map((entry) => entry.seriesId),
+        );
+    }
+}
 ```
 
 </Framework>

@@ -76,6 +76,43 @@ const format = chartFormat({ locale: "en" });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="aspect.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+const visits = [
+    { day: "Mon", visits: 310 },
+    { day: "Tue", visits: 420 },
+    { day: "Wed", visits: 380 },
+];
+const series = [{ kind: "bar", x: "day", y: "visits" }] as const;
+const format = chartFormat({ locale: "en" });
+
+@Component({
+    selector: "app-aspect",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="visits" [series]="series" [format]="format" [aspect]="16 / 9">
+            <svg chartPlot aria-label="Visits per day" aria-roledescription="bar chart">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+        </div>
+    `,
+})
+export class Visits {
+    readonly visits = visits;
+    readonly series = series;
+    readonly format = format;
+}
+```
+
+</Framework>
+
 It is the CSS `aspect-ratio` property, written on the root's `style`, and it behaves as CSS does.
 In a flex row, a root with `aspect` and no width collapses to 0 by 0 (a flex item with no width
 shrinks to its content, and the root's only content is an absolutely placed `svg`), so give it a
@@ -139,6 +176,39 @@ declare const data: ChartData;
         </Chart.Plot>
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="sparkline.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+@Component({
+    selector: "app-sparkline",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [width]="160" [height]="40">
+            <svg chartPlot aria-label="Requests in the last hour">
+                <svg:g chartSeries />
+            </svg>
+        </div>
+        <div chartRoot [document]="document" [data]="data" height="20rem">
+            <svg chartPlot aria-label="Requests per minute today">
+                <svg:g chartSeries />
+            </svg>
+        </div>
+    `,
+})
+export class Requests {
+    readonly document = document;
+    readonly data = data;
+}
 ```
 
 </Framework>
@@ -229,6 +299,47 @@ const insets = { top: 16, bottom: 32, start: 56, end: 16 };
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="insets.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+@Component({
+    selector: "app-insets",
+    imports: [CHART],
+    template: `
+        <div
+            chartRoot
+            [document]="document"
+            [data]="data"
+            [format]="format"
+            [insets]="insets"
+            [aspect]="2"
+        >
+            <svg chartPlot aria-label="Total per month">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+        </div>
+    `,
+})
+export class Totals {
+    readonly document = document;
+    readonly data = data;
+    readonly format = chartFormat({ locale: "en" });
+    // 56 px at the start for labels such as "1,250,000"
+    readonly insets = { top: 16, bottom: 32, start: 56, end: 16 };
+}
+```
+
+</Framework>
+
 | Chart given as | Default insets |
 | --- | --- |
 | `rows`, `columns` or `table` | top 8, end 16, bottom 28, start 48: room for one line of tick labels under the plot and a value axis at its start |
@@ -240,8 +351,8 @@ more room. The sides are followed by value, so a new object with the same number
 
 ## Server rendering
 
-On a server there is no element to measure, so the chart needs to be told a size to draw for.
-`initialSize` (`initial-size` in a Vue template) is that size: the server renders the whole structure at it (the ticks, the series'
+The React and Vue packages render on a server; the Angular package does not. On a server there is no element to measure, so the chart needs to be told a size to draw for.
+`initialSize` (`initial-size` in a Vue template, `[initialSize]` in Angular) is that size: the server renders the whole structure at it (the ticks, the series'
 paths, the legend), the first client render draws the same picture, and the measured size replaces
 it once the element is observed.
 
@@ -312,6 +423,51 @@ const insets = { top: 16, bottom: 32, start: 48, end: 16 };
     </Chart.Root>
 </template>
 ```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="first-size.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+@Component({
+    selector: "app-first-size",
+    imports: [CHART],
+    template: `
+        <div
+            chartRoot
+            [document]="document"
+            [data]="data"
+            [format]="format"
+            [insets]="insets"
+            [aspect]="2"
+            [initialSize]="initialSize"
+        >
+            <svg chartPlot aria-label="Orders per day">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+        </div>
+    `,
+})
+export class Orders {
+    readonly document = document;
+    readonly data = data;
+    readonly format = chartFormat({ locale: "en-GB", timeZone: "Europe/London" });
+    readonly initialSize = { width: 640, height: 320 };
+    readonly insets = { top: 16, bottom: 32, start: 48, end: 16 };
+}
+```
+
+The Angular package does not render on a server: `[initialSize]` is the size the chart's first
+render in the browser draws at, until its element is measured.
 
 </Framework>
 
@@ -400,6 +556,51 @@ const format = chartFormat({ locale: "pt-PT" });
         </Chart.Plot>
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="lisbon-rows.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+const signups = [
+    { day: new Date("2025-03-01T00:00:00Z"), signups: 31 },
+    { day: new Date("2025-03-02T00:00:00Z"), signups: 44 },
+    { day: new Date("2025-03-03T00:00:00Z"), signups: 39 },
+];
+const series = [{ kind: "line", x: "day", y: "signups" }] as const;
+const format = chartFormat({ locale: "pt-PT" });
+
+@Component({
+    selector: "app-lisbon-rows",
+    imports: [CHART],
+    template: `
+        <div
+            chartRoot
+            [rows]="signups"
+            [series]="series"
+            [format]="format"
+            timeZone="Europe/Lisbon"
+            [width]="640"
+            [height]="320"
+        >
+            <svg chartPlot aria-label="Registos por dia" aria-roledescription="gráfico de linhas">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+        </div>
+    `,
+})
+export class Signups {
+    readonly signups = signups;
+    readonly series = series;
+    readonly format = format;
+}
 ```
 
 </Framework>

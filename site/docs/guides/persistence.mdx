@@ -181,7 +181,8 @@ if (memory.writes !== 1) throw new Error("one write per gesture");
 
 Every commit reaches the listener, including the ones that change nothing you store (a focus
 move). Compare the string with the last one written, or debounce the write, when the store is
-slow or remote. The root's `onCommit` prop in React, its `commit` event in Vue, receives the same
+slow or remote. The root's `onCommit` prop in React, its `commit` event in Vue, its `(commit)` output in
+Angular, receives the same
 events.
 
 ## Loading a saved chart
@@ -319,6 +320,42 @@ onBeforeUnmount(() => stop());
         </Chart.Plot>
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="saved-chart.ts"
+import { Component, DestroyRef, inject } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { createData } from "./chart";
+import { loadChart } from "./load";
+import { saveOnCommit } from "./save";
+
+@Component({
+    selector: "app-saved-chart",
+    imports: [CHART],
+    template: `
+        <div chartRoot [model]="model" [data]="data" [height]="320">
+            <svg chartPlot aria-label="Daily output of the solar and wind farms">
+                <svg:g chartSeries>
+                    <svg:path *chartSeriesTemplate chartLine />
+                </svg:g>
+            </svg>
+        </div>
+    `,
+})
+export class SavedChart {
+    // once per component: the fields are its constructor
+    readonly data = createData();
+    readonly model = loadChart(localStorage, this.data).model;
+
+    constructor() {
+        const stop = saveOnCommit(this.model, localStorage);
+        inject(DestroyRef).onDestroy(stop);
+    }
+}
 ```
 
 </Framework>
@@ -570,7 +607,8 @@ export function syncUrl(
 
 `pushState` makes each view a history entry, so the browser's back button steps through the
 zooms; use `replaceState` when a link should only ever hold the latest view. Call `syncUrl` with
-the model once the chart is mounted (an effect in React, `onMounted` in Vue), and call what it
+the model once the chart is mounted (an effect in React, `onMounted` in Vue, the constructor
+of the component that holds the model in Angular), and call what it
 returns when the chart goes away.
 
 A time axis' domain is in epoch milliseconds, which makes a long URL. Encode it your way (ISO

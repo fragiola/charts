@@ -127,7 +127,44 @@ const insets = { top: 16, bottom: 44, start: 48, end: 16 };
 
 </Framework>
 
-For your own tick markup (a children function in React, the `Chart.AxisTicks` slot in Vue), pick
+<Framework name="angular">
+
+```ts title="load-chart.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { ChartAxisTickLabels, chartFormat } from "@fragiola/charts-angular/format";
+import { data, document } from "./chart";
+
+@Component({
+    selector: "app-load-chart",
+    imports: [CHART, ChartAxisTickLabels],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [format]="format" [insets]="insets" [height]="320">
+            <svg chartPlot aria-label="Carga da rede, por minuto" aria-roledescription="gráfico de linhas">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="time">
+                    <svg:line chartAxisLine />
+                    <svg:g chartAxisTickLabels locale="pt-PT" />
+                </svg:g>
+                <svg:g chartAxis axisId="load" />
+                <svg:g chartCrosshair />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class LoadChart {
+    protected readonly document = document;
+    protected readonly data = data;
+    protected readonly format = chartFormat({ locale: "pt-PT" });
+    protected readonly insets = { top: 16, bottom: 44, start: 48, end: 16 };
+}
+```
+
+</Framework>
+
+For your own tick markup (a children function in React, the `Chart.AxisTicks` slot in Vue, `*chartAxisTicks` in
+Angular), pick
 an `Intl.DateTimeFormat` from the axis' interval, or call `formatDate` of the same entry, which
 writes an instant down to the unit you name:
 
@@ -179,6 +216,37 @@ import { formatDate } from "@fragiola/charts-vue/format";
         </Chart.AxisTick>
     </Chart.AxisTicks>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="time-ticks.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartAxisState } from "@fragiola/charts-angular";
+import { formatDate } from "@fragiola/charts-angular/format";
+
+/** The ticks of a time axis, inside `[chartAxis]`: `<svg:g appTimeTicks />`. */
+@Component({
+    selector: "svg:g[appTimeTicks]",
+    imports: [CHART],
+    template: `
+        <svg:g *chartAxisTicks="let tick; let axis = axis" [chartAxisTick]="tick">
+            <svg:line chartAxisTickMark />
+            <svg:text chartAxisTickLabel>{{ label(tick.value, axis) }}</svg:text>
+        </svg:g>
+    `,
+})
+export class TimeTicks {
+    protected label(value: number, axis: ChartAxisState): string {
+        return formatDate(value, {
+            locale: "pt-PT",
+            timeZone: "Europe/Lisbon",
+            unit: axis.interval?.unit === "day" ? "day" : "minute",
+        });
+    }
+}
 ```
 
 </Framework>
@@ -247,7 +315,7 @@ store as it grows and as the window slides. That is the case of every axis of th
 
 The rows path writes each value axis' extent from the rows it was given. Pass `extents="data"`
 when the store will grow, and append to the root's own store, which `useChart().data` gives (in
-Vue too, from a component inside the root):
+Vue too, and `injectChart().data` in Angular, from a component inside the root):
 
 <Framework name="react">
 
@@ -330,6 +398,49 @@ const series = [{ kind: "line", x: "at", y: "price" }] as const;
         <Feed />
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="price-chart.ts"
+import { Component, DestroyRef, Directive, inject } from "@angular/core";
+import { CHART, injectChart } from "@fragiola/charts-angular";
+
+declare const history: readonly { at: Date; price: number }[];
+declare function onPrice(listener: (at: Date, price: number) => void): () => void;
+
+const series = [{ kind: "line", x: "at", y: "price" }] as const;
+
+/** Inside the root: the store the root keeps for its rows. It draws nothing. */
+@Directive({ selector: "[appFeed]" })
+export class Feed {
+    constructor() {
+        const chart = injectChart();
+        const stop = onPrice((at, price) => chart.data.append("price", { x: [at], y: [price] }));
+        inject(DestroyRef).onDestroy(stop);
+    }
+}
+
+@Component({
+    selector: "app-price-chart",
+    imports: [CHART, Feed],
+    template: `
+        <div chartRoot [rows]="history" [series]="series" extents="data" timeZone="UTC" [height]="320">
+            <svg chartPlot aria-label="Price, live" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+            <ng-container appFeed />
+        </div>
+    `,
+})
+export class PriceChart {
+    protected readonly history = history;
+    protected readonly series = series;
+}
 ```
 
 </Framework>
@@ -463,6 +574,33 @@ const following = useChartSelector(() => chart.model.is("axis-following", { axis
         {{ following ? "Live" : "Go live" }}
     </button>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="live-button.ts"
+import { Component } from "@angular/core";
+import { injectChart, injectChartSelector } from "@fragiola/charts-angular";
+
+/** Inside `[chartRoot]`: read again on every commit of the model. */
+@Component({
+    selector: "app-live-button",
+    template: `
+        <button type="button" [disabled]="following()" (click)="goLive()">{{ following() ? "Live" : "Go live" }}</button>
+    `,
+})
+export class LiveButton {
+    private readonly chart = injectChart();
+    protected readonly following = injectChartSelector(() =>
+        this.chart.model.is("axis-following", { axisId: "time" }),
+    );
+
+    protected goLive() {
+        this.chart.model.run("viewport.follow", { axisId: "time" });
+    }
+}
 ```
 
 </Framework>

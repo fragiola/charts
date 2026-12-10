@@ -19,7 +19,7 @@ renders with `OnPush`.
 pnpm add @fragiola/charts-angular @angular/core
 ```
 
-```ts
+```ts title="sales-chart.ts"
 import { Component } from "@angular/core";
 import { CHART, type SeriesSpec } from "@fragiola/charts-angular";
 
@@ -83,7 +83,7 @@ of their own.
 | --- | --- | --- |
 | `Chart.Root` | `[chartRoot]`, a `div` | the chart |
 | `Chart.Plot` | `[chartPlot]`, the `svg` | the SVG parts |
-| `Chart.Layer` | `[chartLayer]`, a `g` | your SVG, clipped to the plot |
+| `Chart.Layer` | `[chartLayer]`, an `svg` over the whole root, before a canvas | your SVG, clipped to the plot, under the canvas |
 | `Chart.Series` | `[chartSeries]`, a `g` holding a `g` per visible series | `*chartSeriesTemplate="let series"`, per series; without it, the bare part of its kind |
 | `Chart.Line`, `Chart.Area` | `[chartLine]`, `[chartArea]`, a `path` | none |
 | `Chart.Bars` | `*chartBars="let bar"`, no element of its own | your element, per bar |
@@ -224,11 +224,13 @@ the props on your directive's host element themselves.
 
 Called outside `[chartRoot]`, an injection function throws: a wiring mistake.
 
-```ts
+```ts title="prices.ts"
 import { Component, Directive } from "@angular/core";
 import {
     CHART,
+    type ChartDocument,
     type ChartState,
+    createChartData,
     injectChartLegendItem,
     injectChartRef,
     injectChartSelector,
@@ -251,6 +253,15 @@ export class AppToggle {
     `,
 })
 export class Prices {
+    readonly document: ChartDocument = {
+        version: 1,
+        axes: [
+            { id: "x", dimension: "x", scale: "linear" },
+            { id: "y", dimension: "y", scale: "linear" },
+        ],
+        series: [{ id: "revenue", kind: "line", xAxisId: "x", yAxisId: "y" }],
+    };
+    readonly data = createChartData();
     readonly chart = injectChartRef();
     readonly zoomed = injectChartSelector(
         (state: ChartState) => Object.keys(state.viewport).length > 0,
@@ -264,9 +275,16 @@ export class Prices {
 ## Typed ids
 
 The root's types are inferred from its `document` (`ChartDocument<Types>`) or its `model`
-(`createChartModel<Types>`): with strict templates, every `axisId`, every two-way binding and every
-output's payload is typed, and a typo is a compile error under `ngc`. The injection functions take
-the registry as a type argument (`injectChartRef<Types>()`, `injectChartSeries<Types>()`).
+(`createChartModel<Types>`): with strict templates, the root's own inputs (`zoomAxisId`, the
+controlled values), its two-way bindings and its outputs' payloads are typed, and a typo there is
+a compile error under `ngc`. A part is a directive of its own, and Angular gives it no type from
+the root it sits in: a part's `axisId` or `seriesId`, its `state` signal and the context of an
+item template (`let series`, `let tick`) are typed with the plain `ChartTypes`, where any string
+is an id. Name your ids through the registry in your component (a record of names over
+`Types["seriesId"]`, a field typed `Types["axisId"]`), and give the injection functions the
+registry as a type argument (`injectChartRef<Types>()`, `injectChartSeries<Types>()`,
+`injectChartLegendItem<Types>("revenue")`): what they return, and the commands run through the
+chart they give, are typed.
 
 ## The Angular package's own names
 
@@ -308,7 +326,7 @@ build on, as Angular's own `ɵ` names: no app's API, and they change without not
 The opt-in entries are the React package's, with the same parts and inputs: `ChartCanvas`
 (`[chartCanvas]`), `ChartCrosshairCanvas` (`[chartCrosshairCanvas]`) and `ChartMarksCanvas`
 (`[chartMarksCanvas]`) from `@fragiola/charts-angular/canvas`, `ChartWebgl` (`[chartWebgl]`) and
-`ChartMarksWebgl` (`[chartMarksWebgl]`) from `/webgl`, `ChartWorkerCanvas` from `/worker`, each
+`ChartMarksWebgl` (`[chartMarksWebgl]`) from `/webgl`, `ChartWorkerCanvas` (`*chartWorkerCanvas`) from `/worker`, each
 re-exporting its core entry; `chartFormat` and `ChartAxisTickLabels` from `/format`, with the
 core's `Intl` formats. The main entry imports none of them. Add the directives you use to your
 component's `imports`.
@@ -324,9 +342,9 @@ A new `paint` or `markStyle` function repaints; another engine (another document
 on the root) makes another painter. The painter's state is the gesture under way (`state`), as in
 React.
 
-```ts
+```ts title="painted-prices.ts"
 import { Component } from "@angular/core";
-import { CHART } from "@fragiola/charts-angular";
+import { CHART, type ChartDocument, createChartData } from "@fragiola/charts-angular";
 import { ChartCanvas } from "@fragiola/charts-angular/canvas";
 import { ChartAxisTickLabels, chartFormat } from "@fragiola/charts-angular/format";
 import { ChartWorkerCanvas } from "@fragiola/charts-angular/worker";
@@ -348,6 +366,15 @@ import { ChartWorkerCanvas } from "@fragiola/charts-angular/worker";
     `,
 })
 export class Prices {
+    readonly document: ChartDocument = {
+        version: 1,
+        axes: [
+            { id: "x", dimension: "x", scale: "linear" },
+            { id: "y", dimension: "y", scale: "linear" },
+        ],
+        series: [{ id: "price", kind: "scatter", xAxisId: "x", yAxisId: "y" }],
+    };
+    readonly data = createChartData();
     readonly format = chartFormat({ locale: "pt-BR" });
     readonly startWorker = () =>
         new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });

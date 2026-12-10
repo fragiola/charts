@@ -70,6 +70,40 @@ const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="axis-tooltip.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// inside `[chartRoot]`, after `<svg chartPlot>`: every series at the pointer's day, the day once,
+// then a line per series
+@Component({
+    selector: "app-axis-tooltip",
+    imports: [CHART],
+    template: `
+        <div chartTooltip scope="axis" side="top" offset="12" class="tooltip" #tooltip="chartTooltip">
+            @if (tooltip.state(); as shown) {
+                <strong>{{ day.format(shown.target.x) }}</strong>
+                @for (point of shown.points; track point.seriesId) {
+                    <span [attr.data-series-id]="point.seriesId">{{ names[point.seriesId] }}: {{ number.format(point.y) }} MWh</span>
+                }
+            }
+        </div>
+    `,
+})
+export class AxisTooltip {
+    protected readonly names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+    protected readonly day = day;
+    protected readonly number = number;
+}
+```
+
+</Framework>
+
 ```css title="tooltip.css"
 .tooltip {
     display: grid;
@@ -115,6 +149,15 @@ A pointer move re-renders the tooltip and the crosshair, and no other part.
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<div chartTooltip></div>
+<div chartTooltip scope="axis" side="top" align="start" offset="12" class="tooltip"></div>
+```
+
+</Framework>
+
 ### Props
 
 `ChartTooltipProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -126,7 +169,7 @@ attributes of a `div`.
 | `side` | `TooltipSide` | `"right"` | the side of the anchor it opens on: `"top"`, `"right"`, `"bottom"` or `"left"`. Physical sides: they do not mirror in RTL |
 | `align` | `TooltipAlign` | `"center"` | where it sits along that side: `"start"`, `"center"` or `"end"` |
 | `offset` | `number` | `8` | the gap between the anchor and the tooltip, in pixels |
-| `children` | `(target: HoverTarget<T>, state: ChartTooltipState<T>) => ReactNode`; in Vue the default slot, with the state (its `target` included) as its scope | the default structure | the tooltip's content: your text for the point, or for `state.points`. Pass a stable function |
+| `children` | `(target: HoverTarget<T>, state: ChartTooltipState<T>) => ReactNode`; in Vue the default slot, with the state (its `target` included) as its scope; in Angular your content, reading `#tooltip="chartTooltip"` | the default structure | the tooltip's content: your text for the point, or for `state.points`. Pass a stable function |
 
 ### Placement
 
@@ -161,7 +204,7 @@ carries a `data-charts-part` name for your CSS:
 | `tooltip-title` | `div` | the place's value along the axis the series are laid on (a date, a category), written by the root's `format`. Rendered only when the root has a `format` |
 | `tooltip-item` | `div` | one per point of `state.points`, with `data-series-id`, `data-series-index`, `data-kind` (the series' kind) and `data-target` on the item of the target (the point under the pointer, or the first of `points`) |
 | `tooltip-marker` | `span` | an empty swatch for your CSS, hidden from assistive technology (`aria-hidden`) |
-| `tooltip-label` | `span` | the series' id, your own string. Name the series in a children function (a slot) when its id is not its name |
+| `tooltip-label` | `span` | the series' id, your own string. Name the series in a children function (a slot; your content in Angular) when its id is not its name |
 | `tooltip-value` | `span` | the point's value, written by the root's `format`. Rendered only when the root has a `format` |
 
 The values come from the `format` of `Chart.Root` and from nothing else: without one, the default
@@ -240,10 +283,52 @@ const format = chartFormat({ locale: "en" });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="sales-chart.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+interface Sale {
+    month: Date;
+    revenue: number;
+    cost: number;
+}
+declare const sales: readonly Sale[];
+
+@Component({
+    selector: "app-sales-chart",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="sales" [series]="series" [format]="format" [aspect]="2">
+            <svg chartPlot aria-label="Revenue and cost per month" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:g chartCrosshair scope="axis" />
+            </svg>
+            <div chartTooltip scope="axis" class="tooltip"></div>
+        </div>
+    `,
+})
+export class SalesChart {
+    protected readonly sales = sales;
+    protected readonly series = [
+        { kind: "line", x: "month", y: "revenue" },
+        { kind: "line", x: "month", y: "cost" },
+    ] as const;
+    protected readonly format = chartFormat({ locale: "en" });
+}
+```
+
+</Framework>
+
 ### State
 
 `ChartTooltipState<T>`: what `className`, `style`, `render` and the children function receive
-(in Vue, the default slot's and the `#render` slot's scope).
+(in Vue, the default slot's and the `#render` slot's scope; in Angular, the part's `state` signal,
+`#tooltip="chartTooltip"`, null while there is no point).
 
 | field | type | description |
 | --- | --- | --- |

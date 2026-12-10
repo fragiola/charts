@@ -423,6 +423,55 @@ const insets = { top: 40, end: 44 };
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="mixed-axes.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+const months = [
+    { month: "Jan", Orders: 420, Conversion: 2.1 },
+    { month: "Feb", Orders: 480, Conversion: 2.4 },
+    { month: "Mar", Orders: 610, Conversion: 2.9 },
+];
+const series = [
+    { kind: "bar", x: "month", y: "Orders" },
+    { kind: "line", x: "month", y: "Conversion", yAxisId: "rate" },
+] as const;
+
+@Component({
+    selector: "app-orders-and-conversion",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="months" [series]="series" [format]="format" [insets]="insets" [aspect]="2">
+            <svg
+                chartPlot
+                aria-label="Orders as bars and conversion rate as a line, January to March 2025"
+                aria-roledescription="bar and line chart"
+            >
+                <svg:g chartGridlines axisId="y" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:g chartAxis axisId="rate" edge="end" />
+            </svg>
+            <div chartTooltip scope="axis"></div>
+            <div chartLegend aria-label="Series"></div>
+        </div>
+    `,
+})
+export class OrdersAndConversion {
+    readonly months = months;
+    readonly series = series;
+    readonly format = chartFormat({ locale: "en" });
+    // room for the legend over the plot and for the second axis at its end
+    readonly insets = { top: 40, end: 44 };
+}
+```
+
+</Framework>
+
 The bars' axis reaches zero and the line's keeps its own ends: the zero rule, per axis. The
 line's points sit in the middle of each month's band, over the bars.
 

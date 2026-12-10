@@ -253,6 +253,89 @@ const rows = computed(() => keyRows(chart.engine.get("keymap")));
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="key-rows.ts"
+import type { KeyAction, KeymapEntry } from "@fragiola/charts-angular";
+
+// your words for each action
+const LABELS: Partial<Record<KeyAction, string>> = {
+    next: "Next series, or next point",
+    previous: "Previous series, or previous point",
+    "across-next": "Same day in the next series",
+    "across-previous": "Same day in the previous series",
+    first: "First series, or first point in view",
+    last: "Last series, or last point in view",
+    start: "First point of the series",
+    end: "Last point of the series",
+    "page-forward": "Jump forward",
+    "page-back": "Jump back",
+    select: "Open the series; on a point, select it",
+    "add-to-selection": "Open the series; on a point, add it to the selection",
+    out: "Clear the brush, or go back up",
+    "zoom-in": "Zoom in",
+    "zoom-out": "Zoom out",
+    "pan-forward": "Pan forward",
+    "pan-back": "Pan back",
+    help: "Read these keys aloud",
+};
+
+const KEY_NAMES: Record<string, string> = {
+    ArrowRight: "Right",
+    ArrowLeft: "Left",
+    ArrowDown: "Down",
+    ArrowUp: "Up",
+    " ": "Space",
+    PageDown: "Page Down",
+    PageUp: "Page Up",
+};
+
+const nameOf = (entry: KeymapEntry) =>
+    `${entry.ctrl ? "Ctrl+" : ""}${entry.shift ? "Shift+" : ""}${KEY_NAMES[entry.key] ?? entry.key}`;
+
+/** The keys of each action, in the keymap's order. */
+export function keyRows(keymap: readonly KeymapEntry[]) {
+    const rows = new Map<KeyAction, string[]>();
+    for (const entry of keymap) {
+        rows.set(entry.action, [...(rows.get(entry.action) ?? []), nameOf(entry)]);
+    }
+    return [...rows].flatMap(([action, keys]) => {
+        const label = LABELS[action];
+        return label === undefined ? [] : [{ action, keys, label }];
+    });
+}
+```
+
+```ts title="keys-help.ts"
+import { Component, computed } from "@angular/core";
+import { injectChart } from "@fragiola/charts-angular";
+import { keyRows } from "./key-rows";
+
+// inside [chartRoot]
+@Component({
+    selector: "app-keys-help",
+    template: `
+        <details>
+            <summary>Keyboard</summary>
+            <dl>
+                @for (row of rows(); track row.action) {
+                    <div>
+                        <dt>@for (key of row.keys; track key) {<kbd>{{ key }}</kbd>}</dt>
+                        <dd>{{ row.label }}</dd>
+                    </div>
+                }
+            </dl>
+        </details>
+    `,
+})
+export class KeysHelp {
+    private readonly chart = injectChart();
+    readonly rows = computed(() => keyRows(this.chart.engine.get("keymap")));
+}
+```
+
+</Framework>
+
 ### Remapping
 
 The `keymap` prop of `Chart.Root` (an option of `createChartEngine`) is a function of the default
@@ -343,6 +426,57 @@ function keymap(defaults: readonly KeymapEntry[], direction: Direction): readonl
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="remapped.ts"
+import { Component } from "@angular/core";
+import {
+    CHART,
+    type ChartData,
+    type ChartDocument,
+    type Direction,
+    type KeymapEntry,
+} from "@fragiola/charts-angular";
+
+declare const temperatures: ChartDocument;
+declare const days: ChartData;
+
+// a stable function: a new one makes a new engine
+function keymap(defaults: readonly KeymapEntry[], direction: Direction): readonly KeymapEntry[] {
+    const forward = direction === "rtl" ? "h" : "l";
+    const back = direction === "rtl" ? "l" : "h";
+    return [
+        // the first entry that matches a key press wins
+        { key: forward, action: "next", command: { command: "focus.next" } },
+        { key: back, action: "previous", command: { command: "focus.previous" } },
+        { key: "0", action: "command", command: { command: "viewport.reset", payload: {} } },
+        // every default key but the help key
+        ...defaults.filter((entry) => entry.action !== "help"),
+    ];
+}
+
+@Component({
+    selector: "app-remapped",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [keymap]="keymap" class="chart">
+            <svg chartPlot aria-label="Daily mean temperature" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator />
+            </svg>
+        </div>
+    `,
+})
+export class Remapped {
+    readonly document = temperatures;
+    readonly data = days;
+    readonly keymap = keymap;
+}
+```
+
+</Framework>
+
 In an entry, `shift: true` is with Shift, `shift: false` without, and no `shift` is either;
 `ctrl: true` is with Ctrl or Command. An entry for Tab is never followed, and a result that is
 not a list falls back to the defaults. A command a key runs carries `meta: { source: "keyboard" }`
@@ -422,7 +556,8 @@ if (model.get("focus").level !== "chart") throw new Error("still inside");
 `model.can` and `model.check` answer before a move, so a "next point" button of yours knows when
 to be disabled. On `Chart.Root`, `onFocusChange` is called with the focus on every commit that
 moves it, and `focusedPoint` with `onFocusedPointChange` controls the focused point (in Vue, the
-`focus-change` event and `v-model:focused-point`).
+`focus-change` event and `v-model:focused-point`; in Angular, `(focusChange)` and
+`[(focusedPoint)]`).
 
 ### Navigation options
 
@@ -475,6 +610,36 @@ const navigation = { wrap: true, remember: true };
         </Chart.Plot>
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="navigation.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+
+declare const temperatures: ChartDocument;
+declare const days: ChartData;
+
+@Component({
+    selector: "app-navigated",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [navigation]="navigation" class="chart">
+            <svg chartPlot aria-label="Daily mean temperature" aria-roledescription="line chart">
+                <svg:g chartSeries />
+            </svg>
+        </div>
+    `,
+})
+export class Navigated {
+    readonly document = temperatures;
+    readonly data = days;
+    // a stable object
+    readonly navigation = { wrap: true, remember: true };
+}
 ```
 
 </Framework>
@@ -721,6 +886,47 @@ import { data, document } from "./focus";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="spoken-chart.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { announce } from "./announce";
+import { data, document } from "./focus";
+
+@Component({
+    selector: "app-spoken-charts",
+    imports: [CHART],
+    template: `
+        <!-- the root renders a visually hidden live region itself -->
+        <div chartRoot [document]="document" [data]="data" [announce]="announce" class="chart">
+            <svg chartPlot aria-label="Daily mean temperature, Lisbon and Porto, 2025" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator />
+            </svg>
+        </div>
+
+        <!-- or yours, where you want it: shown as a status line, or hidden with your own class -->
+        <div chartRoot [document]="document" [data]="data" class="chart">
+            <svg chartPlot aria-label="Daily mean temperature, Lisbon and Porto, 2025" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator />
+            </svg>
+            <div chartLiveRegion [format]="announce" class="status-line"></div>
+        </div>
+    `,
+})
+export class SpokenCharts {
+    readonly document = document;
+    readonly data = data;
+    readonly announce = announce;
+}
+```
+
+</Framework>
+
 `Chart.LiveRegion` is a `div` with `role="status"`, polite and atomic, that holds the text of the
 last announcement. It is always rendered, so a screen reader knows it before it speaks. A burst
 (a key held down) is throttled: the first sentence is said at once and the last when the burst
@@ -731,7 +937,7 @@ yours, not both.
 ## The summary
 
 A reader who cannot see the chart needs its gist before walking it. `useChartSummary()` (a hook
-in React, a composable in Vue) gives the facts as data: every series with its `kind`, its
+in React, a composable in Vue, `injectChartSummary()` in Angular) gives the facts as data: every series with its `kind`, its
 `points` and its `x` and `y` extents, how many are `shown`, the `points` of the shown series
 together, their `kinds`, and each axis with its `scale` and `extent`. It follows the chart: hide a
 series in the legend and the counts change.
@@ -845,6 +1051,78 @@ const factsId = useId();
         </Chart.Plot>
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="facts.ts"
+import { Component, computed, input } from "@angular/core";
+import { injectChartSummary } from "@fragiola/charts-angular";
+
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+
+// inside [chartRoot]: the facts, from the chart's own data, on your `<p appFacts [id]="…">`
+@Component({
+    selector: "p[appFacts]",
+    host: { "[attr.id]": "id()" },
+    template: `{{ text() }}`,
+})
+export class Facts {
+    readonly id = input.required<string>();
+    private readonly summary = injectChartSummary();
+    readonly text = computed(() => {
+        const summary = this.summary();
+        const days = summary.axes.find((axis) => axis.axisId === "day")?.extent;
+        const range = summary.axes.find((axis) => axis.axisId === "temperature")?.extent;
+        const lines = `${summary.shown} ${summary.shown === 1 ? "line" : "lines"}`;
+        return `${lines}, ${number.format(summary.points)} readings${
+            days ? `, from ${day.format(days[0])} to ${day.format(days[1])}` : ""
+        }${range ? `, between ${number.format(range[0])} and ${number.format(range[1])} degrees` : ""}.`;
+    });
+}
+```
+
+```ts title="summary.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { Facts } from "./facts";
+import { data, document } from "./focus";
+
+// ids unique in the page: one counter for every instance
+let instances = 0;
+
+@Component({
+    selector: "app-temperatures",
+    imports: [CHART, Facts],
+    template: `
+        <p [id]="insightId">
+            Both cities are warmest in late July, and Lisbon stays about two degrees above Porto all year.
+        </p>
+        <div chartRoot [document]="document" [data]="data" class="chart">
+            <p appFacts [id]="factsId"></p>
+            <svg
+                chartPlot
+                aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+                aria-roledescription="line chart"
+                [attr.aria-describedby]="insightId + ' ' + factsId"
+            >
+                <svg:g chartSeries />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator />
+            </svg>
+        </div>
+    `,
+})
+export class Temperatures {
+    private readonly instance = ++instances;
+    readonly insightId = `insight-${this.instance}`;
+    readonly factsId = `facts-${this.instance}`;
+    readonly document = document;
+    readonly data = data;
+}
 ```
 
 </Framework>

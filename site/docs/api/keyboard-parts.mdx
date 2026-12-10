@@ -88,6 +88,53 @@ const say: AnnounceFormatter = (announcement) => {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="keyboard-parts.ts"
+import { Component } from "@angular/core";
+import { type AnnounceFormatter, CHART } from "@fragiola/charts-angular";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// one sentence per record; an empty string says nothing
+const say: AnnounceFormatter = (announcement) => {
+    switch (announcement.kind) {
+        case "series":
+            return `${names[announcement.seriesId]}, series ${announcement.position} of ${announcement.count}, ${announcement.points} points.`;
+        case "focus":
+            return `${names[announcement.seriesId]}, ${day.format(announcement.x)}: ${number.format(announcement.y)} MWh.`;
+        case "selection":
+            return `${announcement.size} selected.`;
+        case "clear":
+            return announcement.what === "focus" ? "Back on the chart." : "Range cleared.";
+        default:
+            return "";
+    }
+};
+
+// the indicators inside `<svg chartPlot>`, over the marks (a `rect` for a series, a `circle`
+// for a point); the region anywhere inside `[chartRoot]`
+@Component({
+    selector: "app-keyboard-parts",
+    imports: [CHART],
+    template: `
+        <svg chartPlot aria-label="Daily output in 2025" aria-roledescription="line chart">
+            <svg:g chartSeries />
+            <svg:rect chartFocusIndicator class="focus" />
+            <svg:circle chartFocusIndicator r="6" class="focus" />
+        </svg>
+        <div chartLiveRegion [format]="say" class="sr-only"></div>
+    `,
+})
+export class KeyboardParts {
+    protected readonly say = say;
+}
+```
+
+</Framework>
+
 ```css title="keyboard-parts.css"
 .focus {
     fill: none;
@@ -124,7 +171,9 @@ level of the focus:
 - at the chart level, nothing: the plot's own focus outline (the browser's, or your
   `:focus-visible` rule on the plot) is the indicator.
 
-`data-level` says which of the two it is. It goes inside `Chart.Plot`, after the series, and
+`data-level` says which of the two it is. In Angular the part is your own element: a `circle`
+shows the point level and any other element (a `rect`) the series level, so write both to show
+either (`level` names it when the tag does not). It goes inside `Chart.Plot`, after the series, and
 shows the same place whatever draws the marks: SVG, a canvas or WebGL. It never takes the pointer
 (`pointer-events="none"`).
 
@@ -147,6 +196,17 @@ shows the same place whatever draws the marks: SVG, a canvas or WebGL. It never 
         <component :is="state.level === 'point' ? 'circle' : 'rect'" v-bind="props" :class="`focus focus-${state.level}`" />
     </template>
 </Chart.FocusIndicator>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<!-- one element per level: a rect for a series, a circle for a point; the state through its
+     data-* (`.focus[data-level="series"]`), or its `state` signal (`#focus="chartFocusIndicator"`) -->
+<svg:rect chartFocusIndicator class="focus" />
+<svg:circle chartFocusIndicator r="8" class="focus" />
 ```
 
 </Framework>
@@ -218,6 +278,15 @@ which makes it a new string for assistive technology.
 ```vue
 <Chart.LiveRegion :format="say" class="sr-only" />
 <Chart.LiveRegion :format="say" :throttle-ms="500" class="status-line" />
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<div chartLiveRegion [format]="say" class="sr-only"></div>
+<div chartLiveRegion [format]="say" throttleMs="500" class="status-line"></div>
 ```
 
 </Framework>
@@ -300,6 +369,33 @@ defineProps<{ document: ChartDocument; say: AnnounceFormatter }>();
         </Chart.Plot>
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="announced-chart.ts"
+import { Component, input } from "@angular/core";
+import { type AnnounceFormatter, CHART, type ChartDocument } from "@fragiola/charts-angular";
+
+@Component({
+    selector: "app-announced-chart",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document()" [announce]="say()" class="chart">
+            <svg chartPlot aria-label="Daily output in 2025" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator />
+            </svg>
+        </div>
+    `,
+})
+export class AnnouncedChart {
+    readonly document = input.required<ChartDocument>();
+    readonly say = input.required<AnnounceFormatter>();
+}
 ```
 
 </Framework>

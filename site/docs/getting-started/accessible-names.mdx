@@ -87,17 +87,51 @@ declare const data: ChartData;
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="plot-name.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+@Component({
+    selector: "app-temperatures",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [aspect]="2">
+            <svg
+                chartPlot
+                aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+                aria-roledescription="line chart"
+            >
+                <svg:g chartSeries />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator r="7" />
+            </svg>
+        </div>
+    `,
+})
+export class Temperatures {
+    readonly document = document;
+    readonly data = data;
+}
+```
+
+</Framework>
+
 Pass another `role` to the plot when your own screen reader testing asks for one; the name and the
 description stay yours either way.
 
 ## The legend and the brush handles
 
 The legend is a group of toggle buttons. Name the group, and give each button its series' name as
-text: a default `Chart.Legend` with no children (no slot in Vue) labels each button with the series id, which is
+text: a default `Chart.Legend` with no children (no slot in Vue, no template in Angular) labels each button with the series id, which is
 your own string but rarely the words you would show a person.
 
 The two brush handles are a slider with two thumbs. Each needs an `aria-label`, and `valueText`
-(`value-text` in a Vue template) turns the raw number of `aria-valuenow` (milliseconds on a time axis) into words.
+(`value-text` in a Vue template, `[valueText]` in Angular) turns the raw number of `aria-valuenow` (milliseconds on a time axis) into words.
 
 <Framework name="react">
 
@@ -174,6 +208,53 @@ const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="range-brush.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartBrushHandleState } from "@fragiola/charts-angular";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
+
+/** Inside `[chartPlot]`, after the series: `<svg:g appRangeBrush />`. */
+@Component({
+    selector: "svg:g[appRangeBrush]",
+    imports: [CHART],
+    template: `
+        <svg:rect chartBrush />
+        <svg:rect chartBrushHandle edge="start" aria-label="Range start" [valueText]="handleValue" />
+        <svg:rect chartBrushHandle edge="end" aria-label="Range end" [valueText]="handleValue" />
+    `,
+})
+export class RangeBrush {
+    // the handle's value as a date
+    readonly handleValue = (state: ChartBrushHandleState) => day.format(state.value);
+}
+```
+
+```ts title="city-legend.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
+
+/** Inside `[chartRoot]`, after the plot. */
+@Component({
+    selector: "app-city-legend",
+    imports: [CHART],
+    template: `
+        <div chartLegend aria-label="Cities">
+            <button *chartLegendTemplate="let series" [chartLegendItem]="series.id">{{ names[series.id] ?? series.id }}</button>
+        </div>
+    `,
+})
+export class CityLegend {
+    readonly names = names;
+}
+```
+
+</Framework>
+
 Tab goes from the plot to the start handle, the end handle, then the legend's buttons, in the
 order you render them.
 
@@ -225,8 +306,8 @@ export const announce: AnnounceFormatter = (record) => {
 };
 ```
 
-The formatter is plain TypeScript over the core's types (`@fragiola/charts`, re-exported by both
-adapters). Give it to the root as `announce`, and the root renders a live region of its own after
+The formatter is plain TypeScript over the core's types (`@fragiola/charts`, re-exported by every
+adapter). Give it to the root as `announce`, and the root renders a live region of its own after
 its children, hidden from sight with structural style only:
 
 <Framework name="react">
@@ -281,6 +362,42 @@ declare const data: ChartData;
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="announced-chart.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { announce } from "./announce";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+@Component({
+    selector: "app-temperatures",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [aspect]="2" [announce]="announce">
+            <svg
+                chartPlot
+                aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+                aria-roledescription="line chart"
+            >
+                <svg:g chartSeries />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator r="7" />
+            </svg>
+        </div>
+    `,
+})
+export class Temperatures {
+    readonly document = document;
+    readonly data = data;
+    readonly announce = announce;
+}
+```
+
+</Framework>
+
 To place the region yourself, show the sentences on screen or change its pace, leave `announce`
 out and render `Chart.LiveRegion` with the same function as its `format`. Bursts are throttled
 (the first sentence at once, the last when the burst settles; `throttleMs`, 300 by default), and a
@@ -291,7 +408,7 @@ stream's `"data"` record comes at most once per `announceData` milliseconds (500
 
 A chart is easier to enter when something says what it holds before the first key. The library
 gives the facts as data and never a paragraph: `useChartSummary()` (a hook in React, a composable
-returning a computed in Vue) returns the series with their
+returning a computed in Vue, `injectChartSummary()` returning a signal in Angular) returns the series with their
 kinds and point counts, how many are shown, and each axis' extent. You write the sentence, give
 its element an id and point the plot's `aria-describedby` at it.
 
@@ -397,6 +514,67 @@ const factsId = useId();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="facts.ts"
+import { Component, computed } from "@angular/core";
+import { injectChartSummary } from "@fragiola/charts-angular";
+
+const count = new Intl.NumberFormat("en");
+const day = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
+
+/** Inside `[chartRoot]`: it follows the chart, so hiding a series changes the sentence. */
+@Component({
+    selector: "p[appFacts]",
+    template: `{{ summary().shown }} {{ summary().shown === 1 ? "line" : "lines" }}, {{ count.format(summary().points) }} points{{ range() }}.`,
+})
+export class Facts {
+    readonly summary = injectChartSummary();
+    readonly count = count;
+    readonly range = computed(() => {
+        const days = this.summary().axes.find((axis) => axis.axisId === "day")?.extent;
+        return days ? `, from ${day.format(days[0])} to ${day.format(days[1])}` : "";
+    });
+}
+```
+
+```ts title="temperatures.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { Facts } from "./facts";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+// an id per chart on the page (Angular has no `useId`)
+let charts = 0;
+
+@Component({
+    selector: "app-temperatures",
+    imports: [CHART, Facts],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [aspect]="2">
+            <p appFacts [id]="factsId"></p>
+            <svg
+                chartPlot
+                aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+                aria-roledescription="line chart"
+                [attr.aria-describedby]="factsId"
+            >
+                <svg:g chartSeries />
+            </svg>
+        </div>
+    `,
+})
+export class Temperatures {
+    readonly document = document;
+    readonly data = data;
+    readonly factsId = `temperature-facts-${++charts}`;
+}
+```
+
+</Framework>
+
 `aria-describedby` takes several ids: the example at the top of this page points at a paragraph
 an editor wrote (what the data means) and at the facts computed from the chart. Outside a
 component the same data is `engine.get("summary")`.
@@ -497,7 +675,49 @@ const cities = ["lisbon", "porto"] as const;
 
 </Framework>
 
-A table with no `header` and no children (in Vue, no `#header` and no default slot) draws a
+<Framework name="angular">
+
+```ts title="temperature-table.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const cities = ["lisbon", "porto"] as const;
+
+/** Inside `[chartRoot]`. */
+@Component({
+    selector: "app-temperature-table",
+    imports: [CHART],
+    template: `
+        <div
+            chartDataTable
+            [seriesIds]="cities"
+            [rowHeight]="28"
+            caption="Daily mean temperature in Lisbon and Porto, every day of 2025"
+        >
+            <ng-template chartDataTableHeaderTemplate>
+                <th chartDataTableHeader><button chartDataTableSort>Day</button></th>
+                <th chartDataTableHeader seriesId="lisbon"><button chartDataTableSort>Lisbon</button></th>
+                <th chartDataTableHeader seriesId="porto"><button chartDataTableSort>Porto</button></th>
+            </ng-template>
+            <ng-template chartDataTableRowTemplate let-row>
+                <th scope="row">{{ day.format(row.key) }}</th>
+                @for (cell of row.cells; track cell.seriesId) {
+                    <td>{{ cell.index === undefined ? "" : degrees.format(cell.value) }}</td>
+                }
+            </ng-template>
+        </div>
+    `,
+})
+export class TemperatureTable {
+    readonly cities = cities;
+    readonly day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+    readonly degrees = new Intl.NumberFormat("en", { style: "unit", unit: "celsius" });
+}
+```
+
+</Framework>
+
+A table with no `header` and no children (in Vue, no `#header` and no default slot; in Angular, no header or row template) draws a
 default structure, labelled with the series ids
 and written by the root's `format`: enough to start, and the same rule as everywhere else, since
 an id is your string and the numbers are `Intl`'s. The x column's default header is the rows' x
