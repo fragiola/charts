@@ -1,7 +1,8 @@
 // Fails when a package cannot be published as it is. Run by `pnpm check:package`, after the
-// packages built. From Pivot Table (fragiola/pivot-table, scripts/check-package.ts), itself from
-// Query Builder (fragiola/query-builder), Calendar (fragiola/calendar) and Dockable
-// (fragiola/dockable), same author and licence.
+// packages built, and by the release workflow on the tarballs it publishes (`--tarballs`, below).
+// From Pivot Table (fragiola/pivot-table, scripts/check-package.ts), itself from Query Builder
+// (fragiola/query-builder), Calendar (fragiola/calendar) and Dockable (fragiola/dockable), same
+// author and licence.
 // Each package is packed with pnpm, which applies `publishConfig` as the publish does, then:
 //
 // - its packed `exports` (from `publishConfig.exports`) are the repo's `exports` without the source
@@ -29,6 +30,12 @@
 // with a `svelte` field, and only for `.svelte` imports under `node16` (`svelteAttwProblems`), as
 // Flow does (fragiola/flow, scripts/check-package.ts), same author and licence.
 //
+// `--tarballs <dir>` checks the tarballs found in `dir` (at any depth) instead of packing them,
+// with the same checks and smoke apps: the release workflow passes the directory `changeset pack`
+// wrote, so what is checked is what is published. A package with no tarball there (a publish plan
+// may hold only some packages) is packed from the repo, as without the option. From Dockable
+// (fragiola/dockable, scripts/check-package.ts), same author and licence.
+//
 // The scratch directories live under `~/.cache/fragiola-charts` (`CHECK_PACKAGE_DIR` moves them):
 // an install is too large for a small tmpfs `/tmp`.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -46,7 +53,7 @@ import {
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { SOURCE_CONDITION } from "./source-condition.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -121,6 +128,34 @@ export function publishedExportsProblems(
     return expected === actual
         ? []
         : [`published exports ${actual} are not the exports ${expected}`];
+}
+
+/** The directory of `--tarballs <dir>` (or `--tarballs=<dir>`), if given; any other argument throws. */
+export function tarballsOption(args: string[]): string | undefined {
+    let dir: string | undefined;
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (arg === "--tarballs") {
+            dir = args[++i];
+            if (dir === undefined || dir.startsWith("--")) {
+                throw new Error("--tarballs needs a directory");
+            }
+        } else if (arg?.startsWith("--tarballs=")) {
+            dir = arg.slice("--tarballs=".length);
+            if (dir === "") throw new Error("--tarballs needs a directory");
+        } else {
+            throw new Error(`unknown argument: ${arg}`);
+        }
+    }
+    return dir;
+}
+
+/** The `.tgz` files under `dir`, at any depth, sorted. */
+export function findTarballs(dir: string): string[] {
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith(".tgz"))
+        .map((entry) => join(entry.parentPath, entry.name))
+        .sort();
 }
 
 function run(command: string, args: string[], cwd = root): void {
@@ -1403,7 +1438,53 @@ function isPrivate(name: string): boolean {
     return manifest.private === true;
 }
 
+/** The name of `packages/<name>/package.json` (`@fragiola/…`). */
+function packageName(name: string): string {
+    const manifest = JSON.parse(
+        readFileSync(join(root, "packages", name, "package.json"), "utf8"),
+    ) as { name: string };
+    return manifest.name;
+}
+
+/**
+ * A tarball for each of `packages/*`, by directory name: the one in `given` (`--tarballs`) when
+ * there is one, else `pnpm pack` into `packs`. A given tarball of no package of the repo throws.
+ */
+function tarballsFor(
+    names: string[],
+    packs: string,
+    given: string | undefined,
+): Map<string, string> {
+    const byPackage = new Map<string, string>();
+    if (given !== undefined) {
+        const found = findTarballs(resolve(given));
+        if (found.length === 0) {
+            throw new Error(`--tarballs: no .tgz file under ${given}`);
+        }
+        for (const tarball of found) {
+            byPackage.set(packedManifest(tarball).name, tarball);
+        }
+    }
+    const tarballs = new Map<string, string>();
+    for (const name of names) {
+        const manifestName = packageName(name);
+        const tarball = byPackage.get(manifestName);
+        byPackage.delete(manifestName);
+        console.log(
+            `check-package: ${manifestName} from ${tarball ?? "pnpm pack"}`,
+        );
+        tarballs.set(name, tarball ?? pack(name, packs));
+    }
+    if (byPackage.size > 0) {
+        throw new Error(
+            `--tarballs: no package of the repo is ${[...byPackage.keys()].join(", ")}`,
+        );
+    }
+    return tarballs;
+}
+
 async function main(): Promise<void> {
+    const given = tarballsOption(process.argv.slice(2));
     const scratch = scratchRoot();
     mkdirSync(scratch, { recursive: true });
     const packs = mkdtempSync(join(scratch, "pack-"));
@@ -1422,9 +1503,7 @@ async function main(): Promise<void> {
                 `packages/${unlisted.join(", packages/")}: not the core and not in ADAPTERS (scripts/check-package.ts)`,
             );
         }
-        const tarballs = new Map(
-            names.map((name) => [name, pack(name, packs)]),
-        );
+        const tarballs = tarballsFor(names, packs, given);
         const problems = [...tarballs].flatMap(([name, tarball]) =>
             lint(name, tarball, scratch),
         );

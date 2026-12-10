@@ -1,14 +1,18 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
     ADAPTERS,
     builtWorkerProblems,
     corePinProblem,
     exportProblems,
+    findTarballs,
     publishedExportsProblems,
     SCHEMA_EXPORTS,
     schemaExportProblems,
     scratchRoot,
     svelteAttwProblems,
+    tarballsOption,
     unlistedPackages,
 } from "../scripts/check-package.ts";
 
@@ -191,5 +195,32 @@ describe("the package check", () => {
                 read({ ...files, [commands]: [{ name: "a" }] }),
             ),
         ).toHaveLength(1);
+    });
+
+    it("reads --tarballs <dir>, and refuses any other argument", () => {
+        expect(tarballsOption([])).toBeUndefined();
+        expect(tarballsOption(["--tarballs", "out"])).toBe("out");
+        expect(tarballsOption(["--tarballs=out"])).toBe("out");
+        expect(() => tarballsOption(["--tarballs"])).toThrow();
+        expect(() => tarballsOption(["--tarballs", "--other"])).toThrow();
+        expect(() => tarballsOption(["--tarballs="])).toThrow();
+        expect(() => tarballsOption(["out"])).toThrow();
+    });
+
+    it("finds the tarballs at any depth of the --tarballs directory", () => {
+        mkdirSync(scratchRoot(), { recursive: true });
+        const dir = mkdtempSync(join(scratchRoot(), "find-"));
+        try {
+            mkdirSync(join(dir, "nested"));
+            writeFileSync(join(dir, "b.tgz"), "");
+            writeFileSync(join(dir, "nested", "a.tgz"), "");
+            writeFileSync(join(dir, "notes.txt"), "");
+            expect(findTarballs(dir)).toEqual([
+                join(dir, "b.tgz"),
+                join(dir, "nested", "a.tgz"),
+            ]);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });
