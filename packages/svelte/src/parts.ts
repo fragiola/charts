@@ -33,6 +33,8 @@ export { default as Plot } from "./components/chart-plot.svelte";
 export { default as Point } from "./components/chart-point.svelte";
 export { default as Points } from "./components/chart-points.svelte";
 export { default as Root } from "./components/chart-root.svelte";
+export { default as Rule } from "./components/chart-rule.svelte";
+export { default as Rules } from "./components/chart-rules.svelte";
 export { default as SelectedPoints } from "./components/chart-selected-points.svelte";
 export { default as Series } from "./components/chart-series.svelte";
 export { default as Tooltip } from "./components/chart-tooltip.svelte";

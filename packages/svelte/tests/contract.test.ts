@@ -232,6 +232,8 @@ describe("the primitive contract", () => {
             "Point",
             "Points",
             "Root",
+            "Rule",
+            "Rules",
             "SelectedPoints",
             "Series",
             "Tooltip",

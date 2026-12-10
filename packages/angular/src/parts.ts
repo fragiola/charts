@@ -44,6 +44,8 @@ import { ChartLine } from "./directives/chart-line.ts";
 import { ChartMark } from "./directives/chart-mark.ts";
 import { ChartPoint } from "./directives/chart-point.ts";
 import { ChartPoints } from "./directives/chart-points.ts";
+import { ChartRule } from "./directives/chart-rule.ts";
+import { ChartRules } from "./directives/chart-rules.ts";
 
 /** Every part of the main entry, React's `Chart.*` (and their item templates): `imports: [CHART]`. */
 export const CHART = [
@@ -86,6 +88,8 @@ export const CHART = [
     ChartPoint,
     ChartPoints,
     ChartRoot,
+    ChartRule,
+    ChartRules,
     ChartSelectedPoints,
     ChartSelectedPointsTemplate,
     ChartSeries,

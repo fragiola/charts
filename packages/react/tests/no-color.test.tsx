@@ -110,13 +110,13 @@ describe("the adapter ships no colour", () => {
                 });
         }
         expect(found).toEqual([]);
-        // the one paint attribute it writes is structure: a line is not filled
+        // the one paint attribute it writes is structure: a line and a rule are not filled
         const fills = sources.flatMap((path) =>
             [
                 ...code(path).matchAll(/\bfill\s*[:=]\s*["'`]([^"'`]*)["'`]/g),
             ].map(([, value]) => value),
         );
-        expect(fills).toEqual(["none"]);
+        expect(fills).toEqual(["none", "none"]);
     });
 
     it("renders none: no paint attribute and no colour in a style, on any part", () => {

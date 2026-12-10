@@ -4,8 +4,8 @@
 // straight lines (with a gap), every curve and `connectGaps`, a time axis zoomed to seconds, a
 // log axis, lines, an area and points over categories (a band axis), stacked areas (with a gap), 100 %
 // areas on a monotone curve, bars grouped, stacked with negatives, 100 %, and horizontal grouped
-// and stacked, and scatter points square and round; a range area and floating bars; and lines, areas, a log axis, categories and
-// bars on reversed axes. In the stacked cases the middle series is
+// and stacked, and scatter points square and round; a range area and floating bars; rules
+// standing and sideways; and lines, areas, a log axis, categories and bars on reversed axes. In the stacked cases the middle series is
 // drawn nearly white in both layers, so both of its edges count in the comparison.
 import {
     type BarRect,
@@ -13,6 +13,7 @@ import {
     type ChartData,
     type ChartDocument,
     type ChartPointDatum,
+    type ChartRuleDatum,
     type ChartSeriesState,
     createChartData,
     type SeriesView,
@@ -398,6 +399,46 @@ function ranges(kind: "area" | "bar"): Case {
     };
 }
 
+/**
+ * Rules (Issue #58): error-bar stems from their base to their value on a linear x, or a
+ * dumbbell's bars from a base to a value along x, one per category on a band y axis. Stems
+ * only: the WebGL painter has no program for caps or heads.
+ */
+function rules(horizontal: boolean): Case {
+    const data = createChartData();
+    const categories = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"];
+    const count = horizontal ? categories.length : 30;
+    const places = indices(count);
+    const high = wave(count, 0.7, 20, 40);
+    const low = wave(count, 2.9, 0, 18);
+    data.set(
+        "one",
+        horizontal
+            ? { x: high, y: places, fields: { base: low } }
+            : { x: places, y: high, fields: { base: low } },
+        { sorted: !horizontal },
+    );
+    return {
+        title: horizontal
+            ? "Rules on a band y axis (a dumbbell's bars)"
+            : "Rules from a base (error bars' stems)",
+        data,
+        document: {
+            version: 1,
+            axes: horizontal
+                ? [
+                      { id: "x", dimension: "x", scale: "linear" },
+                      { id: "y", dimension: "y", scale: "band", categories },
+                  ]
+                : [
+                      { id: "x", dimension: "x", scale: "linear" },
+                      { id: "y", dimension: "y", scale: "linear" },
+                  ],
+            series: [{ id: "one", kind: "rule", xAxisId: "x", yAxisId: "y" }],
+        },
+    };
+}
+
 /** A case with every axis run against its usual direction (`reversed`, Issue #34). */
 function reversed(title: string, of: Case): Case {
     return {
@@ -426,6 +467,8 @@ const CASES: Record<string, (only: string | null) => Case> = {
     "stacked-areas": () => areas("Stacked areas, with a gap", {}, {}),
     "range-area": () => ranges("area"),
     "range-bars": () => ranges("bar"),
+    rules: () => rules(false),
+    "rules-horizontal": () => rules(true),
     "expand-areas": () =>
         areas(
             "100 % areas on a monotone curve",
@@ -524,6 +567,9 @@ const LOOKS: Record<string, string> = {
 /** a scatter case's point shape on the canvas (the SVG draws the same shape, below) */
 const CANVAS_SHAPE: Record<string, string> = {
     "scatter-circles": "[--charts-point-shape:circle]",
+    // a rule's stems alone: no head at its value end
+    rules: "[--charts-series-one-point-size:0]",
+    "rules-horizontal": "[--charts-series-one-point-size:0]",
 };
 /** the cases whose series pile on each other: the middle one is drawn faint */
 const PILED = new Set([
@@ -566,9 +612,14 @@ const drawSquare = (point: ChartPointDatum) => (
         className="fill-current"
     />
 );
+const drawRule = (rule: ChartRuleDatum) => (
+    <Chart.Rule rule={rule} className={LINE} />
+);
 const drawSeries = (round: boolean) => (series: SeriesView) =>
     series.kind === "bar" ? (
         <Chart.Bars>{drawBar}</Chart.Bars>
+    ) : series.kind === "rule" ? (
+        <Chart.Rules>{drawRule}</Chart.Rules>
     ) : series.kind === "scatter" ? (
         <Chart.Points>{round ? drawCircle : drawSquare}</Chart.Points>
     ) : (

@@ -2,7 +2,8 @@
     @component
     @internal One series' `g` (`data-charts-part="series"`) inside `Chart.Series`, around the app's
     `children` snippet for it, or the bare part of its kind: a `Chart.Line`, a `Chart.Area` under
-    its `Chart.Line`, `Chart.Bars` or `Chart.Points` (a layout's series has none).
+    its `Chart.Line`, `Chart.Bars`, `Chart.Points`, or a rule's `Chart.Rules` under its
+    `Chart.Points` (a layout's series has none).
 -->
 <script lang="ts">
     import type { SeriesView } from "@fragiola/charts";
@@ -18,6 +19,7 @@
     import ChartBars from "./chart-bars.svelte";
     import ChartLine from "./chart-line.svelte";
     import ChartPoints from "./chart-points.svelte";
+    import ChartRules from "./chart-rules.svelte";
 
     let {
         series,
@@ -60,6 +62,9 @@
     {:else if series.kind === "bar"}
         <ChartBars />
     {:else if series.kind === "scatter"}
+        <ChartPoints />
+    {:else if series.kind === "rule"}
+        <ChartRules />
         <ChartPoints />
     {/if}
 </g>

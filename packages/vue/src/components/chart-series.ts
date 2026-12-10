@@ -26,6 +26,7 @@ import { ChartArea } from "./chart-area.ts";
 import { ChartBars } from "./chart-bars.ts";
 import { ChartLine } from "./chart-line.ts";
 import { ChartPoints } from "./chart-points.ts";
+import { ChartRules } from "./chart-rules.ts";
 
 /** The series layer's state. */
 export interface ChartSeriesLayerState {
@@ -44,7 +45,8 @@ export interface ChartSeriesSlots<T extends ChartTypes = ChartTypes>
     /**
      * called once per visible series, inside its `g`; a stable slot re-renders only the series
      * whose geometry changed. Without it, each series is drawn by the bare part of its kind: a
-     * `Chart.Line`, a `Chart.Area` under its `Chart.Line`, `Chart.Bars` or `Chart.Points`
+     * `Chart.Line`, a `Chart.Area` under its `Chart.Line`, `Chart.Bars`, `Chart.Points`, or a
+     * rule's `Chart.Rules` under its `Chart.Points`
      */
     default?: SlotFunction<{ series: SeriesView<T> }>;
 }
@@ -62,6 +64,8 @@ const drawByKind = (scope: { series: SeriesView }): VNodeChild => {
             return h(ChartBars);
         case "scatter":
             return h(ChartPoints);
+        case "rule":
+            return [h(ChartRules), h(ChartPoints)];
         default:
             return null;
     }

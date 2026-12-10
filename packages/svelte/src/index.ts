@@ -106,6 +106,11 @@ export type {
     ChartRootState,
 } from "./components/chart-root.svelte";
 export type {
+    ChartRuleProps,
+    ChartRuleState,
+} from "./components/chart-rule.svelte";
+export type { ChartRulesProps } from "./components/chart-rules.svelte";
+export type {
     ChartSelectedPointsProps,
     ChartSelectedPointsState,
 } from "./components/chart-selected-points.svelte";

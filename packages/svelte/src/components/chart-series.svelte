@@ -20,7 +20,7 @@
          * called once per visible series, inside its `g` (`{#snippet children(series)}`); a
          * series whose geometry is unchanged is not drawn again. Without it, each series is drawn
          * by the bare part of its kind: a `Chart.Line`, a `Chart.Area` under its `Chart.Line`,
-         * `Chart.Bars` or `Chart.Points`
+         * `Chart.Bars`, `Chart.Points`, or a rule's `Chart.Rules` under its `Chart.Points`
          */
         children?: Snippet<[SeriesView<T>]> | undefined;
         /** the class of each series' `g` (any of Svelte's forms), or a function of its state */

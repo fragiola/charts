@@ -102,6 +102,11 @@ export type {
     ChartRootState,
 } from "./components/chart-root.tsx";
 export type {
+    ChartRuleProps,
+    ChartRuleState,
+} from "./components/chart-rule.tsx";
+export type { ChartRulesProps } from "./components/chart-rules.tsx";
+export type {
     ChartSelectedPointsProps,
     ChartSelectedPointsState,
 } from "./components/chart-selected-points.tsx";

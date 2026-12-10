@@ -162,6 +162,15 @@ export type {
     ChartRootState,
 } from "./components/chart-root.ts";
 export type {
+    ChartRuleProps,
+    ChartRuleSlots,
+    ChartRuleState,
+} from "./components/chart-rule.ts";
+export type {
+    ChartRulesProps,
+    ChartRulesSlots,
+} from "./components/chart-rules.ts";
+export type {
     ChartSelectedPointsProps,
     ChartSelectedPointsSlots,
     ChartSelectedPointsState,

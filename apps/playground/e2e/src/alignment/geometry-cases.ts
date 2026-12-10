@@ -66,6 +66,10 @@ export const CASES: readonly GeometryCase[] = [
     // floating bars, some ending below their base
     { id: "range-area", part: "area" },
     { id: "range-bars", part: "bar" },
+    // rules (Issue #58): error-bar stems from their base on a linear x, and a dumbbell's bars
+    // on a band y axis, read across their rows
+    { id: "rules", part: "rule" },
+    { id: "rules-horizontal", part: "rule", across: "rows" },
 ];
 
 /** The painter of the red layer: the canvas', WebGL's, or the worker's. */

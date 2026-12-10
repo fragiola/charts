@@ -108,6 +108,11 @@ export {
     ChartPoints,
     type ChartPointsContext,
 } from "./directives/chart-points.ts";
+export { ChartRule, type ChartRuleState } from "./directives/chart-rule.ts";
+export {
+    ChartRules,
+    type ChartRulesContext,
+} from "./directives/chart-rules.ts";
 export type { ChartAxisTickState } from "./inject/axis-tokens.ts";
 export type { ChartCrosshairState } from "./inject/crosshair-token.ts";
 export { injectChart } from "./inject/inject-chart.ts";
