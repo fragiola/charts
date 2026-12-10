@@ -93,6 +93,7 @@ const insets = { top: 40, bottom: 32, start: 32, end: 16 };
                     </svg:g>
                     <svg:g chartAxis axisId="year" [class]="styles.axis" />
                     <svg:g chartAxis axisId="rank" [class]="styles.axis" />
+                    <svg:rect chartFocusIndicator [class]="styles.focusIndicator" />
                     <svg:circle chartFocusIndicator r="7" [class]="styles.focusIndicator" />
                 </svg>
                 <div chartTooltip data-testid="tooltip" [class]="styles.tooltip"></div>

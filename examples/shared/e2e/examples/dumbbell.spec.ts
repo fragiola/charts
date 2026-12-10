@@ -37,6 +37,10 @@ test("Down walks the teams top-down, Up walks back", async ({ page }) => {
     await plot.focus();
     await page.keyboard.press("ArrowDown");
     await expect(plot).toHaveAttribute("data-focus-level", "series");
+    // the series is ringed too, in every framework
+    await expect(
+        part(stage, "focus-indicator", { "data-level": "series" }),
+    ).toBeAttached();
     await page.keyboard.press("Enter");
     await expect(plot).toHaveAttribute("data-focus-level", "point");
     const indicator = part(stage, "focus-indicator");

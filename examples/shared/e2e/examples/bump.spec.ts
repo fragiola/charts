@@ -55,6 +55,9 @@ test("the keys walk a city's ranks", async ({ page }) => {
     const stage = await openExample(page, "bump");
     await stage.locator(PLOT).focus();
     await page.keyboard.press("ArrowRight");
+    await expect(
+        part(stage, "focus-indicator", { "data-level": "series" }),
+    ).toBeAttached();
     await page.keyboard.press("Enter");
     await expect(
         part(stage, "focus-indicator", { "data-level": "point" }),

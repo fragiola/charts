@@ -61,6 +61,7 @@ const axes = { x: { extent: [40, 90] } } as const;
                     </svg:g>
                     <svg:g chartAxis axisId="x" [class]="styles.axis" />
                     <svg:g chartAxis axisId="y" [class]="styles.axis" />
+                    <svg:rect chartFocusIndicator [class]="styles.focusIndicator" />
                     <svg:circle chartFocusIndicator r="7" [class]="styles.focusIndicator" />
                 </svg>
                 <div chartTooltip data-testid="tooltip" [class]="styles.tooltip"></div>
