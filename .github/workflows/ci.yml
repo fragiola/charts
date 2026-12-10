@@ -3,8 +3,8 @@
 # Tree's and Dockable's), reduced to what this repository has; the rules of the guidelines
 # (repository.md#ci). It runs on every pull request and on a manual run; a push to main runs no
 # tests (main is what its pull request tested), only the www trigger: every other job is
-# `if: github.event_name != 'push'` (Changesets: pull requests only), or needs one that is. There
-# is no release workflow: the packages are not published yet (docs/releasing.md).
+# `if: github.event_name != 'push'` (Changesets: pull requests only), or needs one that is.
+# Releasing is release.yml's, on every push to main (docs/releasing.md).
 #
 #   Checks            Biome and the source layout (`pnpm check`), TypeScript, the unit tests, the
 #                     build (with the .d.ts check). The size report (`pnpm size`) and the benches
