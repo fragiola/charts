@@ -241,8 +241,8 @@ describe("Chart.LiveRegion", () => {
         expect(region.textContent).toBe("same");
         key(plot, "ArrowRight");
         await nextTick();
-        expect(region.textContent).not.toBe("same");
-        expect(region.textContent?.trim()).toBe("same");
+        // a trailing no-break space, as in React: a plain one is whitespace a reader may drop
+        expect(region.textContent).toBe("same\u00a0");
     });
 
     it("the root renders one of its own for `announce`, hidden from sight only", async () => {

@@ -60,10 +60,11 @@ export const ChartLiveRegion: ChartComponent<
                         if (!announcement) return;
                         const next = props.format(announcement);
                         // the same sentence twice is said again: an assistive technology skips
-                        // an unchanged region, so a repeat is a new string (a trailing space)
+                        // an unchanged region, so a repeat is a new string (a trailing no-break
+                        // space toggles)
                         if (next) {
                             text.value =
-                                text.value === next ? `${next} ` : next;
+                                text.value === next ? `${next}\u00a0` : next;
                         }
                     };
                     const unsubscribe = engine.subscribe((change) => {
