@@ -9,7 +9,7 @@ bar's rectangle, a point's centre. What they look like is yours: none has a fill
 or a size you did not give, and each writes its state as `data-*` attributes for your CSS.
 
 `Chart.Series` is the layer: it calls its child (a function in React, the default slot in Vue, the
-`chartSeriesTemplate` in Angular) once per visible series. Inside that call,
+`chartSeriesTemplate` in Angular, the `children` snippet in Svelte) once per visible series. Inside that call,
 `Chart.Line`, `Chart.Area`, `Chart.Bars` and `Chart.Points` draw that series. With no child at
 all, `Chart.Series` picks the part of each series' kind itself.
 
@@ -139,6 +139,41 @@ series' `data-*` attributes.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="series-layer.svelte"
+<script lang="ts">
+    import { Chart, type ChartSeriesState } from "@fragiola/charts-svelte";
+
+    const seriesClass = (state: ChartSeriesState) => `series series-${state.seriesId}`;
+</script>
+
+<!-- the snippet is rendered once per visible series: draw each by its kind -->
+<Chart.Series itemClass={seriesClass}>
+    {#snippet children(series)}
+        {#if series.kind === "area"}
+            <Chart.Area class="area" />
+            <Chart.Line class="line" />
+        {:else if series.kind === "bar"}
+            <Chart.Bars>
+                {#snippet children(bar)}
+                    <Chart.Bar {bar} class="bar" />
+                {/snippet}
+            </Chart.Bars>
+        {:else if series.kind === "scatter"}
+            <Chart.Points shape="diamond" />
+        {:else}
+            <Chart.Line class="line" />
+        {/if}
+    {/snippet}
+</Chart.Series>
+```
+
+In Svelte `itemClass` takes a value or a function of the series' state, as React's
+`itemClassName`.
+
+</Framework>
+
 ```css title="series.css"
 .series-solar {
     color: darkorange;
@@ -165,7 +200,8 @@ series' `data-*` attributes.
 a selection elsewhere re-renders none of them. In Vue a template's slot that reads only its scope
 is stable already: each series is a component of its own, rendered again only when it changes. In
 Angular the template is rendered once per series, keyed by it: a series the engine keeps is not
-rendered again.
+rendered again. In Svelte the `children` snippet is rendered per series in a component of its
+own, again only when that series changes.
 
 **Default structure.** Without children, each series is drawn by the bare part of its kind:
 
@@ -178,7 +214,7 @@ rendered again.
 | `"layout"` | nothing: a layout's marks are drawn by [`Chart.Marks`](/docs/api/marks#chartmarks) |
 
 The default parts are unstyled like any other: give the series a colour through `itemClassName`
-(`item-class` in Vue, `itemClass` in Angular) or the layer's `className` (`class`), and style the parts by their
+(`item-class` in Vue, `itemClass` in Angular and Svelte) or the layer's `className` (`class`), and style the parts by their
 `data-charts-part`.
 
 **Several layers.** `kind` keeps only the series of some kinds, so a chart can draw its bars in
@@ -212,6 +248,17 @@ one `Chart.Series` and its lines in another, above them, or leave one kind to a
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Series kind="bar" />
+<Chart.Series kind={["line", "area"]}>
+    {#snippet children(series)}...{/snippet}
+</Chart.Series>
+```
+
+</Framework>
+
 ### Props
 
 `ChartSeriesProps<T>` extends the [common props](/docs/api/root#common-props) and the attributes
@@ -220,14 +267,15 @@ of a `g`, which go on the layer.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `kind` | `SeriesKind \| readonly SeriesKind[]` | every kind | only the series of these kinds |
-| `children` | `(series: SeriesView<T>) => ReactNode`; in Vue the default slot, `{ series }`; in Angular `*chartSeriesTemplate="let series"` | the part of each series' kind | called once per visible series, inside its `g`. `SeriesView` is the series as the engine drew it: see [The engine](/docs/api/engine) |
-| `itemClassName` | `string \| ((state: ChartSeriesState<T>) => string \| undefined)` | none | the class name of each series' `g`, or a function of its state. In Vue `item-class`, in Angular `itemClass`: a plain value |
+| `children` | `(series: SeriesView<T>) => ReactNode`; in Vue the default slot, `{ series }`; in Angular `*chartSeriesTemplate="let series"`; in Svelte the `children` snippet, `(series)` | the part of each series' kind | called once per visible series, inside its `g`. `SeriesView` is the series as the engine drew it: see [The engine](/docs/api/engine) |
+| `itemClassName` | `string \| ((state: ChartSeriesState<T>) => string \| undefined)` | none | the class name of each series' `g`, or a function of its state. In Vue `item-class`, in Angular `itemClass`: a plain value; in Svelte `itemClass`, a value or a function |
 
 ### State
 
 `ChartSeriesLayerState` is the layer's state, passed to the `render`, `className` and `style`
 functions of `Chart.Series` (in Vue, the `state` of its `#render` slot; in Angular, its `state`
-signal).
+signal; in Svelte, the `state` of its `render` snippet and the argument of its `class` and `style`
+functions).
 
 | field | type | description |
 | --- | --- | --- |
@@ -236,7 +284,8 @@ signal).
 Each series' `g` has the series' state, `ChartSeriesState`, which `itemClassName` receives and
 [`useChartSeries`](/docs/api/hooks#usechartseries) returns (in Vue, the `#render` slot of a
 `Chart.Line`, `Chart.Area` or `Chart.Bars`' part gets it too; in Angular, the `state` signal of a
-`[chartLine]` or a `[chartArea]`).
+`[chartLine]` or a `[chartArea]`; in Svelte, `itemClass` and the `render` snippet of the series'
+parts).
 
 ### Data attributes
 
@@ -289,12 +338,20 @@ to what the plot can show and follows the series' curve.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Line class="line" />
+```
+
+</Framework>
+
 It has no stroke until you give one, and it is never filled: `fill="none"` is an SVG presentation
 attribute, the weakest declaration there is, so any CSS rule (a class, a `fill-*` utility)
 overrides it.
 
 Inside a `Chart.Series` call it draws that call's series. Outside one, give it `series`, a
-`SeriesView` from [`useChartView`](/docs/api/hooks#usechartview) (`injectChartView` in Angular);
+`SeriesView` from [`useChartView`](/docs/api/hooks#usechartview) (`injectChartView` in Angular, the rune of the same name in Svelte);
 with neither it throws.
 
 ### Props
@@ -345,6 +402,15 @@ follows the top edge only.
 ```html
 <svg:path chartArea class="area" />
 <svg:path chartLine class="line" />
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.Area class="area" />
+<Chart.Line class="line" />
 ```
 
 </Framework>
@@ -429,6 +495,22 @@ export class Bars {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="bars.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<Chart.Bars>
+    {#snippet children(bar)}
+        <Chart.Bar {bar} class={bar.value < 0 ? "bar bar-loss" : "bar"} />
+    {/snippet}
+</Chart.Bars>
+```
+
+</Framework>
+
 ### Props
 
 `ChartBarsProps<T>` are the part's own props: it renders no element, so it takes none of the
@@ -437,7 +519,7 @@ common props.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `series` | `SeriesView<T>` | the enclosing `Chart.Series` call's | the series to draw |
-| `children` | `(bar: BarRect) => ReactNode`; in Vue the default slot, `{ bar }`; in Angular your element, `*chartBars="let bar"` | a bare `Chart.Bar` | called per bar. Pass a stable function: an inline one calls every bar again on each render of the app |
+| `children` | `(bar: BarRect) => ReactNode`; in Vue the default slot, `{ bar }`; in Angular your element, `*chartBars="let bar"`; in Svelte the `children` snippet, `(bar)` | a bare `Chart.Bar` | called per bar. Pass a stable function: an inline one calls every bar again on each render of the app |
 
 `BarRect` is the bar as the engine placed it: its `seriesId`, the `index` of its category, its
 `value`, its rectangle in pixels (`x`, `y`, `width`, `height`) and its anchor (`anchorX`,
@@ -469,6 +551,14 @@ document says.
 
 ```html
 <svg:rect *chartBars="let bar" [chartBar]="bar" class="bar" />
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.Bar {bar} class="bar" />
 ```
 
 </Framework>
@@ -562,6 +652,22 @@ export class DrawnPoints {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="drawn-points.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<Chart.Points>
+    {#snippet children(point)}
+        <Chart.Point {point} r={4} class="point" />
+    {/snippet}
+</Chart.Points>
+```
+
+</Framework>
+
 **For small sets.** `Chart.Points` renders none while its series is downsampled (more points in
 view than the plot has pixels for), and none when the series draws more than `max` points (5000 by default): an
 element per point would be the DOM that downsampling avoids. A large scatter is a canvas' job:
@@ -580,7 +686,7 @@ common props.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `series` | `SeriesView<T>` | the enclosing `Chart.Series` call's | the series to draw |
-| `children` | `(point: ChartPointDatum<T>) => ReactNode`; in Vue the default slot, `{ point }`; in Angular your element, `*chartPoints="let point"` | a bare `Chart.Point` | called per drawn point. Pass a stable function |
+| `children` | `(point: ChartPointDatum<T>) => ReactNode`; in Vue the default slot, `{ point }`; in Angular your element, `*chartPoints="let point"`; in Svelte the `children` snippet, `(point)` | a bare `Chart.Point` | called per drawn point. Pass a stable function |
 | `shape` | `"square" \| "circle" \| "diamond" \| "triangle" \| "cross"` | `"circle"` | the default points' shape: the `shape` of each `Chart.Point`. Not used with `children`; in Angular the point is always your element: give the shape to your `[chartPoint]` |
 | `max` | `number` | `5000` | the most points drawn as elements: a series drawing more renders none |
 
@@ -611,6 +717,15 @@ A point's `circle` at its pixels.
 ```html
 <svg:circle [chartPoint]="point" r="4" class="point" />
 <svg:path [chartPoint]="point" shape="triangle" r="5" />
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.Point {point} r={4} class="point" />
+<Chart.Point {point} shape="triangle" r={5} />
 ```
 
 </Framework>
@@ -734,6 +849,22 @@ export class Selection {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="selected-points.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<Chart.SelectedPoints>
+    {#snippet children(point)}
+        <Chart.Point {point} r={5} class="selected-point" />
+    {/snippet}
+</Chart.SelectedPoints>
+```
+
+</Framework>
+
 A selected point of a hidden series, or one past the end of its series' data, is left out. The
 selection itself is model state: a click on the plot, Enter on a focused point, or a
 `selection.set` command changes it.
@@ -745,7 +876,7 @@ attributes of a `g`.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `(point: ChartPointDatum<T>) => ReactNode`; in Vue the default slot, `{ point }`; in Angular `*chartSelectedPointsTemplate="let point"` | a bare `Chart.Point` | called per selected point of a visible series. Pass a stable function |
+| `children` | `(point: ChartPointDatum<T>) => ReactNode`; in Vue the default slot, `{ point }`; in Angular `*chartSelectedPointsTemplate="let point"`; in Svelte the `children` snippet, `(point)` | a bare `Chart.Point` | called per selected point of a visible series. Pass a stable function |
 
 ### State
 

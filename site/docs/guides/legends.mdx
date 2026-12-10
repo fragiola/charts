@@ -9,7 +9,7 @@ swatches and the name of the group are yours: the library has no word for "Serie
 
 ## The default legend
 
-`Chart.Legend` with no children (no slot in Vue, no template in Angular) renders an entry per series, in the document's
+`Chart.Legend` with no children (no slot in Vue, no template in Angular, no snippet in Svelte) renders an entry per series, in the document's
 order:
 
 <Framework name="react">
@@ -105,6 +105,36 @@ export class Energy {
     protected readonly series = series;
     protected readonly format = chartFormat({ locale: "en" });
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="energy.svelte"
+<script lang="ts" module>
+    declare const rows: readonly { day: Date; Solar: number; Wind: number }[];
+</script>
+
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    const series = [
+        { kind: "line", x: "day", y: "Solar" },
+        { kind: "line", x: "day", y: "Wind" },
+    ] as const;
+    const format = chartFormat({ locale: "en" });
+</script>
+
+<Chart.Root {rows} {series} {format} timeZone="UTC" aspect={2}>
+    <Chart.Plot aria-label="Daily output of the solar and wind farms" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+    <Chart.Legend aria-label="Energy sources" class="legend" />
+</Chart.Root>
 ```
 
 </Framework>
@@ -303,6 +333,43 @@ export class NamedLegend {
 
 </Framework>
 
+<Framework name="svelte">
+
+Give the legend a `children` snippet and it is rendered once per series, shown or hidden, with
+the series' descriptor as its argument. Put a `Chart.LegendItem` in it, with your content inside.
+A snippet that reads only its argument is stable: the legend skips the entries that did not
+change.
+
+```svelte title="named-legend.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const names: Record<string, string> = {
+        solar: "Solar farm",
+        wind: "Wind farm",
+        hydro: "Hydroelectric",
+    };
+</script>
+
+<!-- inside Chart.Root, after Chart.Plot -->
+<Chart.Legend aria-label="Energy sources" class="legend">
+    {#snippet children(series)}
+        <Chart.LegendItem seriesId={series.id} class="legend-item">
+            <svg aria-hidden="true" viewBox="0 0 20 8" width="20" height="8" class="swatch">
+                {#if series.kind === "line"}
+                    <line x1="1" x2="19" y1="4" y2="4" />
+                {:else}
+                    <rect width="20" height="8" />
+                {/if}
+            </svg>
+            {names[series.id] ?? series.id}
+        </Chart.LegendItem>
+    {/snippet}
+</Chart.Legend>
+```
+
+</Framework>
+
 The button's accessible name is its content, so the name you render is the name a screen reader
 says. Keep the swatch `aria-hidden`.
 
@@ -312,10 +379,10 @@ sentences, the data table's column headers. The library never names a series for
 ### A control of your own
 
 `useChartLegendItem(seriesId)` (a hook in React, a composable in Vue, `injectChartLegendItem` in
-Angular) is the item without its
+Angular, a rune in Svelte) is the item without its
 element: the state, and the props of a toggle (`aria-pressed`, the data attributes and the click
-that runs `series.toggle`). Spread them on your own button (`v-bind` in Vue; in Angular they are bound on the host of
-the directive or component that calls it), or read the state
+that runs `series.toggle`). Spread them on your own button (`v-bind` in Vue, `{...item.props}` in Svelte; in Angular they
+are bound on the host of the directive or component that calls it), or read the state
 for something that is not a button at all.
 
 <Framework name="react">
@@ -413,6 +480,38 @@ export class ChipLegend {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="chip.svelte"
+<script lang="ts">
+    import { useChartLegendItem } from "@fragiola/charts-svelte";
+
+    let { seriesId, label }: { seriesId: string; label: string } = $props();
+    const item = useChartLegendItem(() => seriesId);
+</script>
+
+<button type="button" {...item.props} class={item.state.hidden ? "chip off" : "chip"}>
+    <span aria-hidden="true">{item.state.hidden ? "○" : "●"}</span>
+    {label}
+    {#if item.state.stack}<small> in {item.state.stack}</small>{/if}
+</button>
+```
+
+```svelte title="chip-legend.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import Chip from "./chip.svelte";
+</script>
+
+<Chart.Legend aria-label="Product lines">
+    {#snippet children(series)}
+        <Chip seriesId={series.id} label={series.id} />
+    {/snippet}
+</Chart.Legend>
+```
+
+</Framework>
+
 The state is `seriesId`, `seriesIndex`, `kind`, `stack`, `hidden` and `focused`.
 
 ## Order
@@ -453,13 +552,25 @@ import { Chart } from "@fragiola/charts-vue";
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="stack-legend.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<Chart.Legend reversed aria-label="Product lines" class="legend column" />
+```
+
+</Framework>
+
 A stack's series are entries like any other. Group them visually by `data-stack` when a chart
 has several stacks.
 
 ## Hiding series
 
 A hidden series stays in the document and in the legend. It is not drawn, the pointer and the
-keyboard skip it, and `Chart.Series` does not call its child (its slot in Vue, its template in Angular) for it. Its place in the document
+keyboard skip it, and `Chart.Series` does not call its child (its slot in Vue, its template in Angular, its snippet in Svelte) for it. Its place in the document
 does not change, so its `data-series-index` and its tokens keep their number: hiding the first
 series moves no colour.
 
@@ -510,7 +621,8 @@ it, so a reader's choice of series comes back with the chart.
 
 On the root, `defaultHiddenSeries` seeds a chart the root creates, and `hiddenSeries` with
 `onHiddenSeriesChange` makes the list yours (in Vue, `default-hidden-series` and
-`v-model:hidden-series`; in Angular, `defaultHiddenSeries` and `[(hiddenSeries)]`): keep it in state, in the URL, or share it between charts so one legend
+`v-model:hidden-series`; in Angular, `defaultHiddenSeries` and `[(hiddenSeries)]`; in Svelte,
+`defaultHiddenSeries` and `bind:hiddenSeries`): keep it in state, in the URL, or share it between charts so one legend
 drives several.
 
 <Framework name="react">
@@ -605,7 +717,33 @@ export class Output {
 
 </Framework>
 
-The handler (the `update:hidden-series` event in Vue, `hiddenSeriesChange` in Angular) is called on every commit that shows or
+<Framework name="svelte">
+
+```svelte title="controlled.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    let hidden: readonly string[] = $state(["hydro"]);
+</script>
+
+<button type="button" disabled={hidden.length === 0} onclick={() => (hidden = [])}>Show all</button>
+<Chart.Root {document} {data} bind:hiddenSeries={hidden} class="chart">
+    <Chart.Plot aria-label="Daily output by source" aria-roledescription="line chart">
+        <Chart.Series />
+    </Chart.Plot>
+    <Chart.Legend aria-label="Energy sources" />
+</Chart.Root>
+```
+
+</Framework>
+
+The handler (the `update:hidden-series` event in Vue, `hiddenSeriesChange` in Angular, `onhiddenserieschange`
+in Svelte) is called on every commit that shows or
 hides a series, whoever ran it: a legend item, the keyboard, an assistant.
 
 ## The group and the tab order

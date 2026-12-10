@@ -32,7 +32,8 @@ is a click.
 The keyboard has the same moves: `+` and `-` zoom around the focused point, Shift with an arrow
 pans, Escape clears the brush (see [Keyboard and screen readers](/docs/guides/keyboard)).
 
-The options are props of `Chart.Root` (kebab-case in a Vue template: `zoom-axis-id`; inputs of `[chartRoot]` in Angular), and options
+The options are props of `Chart.Root` (kebab-case in a Vue template: `zoom-axis-id`; inputs of `[chartRoot]` in Angular; props in
+Svelte, as in React), and options
 of `createChartEngine`:
 
 | Option | Default | What it sets |
@@ -146,6 +147,39 @@ export class Scatter {
     protected readonly data = data;
     protected readonly brushAxes = BRUSH_AXES;
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="scatter.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    // a constant array: the option is followed by value, and this spares the comparison
+    const BRUSH_AXES = ["weight", "height"] as const;
+</script>
+
+<Chart.Root
+    {document}
+    {data}
+    zoomAxisId="weight"
+    brushAxisIds={BRUSH_AXES}
+    dragAction="brush"
+    touchAction="pan-y"
+    class="chart"
+>
+    <Chart.Plot aria-label="Height by weight" aria-roledescription="scatter plot">
+        <Chart.Series />
+        <Chart.Brush class="brush" />
+    </Chart.Plot>
+</Chart.Root>
 ```
 
 </Framework>
@@ -267,7 +301,7 @@ if (zoomed || check.ok) throw new Error("unexpected");
 ## A controlled viewport
 
 `defaultViewport` seeds the zoom of a chart the root creates. `viewport` with `onViewportChange`
-(`v-model:viewport` in Vue, `[(viewport)]` in Angular) makes it yours: the handler gets every commit's viewport, gesture steps included, and the value
+(`v-model:viewport` in Vue, `[(viewport)]` in Angular, `bind:viewport` in Svelte) makes it yours: the handler gets every commit's viewport, gesture steps included, and the value
 you pass back is applied by commands when it differs from the model's.
 
 <Framework name="react">
@@ -385,9 +419,41 @@ export class Rain {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="rain.svelte"
+<script lang="ts" module>
+    import {
+        Chart,
+        type ChartData,
+        type ChartDocument,
+        type Viewport,
+    } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    const LAST_WEEK: Viewport = { day: [93, 100] };
+    let viewport: Viewport = $state({});
+</script>
+
+<button type="button" onclick={() => (viewport = LAST_WEEK)}>Last week</button>
+<button type="button" onclick={() => (viewport = {})}>Everything</button>
+<Chart.Root bind:viewport {document} {data} class="chart">
+    <Chart.Plot aria-label="Rain per day" aria-roledescription="line chart">
+        <Chart.Series />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 A gesture commits first and your next value wins, so the handler may also round or refuse a
 domain. The second argument (of `onViewportChange` in React, of the `viewport-change` event in
-Vue; Angular's `viewportChangeDetails` output carries it as `event`) is the commit (`event.transient`, `event.meta`), for a handler that only keeps the end of a
+Vue, of `onviewportchange` in Svelte; Angular's `viewportChangeDetails` output carries it as
+`event`) is the commit (`event.transient`, `event.meta`), for a handler that only keeps the end of a
 gesture.
 
 Outside the component's state, the same is `model.subscribe` and `model.run`. To reach a chart's
@@ -400,7 +466,7 @@ A brush is one range per axis: `{ ranges: [{ axisId, range }] }`. A range on an 
 across the plot, a range on an x and on a y axis is a rectangle. It is document state
 (`model.get("brush")`), set by the brush drag or by `brush.set`, removed by `brush.clear` or by
 Escape on the plot. Its props on the root are `brush`, `defaultBrush` and `onBrushChange`
-(`v-model:brush` in Vue, `[(brush)]` in Angular).
+(`v-model:brush` in Vue, `[(brush)]` in Angular, `bind:brush` in Svelte).
 
 `Chart.Brush` draws the region as a `rect`, rendered only while there is a brush. Its body takes
 the pointer: a drag on it moves the drawn ranges (the first on each dimension) as they are,
@@ -550,6 +616,49 @@ export class Brushed {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="brushed.svelte"
+<script lang="ts" module>
+    import {
+        Chart,
+        type ChartBrushHandleState,
+        type ChartData,
+        type ChartDocument,
+    } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+    // your words for a handle's value
+    const handleDay = (state: ChartBrushHandleState) => day.format(state.value);
+</script>
+
+<Chart.Root {document} {data} class="chart">
+    <Chart.Plot aria-label="Visits per day" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.Brush class="brush" />
+        <Chart.BrushHandle
+            edge="start"
+            aria-label="Selected period, first day"
+            valueText={handleDay}
+            class="brush-handle"
+        />
+        <Chart.BrushHandle
+            edge="end"
+            aria-label="Selected period, last day"
+            valueText={handleDay}
+            class="brush-handle"
+        />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 ```css title="brushed.css"
 .brush {
     fill: color-mix(in srgb, Highlight 15%, transparent);
@@ -636,7 +745,7 @@ stop();
 
 In a component, call it once the chart is mounted, from a component inside the root
 (`useChart().model`; an effect in React, `onMounted` in Vue, the constructor of a component
-using `injectChart()` in Angular), or run the batch from a "Zoom to
+using `injectChart()` in Angular, an `$effect` in Svelte), or run the batch from a "Zoom to
 selection" button and leave the brush on screen until then.
 `viewport.fit` with `to: "brush"` is refused when nothing is brushed, so `model.can` disables
 that button.
@@ -675,7 +784,7 @@ inside every range the brush has on its series' axes. A missing value is never i
 series are left out.
 
 In a component, read the brush with `useChartSelector` and run `selection.set` when it changes
-(an effect in React and Angular, a `watch` in Vue), after the render rather than inside a model listener:
+(an effect in React and Angular, a `watch` in Vue, an `$effect` in Svelte), after the render rather than inside a model listener:
 
 <Example id="brush-select" />
 
@@ -684,7 +793,7 @@ In a component, read the brush with `useChartSelector` and run `selection.set` w
 The selection is a list of point references in the model (`model.get("selection")`), set by a
 click, by Enter and Space on a focused point, and by `selection.set`, `selection.add`,
 `selection.remove`, `selection.toggle` and `selection.clear`. On the root it is `selection`,
-`defaultSelection` and `onSelectionChange` (`v-model:selection` in Vue, `[(selection)]` in Angular).
+`defaultSelection` and `onSelectionChange` (`v-model:selection` in Vue, `[(selection)]` in Angular, `bind:selection` in Svelte).
 
 Show it with the state the parts already carry: a `Chart.Bar` and a `Chart.Point` have
 `data-selected`, and `Chart.SelectedPoints` renders only the selected points of a line, whatever
@@ -731,6 +840,23 @@ import { Chart } from "@fragiola/charts-vue";
 <svg:g chartSelectedPoints>
     <svg:circle *chartSelectedPointsTemplate="let point" [chartPoint]="point" r="4" class="selected-point" />
 </svg:g>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="selected-points.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<!-- inside Chart.Plot, after the series -->
+<Chart.SelectedPoints>
+    {#snippet children(point)}
+        <Chart.Point {point} r={4} class="selected-point" />
+    {/snippet}
+</Chart.SelectedPoints>
 ```
 
 </Framework>

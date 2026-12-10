@@ -11,7 +11,7 @@ them, so an app that writes its own labels ships none of this. Which locale, whi
 any unit around a number stay yours.
 
 Every package has the entry. `@fragiola/charts/format` holds the functions;
-`@fragiola/charts-react/format`, `@fragiola/charts-vue/format` and `@fragiola/charts-angular/format`
+`@fragiola/charts-react/format`, `@fragiola/charts-vue/format`, `@fragiola/charts-angular/format` and `@fragiola/charts-svelte/format`
 re-export them all and add what renders them: `chartFormat` and `ChartAxisTickLabels`.
 
 ```ts title="formats.ts"
@@ -287,12 +287,12 @@ export function describeValue(axisId: string, value: number, locale: string): st
 function chartFormat(options?: ChartFormatOptions): ChartFormat;
 ```
 
-From `@fragiola/charts-react/format`, `@fragiola/charts-vue/format` and `@fragiola/charts-angular/format`. It makes the `format` of `Chart.Root`: what the default
+From `@fragiola/charts-react/format`, `@fragiola/charts-vue/format`, `@fragiola/charts-angular/format` and `@fragiola/charts-svelte/format`. It makes the `format` of `Chart.Root`: what the default
 parts write values with, the tick labels of a `Chart.Axis` with no children and the values of a
 `Chart.Tooltip` with none. Ticks go through `formatAxisTicks` and values through
 `formatAxisValue`, with the options given here: numbers at the precision of their tick step,
 dates as fine as they are, a band axis' categories as the document names them. The result is
-frozen; make it once, at module level, in `useMemo` or in a component's field, so a render does not make a new one.
+frozen; make it once, at module level, in `useMemo`, in a component's field or in a Svelte component's script, so a render does not make a new one.
 
 `ChartFormatOptions`:
 
@@ -432,11 +432,50 @@ export class Energy {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="format.svelte"
+<script lang="ts">
+    import { Chart, type ChartFormat } from "@fragiola/charts-svelte";
+    import { chartFormat, formatNumber } from "@fragiola/charts-svelte/format";
+
+    const readings = [
+        { day: new Date(2026, 0, 5), energy: 1840 },
+        { day: new Date(2026, 0, 6), energy: 2210 },
+        { day: new Date(2026, 0, 7), energy: 1975 },
+    ];
+    const series = [{ kind: "line", x: "day", y: "energy" }] as const;
+
+    const compact = chartFormat({ locale: "en", notation: "compact" });
+
+    // short ticks, and the tooltip's value in full with the app's unit
+    const format: ChartFormat = {
+        ticks: compact.ticks,
+        value: (axis, value, options) =>
+            axis.dimension === "y"
+                ? `${formatNumber(value, { locale: "en" })} kWh`
+                : compact.value(axis, value, options),
+    };
+</script>
+
+<Chart.Root rows={readings} {series} {format} aspect={2}>
+    <Chart.Plot aria-label="Energy per day" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Crosshair />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
 Without a `format`, the default parts render their marks and no text.
 
 ## ChartAxisTickLabels
 
-From `@fragiola/charts-react/format`, `@fragiola/charts-vue/format` and `@fragiola/charts-angular/format` (in Angular, `[chartAxisTickLabels]` on your `<svg:g>`, which gets `data-charts-part="axis-tick-labels"`). `ChartAxisTickLabels` is `Chart.AxisTicks` with every
+From `@fragiola/charts-react/format`, `@fragiola/charts-vue/format`, `@fragiola/charts-angular/format` and `@fragiola/charts-svelte/format` (in Angular, `[chartAxisTickLabels]` on your `<svg:g>`, which gets `data-charts-part="axis-tick-labels"`). `ChartAxisTickLabels` is `Chart.AxisTicks` with every
 tick's value formatted by `Intl`, for one axis: it goes inside `Chart.Axis`, beside
 `Chart.AxisLine`. Use it when one axis needs another locale, zone or notation than the chart's
 `format`, or when the chart has no `format` at all. It renders no element of its own: per tick,
@@ -547,6 +586,37 @@ export class Visits {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="tick-labels.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { ChartAxisTickLabels } from "@fragiola/charts-svelte/format";
+
+    const visits = [
+        { day: new Date(2026, 0, 5), total: 1_240_000 },
+        { day: new Date(2026, 0, 6), total: 1_810_000 },
+        { day: new Date(2026, 0, 7), total: 1_560_000 },
+    ];
+    const series = [{ kind: "line", x: "day", y: "total" }] as const;
+</script>
+
+<Chart.Root rows={visits} {series} aspect={2}>
+    <Chart.Plot aria-label="Visits per day" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.Axis axisId="x">
+            <Chart.AxisLine />
+            <ChartAxisTickLabels locale="pt-BR" />
+        </Chart.Axis>
+        <Chart.Axis axisId="y">
+            <ChartAxisTickLabels locale="pt-BR" notation="compact" />
+        </Chart.Axis>
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTickLabelsProps`:
@@ -557,7 +627,7 @@ export class Visits {
 | `timeZone` | `string` | the axis' own, the chart's | the zone a time axis' dates are written in |
 | `notation` | `NumberNotation` | `"standard"` | how a linear or a log axis' numbers are written |
 
-It takes no `className`, `render` or children (no `class`, `as` or slot in Vue; no content in Angular): the elements are the tick parts', styled by
+It takes no `className`, `render` or children (no `class`, `as` or slot in Vue; no content in Angular; no `class`, `render` or `children` snippet in Svelte): the elements are the tick parts', styled by
 their own part names ([Chart.AxisTick](/docs/api/axis#chartaxistick)).
 
 ### Your own tick markup
@@ -642,6 +712,27 @@ const celsius: ChartTickFormatter = (axis, options) =>
 export class TemperatureAxis {
     protected readonly celsius = celsius;
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="unit-ticks.svelte"
+<script lang="ts">
+    import { Chart, type ChartTickFormatter } from "@fragiola/charts-svelte";
+    import { formatAxisTicks } from "@fragiola/charts-svelte/format";
+
+    const celsius: ChartTickFormatter = (axis, options) =>
+        formatAxisTicks(axis, { ...options, locale: "en" }).map((label) => ({
+            lines: label.lines.map((line) => `${line} °C`),
+        }));
+</script>
+
+<Chart.Axis axisId="y">
+    <Chart.AxisLine />
+    <Chart.AxisTicks format={celsius} />
+</Chart.Axis>
 ```
 
 </Framework>

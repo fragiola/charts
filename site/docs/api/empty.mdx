@@ -4,7 +4,7 @@ description: The part that shows your message over the plot area while the chart
 ---
 
 A chart with no data is not an error: the axes have nothing to scale, the series draw nothing, and
-the plot is blank. `Chart.Empty` is where you say so. It renders your children (its default slot in Vue, your element's content in Angular) in a `div` over the
+the plot is blank. `Chart.Empty` is where you say so. It renders your children (its default slot in Vue, your element's content in Angular, its `children` snippet in Svelte) in a `div` over the
 plot area while the chart has no data, and nothing at all while it has some. The message, its
 actions and its look are yours: the part has no text, no role and no name of its own.
 
@@ -147,6 +147,44 @@ has none.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="tickets-chart.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    interface Day {
+        day: string;
+        tickets: number;
+    }
+
+    let { rows, onreload }: { rows: readonly Day[]; onreload: () => void } = $props();
+
+    const series = [{ kind: "bar", x: "day", y: "tickets" }] as const;
+    const format = chartFormat({ locale: "en" });
+</script>
+
+<Chart.Root {rows} {series} {format} aspect={2}>
+    <Chart.Plot
+        aria-label="Support tickets opened per day this week"
+        aria-roledescription="bar chart"
+    >
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+    <Chart.Empty class="empty">
+        <p>No tickets to show yet</p>
+        <button type="button" onclick={onreload}>Load again</button>
+    </Chart.Empty>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
 ```css title="tickets-chart.css"
 .empty {
     display: grid;
@@ -186,11 +224,11 @@ For an empty state outside the plot area, or to switch something else on the sam
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `ReactNode` (in Vue, the default slot; in Angular, your element's content) | none | what the chart shows while it has no data: your message and actions |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, your element's content; in Svelte, the `children` snippet) | none | what the chart shows while it has no data: your message and actions |
 
 ### State
 
-`ChartEmptyState`, passed to the part's `render`, `className` and `style` functions (in Vue, the `state` of its `#render` slot; in Angular, its `state` signal, `null` while the chart has data).
+`ChartEmptyState`, passed to the part's `render`, `className` and `style` functions (in Vue, the `state` of its `#render` slot; in Angular, its `state` signal, `null` while the chart has data; in Svelte, the `state` of its `render` snippet and the argument of its `class` and `style` functions).
 
 | field | type | description |
 | --- | --- | --- |

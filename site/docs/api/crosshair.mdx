@@ -93,6 +93,28 @@ export class AxisCrosshair {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="axis-crosshair.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<!-- inside Chart.Plot, after the series and the axes: a line on each axis, and a marker on
+     every series' point at the pointer's day -->
+<Chart.Crosshair scope="axis">
+    {#snippet children(state)}
+        <Chart.CrosshairLine axisId="day" class="crosshair" />
+        <Chart.CrosshairLine axisId="output" snap={false} class="crosshair" />
+        {#each state.points as point (point.seriesId)}
+            <Chart.CrosshairMarker {point} r={5} class="marker" />
+        {/each}
+    {/snippet}
+</Chart.Crosshair>
+```
+
+</Framework>
+
 ```css title="crosshair.css"
 .crosshair {
     stroke: currentColor;
@@ -151,6 +173,15 @@ With no children it renders its default structure: one `Chart.CrosshairLine`, th
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Crosshair />
+<Chart.Crosshair scope="axis" class="crosshair-group" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartCrosshairProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -159,12 +190,13 @@ attributes of an SVG `g`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `scope` | `"point" \| "axis"` | `"point"` | which points it shows: `"point"`, the one under the pointer; `"axis"`, every visible series' point at that place |
-| `children` | `ReactNode \| ((state: ChartCrosshairState<T>) => ReactNode)`; in Vue the default slot, with the state as its scope; in Angular your content, reading `#crosshair="chartCrosshair"` | a line and a marker per point | the lines and markers. A function gets the state, so it can map `state.points` to markers; pass a stable function |
+| `children` | `ReactNode \| ((state: ChartCrosshairState<T>) => ReactNode)`; in Vue the default slot, with the state as its scope; in Angular your content, reading `#crosshair="chartCrosshair"`; in Svelte the `children` snippet, `(state)` | a line and a marker per point | the lines and markers. A function gets the state, so it can map `state.points` to markers; pass a stable function |
 
 ### State
 
 `ChartCrosshairState<T>`: what `className`, `style`, `render` and a children function receive
-(in Vue, the default slot's and the `#render` slot's scope; in Angular, the part's `state` signal).
+(in Vue, the default slot's and the `#render` slot's scope; in Angular, the part's `state` signal;
+in Svelte, the `children` snippet's argument and the `render` snippet's `state`).
 
 | field | type | description |
 | --- | --- | --- |
@@ -226,6 +258,15 @@ It must be inside `Chart.Crosshair`: outside one it throws.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.CrosshairLine class="crosshair" />
+<Chart.CrosshairLine axisId="output" snap={false} class="crosshair" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartCrosshairLineProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -252,7 +293,8 @@ attributes of an SVG `line`, less `x1`, `x2`, `y1` and `y2`, which the part writ
 | `position` | `number` | the line's pixel along that dimension |
 | `value` | `number \| undefined` | the value at the line on its axis, in the axis' units (a band axis: the band's index). Undefined without an `axisId` |
 
-A label that follows the line is a `render` function (the `#render` slot in Vue): it gets the
+A label that follows the line is a `render` function (the `#render` slot in Vue, the `render`
+snippet in Svelte): it gets the
 line's props and this state. In Angular the line is your own element: put the label beside it,
 reading the line's `state` signal (`#line="chartCrosshairLine"`).
 
@@ -345,6 +387,30 @@ export class ValueLine {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="value-line.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+</script>
+
+<!-- the line, and the value it stands on written at the start edge of the plot -->
+<Chart.CrosshairLine axisId="output" snap={false}>
+    {#snippet render({ props, state })}
+        <g>
+            <line {...props} />
+            <text x={state.plot.x - 8} y={state.position} text-anchor="end" dy="0.32em">
+                {state.value === undefined ? "" : number.format(state.value)}
+            </text>
+        </g>
+    {/snippet}
+</Chart.CrosshairLine>
+```
+
+</Framework>
+
 ### Data attributes and ARIA
 
 | attribute | value |
@@ -385,6 +451,15 @@ It must be inside `Chart.Crosshair`: outside one it throws.
 ```html
 <svg:circle chartCrosshairMarker class="marker" />
 <svg:circle [chartCrosshairMarker]="point" r="6" class="marker" />
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.CrosshairMarker class="marker" />
+<Chart.CrosshairMarker {point} r={6} class="marker" />
 ```
 
 </Framework>

@@ -14,11 +14,11 @@ loads one:
 | `@fragiola/charts/webgl` | `createWebglPainter`, `createMarksWebglPainter` |
 | `@fragiola/charts/worker` | `createWorkerPainter` on the page, `serveWorkerPainter` in the app's worker script |
 
-In React, Vue or Angular you use the painter components (directives in Angular), which create and
+In React, Vue, Angular or Svelte you use the painter components (directives in Angular), which create and
 destroy these painters for you:
 [Painter components](/docs/api/painter-components). This page is for an adapter, or an app
 without one. The adapters' entries (`@fragiola/charts-react/canvas`, `@fragiola/charts-vue/canvas`,
-`@fragiola/charts-angular/canvas`, `/webgl`, `/worker`) re-export everything here, so an app imports the same names from them.
+`@fragiola/charts-angular/canvas`, `@fragiola/charts-svelte/canvas`, `/webgl`, `/worker`) re-export everything here, so an app imports the same names from them.
 
 What a painter gives is the marks: lines, areas, bars and points, at the pixels the engine
 computed, so they land where the SVG parts would draw them. What stays in the DOM is everything

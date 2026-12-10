@@ -13,7 +13,7 @@ the values as numbers. The words, the formats and the look are yours.
 
 ## The default tooltip
 
-`Chart.Tooltip` with no children (no slot in Vue, no content in Angular) draws a structure and no word of its own:
+`Chart.Tooltip` with no children (no slot in Vue, no content in Angular, no `children` snippet in Svelte) draws a structure and no word of its own:
 
 <Framework name="react">
 
@@ -111,6 +111,37 @@ export class Sales {
     readonly series = series;
     readonly format = chartFormat({ locale: "en" });
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="sales.svelte"
+<script lang="ts" module>
+    declare const sales: readonly { month: Date; Online: number; Stores: number }[];
+</script>
+
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+
+    const series = [
+        { kind: "line", x: "month", y: "Online" },
+        { kind: "line", x: "month", y: "Stores" },
+    ] as const;
+    const format = chartFormat({ locale: "en" });
+</script>
+
+<Chart.Root rows={sales} {series} {format} timeZone="UTC" aspect={2}>
+    <Chart.Plot aria-label="Sales per month, online and in stores" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Crosshair scope="axis" />
+    </Chart.Plot>
+    <Chart.Tooltip scope="axis" class="tooltip" />
+</Chart.Root>
 ```
 
 </Framework>
@@ -247,6 +278,19 @@ export class PlacedTooltip {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="placed.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<!-- above the point, its left edge on it, 12 pixels away -->
+<Chart.Tooltip side="top" align="start" offset={12} class="tooltip" />
+```
+
+</Framework>
+
 The tooltip takes no pointer events, and it is a child of `Chart.Root`, after the plot: the root
 is its positioning context.
 
@@ -254,7 +298,7 @@ is its positioning context.
 
 <Example id="custom-tooltip" />
 
-A function as the child (the default slot in Vue, your own content in Angular) replaces the default structure. It gets the
+A function as the child (the default slot in Vue, your own content in Angular, a `children` snippet in Svelte) replaces the default structure. It gets the
 target (the point under the pointer) and the tooltip's state, whose `points` are the points of
 the scope (in Angular, the `state` signal read through `#tooltip="chartTooltip"`). In React,
 define it outside the component:
@@ -362,13 +406,41 @@ export class SalesTooltip {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="own-content.svelte"
+<script lang="ts">
+    import { Chart, type HoverTarget } from "@fragiola/charts-svelte";
+
+    const names: Record<string, string> = { online: "Online shop", stores: "Stores" };
+    const month = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
+    const money = new Intl.NumberFormat("en", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+    const total = (points: readonly HoverTarget[]) => points.reduce((sum, point) => sum + point.y, 0);
+</script>
+
+<Chart.Tooltip scope="axis" class="tooltip">
+    <!-- the snippet gets the target and the tooltip's state, whose points are the scope's -->
+    {#snippet children(target, state)}
+        <strong>{month.format(target.x)}</strong>
+        {#each state.points as point (point.seriesId)}
+            <span data-current={point.seriesId === target.seriesId ? "" : undefined}>
+                {names[point.seriesId]}: {money.format(point.y)}
+            </span>
+        {/each}
+        <span>Total: {money.format(total(state.points))}</span>
+    {/snippet}
+</Chart.Tooltip>
+```
+
+</Framework>
+
 The tooltip measures itself after each render, and again on its own `ResizeObserver` when its
 content changes size with no render of the tooltip (your component's state, an image, a web
 font that loads), so content of any size is placed right.
 
 ### A readout outside the plot
 
-The same data is two hooks (composables in Vue, injection functions in Angular), for a legend that shows values, a header above
+The same data is two hooks (composables in Vue, injection functions in Angular, runes in Svelte, read through `.current`), for a legend that shows values, a header above
 the chart or a status line. `useChartHover()` is the pointer and its target, or `null`.
 `useChartHoverPoints()` is every visible series' point at that place, empty while nothing is
 hovered.
@@ -457,6 +529,34 @@ export class Readout {
     readonly day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
     readonly number = new Intl.NumberFormat("en");
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="readout.svelte"
+<script lang="ts">
+    import { useChartHover, useChartHoverPoints } from "@fragiola/charts-svelte";
+
+    const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+    const number = new Intl.NumberFormat("en");
+
+    // inside Chart.Root, anywhere
+    const hover = useChartHover();
+    const points = useChartHoverPoints();
+</script>
+
+{#if !hover.current?.target}
+    <p class="readout">Move over the chart to read a day.</p>
+{:else}
+    <p class="readout">
+        {day.format(hover.current.target.x)}
+        {#each points.current as point (point.seriesId)}
+            <span>{point.seriesId} {number.format(point.y)}</span>
+        {/each}
+    </p>
+{/if}
 ```
 
 </Framework>
@@ -569,6 +669,27 @@ export class Crosshairs {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="two-lines.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<!-- inside Chart.Plot: a line on each axis, both through the hovered point -->
+<Chart.Crosshair>
+    <Chart.CrosshairLine axisId="weight" class="crosshair" />
+    <Chart.CrosshairLine axisId="height" class="crosshair" />
+    <Chart.CrosshairMarker r={5} class="marker" />
+</Chart.Crosshair>
+<!-- a ruler that follows the pointer, whatever is under it -->
+<Chart.Crosshair>
+    <Chart.CrosshairLine axisId="weight" snap={false} class="crosshair" />
+</Chart.Crosshair>
+```
+
+</Framework>
+
 ### Markers
 
 `Chart.CrosshairMarker` is a `circle` on a hovered point, with `data-series-id`,
@@ -577,7 +698,7 @@ as a prop (an attribute in Angular) or in CSS. With no `point` it marks the poin
 when there is none.
 
 For a marker per series, give the crosshair a function (its default slot in Vue, content reading its `state` signal in
-Angular): it gets the state, whose `points` follow the scope.
+Angular, a `children` snippet in Svelte): it gets the state, whose `points` follow the scope.
 
 <Framework name="react">
 
@@ -641,6 +762,25 @@ import { CHART } from "@fragiola/charts-angular";
     `,
 })
 export class Markers {}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="markers.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<Chart.Crosshair scope="axis">
+    {#snippet children(state)}
+        <Chart.CrosshairLine class="crosshair" />
+        {#each state.points as point (point.seriesId)}
+            <Chart.CrosshairMarker {point} r={5} class="marker" />
+        {/each}
+    {/snippet}
+</Chart.Crosshair>
 ```
 
 </Framework>
@@ -734,6 +874,33 @@ export class Cloud {
     readonly document = cloud;
     readonly data = people;
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="cloud.svelte"
+<script lang="ts" module>
+    import type { ChartData, ChartDocument } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-svelte/canvas";
+</script>
+
+<Chart.Root {document} {data} class="chart">
+    <ChartCanvas />
+    <Chart.Plot aria-label="Height by weight, twenty thousand people" aria-roledescription="scatter plot">
+        <Chart.FocusIndicator r={6} class="focus" />
+    </Chart.Plot>
+    <ChartCrosshairCanvas lines="both" class="painted-crosshair" />
+    <Chart.Tooltip class="tooltip" />
+</Chart.Root>
 ```
 
 </Framework>

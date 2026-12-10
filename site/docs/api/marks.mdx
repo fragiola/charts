@@ -230,6 +230,44 @@ export class ColumnsChart {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="columns-chart.svelte"
+<script lang="ts">
+    import { Chart, type ChartDocument, createChartData } from "@fragiola/charts-svelte";
+    import { createColumnsLayout } from "./columns-layout";
+
+    const document: ChartDocument = {
+        version: 1,
+        axes: [],
+        series: [{ id: "share", kind: "layout" }],
+    };
+
+    const data = createChartData();
+    data.set("share", {
+        x: Float64Array.of(0, 1, 2, 3),
+        y: Float64Array.of(12, 30, 18, 24),
+    });
+
+    // one layout per chart, made once in the component's script
+    const layout = createColumnsLayout();
+</script>
+
+<Chart.Root {document} {data} {layout} class="chart">
+    <Chart.Plot aria-label="Share per region" aria-roledescription="column chart">
+        <Chart.Guides class="guides" />
+        <Chart.Marks>
+            {#snippet children(mark)}
+                <Chart.Mark {mark} class="column" />
+            {/snippet}
+        </Chart.Marks>
+        <Chart.FocusIndicator r={6} class="focus" />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 ```css title="columns-chart.css"
 .column {
     fill: royalblue;
@@ -288,6 +326,17 @@ canvas shows its selection and its hover in the DOM, over the canvas.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Marks part={null} />
+<Chart.Marks part="head" class="heads" />
+<Chart.Marks selected class="selected-marks" />
+<Chart.Marks hovered class="hovered-mark" />
+```
+
+</Framework>
+
 **During a gesture.** When the layout expresses its viewport as a transform, a zoom or a pan
 does not render the marks again: the marks drawn at rest stay, the layer takes one `transform`
 that follows the viewport, and the marks are drawn again when the gesture rests. The `selected`
@@ -309,7 +358,7 @@ of a `g`.
 | `part` | `string \| null` | every part | only the marks of this part (`"stem"`, `"head"`: the layout names them); `null`: only the marks that name no part |
 | `selected` | `boolean` | `false` | only the selected marks: the main mark of each selected point |
 | `hovered` | `boolean` | `false` | only the hovered mark |
-| `children` | `(mark: Mark) => ReactNode` | a bare `Chart.Mark` | called per mark. Pass a stable function, declared at module level or with `useCallback`: a mark is then rendered again only when it changes. Vue: the default slot, its scope `{ mark }`. Angular: `*chartMarksTemplate="let mark"` on your element |
+| `children` | `(mark: Mark) => ReactNode` | a bare `Chart.Mark` | called per mark. Pass a stable function, declared at module level or with `useCallback`: a mark is then rendered again only when it changes. Vue: the default slot, its scope `{ mark }`. Angular: `*chartMarksTemplate="let mark"` on your element. Svelte: the `children` snippet, `(mark)` |
 
 With `hovered` or `selected`, the `seriesId` and `part` filters are not applied.
 
@@ -367,6 +416,14 @@ look is yours.
 
 ```html
 <svg:path *chartMarksTemplate="let mark" [chartMark]="mark" class="mark" />
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.Mark {mark} class="mark" />
 ```
 
 </Framework>
@@ -462,6 +519,25 @@ export class TonedMarks {
         return `cell cell-${Math.round((state.mark.tone ?? 0) * 4)}`;
     }
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="toned-mark.svelte"
+<script lang="ts">
+    import { Chart, type ChartMarkState, type Mark } from "@fragiola/charts-svelte";
+
+    let { mark }: { mark: Mark } = $props();
+
+    // a class per tone step, for a layout that gives marks a tone
+    const markClass = (state: ChartMarkState) =>
+        `cell cell-${Math.round((state.mark.tone ?? 0) * 4)}`;
+</script>
+
+<!-- a class from the part's state: a function of it -->
+<Chart.Mark {mark} class={markClass} />
 ```
 
 </Framework>
@@ -566,6 +642,27 @@ export class Guides {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="labelled-guides.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const number = new Intl.NumberFormat("en");
+</script>
+
+<Chart.Guides kind="baseline" class="baselines" />
+<!-- a guide gives the place for its label; the text is yours -->
+<Chart.Guides kind="grid">
+    {#snippet children(guide)}
+        <Chart.Guide {guide} class="grid-line" />
+        <text x={guide.x} y={guide.y} class="grid-label">{number.format(guide.value)}</text>
+    {/snippet}
+</Chart.Guides>
+```
+
+</Framework>
+
 Like `Chart.Marks`, the layer follows a zoom or a pan with one `transform` when the layout has
 one, and draws the guides again at rest.
 
@@ -577,7 +674,7 @@ a `g`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `kind` | `string` | every kind | only the guides of this kind (`"baseline"`, `"grid"`, …): the layout names them |
-| `children` | `(guide: Guide) => ReactNode` | a bare `Chart.Guide` | called per guide. Its labels are yours. Vue: the default slot, its scope `{ guide }`. Angular: a `chartGuidesTemplate`, `let-guide` |
+| `children` | `(guide: Guide) => ReactNode` | a bare `Chart.Guide` | called per guide. Its labels are yours. Vue: the default slot, its scope `{ guide }`. Angular: a `chartGuidesTemplate`, `let-guide`. Svelte: the `children` snippet, `(guide)` |
 
 A `Guide` has a `kind`, an `index` among the guides of its kind, a `shape`, the place for a label
 (`x`, `y`), the `value` it marks, and the `seriesId` it belongs to when it has one.
@@ -621,6 +718,14 @@ One guide as a `path`. It is unstyled: a line needs a stroke and `fill: none` fr
 
 ```html
 <svg:path *chartGuidesTemplate="let guide" [chartGuide]="guide" class="guide" />
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.Guide {guide} class="guide" />
 ```
 
 </Framework>

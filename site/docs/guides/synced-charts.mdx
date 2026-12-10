@@ -160,9 +160,9 @@ memory.engine.adapter.destroy();
 
 The model and the engine of a chart live inside its `Chart.Root`. `useChartRef` gives them to
 the component that renders the charts: pass the handle to each root as its chart ref, and read
-it (`current` in React and Angular, `.value` in Vue), which is `null` until the chart is mounted. The handle
+it (`current` in React, Angular and Svelte, `.value` in Vue), which is `null` until the chart is mounted. The handle
 changes when a chart mounts, is replaced or unmounts, so code that follows it (an effect in
-React and Angular, a `watch` in Vue) wires the charts at the right time.
+React and Angular, a `watch` in Vue, an `$effect` in Svelte) wires the charts at the right time.
 
 <Framework name="react">
 
@@ -335,19 +335,71 @@ export class Dashboard {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="dashboard.svelte"
+<script lang="ts" module>
+    import {
+        Chart,
+        type ChartData,
+        type ChartDocument,
+        useChartRef,
+    } from "@fragiola/charts-svelte";
+    import { syncHover, syncViewport } from "./sync";
+
+    declare const cpuDocument: ChartDocument;
+    declare const memoryDocument: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    const cpu = useChartRef();
+    const memory = useChartRef();
+
+    $effect(() => {
+        const first = cpu.current;
+        const second = memory.current;
+        if (!first || !second) return;
+        const stopHover = syncHover([first.engine, second.engine], "time");
+        const stopViewport = syncViewport([first.model, second.model], ["time"]);
+        return () => {
+            stopHover();
+            stopViewport();
+        };
+    });
+</script>
+
+<Chart.Root chartRef={cpu} document={cpuDocument} {data} class="chart">
+    <Chart.Plot aria-label="Processor use, last two days" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.Crosshair />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+<Chart.Root chartRef={memory} document={memoryDocument} {data} class="chart narrow">
+    <Chart.Plot aria-label="Memory use, last two days" aria-roledescription="line chart">
+        <Chart.Series />
+        <Chart.Crosshair />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
 Each chart renders its own `Chart.Crosshair` and `Chart.Tooltip` from its own hover, so the
 tooltip of the chart under the pointer and the tooltips of the others are the same part: each
 shows its own series' point at the shared time.
 
 A component inside a root reads the same objects with `useChart()` (a composable in Vue,
-`injectChart()` in Angular).
+`injectChart()` in Angular, a rune in Svelte).
 
 ## The viewport
 
 There are two ways to share a zoom, and both work with the gestures of every chart.
 
 **A controlled viewport** is the shortest. Keep one `Viewport` in state and give it to each root
-with the same handler (`v-model:viewport` in Vue, `[(viewport)]` in Angular). It needs the charts to name their shared axis the same way, since a
+with the same handler (`v-model:viewport` in Vue, `[(viewport)]` in Angular, `bind:viewport` in Svelte). It needs the charts to name their shared axis the same way, since a
 viewport is keyed by axis id:
 
 <Framework name="react">
@@ -461,6 +513,37 @@ export class Stack {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="stack.svelte"
+<script lang="ts" module>
+    import {
+        Chart,
+        type ChartData,
+        type ChartDocument,
+        type Viewport,
+    } from "@fragiola/charts-svelte";
+
+    declare const documents: readonly ChartDocument[];
+    declare const data: ChartData;
+    declare const labels: readonly string[];
+</script>
+
+<script lang="ts">
+    let viewport: Viewport = $state({});
+</script>
+
+{#each documents as document, index (labels[index])}
+    <Chart.Root bind:viewport {document} {data} class="chart">
+        <Chart.Plot aria-label={labels[index]} aria-roledescription="line chart">
+            <Chart.Series />
+        </Chart.Plot>
+    </Chart.Root>
+{/each}
+```
+
+</Framework>
+
 Every step of a gesture then goes through the app's state and renders each root, and the other
 charts receive each step as a commit of its own.
 
@@ -478,9 +561,11 @@ live in different components, or whose axes have different ids (map the ids in t
 Everything a chart holds is model state behind commands, so the same two lines share it:
 
 - the **brush**, with `event.after.brush` and `brush.set` or `brush.clear`, or the controlled
-  `brush` and `onBrushChange` props (`v-model:brush` in Vue, `[(brush)]` in Angular);
+  `brush` and `onBrushChange` props (`v-model:brush` in Vue, `[(brush)]` in Angular, `bind:brush` in
+  Svelte);
 - **hidden series**, with `series.hide` and `series.show`, or `hiddenSeries` and
-  `onHiddenSeriesChange` (`v-model:hidden-series` in Vue, `[(hiddenSeries)]` in Angular): one legend for several charts;
+  `onHiddenSeriesChange` (`v-model:hidden-series` in Vue, `[(hiddenSeries)]` in Angular,
+  `bind:hiddenSeries` in Svelte): one legend for several charts;
 - the **selection**, with `selection.set`, when the charts show the same points.
 
 A brush on one chart can also drive what another one shows without being copied: read the

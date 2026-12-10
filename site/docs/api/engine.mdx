@@ -116,7 +116,7 @@ engine.adapter.destroy();
 ```
 
 On a page, the engine takes its input from the element it is attached to. The element is yours
-(the React and Vue packages attach `Chart.Plot`'s); the renderer reads `engine.get("view")` on every
+(the adapters attach `Chart.Plot`'s: React, Vue, Angular and Svelte); the renderer reads `engine.get("view")` on every
 `"view"` change.
 
 ```ts title="attach.ts"
@@ -425,7 +425,7 @@ the element once, and a box with no size is not reported: the size the chart was
 ## For adapter authors: `engine.adapter`
 
 `engine.adapter` is an `EngineAdapter`: what a framework adapter calls, and an app never does. The
-React and the Vue packages call `attach` from `Chart.Plot`, `attachBrushHandle` from
+React, Vue, Angular and Svelte packages call `attach` from `Chart.Plot`, `attachBrushHandle` from
 `Chart.BrushHandle` and `setLayout` from `Chart.Root`.
 
 | member | description |
@@ -453,8 +453,8 @@ The adapter's side of a render:
 
 ### The rules every adapter shares
 
-What a part shows beyond the view itself is computed by the core, so the React and Vue parts
-render and wire only, and agree to the pixel. Each is a plain function of the engine's view and the
+What a part shows beyond the view itself is computed by the core, so the React, Vue, Angular and
+Svelte parts render and wire only, and agree to the pixel. Each is a plain function of the engine's view and the
 model's state; an app may use them for its own markup too.
 
 **The root.** `chartRoot` is what `Chart.Root` does in every adapter:

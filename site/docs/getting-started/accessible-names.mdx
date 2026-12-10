@@ -121,17 +121,40 @@ export class Temperatures {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="plot-name.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<Chart.Root {document} {data} aspect={2}>
+    <Chart.Plot
+        aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+        aria-roledescription="line chart"
+    >
+        <Chart.Series />
+        <Chart.FocusIndicator r={7} />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 Pass another `role` to the plot when your own screen reader testing asks for one; the name and the
 description stay yours either way.
 
 ## The legend and the brush handles
 
 The legend is a group of toggle buttons. Name the group, and give each button its series' name as
-text: a default `Chart.Legend` with no children (no slot in Vue, no template in Angular) labels each button with the series id, which is
+text: a default `Chart.Legend` with no children (no slot in Vue, no template in Angular, no `children` snippet in Svelte) labels each button with the series id, which is
 your own string but rarely the words you would show a person.
 
 The two brush handles are a slider with two thumbs. Each needs an `aria-label`, and `valueText`
-(`value-text` in a Vue template, `[valueText]` in Angular) turns the raw number of `aria-valuenow` (milliseconds on a time axis) into words.
+(`value-text` in a Vue template, `[valueText]` in Angular, `valueText` in Svelte) turns the raw number of `aria-valuenow` (milliseconds on a time axis) into words.
 
 <Framework name="react">
 
@@ -251,6 +274,41 @@ const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
 export class CityLegend {
     readonly names = names;
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="range-brush.svelte"
+<script lang="ts">
+    import { Chart, type ChartBrushHandleState } from "@fragiola/charts-svelte";
+
+    // inside `Chart.Plot`, after the series
+    const day = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
+
+    // the handle's value as a date
+    const handleValue = (state: ChartBrushHandleState) => day.format(state.value);
+</script>
+
+<Chart.Brush />
+<Chart.BrushHandle edge="start" aria-label="Range start" valueText={handleValue} />
+<Chart.BrushHandle edge="end" aria-label="Range end" valueText={handleValue} />
+```
+
+```svelte title="city-legend.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    // inside `Chart.Root`, after the plot
+    const names: Record<string, string> = { lisbon: "Lisbon", porto: "Porto" };
+</script>
+
+<Chart.Legend aria-label="Cities">
+    {#snippet children(series)}
+        <Chart.LegendItem seriesId={series.id}>{names[series.id] ?? series.id}</Chart.LegendItem>
+    {/snippet}
+</Chart.Legend>
 ```
 
 </Framework>
@@ -398,6 +456,30 @@ export class Temperatures {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="announced-chart.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+    import { announce } from "./announce";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<Chart.Root {document} {data} aspect={2} {announce}>
+    <Chart.Plot
+        aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+        aria-roledescription="line chart"
+    >
+        <Chart.Series />
+        <Chart.FocusIndicator r={7} />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 To place the region yourself, show the sentences on screen or change its pace, leave `announce`
 out and render `Chart.LiveRegion` with the same function as its `format`. Bursts are throttled
 (the first sentence at once, the last when the burst settles; `throttleMs`, 300 by default), and a
@@ -408,7 +490,8 @@ stream's `"data"` record comes at most once per `announceData` milliseconds (500
 
 A chart is easier to enter when something says what it holds before the first key. The library
 gives the facts as data and never a paragraph: `useChartSummary()` (a hook in React, a composable
-returning a computed in Vue, `injectChartSummary()` returning a signal in Angular) returns the series with their
+returning a computed in Vue, `injectChartSummary()` returning a signal in Angular, a rune
+returning `.current` in Svelte) returns the series with their
 kinds and point counts, how many are shown, and each axis' extent. You write the sentence, give
 its element an id and point the plot's `aria-describedby` at it.
 
@@ -575,6 +658,57 @@ export class Temperatures {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="facts.svelte"
+<script lang="ts">
+    import { useChartSummary } from "@fragiola/charts-svelte";
+
+    // inside `Chart.Root`: it follows the chart, so hiding a series changes the sentence
+    let { id }: { id: string } = $props();
+
+    const count = new Intl.NumberFormat("en");
+    const day = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
+    const summary = useChartSummary();
+    const days = $derived(summary.current.axes.find((axis) => axis.axisId === "day")?.extent);
+</script>
+
+<p {id}>
+    {summary.current.shown}
+    {summary.current.shown === 1 ? "line" : "lines"},
+    {count.format(summary.current.points)} points{days
+        ? `, from ${day.format(days[0])} to ${day.format(days[1])}`
+        : ""}.
+</p>
+```
+
+```svelte title="temperatures.svelte"
+<script lang="ts" module>
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+    import Facts from "./facts.svelte";
+
+    declare const document: ChartDocument;
+    declare const data: ChartData;
+</script>
+
+<script lang="ts">
+    const factsId = $props.id();
+</script>
+
+<Chart.Root {document} {data} aspect={2}>
+    <Facts id={factsId} />
+    <Chart.Plot
+        aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+        aria-roledescription="line chart"
+        aria-describedby={factsId}
+    >
+        <Chart.Series />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
 `aria-describedby` takes several ids: the example at the top of this page points at a paragraph
 an editor wrote (what the data means) and at the facts computed from the chart. Outside a
 component the same data is `engine.get("summary")`.
@@ -717,7 +851,47 @@ export class TemperatureTable {
 
 </Framework>
 
-A table with no `header` and no children (in Vue, no `#header` and no default slot; in Angular, no header or row template) draws a
+<Framework name="svelte">
+
+```svelte title="temperature-table.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    // inside `Chart.Root`
+    const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+    const degrees = new Intl.NumberFormat("en", { style: "unit", unit: "celsius" });
+    const cities = ["lisbon", "porto"] as const;
+</script>
+
+<Chart.DataTable
+    seriesIds={cities}
+    rowHeight={28}
+    caption="Daily mean temperature in Lisbon and Porto, every day of 2025"
+>
+    {#snippet header()}
+        <Chart.DataTableHeader>
+            <Chart.DataTableSort>Day</Chart.DataTableSort>
+        </Chart.DataTableHeader>
+        <Chart.DataTableHeader seriesId="lisbon">
+            <Chart.DataTableSort>Lisbon</Chart.DataTableSort>
+        </Chart.DataTableHeader>
+        <Chart.DataTableHeader seriesId="porto">
+            <Chart.DataTableSort>Porto</Chart.DataTableSort>
+        </Chart.DataTableHeader>
+    {/snippet}
+    {#snippet children(row)}
+        <th scope="row">{day.format(row.key)}</th>
+        {#each row.cells as cell (cell.seriesId)}
+            <td>{cell.index === undefined ? "" : degrees.format(cell.value)}</td>
+        {/each}
+    {/snippet}
+</Chart.DataTable>
+```
+
+</Framework>
+
+A table with no `header` and no children (in Vue, no `#header` and no default slot; in Angular, no header or row template; in
+Svelte, no `header` and no `children` snippet) draws a
 default structure, labelled with the series ids
 and written by the root's `format`: enough to start, and the same rule as everywhere else, since
 an id is your string and the numbers are `Intl`'s. The x column's default header is the rows' x

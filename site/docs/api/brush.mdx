@@ -178,6 +178,43 @@ export class ZoomToBrush {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="range-brush.svelte"
+<script lang="ts">
+    import { Chart, type ChartBrushHandleState } from "@fragiola/charts-svelte";
+
+    const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+
+    // the handle's value in words, for a screen reader
+    const dayText = (state: ChartBrushHandleState) => day.format(state.value);
+</script>
+
+<!-- inside Chart.Plot, after the series: the region, then its two handles -->
+<Chart.Brush class="brush" />
+<Chart.BrushHandle edge="start" aria-label="Range start" valueText={dayText} class="brush-handle" />
+<Chart.BrushHandle edge="end" aria-label="Range end" valueText={dayText} class="brush-handle" />
+```
+
+```svelte title="zoom-to-brush.svelte"
+<script lang="ts">
+    import { useChart } from "@fragiola/charts-svelte";
+
+    // inside Chart.Root: what the region is for is the app's
+    const chart = useChart();
+
+    const zoom = () => {
+        // refused while nothing is brushed; the brush stays, so clear it after
+        const zoomed = chart.model.run("viewport.fit", { to: "brush" });
+        if (zoomed.ok) chart.model.run("brush.clear", {});
+    };
+</script>
+
+<button type="button" onclick={zoom}>Zoom to the range</button>
+```
+
+</Framework>
+
 ```css title="brush.css"
 .brush {
     fill: highlight;
@@ -237,6 +274,15 @@ slider over the first range's lower end, which the keys move (see [Keyboard](#ke
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.Brush class="brush" />
+<Chart.Brush focusable aria-label="Selected period" valueText={periodText} class="brush" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartBrushProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -245,7 +291,7 @@ attributes of an SVG `rect`, less `x`, `y`, `width` and `height`, which the part
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `focusable` | `boolean` | `false` | the body is a tab stop too: a `role="slider"` whose value is the first drawn range's lower end, moved by the keys. Name it (`aria-label`) |
-| `valueText` | `(state: ChartBrushState<T>) => string` | none | with `focusable`, your words for the body's value (`aria-valuetext`: the period as a sentence). Pass a stable function (`:value-text` in Vue, `[valueText]` in Angular) |
+| `valueText` | `(state: ChartBrushState<T>) => string` | none | with `focusable`, your words for the body's value (`aria-valuetext`: the period as a sentence). Pass a stable function (`:value-text` in Vue, `[valueText]` in Angular, `valueText={…}` in Svelte) |
 
 ### State
 
@@ -331,6 +377,15 @@ your CSS.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte
+<Chart.BrushHandle edge="start" aria-label="Range start" />
+<Chart.BrushHandle edge="end" axisId="output" size={12} aria-label="Highest value" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartBrushHandleProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -341,7 +396,7 @@ attributes of an SVG `rect`, less `x`, `y`, `width` and `height`.
 | `edge` | `"start" \| "end"` | required | the end of the range it moves: `start` is the range's lower value, wherever the axis draws it |
 | `axisId` | `T["axisId"]` | the first drawn range's axis | the axis whose range it moves: name it for a rectangle's four handles |
 | `size` | `number` | `8` | its thickness along the axis, in pixels, centred on the range's end. Across the axis it spans the region |
-| `valueText` | `(state: ChartBrushHandleState<T>) => string` | none | your words for the handle's value (`aria-valuetext`: a formatted date, a category's name). Pass a stable function (`:value-text` in Vue, `[valueText]` in Angular). Without it a screen reader reads `aria-valuenow`, the raw number |
+| `valueText` | `(state: ChartBrushHandleState<T>) => string` | none | your words for the handle's value (`aria-valuetext`: a formatted date, a category's name). Pass a stable function (`:value-text` in Vue, `[valueText]` in Angular, `valueText={…}` in Svelte). Without it a screen reader reads `aria-valuenow`, the raw number |
 
 ### State
 

@@ -314,7 +314,8 @@ same one throughout. The two histories combine: views inside a model, documents 
 
 The history is a small external store: in React, `subscribe` and `getSnapshot` go straight into
 `useSyncExternalStore`; in Vue, a `shallowRef` takes each snapshot from `subscribe`; in Angular,
-a signal set from `subscribe` in an `effect` does. Create it
+a signal set from `subscribe` in an `effect` does; in Svelte, a `$state` set from `subscribe` in an
+`$effect`. Create it
 where you create the model, once, and `destroy` it when you drop the model.
 
 <Framework name="react">
@@ -454,6 +455,49 @@ export class UndoableChart {
         });
     }
 }
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="undoable-chart.svelte"
+<script lang="ts">
+    import { Chart, type ChartData, type ChartModel } from "@fragiola/charts-svelte";
+    import type { History } from "./history";
+    import { handleUndoKey } from "./undo-keys";
+
+    let { model, data, history }: { model: ChartModel; data: ChartData; history: History } =
+        $props();
+
+    // the history's snapshot, taken again on each of its changes
+    let snapshot = $state.raw({ canUndo: false, canRedo: false });
+    $effect(() => {
+        const current = history;
+        snapshot = current.getSnapshot();
+        return current.subscribe(() => {
+            snapshot = current.getSnapshot();
+        });
+    });
+</script>
+
+<div role="presentation" onkeydown={(event) => handleUndoKey(history, event)}>
+    <div role="toolbar" aria-label="History">
+        <button type="button" disabled={!snapshot.canUndo} onclick={() => history.undo()}>
+            Undo
+        </button>
+        <button type="button" disabled={!snapshot.canRedo} onclick={() => history.redo()}>
+            Redo
+        </button>
+    </div>
+    <Chart.Root {model} {data} height={320}>
+        <Chart.Plot aria-label="Daily output of the solar and wind farms">
+            <Chart.Series>
+                <Chart.Line />
+            </Chart.Series>
+        </Chart.Plot>
+    </Chart.Root>
+</div>
 ```
 
 </Framework>

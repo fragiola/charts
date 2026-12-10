@@ -270,6 +270,26 @@ export class Bars {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="bars.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+</script>
+
+<Chart.Bars>
+    {#snippet children(bar)}
+        <!-- data-hovered: a boolean attribute; data-[orientation=horizontal]: a value -->
+        <Chart.Bar
+            {bar}
+            class="fill-current opacity-85 data-hovered:opacity-100 data-selected:stroke-2 data-[orientation=horizontal]:[rx:2px]"
+        />
+    {/snippet}
+</Chart.Bars>
+```
+
+</Framework>
+
 And from a parent, for the elements of a default structure, with an arbitrary variant:
 
 <Framework name="react">
@@ -341,8 +361,29 @@ export class Series {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="series-items.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const series = [
+        "[&_[data-series-index='1']]:text-blue-600",
+        "[&_[data-series-index='2']]:text-orange-600",
+        "[&_[data-charts-part=line]]:stroke-current",
+        "[&_[data-charts-part=bar]]:fill-current",
+        "[&_[data-charts-part=bar][data-hovered]]:opacity-100",
+    ].join(" ");
+</script>
+
+<Chart.Series class={series} />
+```
+
+</Framework>
+
 When a look depends on more than an attribute can say, a class can follow the part's state (a
-`className` function in React, the `#render` slot in Vue, the part's `state` signal in Angular):
+`className` function in React, the `#render` slot in Vue, the part's `state` signal in Angular,
+a `class` function in Svelte):
 [The primitive contract](/docs/concepts/primitive-contract).
 
 <Cards>

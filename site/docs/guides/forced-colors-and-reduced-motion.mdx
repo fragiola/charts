@@ -265,6 +265,52 @@ shape.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="shaped-points.svelte"
+<script lang="ts">
+    import { Chart, type PointShape } from "@fragiola/charts-svelte";
+
+    const QUERY = "(forced-colors: active)";
+
+    // one shape per series, by its id
+    const SHAPES: Record<string, PointShape> = {
+        north: "circle",
+        east: "square",
+        south: "diamond",
+        west: "triangle",
+    };
+
+    // the mode, read in the browser only (an effect never runs on the server: false there)
+    let forced = $state(false);
+    $effect(() => {
+        const media = window.matchMedia(QUERY);
+        const update = () => {
+            forced = media.matches;
+        };
+        update();
+        media.addEventListener("change", update);
+        return () => media.removeEventListener("change", update);
+    });
+</script>
+
+<Chart.Points>
+    {#snippet children(point)}
+        <Chart.Point
+            {point}
+            r={forced ? 5 : 3}
+            shape={forced ? (SHAPES[point.seriesId] ?? "circle") : "circle"}
+            class="point"
+        />
+    {/snippet}
+</Chart.Points>
+```
+
+Shapes that are always on are simpler, and help more readers: drop the media query and pass the
+shape.
+
+</Framework>
+
 An area's edge takes the dash; a bar has no cue token. Where two bar series must differ without
 colour, the recipe is an outline in your CSS: a `stroke-dasharray` on the bars of one series.
 

@@ -276,6 +276,58 @@ export class Measurements {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="measurements.svelte"
+<script lang="ts">
+    import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-svelte";
+
+    let {
+        document,
+        data,
+        points,
+    }: {
+        document: ChartDocument;
+        data: ChartData;
+        /** the largest series' length: your app knows it when it loads the data */
+        points: number;
+    } = $props();
+
+    const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+
+    /** From this many points in a series, paint instead of rendering an element per point. */
+    const PAINT_FROM = 2000;
+
+    const painted = $derived(points >= PAINT_FROM);
+</script>
+
+<Chart.Root {document} {data} {insets} class="chart">
+    <Chart.Layer>
+        <Chart.Gridlines axisId="y" lineClass="gridline" />
+    </Chart.Layer>
+    {#if painted}
+        <!-- the painter is an opt-in entry: this import is a separate chunk, fetched on demand -->
+        {#await import("@fragiola/charts-svelte/canvas") then { ChartCanvas }}
+            <ChartCanvas class="marks" />
+        {/await}
+    {/if}
+    <Chart.Plot aria-label="Measurements by region">
+        {#if painted}
+            <Chart.SelectedPoints />
+        {:else}
+            <Chart.Series />
+        {/if}
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Crosshair />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
 Everything but the marks is the same in both branches: the axes, the crosshair, the focus
 indicator and the tooltip are DOM parts over whichever layer draws the points. The threshold is
 your app's number, tuned on your own devices.
@@ -387,8 +439,31 @@ export class PaintedMarks {
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="painted-marks.svelte"
+<script lang="ts">
+    import { ChartCanvas } from "@fragiola/charts-svelte/canvas";
+    import { ChartWebgl } from "@fragiola/charts-svelte/webgl";
+    import { rendererFor } from "./gpu";
+
+    // the painted layer for this many points, or none when the chart draws SVG
+    let { points }: { points: number } = $props();
+    const renderer = $derived(rendererFor(points));
+</script>
+
+{#if renderer === "webgl"}
+    <ChartWebgl class="marks" />
+{:else if renderer === "canvas"}
+    <ChartCanvas class="marks" />
+{/if}
+```
+
+</Framework>
+
 Whichever you pick, a painter tells you what it did not draw as asked:
-`painter.get("unsupported")`, through `painterRef` (`painter-ref` in Vue, the directive's `painter` signal in Angular). See
+`painter.get("unsupported")`, through `painterRef` (`painter-ref` in Vue, the directive's `painter` signal in Angular,
+`bind:painter` in Svelte). See
 [Renderers and layers](/docs/concepts/renderers-and-layers).
 
 ## More levers
@@ -401,11 +476,16 @@ Whichever you pick, a painter tells you what it did not draw as asked:
 - **Progressive painting.** From 2,000,000 scatter points, `ChartCanvas` paints an exact frame a
   chunk at a time across frames, and draws gesture steps from real points. The `progressive` prop
   moves that size, or turns it off with `false`.
-- **Stable children functions and slots.** A part calls your function (your slot in Vue, your item template in Angular) again
+- **Stable children functions and slots.** A part calls your function (your slot in Vue, your item template in Angular,
+  your snippet in Svelte) again
   only for the series, ticks and bars that changed, when the function itself is the same one:
   [Composition](/docs/concepts/composition).
 - **Shared memory for a worker.** Columns on a `SharedArrayBuffer` are posted to the worker
   painter as they are, with no copy.
+- **A worker in a Svelte app.** The worker script imports `@fragiola/charts-svelte/worker`, which
+  also holds a component, and Vite bundles a worker without the app's plugins: give it the Svelte
+  plugin too (`worker: { plugins: () => [svelte()] }` in the Vite config). The worker's chunk
+  carries no Svelte ([Svelte](/docs/api/svelte#the-renderer-and-format-entries)).
 - **The table.** `Chart.DataTable` reads the data store, not the marks, and windows its rows: it
   is the same on every renderer and at every size.
 

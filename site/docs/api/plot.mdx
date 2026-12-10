@@ -116,6 +116,36 @@ either.
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="plot.svelte"
+<script lang="ts">
+    import { Chart, type ChartPlotState } from "@fragiola/charts-svelte";
+
+    const plotClass = (state: ChartPlotState) =>
+        state.focusVisible ? "plot plot-focus" : "plot";
+</script>
+
+<Chart.Plot
+    aria-label="Daily output of the solar farm in 2025"
+    aria-roledescription="line chart"
+    class={plotClass}
+>
+    <Chart.Gridlines axisId="output" lineClass="gridline" />
+    <Chart.Series>
+        <Chart.Line class="line" />
+    </Chart.Series>
+    <Chart.Axis axisId="day" />
+    <Chart.Axis axisId="output" />
+    <Chart.FocusIndicator r={6} class="focus" />
+</Chart.Plot>
+```
+
+A part's `class` and `style` may be functions of its state, as React's `className` and `style`
+([Svelte](/docs/api/svelte)).
+
+</Framework>
+
 ```css title="plot.css"
 .plot {
     outline: none;
@@ -148,11 +178,11 @@ render after it (the legend's items, the data table).
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `svg`'s content) | none | the SVG parts of the chart, and any SVG of your own |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `svg`'s content; in Svelte, the `children` snippet) | none | the SVG parts of the chart, and any SVG of your own |
 
 ### State
 
-`ChartPlotState`, passed to the plot's `render`, `className` and `style` functions (in Vue, the `state` of its `#render` slot; in Angular, its `state` signal).
+`ChartPlotState`, passed to the plot's `render`, `className` and `style` functions (in Vue, the `state` of its `#render` slot; in Angular, its `state` signal; in Svelte, the `state` of its `render` snippet and the argument of its `class` and `style` functions).
 
 | field | type | description |
 | --- | --- | --- |
@@ -334,6 +364,29 @@ export class Layers {}
 
 </Framework>
 
+<Framework name="svelte">
+
+```svelte title="layers.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { ChartCanvas } from "@fragiola/charts-svelte/canvas";
+</script>
+
+<Chart.Layer>
+    <Chart.Gridlines axisId="x" lineClass="gridline" />
+    <Chart.Gridlines axisId="y" lineClass="gridline" />
+</Chart.Layer>
+<ChartCanvas class="marks" />
+<Chart.Plot aria-label="Weight against height" aria-roledescription="scatter plot">
+    <Chart.Axis axisId="x" />
+    <Chart.Axis axisId="y" />
+    <Chart.SelectedPoints />
+    <Chart.FocusIndicator r={6} />
+</Chart.Plot>
+```
+
+</Framework>
+
 See [Renderers and layers](/docs/concepts/renderers-and-layers) and the
 [painter components](/docs/api/painter-components#chartcanvas).
 
@@ -344,7 +397,7 @@ an `svg`.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `svg`'s content) | none | the SVG parts drawn under the canvas |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `svg`'s content; in Svelte, the `children` snippet) | none | the SVG parts drawn under the canvas |
 
 ### State
 
