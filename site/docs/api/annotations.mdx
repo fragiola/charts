@@ -138,3 +138,250 @@ export function labelAt(annotation: AnnotationView) {
     return annotation.inPlot ? annotation.label : undefined;
 }
 ```
+
+## Chart.Annotations
+
+A `g` with one `Chart.Annotation` per annotation of the document, in its order, or what the app's
+children function draws for each: the shape and the app's own label, written at
+`annotation.label`. It goes inside `Chart.Plot`, where its place in the document sets what it is
+drawn over (rule 9): before `Chart.Series` it is under the marks, after it over them, and over or
+under a canvas by the same order. Two of them with `kind` put bands under the series and lines
+over them.
+
+<Framework name="react">
+
+```tsx title="annotation-layers.tsx"
+import { type AnnotationView, Chart } from "@fragiola/charts-react";
+
+const LABELS: Record<string, string> = { target: "Target", forecast: "Forecast" };
+
+// the shape and the app's words beside it: at module level, so it stays the same function
+const labelled = (annotation: AnnotationView) => (
+    <g>
+        <Chart.Annotation annotation={annotation} className="annotation" />
+        <text x={annotation.label.x} y={annotation.label.y} className="annotation-label">
+            {LABELS[annotation.annotationId]}
+        </text>
+    </g>
+);
+
+// inside Chart.Plot: bands under the series, lines and notes over them
+export function AnnotatedSeries() {
+    return (
+        <>
+            <Chart.Annotations kind="band">{labelled}</Chart.Annotations>
+            <Chart.Series />
+            <Chart.Annotations kind="line">{labelled}</Chart.Annotations>
+            <Chart.Annotations kind="point" />
+        </>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="annotation-layers.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const LABELS: Record<string, string> = { target: "Target", forecast: "Forecast" };
+</script>
+
+<template>
+    <!-- inside Chart.Plot: bands under the series, lines and notes over them -->
+    <Chart.Annotations kind="band">
+        <template #default="{ annotation }">
+            <g>
+                <Chart.Annotation :annotation="annotation" class="annotation" />
+                <text :x="annotation.label.x" :y="annotation.label.y" class="annotation-label">
+                    {{ LABELS[annotation.annotationId] }}
+                </text>
+            </g>
+        </template>
+    </Chart.Annotations>
+    <Chart.Series />
+    <Chart.Annotations kind="line">
+        <template #default="{ annotation }">
+            <g>
+                <Chart.Annotation :annotation="annotation" class="annotation" />
+                <text :x="annotation.label.x" :y="annotation.label.y" class="annotation-label">
+                    {{ LABELS[annotation.annotationId] }}
+                </text>
+            </g>
+        </template>
+    </Chart.Annotations>
+    <Chart.Annotations kind="point" />
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="annotation-layers.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+// inside [chartPlot]: bands under the series, lines over them; each shape is your element
+@Component({
+    selector: "svg:g[appAnnotationLayers]",
+    imports: [CHART],
+    template: `
+        <svg:g chartAnnotations kind="band">
+            <svg:g *chartAnnotationsTemplate="let annotation">
+                <svg:rect [chartAnnotation]="annotation" class="annotation" />
+                <svg:text
+                    [attr.x]="annotation.label.x"
+                    [attr.y]="annotation.label.y"
+                    class="annotation-label"
+                >{{ labels[annotation.annotationId] }}</svg:text>
+            </svg:g>
+        </svg:g>
+        <svg:g chartSeries></svg:g>
+        <svg:g chartAnnotations kind="line">
+            <svg:g *chartAnnotationsTemplate="let annotation">
+                <svg:line [chartAnnotation]="annotation" class="annotation" />
+                <svg:text
+                    [attr.x]="annotation.label.x"
+                    [attr.y]="annotation.label.y"
+                    class="annotation-label"
+                >{{ labels[annotation.annotationId] }}</svg:text>
+            </svg:g>
+        </svg:g>
+        <svg:g chartAnnotations kind="point"></svg:g>
+    `,
+})
+export class AnnotationLayers {
+    protected readonly labels: Record<string, string> = {
+        target: "Target",
+        forecast: "Forecast",
+    };
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="annotation-layers.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const LABELS: Record<string, string> = { target: "Target", forecast: "Forecast" };
+</script>
+
+{#snippet labelled(annotation: import("@fragiola/charts-svelte").AnnotationView)}
+    <g>
+        <Chart.Annotation {annotation} class="annotation" />
+        <text x={annotation.label.x} y={annotation.label.y} class="annotation-label">
+            {LABELS[annotation.annotationId]}
+        </text>
+    </g>
+{/snippet}
+
+<!-- inside Chart.Plot: bands under the series, lines and notes over them -->
+<Chart.Annotations kind="band" children={labelled} />
+<Chart.Series />
+<Chart.Annotations kind="line" children={labelled} />
+<Chart.Annotations kind="point" />
+```
+
+</Framework>
+
+The root brings the app's annotations to the model with its `annotations` prop
+([Chart.Root](/docs/api/root)); commands change them as well, from anywhere.
+
+### Props
+
+`ChartAnnotationsProps<T>` extends the [common props](/docs/api/root#common-props) and the
+attributes of a `g`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `kind` | `AnnotationKind` | every kind | only the annotations of this kind: `"line"`, `"band"` or `"point"` |
+| `children` | `(annotation: AnnotationView<T>) => ReactNode` | a bare `Chart.Annotation` | called per annotation. Pass a stable function, declared at module level or with `useCallback`. Vue: the default slot, its scope `{ annotation }`. Angular: `*chartAnnotationsTemplate="let annotation"` on your element. Svelte: the `children` snippet, `(annotation)` |
+
+### State
+
+`ChartAnnotationsState`:
+
+| field | type | description |
+| --- | --- | --- |
+| `count` | `number` | how many annotations the layer draws |
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"annotations"` |
+
+## Chart.Annotation
+
+One annotation's shape at its pixels: a reference line's `line` across the plot, a band's or a
+region's `rect` (cut at the plot's edges), a point note's `circle`, whose radius is 3 until the app
+gives its own (a prop, or `r` in CSS). It has no text and no look: an unstyled `rect` is filled
+black by SVG's own default, so give it a class.
+
+<Framework name="react">
+
+```tsx
+<Chart.Annotation annotation={annotation} className="annotation" />
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Annotation :annotation="annotation" class="annotation" />
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<svg:line *chartAnnotationsTemplate="let annotation" [chartAnnotation]="annotation" class="annotation" />
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.Annotation {annotation} class="annotation" />
+```
+
+</Framework>
+
+In Angular the element is yours, so it must be the one its kind draws (`line`, `rect` or
+`circle`); `[chartAnnotations]` with no template draws the right one for each.
+
+### Props
+
+`ChartAnnotationProps<T>` extends the [common props](/docs/api/root#common-props) and the
+attributes of a `line`, a `rect` and a `circle`, except their geometry.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `annotation` | `AnnotationView<T>` | required | the annotation as drawn, as `Chart.Annotations` gives it |
+
+### State
+
+`ChartAnnotationState<T>`:
+
+| field | type | description |
+| --- | --- | --- |
+| `annotation` | `AnnotationView<T>` | the annotation as drawn: its pixels and its label's anchor |
+| `inPlot` | `boolean` | it shows in the plot |
+
+### Data attributes
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"annotation"` |
+| `data-annotation-id` | its id |
+| `data-kind` | `"line"`, `"band"` or `"point"` |
+| `data-in-plot` | present while it shows in the plot (absent when zoomed or panned away) |

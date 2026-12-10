@@ -7,12 +7,34 @@
 import { render } from "svelte/server";
 import { describe, expect, it, vi } from "vitest";
 import { createChartModel, dataExtentOf } from "../src/index.js";
+import AnnotationsChart from "./fixtures/annotations-chart.svelte";
 import { createData, LINES } from "./fixtures/chart.js";
 import ServerChart from "./fixtures/server-chart.svelte";
 
 const SIZE = { width: 600, height: 300 };
 
 describe("server rendering", () => {
+    it("draws the annotations a root is given: it seeds its model with them", () => {
+        const data = createData();
+        const { body } = render(AnnotationsChart, {
+            props: {
+                scene: "bare",
+                document: LINES,
+                data,
+                annotations: [
+                    { id: "target", kind: "line", axisId: "y", value: 5 },
+                    {
+                        id: "band",
+                        kind: "band",
+                        ranges: [{ axisId: "y", range: [1, 2] }],
+                    },
+                ],
+                initialSize: SIZE,
+            },
+        });
+        expect(body.match(/data-charts-part="annotation"/g)).toHaveLength(2);
+    });
+
     it("has no DOM here", () => {
         expect(typeof document).toBe("undefined");
     });

@@ -199,6 +199,8 @@ describe("the primitive contract", () => {
 
     it("has a part for every name of the namespace", () => {
         expect(Object.keys(Chart).sort()).toEqual([
+            "Annotation",
+            "Annotations",
             "Area",
             "Axis",
             "AxisLine",

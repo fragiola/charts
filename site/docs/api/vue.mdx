@@ -84,6 +84,8 @@ a bare attribute as `true`.
 | `Chart.Mark` | a `path` | none |
 | `Chart.Guides` | a `g` | `{ guide }`, per guide |
 | `Chart.Guide` | a `path` | none |
+| `Chart.Annotations` | a `g` | `{ annotation }`, per annotation |
+| `Chart.Annotation` | a `line`, a `rect` or a `circle`, by its kind | none |
 | `Chart.Axis` | a `g` | the axis' parts; without it, a line and the default ticks |
 | `Chart.AxisLine` | a `line` | none |
 | `Chart.AxisTicks` | no element | `{ tick, axis }`, per tick |
@@ -237,7 +239,8 @@ The props and state types are the React package's names (`ChartLineProps`, `Char
 | `ChartDataTableEmits` | the data table's events: `update:sort`, `sortChange` |
 | `ChartPainterRef` | where a painter part hands its painter: a function or a ref |
 
-Each part's slots are a type of their own, named after it: `ChartAreaSlots`, `ChartAxisSlots`,
+Each part's slots are a type of their own, named after it: `ChartAnnotationSlots`,
+`ChartAnnotationsSlots`, `ChartAreaSlots`, `ChartAxisSlots`,
 `ChartAxisLineSlots`, `ChartAxisTickSlots`, `ChartAxisTickLabelSlots`, `ChartAxisTickMarkSlots`,
 `ChartAxisTicksSlots`, `ChartBarSlots`, `ChartBarsSlots`, `ChartBrushSlots`,
 `ChartBrushHandleSlots`, `ChartCrosshairSlots`, `ChartCrosshairLineSlots`,

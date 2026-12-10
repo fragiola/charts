@@ -2,6 +2,14 @@
 // core's view; the hooks give the same state to the app's own elements. The core is re-exported,
 // so an app imports one package.
 export * from "@fragiola/charts";
+export type {
+    ChartAnnotationProps,
+    ChartAnnotationState,
+} from "./components/chart-annotation.tsx";
+export type {
+    ChartAnnotationsProps,
+    ChartAnnotationsState,
+} from "./components/chart-annotations.tsx";
 export type { ChartAreaProps } from "./components/chart-area.tsx";
 export type { ChartAxisProps } from "./components/chart-axis.tsx";
 export type { ChartAxisLineProps } from "./components/chart-axis-line.tsx";

@@ -36,11 +36,27 @@ function bare(into: { current: ChartContextValue | null }) {
                     data: createData(),
                     host: fakeHost(),
                     insets: { start: 40, bottom: 20 },
+                    annotations: [
+                        { id: "goal", kind: "line", axisId: "y", value: 2 },
+                        {
+                            id: "span",
+                            kind: "band",
+                            ranges: [
+                                { axisId: "x", range: [100_000, 300_000] },
+                            ],
+                        },
+                        {
+                            id: "note",
+                            kind: "point",
+                            at: { seriesId: "a", index: 10 },
+                        },
+                    ],
                 },
                 () => [
                     h(Capture, { into }),
                     h(Chart.Plot, null, () => [
                         h(Chart.Gridlines, { axisId: "y" }),
+                        h(Chart.Annotations),
                         h(Chart.Series, null, { default: line }),
                         h(Chart.Axis, { axisId: "x" }, () => [
                             h(Chart.AxisLine),
@@ -244,6 +260,8 @@ describe("the primitive contract", () => {
             "gridline",
             "line",
             "plot-clip",
+            "annotations",
+            "annotation",
         ]) {
             expect(
                 container.querySelector(`[data-charts-part="${part}"]`),

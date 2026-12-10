@@ -13,6 +13,7 @@ import {
     type WritableSignal,
 } from "@angular/core";
 import {
+    type Annotation,
     type AnnounceFormatter,
     type AxisSpec,
     type Brush,
@@ -228,6 +229,11 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
     readonly defaultBrush = input<Brush<T> | undefined>();
     /** controlled keyboard focus (`[(focusedPoint)]`; `null`: none) */
     readonly focusedPoint = input<PointRef<T> | null | undefined>();
+    /**
+     * controlled annotations (`[]`: none): brought by `annotation.*` commands in one batch when
+     * they differ from the model's, and the ones a model the root creates starts with
+     */
+    readonly annotations = input<readonly Annotation<T>[] | undefined>();
 
     /** every commit's viewport (gesture steps included): `[(viewport)]` */
     readonly viewportChange = output<Viewport>();
@@ -321,6 +327,7 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
                         hiddenSeries: props.defaultHiddenSeries(),
                         selection: props.defaultSelection(),
                         brush: props.defaultBrush(),
+                        annotations: props.annotations(),
                     },
                     host: props.host(),
                     announceData: props.announceData(),
@@ -553,6 +560,7 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
             selection: this.selection,
             brush: this.brush,
             focusedPoint: this.focusedPoint,
+            annotations: this.annotations,
         } as const;
     }
 
@@ -572,6 +580,9 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
             focusedPoint: controlled.focusedPoint() as
                 | PointRef
                 | null
+                | undefined,
+            annotations: controlled.annotations() as
+                | readonly Annotation[]
                 | undefined,
         });
     }

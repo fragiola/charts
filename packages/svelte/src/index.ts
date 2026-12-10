@@ -2,6 +2,14 @@
 // over the core's view; the runes give the same state to the app's own elements. The core is
 // re-exported, so an app imports one package.
 export * from "@fragiola/charts";
+export type {
+    ChartAnnotationProps,
+    ChartAnnotationState,
+} from "./components/chart-annotation.svelte";
+export type {
+    ChartAnnotationsProps,
+    ChartAnnotationsState,
+} from "./components/chart-annotations.svelte";
 export type { ChartAreaProps } from "./components/chart-area.svelte";
 export type { ChartAxisProps } from "./components/chart-axis.svelte";
 export type { ChartAxisLineProps } from "./components/chart-axis-line.svelte";

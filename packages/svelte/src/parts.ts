@@ -1,5 +1,7 @@
 // The `Chart.*` namespace (AGENTS.md rule 3): `import { Chart } from "@fragiola/charts-svelte"`,
 // then `<Chart.Root>`, `<Chart.Plot>`, … (`export { default as Root } from "./components/…"`).
+export { default as Annotation } from "./components/chart-annotation.svelte";
+export { default as Annotations } from "./components/chart-annotations.svelte";
 export { default as Area } from "./components/chart-area.svelte";
 export { default as Axis } from "./components/chart-axis.svelte";
 export { default as AxisLine } from "./components/chart-axis-line.svelte";

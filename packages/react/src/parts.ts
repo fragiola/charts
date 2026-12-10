@@ -1,4 +1,6 @@
 // The `Chart.*` namespace (AGENTS.md rule 3): `import { Chart } from "@fragiola/charts-react"`.
+export { ChartAnnotation as Annotation } from "./components/chart-annotation.tsx";
+export { ChartAnnotations as Annotations } from "./components/chart-annotations.tsx";
 export { ChartArea as Area } from "./components/chart-area.tsx";
 export { ChartAxis as Axis } from "./components/chart-axis.tsx";
 export { ChartAxisLine as AxisLine } from "./components/chart-axis-line.tsx";

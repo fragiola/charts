@@ -1,4 +1,5 @@
 import {
+    type Annotation,
     type AnnounceFormatter,
     type AxisSpec,
     type Brush,
@@ -255,6 +256,11 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
     /** every commit's brush (a brush drag's steps included) */
     onBrushChange?: (brush: Brush<T> | null, event: CommandEvent<T>) => void;
     /**
+     * controlled annotations (`[]`: none): brought by `annotation.*` commands in one batch when
+     * they differ from the model's, and the ones a model the root creates starts with
+     */
+    annotations?: readonly Annotation<T>[];
+    /**
      * controlled keyboard focus: `point.focus`, or `point.blur` for `null`, when it differs
      * from the model's
      */
@@ -347,6 +353,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         brush,
         defaultBrush,
         onBrushChange,
+        annotations,
         focusedPoint,
         onFocusedPointChange,
         onFocusChange,
@@ -388,6 +395,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
                     hiddenSeries: defaultHiddenSeries,
                     selection: defaultSelection,
                     brush: defaultBrush,
+                    annotations,
                 },
                 host,
                 announceData,
@@ -442,6 +450,9 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     React.useLayoutEffect(() => {
         chartRoot.apply(model, { focusedPoint });
     }, [model, focusedPoint]);
+    React.useLayoutEffect(() => {
+        chartRoot.apply(model, { annotations });
+    }, [model, annotations]);
 
     React.useLayoutEffect(
         () => attachChartRef(chartRef, context),

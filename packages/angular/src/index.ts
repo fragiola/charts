@@ -2,6 +2,12 @@
 // the app's own elements (`CHART` lists them); the injection functions give the same state to the
 // app's own components. The core is re-exported, so an app imports one package.
 export * from "@fragiola/charts";
+export {
+    ChartAnnotations,
+    type ChartAnnotationsContext,
+    type ChartAnnotationsState,
+    ChartAnnotationsTemplate,
+} from "./components/chart-annotations.ts";
 export { ChartAxis } from "./components/chart-axis.ts";
 export { ChartAxisTickLabel } from "./components/chart-axis-tick-label.ts";
 export { ChartCrosshair } from "./components/chart-crosshair.ts";
@@ -61,6 +67,10 @@ export {
     ChartTooltip,
     type ChartTooltipState,
 } from "./components/chart-tooltip.ts";
+export {
+    ChartAnnotation,
+    type ChartAnnotationState,
+} from "./directives/chart-annotation.ts";
 export { ChartArea } from "./directives/chart-area.ts";
 export { ChartAxisLine } from "./directives/chart-axis-line.ts";
 export { ChartAxisTick } from "./directives/chart-axis-tick.ts";

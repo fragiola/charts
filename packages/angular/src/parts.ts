@@ -1,5 +1,10 @@
 // `CHART`: every part of the main entry, for a component's `imports` (React's `Chart` namespace:
 // the same parts, each a directive on the app's own element).
+
+import {
+    ChartAnnotations,
+    ChartAnnotationsTemplate,
+} from "./components/chart-annotations.ts";
 import { ChartAxis } from "./components/chart-axis.ts";
 import { ChartAxisTickLabel } from "./components/chart-axis-tick-label.ts";
 import { ChartCrosshair } from "./components/chart-crosshair.ts";
@@ -23,6 +28,7 @@ import {
 } from "./components/chart-selected-points.ts";
 import { ChartSeries, ChartSeriesTemplate } from "./components/chart-series.ts";
 import { ChartTooltip } from "./components/chart-tooltip.ts";
+import { ChartAnnotation } from "./directives/chart-annotation.ts";
 import { ChartArea } from "./directives/chart-area.ts";
 import { ChartAxisLine } from "./directives/chart-axis-line.ts";
 import { ChartAxisTick } from "./directives/chart-axis-tick.ts";
@@ -49,6 +55,9 @@ import { ChartRules } from "./directives/chart-rules.ts";
 
 /** Every part of the main entry, React's `Chart.*` (and their item templates): `imports: [CHART]`. */
 export const CHART = [
+    ChartAnnotation,
+    ChartAnnotations,
+    ChartAnnotationsTemplate,
     ChartArea,
     ChartAxis,
     ChartAxisLine,

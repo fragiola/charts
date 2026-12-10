@@ -1,5 +1,7 @@
 // The `Chart.*` namespace: `import { Chart } from "@fragiola/charts-vue"` (packages/react's
 // parts.ts, the same names).
+export { ChartAnnotation as Annotation } from "./components/chart-annotation.ts";
+export { ChartAnnotations as Annotations } from "./components/chart-annotations.ts";
 export { ChartArea as Area } from "./components/chart-area.ts";
 export { ChartAxis as Axis } from "./components/chart-axis.ts";
 export { ChartAxisLine as AxisLine } from "./components/chart-axis-line.ts";

@@ -3,6 +3,14 @@
 // components, with the series and axis ids bound once, since a template cannot pass type arguments.
 import type { ChartTypes } from "@fragiola/charts";
 import type {
+    ChartAnnotationProps,
+    ChartAnnotationSlots,
+} from "../components/chart-annotation.ts";
+import type {
+    ChartAnnotationsProps,
+    ChartAnnotationsSlots,
+} from "../components/chart-annotations.ts";
+import type {
     ChartAreaProps,
     ChartAreaSlots,
 } from "../components/chart-area.ts";
@@ -158,6 +166,14 @@ import type { ChartComponent } from "./primitive.ts";
 
 /** The `Chart` parts with the registry `T` bound: every `seriesId` and `axisId` is checked. */
 export interface TypedChart<T extends ChartTypes> {
+    Annotation: ChartComponent<
+        ChartAnnotationProps<T>,
+        ChartAnnotationSlots<T>
+    >;
+    Annotations: ChartComponent<
+        ChartAnnotationsProps,
+        ChartAnnotationsSlots<T>
+    >;
     Area: ChartComponent<ChartAreaProps<T>, ChartAreaSlots<T>>;
     Axis: ChartComponent<ChartAxisProps<T>, ChartAxisSlots<T>>;
     AxisLine: ChartComponent<ChartAxisLineProps, ChartAxisLineSlots>;

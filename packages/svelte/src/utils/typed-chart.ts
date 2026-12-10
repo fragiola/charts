@@ -4,6 +4,8 @@
 // the component's generics unless it is annotated, so the series and axis ids are bound once.
 import type { ChartTypes } from "@fragiola/charts";
 import type { Component } from "svelte";
+import type { ChartAnnotationProps } from "../components/chart-annotation.svelte";
+import type { ChartAnnotationsProps } from "../components/chart-annotations.svelte";
 import type { ChartAreaProps } from "../components/chart-area.svelte";
 import type { ChartAxisProps } from "../components/chart-axis.svelte";
 import type { ChartAxisLineProps } from "../components/chart-axis-line.svelte";
@@ -98,6 +100,16 @@ export interface TypedChart<T extends ChartTypes> {
     Empty: Component<ChartEmptyProps, Record<string, never>, "ref">;
     FocusIndicator: Component<
         ChartFocusIndicatorProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    Annotation: Component<
+        ChartAnnotationProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    Annotations: Component<
+        ChartAnnotationsProps<T>,
         Record<string, never>,
         "ref"
     >;

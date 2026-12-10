@@ -3,6 +3,8 @@
 // with the series and axis ids bound once instead of at every part.
 import type { ChartTypes } from "@fragiola/charts";
 import type * as React from "react";
+import type { ChartAnnotationProps } from "../components/chart-annotation.tsx";
+import type { ChartAnnotationsProps } from "../components/chart-annotations.tsx";
 import type { ChartAreaProps } from "../components/chart-area.tsx";
 import type { ChartAxisProps } from "../components/chart-axis.tsx";
 import type { ChartAxisLineProps } from "../components/chart-axis-line.tsx";
@@ -49,6 +51,8 @@ type Part<Props> = (props: Props) => React.ReactElement | null;
 
 /** The `Chart` parts with the registry `T` bound: every `seriesId` and `axisId` is checked. */
 export interface TypedChart<T extends ChartTypes> {
+    Annotation: Part<ChartAnnotationProps<T>>;
+    Annotations: Part<ChartAnnotationsProps<T>>;
     Area: Part<ChartAreaProps<T>>;
     Axis: Part<ChartAxisProps<T>>;
     AxisLine: Part<ChartAxisLineProps<T>>;

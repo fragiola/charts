@@ -1,5 +1,6 @@
 <script module lang="ts">
     import type {
+        Annotation,
         AnnounceFormatter,
         AxisSpec,
         Brush,
@@ -164,6 +165,11 @@
         onbrushchange?:
             | ((brush: Brush<T> | null, event: CommandEvent<T>) => void)
             | undefined;
+        /**
+         * controlled annotations (`[]`: none): brought by `annotation.*` commands in one batch
+         * when they differ from the model's, and the ones a model the root creates starts with
+         */
+        annotations?: readonly Annotation<T>[] | undefined;
         /** controlled keyboard focus (`bind:focusedPoint`; `null`: none) */
         focusedPoint?: PointRef<T> | null | undefined;
         /** every commit that moves the keyboard's focused point */
@@ -290,6 +296,7 @@
         brush = $bindable(),
         defaultBrush,
         onbrushchange,
+        annotations,
         focusedPoint = $bindable(),
         onfocusedpointchange,
         onfocuschange,
@@ -335,6 +342,7 @@
                         hiddenSeries: defaultHiddenSeries,
                         selection: defaultSelection,
                         brush: defaultBrush,
+                        annotations,
                     }) as ChartRootMade["defaults"],
                     host,
                     announceData,
@@ -456,6 +464,11 @@
         const { model } = chart;
         const value = plain(brush) as Brush | null | undefined;
         untrack(() => chartRoot.apply(model, { brush: value }));
+    });
+    $effect.pre(() => {
+        const { model } = chart;
+        const value = plain(annotations) as readonly Annotation[] | undefined;
+        untrack(() => chartRoot.apply(model, { annotations: value }));
     });
     $effect.pre(() => {
         const { model } = chart;

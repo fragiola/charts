@@ -97,6 +97,8 @@ of their own.
 | `Chart.Mark` | `[chartMark]="mark"`, a `path` | none |
 | `Chart.Guides` | `[chartGuides]`, a `g` | `*chartGuidesTemplate="let guide"`, per guide |
 | `Chart.Guide` | `[chartGuide]="guide"`, a `path` | none |
+| `Chart.Annotations` | `[chartAnnotations]`, a `g` | `*chartAnnotationsTemplate="let annotation"`, per annotation; without it, a bare `line`, `rect` or `circle` per annotation |
+| `Chart.Annotation` | `[chartAnnotation]="annotation"`, a `line`, a `rect` or a `circle` (yours, by its kind) | none |
 | `Chart.Axis` | `[chartAxis]`, a `g` | the axis' parts; without them, a line and the default ticks |
 | `Chart.AxisLine` | `[chartAxisLine]`, a `line` | none |
 | `Chart.AxisTicks` | `*chartAxisTicks="let tick"`, no element of its own | your element, per tick (`let axis = axis; let lines = lines`) |
@@ -298,10 +300,10 @@ the Angular package's own:
 | name | what it is |
 | --- | --- |
 | `CHART` | every part and item template, for a component's `imports` |
-| `ChartSeriesTemplate`, `ChartSelectedPointsTemplate`, `ChartMarksTemplate`, `ChartGuidesTemplate`, `ChartLegendTemplate`, `ChartDataTableRowTemplate` | the item templates' directives, whose context guards type `let-…` |
+| `ChartSeriesTemplate`, `ChartSelectedPointsTemplate`, `ChartMarksTemplate`, `ChartGuidesTemplate`, `ChartAnnotationsTemplate`, `ChartLegendTemplate`, `ChartDataTableRowTemplate` | the item templates' directives, whose context guards type `let-…` |
 | `ChartDataTableHeaderTemplate`, `ChartDataTableCaptionTemplate` | the data table's header row and caption, as your markup |
-| `ChartSeriesContext`, `ChartBarsContext`, `ChartRulesContext`, `ChartPointsContext`, `ChartAxisTicksContext`, `ChartMarksContext`, `ChartGuidesContext`, `ChartLegendContext`, `ChartDataTableRowContext` | the item templates' contexts |
-| `ChartSeriesLayerState`, `ChartGridlineState`, `ChartGuidesState`, `ChartMarksState`, `ChartLegendState`, `ChartSelectedPointsState`, `ChartLayerState`, `ChartLiveRegionState`, `ChartPlotState`, `ChartRootState`, `ChartTooltipState`, `ChartEmptyState`, `ChartMarkState`, `ChartGuideState`, `ChartPointState`, `ChartBrushHandleState`, `ChartCrosshairState`, `ChartCrosshairLineState`, `ChartCrosshairMarkerState`, `ChartFocusIndicatorState`, `ChartAxisTickState`, `ChartAxisState`, `ChartSeriesState`, `ChartLegendItemState` | the parts' and the injection functions' states, the `state` signals' values |
+| `ChartSeriesContext`, `ChartBarsContext`, `ChartRulesContext`, `ChartPointsContext`, `ChartAxisTicksContext`, `ChartMarksContext`, `ChartGuidesContext`, `ChartAnnotationsContext`, `ChartLegendContext`, `ChartDataTableRowContext` | the item templates' contexts |
+| `ChartSeriesLayerState`, `ChartGridlineState`, `ChartGuidesState`, `ChartAnnotationsState`, `ChartAnnotationState`, `ChartMarksState`, `ChartLegendState`, `ChartSelectedPointsState`, `ChartLayerState`, `ChartLiveRegionState`, `ChartPlotState`, `ChartRootState`, `ChartTooltipState`, `ChartEmptyState`, `ChartMarkState`, `ChartGuideState`, `ChartPointState`, `ChartBrushHandleState`, `ChartCrosshairState`, `ChartCrosshairLineState`, `ChartCrosshairMarkerState`, `ChartFocusIndicatorState`, `ChartAxisTickState`, `ChartAxisState`, `ChartSeriesState`, `ChartLegendItemState` | the parts' and the injection functions' states, the `state` signals' values |
 | `ChartTickFormatter`, `ChartTickFormatOptions` | the labels of `*chartAxisTicks="let tick; format: formatter"` |
 | `ChartChangeDetails` | a `…ChangeDetails` output's payload |
 | `ChartContextValue` | the chart: the model, the engine and the data |
@@ -316,6 +318,7 @@ the Angular package's own:
 The directives themselves are exported by their class names: `ChartRoot`, `ChartPlot`,
 `ChartLayer`, `ChartSeries`, `ChartLine`, `ChartArea`, `ChartBars`, `ChartBar`, `ChartRules`, `ChartRule`, `ChartPoints`,
 `ChartPoint`, `ChartSelectedPoints`, `ChartMarks`, `ChartMark`, `ChartGuides`, `ChartGuide`,
+`ChartAnnotations`, `ChartAnnotation`,
 `ChartAxis`, `ChartAxisLine`, `ChartAxisTicks`, `ChartAxisTick`, `ChartAxisTickMark`,
 `ChartAxisTickLabel`, `ChartGridlines`, `ChartCrosshair`, `ChartCrosshairLine`,
 `ChartCrosshairMarker`, `ChartFocusIndicator`, `ChartTooltip`, `ChartLegend`, `ChartLegendItem`,

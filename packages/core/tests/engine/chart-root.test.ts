@@ -110,6 +110,29 @@ describe("chartRoot.apply and chartRoot.changes", () => {
         expect(model.get("focused-point")).toEqual({ seriesId: "a", index: 3 });
     });
 
+    it("brings controlled annotations in one batch, and seeds a model it creates", () => {
+        const { model, data } = createFixture();
+        const events: CommandEvent[] = [];
+        model.subscribe((event) => events.push(event));
+        const target = {
+            id: "target",
+            kind: "line",
+            axisId: "y",
+            value: 5,
+        } as const;
+        chartRoot.apply(model, { annotations: [target] });
+        chartRoot.apply(model, { annotations: [{ ...target }] });
+        expect(events.map((event) => event.command)).toEqual(["batch"]);
+        expect(model.get("annotations")).toEqual([target]);
+        chartRoot.apply(model, { annotations: [] });
+        expect(model.get("annotations")).toEqual([]);
+        const seeded = chartRoot.createModel(model.get("chart-json"), {
+            data,
+            defaults: { annotations: [target] },
+        });
+        expect(seeded.get("annotations")).toEqual([target]);
+    });
+
     it("says what a commit changed, and nothing else", () => {
         const { model } = createFixture();
         const seen: ReturnType<typeof chartRoot.changes>[] = [];

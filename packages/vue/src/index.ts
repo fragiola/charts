@@ -3,6 +3,16 @@
 // re-exported, so an app imports one package.
 export * from "@fragiola/charts";
 export type {
+    ChartAnnotationProps,
+    ChartAnnotationSlots,
+    ChartAnnotationState,
+} from "./components/chart-annotation.ts";
+export type {
+    ChartAnnotationsProps,
+    ChartAnnotationsSlots,
+    ChartAnnotationsState,
+} from "./components/chart-annotations.ts";
+export type {
     ChartAreaProps,
     ChartAreaSlots,
 } from "./components/chart-area.ts";
