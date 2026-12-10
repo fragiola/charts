@@ -5,28 +5,39 @@
 // Each package is packed with pnpm, which applies `publishConfig` as the publish does, then:
 //
 // - its packed `exports` (from `publishConfig.exports`) are the repo's `exports` without the source
-//   condition, and use only the `types`, `import` and `default` conditions, with targets in `dist`
+//   condition, and use only the `types`, `import`, `svelte` and `default` conditions, with targets in `dist`
 //   (or a JSON file in `schema`, the published schemas) that the tarball holds;
-// - publint (strict) and attw (`esm-only` profile) pass on the tarball;
-// - every package is the core or an adapter of `ADAPTERS` (React, Vue, Angular), and each adapter depends on
+// - publint (strict) and attw (`esm-only` profile) pass on the tarball (the Svelte package: but for
+//   one problem, below);
+// - every package is the core or an adapter of `ADAPTERS` (React, Vue, Angular, Svelte), and each adapter depends on
 //   the core at its exact version and passes its smoke test: a scratch app outside the workspace
 //   that installs the adapter's tarball only (the core tarball comes as its dependency),
 //   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
 //   React package's own devDependencies; `vueSmoke`: a Vite + Vue app of render functions, its
 //   pins the Vue package's; `angularSmoke`: a Vite + Angular app checked by ngc, its pins the
-//   Angular package's). Each app draws a chart from every entry (`/canvas`, `/webgl`,
+//   Angular package's; `svelteSmoke`: a Vite + Svelte 5 app checked by svelte-check on TypeScript
+//   6, its pins the Svelte package's). Each app draws a chart from every entry (`/canvas`, `/webgl`,
 //   `/worker`, with labels from `/format`) and starts its own worker script, which serves the
 //   worker painter: the build must emit that worker as a chunk of its own, with no framework in
-//   it. The core's
+//   it (the Svelte app: the main entry only, until its opt-in entries come, #49). The core's
 //   schema files (`@fragiola/charts/schema/chart.json`, `/commands.json`) are read from the
 //   install too, by their package paths.
 //
+// The Svelte package publishes its components as `.svelte` files (`@sveltejs/package`) under the
+// `svelte` condition Svelte's tooling reads, and its declarations import them as `./x.svelte`
+// (typed by `x.svelte.d.ts`): `moduleResolution: bundler` resolves those, `node16` does not, and
+// attw reports an internal resolution error for each. That one problem is accepted for a package
+// with a `svelte` field, and only for `.svelte` imports under `node16` (`svelteAttwProblems`), as
+// Flow does (fragiola/flow, scripts/check-package.ts), same author and licence.
+//
 // The scratch directories live under `~/.cache/fragiola-charts` (`CHECK_PACKAGE_DIR` moves them):
 // an install is too large for a small tmpfs `/tmp`.
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
+    closeSync,
     mkdirSync,
     mkdtempSync,
+    openSync,
     readdirSync,
     readFileSync,
     realpathSync,
@@ -52,14 +63,17 @@ export function scratchRoot(
     );
 }
 
-/** The only conditions a published `exports` may use: ESM, with its types. */
-const PUBLISHED_CONDITIONS = ["types", "import", "default"];
+/**
+ * The only conditions a published `exports` may use: ESM, with its types, and `svelte` (the Svelte
+ * adapter's components, which Svelte's tooling resolves through it).
+ */
+const PUBLISHED_CONDITIONS = ["types", "import", "svelte", "default"];
 
 /** A published schema file: JSON, not built, so it lives beside `dist` and not in it. */
 const SCHEMA_FILE = /^\.\/schema\/[a-z-]+\.json$/;
 
 /**
- * What is wrong with published `exports`: a condition other than `types`, `import` and `default`,
+ * What is wrong with published `exports`: a condition other than `types`, `import`, `svelte` and `default`,
  * or a target that is neither in `dist` nor a schema file (`./schema/<name>.json`), or missing
  * from the tarball (`files`, when given).
  */
@@ -124,7 +138,75 @@ function pack(name: string, dir: string): string {
     return (JSON.parse(output) as { filename: string }).filename;
 }
 
-function lint(name: string, tarball: string): string[] {
+/** One problem attw reports (`attw -f json`'s `analysis.problems`). */
+export interface AttwProblem {
+    readonly kind: string;
+    /** the import a resolution problem is about (`./components/chart-root.svelte`) */
+    readonly moduleSpecifier?: string;
+    /** the resolution of an internal import's problem (`node16`, `bundler`) */
+    readonly resolutionOption?: string;
+    /** the resolution of an entry point's problem (`node10`, `node16-cjs`, `node16-esm`, `bundler`) */
+    readonly resolutionKind?: string;
+}
+
+/** The resolutions attw's `esm-only` profile ignores: an ESM-only package does not serve them. */
+const ESM_ONLY_IGNORED = ["node10", "node16-cjs"];
+
+/**
+ * The problems that fail a Svelte package's tarball: those attw's `esm-only` profile fails on, but
+ * an internal resolution error under `node16` of a `.svelte` import in a declaration file, which
+ * `moduleResolution: bundler` resolves (to `x.svelte.d.ts`). A problem under `bundler` or
+ * `node16-esm` is kept.
+ */
+export function svelteAttwProblems(
+    problems: readonly AttwProblem[],
+): AttwProblem[] {
+    return problems.filter(
+        (problem) =>
+            !(
+                problem.resolutionKind !== undefined &&
+                ESM_ONLY_IGNORED.includes(problem.resolutionKind)
+            ) &&
+            !(
+                problem.kind === "InternalResolutionError" &&
+                problem.resolutionOption === "node16" &&
+                problem.moduleSpecifier?.endsWith(".svelte") === true
+            ),
+    );
+}
+
+/** attw on a Svelte package's tarball, with its one accepted problem (`svelteAttwProblems`). */
+function attwSvelte(tarball: string, scratch: string): void {
+    // into a file: attw exits as soon as it has written, and a pipe would lose all but its first
+    // 64 KiB; it exits non-zero on any problem, the accepted one too
+    const dir = mkdtempSync(join(scratch, "attw-"));
+    const file = join(dir, "report.json");
+    const fd = openSync(file, "w");
+    try {
+        spawnSync(
+            "pnpm",
+            ["exec", "attw", tarball, "--profile", "esm-only", "-f", "json"],
+            { cwd: root, stdio: ["ignore", fd, "inherit"] },
+        );
+    } finally {
+        closeSync(fd);
+    }
+    const report = JSON.parse(readFileSync(file, "utf8")) as {
+        analysis?: { problems?: AttwProblem[] };
+    };
+    rmSync(dir, { recursive: true, force: true });
+    const left = svelteAttwProblems(report.analysis?.problems ?? []);
+    if (left.length > 0) {
+        throw new Error(
+            `attw: ${tarball}:\n${left.map((problem) => JSON.stringify(problem)).join("\n")}`,
+        );
+    }
+    console.log(
+        "check-package: attw (esm-only) passes but for the .svelte imports node16 cannot resolve",
+    );
+}
+
+function lint(name: string, tarball: string, scratch: string): string[] {
     const manifest = JSON.parse(
         execFileSync("tar", ["-xOzf", tarball, "package/package.json"], {
             encoding: "utf8",
@@ -132,7 +214,7 @@ function lint(name: string, tarball: string): string[] {
     ) as { name: string; exports?: unknown };
     const repo = JSON.parse(
         readFileSync(join(root, "packages", name, "package.json"), "utf8"),
-    ) as { exports?: unknown };
+    ) as { exports?: unknown; svelte?: string };
     const files = new Set(
         execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" })
             .split("\n")
@@ -140,7 +222,11 @@ function lint(name: string, tarball: string): string[] {
             .map((line) => `./${line.slice("package/".length)}`),
     );
     run("pnpm", ["exec", "publint", tarball, "--strict"]);
-    run("pnpm", ["exec", "attw", tarball, "--profile", "esm-only"]);
+    if (repo.svelte === undefined) {
+        run("pnpm", ["exec", "attw", tarball, "--profile", "esm-only"]);
+    } else {
+        attwSvelte(tarball, scratch);
+    }
     return [
         ...exportProblems(manifest.exports, files),
         ...publishedExportsProblems(repo.exports, manifest.exports),
@@ -148,7 +234,7 @@ function lint(name: string, tarball: string): string[] {
 }
 
 /** The frameworks an adapter is written for. */
-export type Framework = "react" | "vue" | "angular";
+export type Framework = "react" | "vue" | "angular" | "svelte";
 
 /** What `check:package` checks of an adapter, besides what every package gets. */
 export interface AdapterCheck {
@@ -1026,11 +1112,209 @@ async function angularSmoke(
     await loadThroughDevServer(app, "/src/main.ts");
 }
 
+// The Svelte package only, the core's names included: a Svelte app installs that one only. A typed
+// chart (`typedChart`) in SVG with its axes, crosshair, tooltip, legend and keyboard parts, from
+// a model of the app's; `bind:hiddenSeries`, a chart ref and a selector outside the root, runes
+// inside it, a part's `render` snippet and a collection part's `children` snippet. Checked by
+// svelte-check, warnings failing it. The opt-in entries (`/canvas`, `/webgl`, `/worker`,
+// `/format`) are #49's.
+const SVELTE_SMOKE_MAIN = `import { mount } from "svelte";
+import App from "./app.svelte";
+
+const root = document.getElementById("root");
+if (root) mount(App, { target: root });
+`;
+
+const SVELTE_SMOKE_READOUT = `<script lang="ts">
+    import { useChartHover, useChartLegendItem } from "@fragiola/charts-svelte";
+
+    let { seriesId }: { seriesId: string } = $props();
+    const hover = useChartHover();
+    const item = useChartLegendItem(() => seriesId);
+</script>
+
+<button type="button" {...item.props}>{item.state.hidden ? "show" : "hide"} {seriesId}</button>
+<output>{hover.current?.target ? hover.current.target.index : ""}</output>
+`;
+
+const SVELTE_SMOKE_APP = `<script lang="ts">
+    import {
+        type ChartDocument,
+        type ChartState,
+        createChartData,
+        createChartModel,
+        typedChart,
+        useChartRef,
+        useChartSelector,
+    } from "@fragiola/charts-svelte";
+    import Readout from "./readout.svelte";
+
+    type Types = { seriesId: "a" | "b"; axisId: "x" | "y" };
+    const Chart = typedChart<Types>();
+    const DOCUMENT: ChartDocument<Types> = {
+        version: 1,
+        axes: [
+            { id: "x", dimension: "x", scale: "linear" },
+            { id: "y", dimension: "y", scale: "linear", nice: true },
+        ],
+        series: [
+            { id: "a", kind: "line", xAxisId: "x", yAxisId: "y" },
+            { id: "b", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+        ],
+    };
+    const data = createChartData<Types>();
+    const x = Float64Array.from({ length: 200 }, (_, index) => index);
+    data.set("a", { x, y: x.map((value) => Math.sin(value / 10)) });
+    data.set("b", { x, y: x.map((value) => Math.cos(value / 10)) }, { sorted: false });
+    const model = createChartModel<Types>(DOCUMENT);
+
+    let hiddenSeries: readonly ("a" | "b")[] = $state([]);
+    const chart = useChartRef<Types>();
+    const zoomed = useChartSelector(
+        (state: ChartState<Types>) => Object.keys(state.viewport).length > 0,
+        { chart },
+    );
+</script>
+
+<Chart.Root {model} {data} bind:hiddenSeries chartRef={chart} insets={{ start: 40, bottom: 24 }} style="height: 240px">
+    <Chart.Plot aria-label="Two series">
+        <Chart.Gridlines axisId="y" />
+        <Chart.Series>
+            {#snippet children(series)}
+                {#if series.kind === "line"}
+                    <Chart.Line class="line">
+                        {#snippet render({ props, state })}
+                            <path {...props} data-kind={state.kind} />
+                        {/snippet}
+                    </Chart.Line>
+                {:else}
+                    <Chart.Points />
+                {/if}
+            {/snippet}
+        </Chart.Series>
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+        <Chart.Crosshair />
+        <Chart.FocusIndicator />
+    </Chart.Plot>
+    <Chart.Tooltip>
+        {#snippet children(target)}{target.index}{/snippet}
+    </Chart.Tooltip>
+    <Chart.Legend>
+        {#snippet children(series)}<Readout seriesId={series.id} />{/snippet}
+    </Chart.Legend>
+    <Chart.LiveRegion format={(announcement) => announcement.kind} />
+</Chart.Root>
+<p>{hiddenSeries.length} hidden</p>
+<button type="button" disabled={!zoomed.current} onclick={() => chart.current?.model.run("viewport.reset", {})}>Reset</button>
+`;
+
+/**
+ * A scratch Vite + Svelte 5 app in `dir` that depends on the Svelte tarball only (the core tarball
+ * comes as its dependency). Its versions are the Svelte package's pins: svelte, its Vite plugin,
+ * svelte-check and the TypeScript 6 it runs on.
+ */
+function writeSvelteSmokeApp(dir: string, core: string, svelte: string): void {
+    const version = (name: string) => smokeVersion("packages/svelte", name);
+    const manifest = {
+        name: "charts-smoke-svelte",
+        private: true,
+        type: "module",
+        dependencies: {
+            "@fragiola/charts-svelte": `file:${svelte}`,
+            svelte: version("svelte"),
+        },
+        devDependencies: {
+            "@sveltejs/vite-plugin-svelte": version(
+                "@sveltejs/vite-plugin-svelte",
+            ),
+            "svelte-check": version("svelte-check"),
+            typescript: version("typescript"),
+            vite: version("vite"),
+        },
+    };
+    writeFileSync(
+        join(dir, "package.json"),
+        `${JSON.stringify(manifest, null, 4)}\n`,
+    );
+    writeFileSync(
+        join(dir, "pnpm-workspace.yaml"),
+        `overrides:\n  "@fragiola/charts": "file:${core}"\n`,
+    );
+    writeFileSync(
+        join(dir, "vite.config.js"),
+        `import { svelte } from "@sveltejs/vite-plugin-svelte";\nimport { defineConfig } from "vite";\n\nexport default defineConfig({ plugins: [svelte()] });\n`,
+    );
+    writeFileSync(
+        join(dir, "index.html"),
+        `<!doctype html>\n<html lang="en">\n<body>\n<div id="root"></div>\n<script type="module" src="/src/main.ts"></script>\n</body>\n</html>\n`,
+    );
+    // strict, with the published declarations checked too (no skipLibCheck)
+    const tsconfig = {
+        compilerOptions: {
+            target: "ES2022",
+            lib: ["ES2022", "DOM", "DOM.Iterable"],
+            module: "ESNext",
+            moduleResolution: "bundler",
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            verbatimModuleSyntax: true,
+            noEmit: true,
+            types: [],
+        },
+        include: ["src/**/*.ts", "src/**/*.svelte"],
+    };
+    writeFileSync(
+        join(dir, "tsconfig.json"),
+        `${JSON.stringify(tsconfig, null, 4)}\n`,
+    );
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src/main.ts"), SVELTE_SMOKE_MAIN);
+    writeFileSync(join(dir, "src/app.svelte"), SVELTE_SMOKE_APP);
+    writeFileSync(join(dir, "src/readout.svelte"), SVELTE_SMOKE_READOUT);
+}
+
+/**
+ * The Svelte smoke test: the scratch Vite + Svelte app installs the Svelte tarball, typechecks
+ * (svelte-check, warnings failing it), builds and loads its dev server; the core's schema files
+ * are read from the adapter's install.
+ */
+async function svelteSmoke(
+    app: string,
+    tarballs: { core: string; adapter: string },
+): Promise<void> {
+    writeSvelteSmokeApp(app, tarballs.core, tarballs.adapter);
+    run("pnpm", ["install", "--no-frozen-lockfile"], app);
+    run(
+        "pnpm",
+        [
+            "exec",
+            "svelte-check",
+            "--tsconfig",
+            "./tsconfig.json",
+            "--fail-on-warnings",
+        ],
+        app,
+    );
+    run("pnpm", ["exec", "vite", "build"], app);
+    const fromAdapter = createRequire(
+        realpathSync(
+            join(app, "node_modules/@fragiola/charts-svelte/package.json"),
+        ),
+    );
+    const schemaProblems = schemaExportProblems((specifier) =>
+        fromAdapter(specifier),
+    );
+    if (schemaProblems.length > 0) throw new Error(schemaProblems.join("\n"));
+    await loadThroughDevServer(app, "/src/main.ts");
+}
+
 /** Every adapter, one per package under packages/ but the core (`unlistedPackages` checks it). */
 export const ADAPTERS: readonly AdapterCheck[] = [
     { dir: "react", framework: "react", smoke: reactSmoke },
     { dir: "vue", framework: "vue", smoke: vueSmoke },
     { dir: "angular", framework: "angular", smoke: angularSmoke },
+    { dir: "svelte", framework: "svelte", smoke: svelteSmoke },
 ];
 
 /** The packages/ directories that are neither the core nor an adapter of `adapters`. */
@@ -1102,7 +1386,7 @@ async function main(): Promise<void> {
             names.map((name) => [name, pack(name, packs)]),
         );
         const problems = [...tarballs].flatMap(([name, tarball]) =>
-            lint(name, tarball),
+            lint(name, tarball, scratch),
         );
         if (problems.length > 0) {
             throw new Error(
