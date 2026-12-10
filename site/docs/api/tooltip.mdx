@@ -235,7 +235,9 @@ paints.
 With no children the tooltip renders a structure with no word of the library's, built from its
 inner parts ([below](#charttooltiptitle)): a `Chart.TooltipTitle`, then a `Chart.TooltipItem` per
 point, each holding a `Chart.TooltipMarker`, a `Chart.TooltipLabel` and its `Chart.TooltipValue`s.
-Writing them yourself gives the same markup, with your classes, your names or your elements. Each
+Writing them yourself gives the same markup, with your classes, your names or your elements (with
+no root `format`, the default leaves the title and the values out, where one you write renders
+empty). Each
 element carries a `data-charts-part` name for your CSS:
 
 | part | element | content |

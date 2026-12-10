@@ -197,6 +197,27 @@ export function Rows(): React.ReactElement {
     );
 }
 
+// rows typed as a union: a field some members have is a field of the rows
+type Online = { quarter: string; online: number; returns: number };
+type Store = { quarter: string; online: number };
+declare const MIXED: readonly (Online | Store)[];
+
+export function UnionRows(): React.ReactNode {
+    return (
+        <>
+            <Chart.Root
+                rows={MIXED}
+                series={[{ kind: "line", x: "quarter", y: "returns" }]}
+            />
+            <Chart.Root
+                // @ts-expect-error: a field no member of the rows has
+                rows={MIXED}
+                series={[{ kind: "line", x: "quarter", y: "refunds" }]}
+            />
+        </>
+    );
+}
+
 export function Format(): null {
     const format: ChartFormat | undefined = useChartFormat();
     // @ts-expect-error: without a `format` on the root there is none

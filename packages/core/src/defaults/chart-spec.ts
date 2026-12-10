@@ -5,14 +5,17 @@ import type { AxisDescriptor } from "../model/chart-types.ts";
 export type SpecSeriesKind = "line" | "area" | "bar" | "scatter" | "rule";
 
 /**
- * The fields of a row type, as a spec names them: its string keys; any `string` for a row type
- * that names none (`object`, a record of `string`).
+ * The fields of a row type, as a spec names them: its string keys (of every member of a union of
+ * row types); any `string` for a row type that names none (`object`, a record of `string`).
  */
 export type FieldOf<Row> = string extends keyof Row
     ? string
-    : [Extract<keyof Row, string>] extends [never]
+    : [KeysOf<Row>] extends [never]
       ? string
-      : Extract<keyof Row, string>;
+      : KeysOf<Row>;
+
+/** Every member's string keys: rows typed as a union name the fields of all their members. */
+type KeysOf<Row> = Row extends unknown ? Extract<keyof Row, string> : never;
 
 /**
  * A row of `rows` drawn by series that read the fields `F`: the row itself when it has them, else

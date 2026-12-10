@@ -48,6 +48,23 @@ defineSeries<Sale>()([
     // @ts-expect-error: base and size are fields of the rows too
     { kind: "scatter", x: "low", y: "high", size: "persons" },
 ]);
+defineSeries<Sale>()([
+    // @ts-expect-error: a typo in a series option
+    { kind: "bar", x: "quarter", y: "high", stak: "total" },
+]);
+// rows typed as a union name the fields of all their members
+type Online = { readonly quarter: string; readonly online: number };
+type Store = { readonly quarter: string; readonly stores: number };
+const unionField: FieldOf<Online | Store> = "online";
+use(unionField);
+defineSeries<Online | Store>()([
+    { kind: "bar", x: "quarter", y: "online" },
+    { kind: "bar", x: "quarter", y: "stores" },
+]);
+defineSeries<Online | Store>()([
+    // @ts-expect-error: a field no member has
+    { kind: "bar", x: "quarter", y: "warehouse" },
+]);
 // the other options keep their types
 defineSeries<Sale>()([
     // @ts-expect-error: an orientation is vertical or horizontal
