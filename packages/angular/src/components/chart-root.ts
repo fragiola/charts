@@ -25,15 +25,13 @@ import {
     type ChartHost,
     type ChartLayout,
     type ChartModel,
-    type ChartSource,
+    type ChartRootHeld,
+    type ChartRootInput,
     type ChartTableNames,
     type ChartTypes,
     type CommandEvent,
-    chartDataTable,
     chartRoot,
     chartSource,
-    createChartData,
-    createDataTable,
     type DataTable,
     type Direction,
     type Insets,
@@ -87,10 +85,7 @@ export interface ChartChangeDetails<V, T extends ChartTypes = ChartTypes> {
     readonly event: CommandEvent<T>;
 }
 
-/** What stands for the document in the model's key while the chart is made from rows. */
-const FROM_ROWS = "\u0000rows";
 const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
-const EMPTY_DOCUMENT: ChartDocument = { version: 1, axes: [], series: [] };
 const CHANGES: readonly ChartChange[] = [
     "view",
     "hover",
@@ -100,27 +95,6 @@ const CHANGES: readonly ChartChange[] = [
     "model",
     "data",
 ];
-
-const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
-    a.length === b.length &&
-    a.every((value, index) => Object.is(value, b[index]));
-
-const insetsOf = (key: string): Insets => {
-    const [top = 0, bottom = 0, start = 0, end = 0] = key
-        .split(",")
-        .map(Number);
-    return { top, bottom, start, end };
-};
-
-/** What a model is made from, and what an engine is: a change of one makes a new one. */
-interface Held {
-    readonly context: ChartContextValue;
-    readonly modelKey: readonly unknown[];
-    readonly engineKey: readonly unknown[];
-    /** the last `document` compared, and the content of the one the model was made from */
-    readonly document: ChartDocument | undefined;
-    readonly documentJson: string | undefined;
-}
 
 /**
  * `[chartRoot]`: a chart, on the app's own element (a `div`). Creates the model and the engine and
@@ -315,175 +289,63 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
         const element = injectHost<HTMLElement>();
         // inside, ids are strings: the registry types only what the app's handlers get
         const props = this as unknown as ChartRoot<ChartTypes>;
-        const read = <V>(value: () => V): V => untracked(value);
-
-        // The few-lines path: a table of the app's rows, and the document and the store inferred
-        // from it, made again only for another content (`chartSource`).
-        const fromRows = computed(
-            () =>
-                (props.table() ?? props.rows() ?? props.columns()) !==
-                    undefined &&
-                !props.model() &&
-                props.document() === undefined,
-        );
-        let tableOf: { from: unknown; table: DataTable } | null = null;
-        let lastSource: ChartSource | undefined;
-        const source = computed((): ChartSource | undefined => {
-            if (!fromRows()) return undefined;
-            const given = props.table();
-            const input = given ?? props.rows() ?? props.columns();
-            if (!tableOf || tableOf.from !== input) {
-                tableOf = {
-                    from: input,
-                    table: given ?? createDataTable(input as readonly object[]),
-                };
-            }
-            lastSource = chartSource.next(
-                {
-                    table: tableOf.table,
-                    series: props.series(),
-                    axes: props.axes(),
-                    timeZone: props.timeZone(),
-                    extents: props.extents(),
-                },
-                lastSource,
-            );
-            return lastSource;
-        });
-        // a chart with no store of the app's has one of its own (empty unless made from rows)
-        let ownData: ChartData | null = null;
-        const data = computed((): ChartData => {
-            const given = source()?.data ?? props.data();
-            if (given) return given;
-            ownData ??= createChartData();
-            return ownData;
-        });
-        const insets = computed(() => {
-            const sides = chartRoot.insets(props.insets(), fromRows());
-            return `${sides.top},${sides.bottom},${sides.start},${sides.end}`;
-        });
 
         // The model and the engine are held and made again only for a change of what they are
-        // made from. Making them has no effect outside them (an engine subscribes to nothing
-        // until something reads it).
-        let held: Held | null = null;
-        const current = computed((): ChartContextValue => {
-            const previous = held;
-            const givenModel = props.model();
-            const input = props.document();
-            const store = data();
-            const from = source();
-            let documentJson = previous?.documentJson;
-            if (from) {
-                // rows: the model is its store's, and other values are set on it
-                documentJson = FROM_ROWS;
-            } else if (
-                !givenModel &&
-                (!previous || input !== previous.document)
-            ) {
-                documentJson = JSON.stringify(input ?? EMPTY_DOCUMENT);
-            }
-            const navigation = props.navigation();
-            const layout = props.layout();
-            const modelKey = [
-                givenModel,
-                givenModel ? undefined : documentJson,
-                store,
-                layout,
-                givenModel ? undefined : (navigation?.wrap ?? false),
-                givenModel ? undefined : (navigation?.remember ?? false),
-            ];
-            const brushAxisIds = props.brushAxisIds();
-            const engineKey = [
-                props.zoomAxisId(),
-                brushAxisIds?.join("\u0000"),
-                props.dragAction(),
-                props.touchAction(),
-                props.keymap(),
-            ];
-            if (
-                previous &&
-                sameKey(previous.modelKey, modelKey) &&
-                sameKey(previous.engineKey, engineKey)
-            ) {
-                // the same content in another object: remembered, so it is not compared again
-                if (previous.document !== input) {
-                    held = { ...previous, document: input };
-                }
-                return previous.context;
-            }
-            return untracked(() => {
-                let model = previous?.context.model;
-                if (!previous || !sameKey(previous.modelKey, modelKey)) {
-                    model =
-                        givenModel ??
-                        chartRoot.createModel(
-                            from?.document ?? input ?? EMPTY_DOCUMENT,
-                            {
-                                data: store,
-                                layout,
-                                navigation,
-                                defaults: {
-                                    viewport: read(props.defaultViewport),
-                                    hiddenSeries: read(
-                                        props.defaultHiddenSeries,
-                                    ),
-                                    selection: read(props.defaultSelection),
-                                    brush: read(props.defaultBrush),
-                                },
-                            },
-                        );
-                }
-                const engine: ChartEngine = chartRoot.createEngine({
-                    model: model as ChartModel,
-                    data: store,
-                    host: read(props.host),
-                    zoomAxisId: props.zoomAxisId(),
-                    brushAxisIds,
-                    dragAction: props.dragAction(),
-                    touchAction: props.touchAction(),
-                    layout,
-                    announceData: read(props.announceData),
-                    keymap: props.keymap() as ChartEngineOptions["keymap"],
-                    insets: insetsOf(insets()),
-                    direction: read(props.dir) ?? "ltr",
-                    initialSize: chartRoot.initialSize({
-                        initialSize: read(props.initialSize),
-                        width: read(props.width),
-                        height: read(props.height),
-                        aspect: read(props.aspect),
-                    }),
-                    previous: previous?.context,
-                });
-                held = {
-                    context: {
-                        model: model as ChartModel,
-                        engine,
-                        data: store,
+        // made from (`chartRoot.next`). Making them has no effect outside them (an engine
+        // subscribes to nothing until something reads it).
+        let last: ChartRootHeld | undefined;
+        const held = computed((): ChartRootHeld => {
+            const input: ChartRootInput = {
+                document: props.document(),
+                model: props.model(),
+                data: props.data(),
+                rows: props.rows(),
+                columns: props.columns(),
+                table: props.table(),
+                series: props.series(),
+                axes: props.axes(),
+                timeZone: props.timeZone(),
+                extents: props.extents(),
+                layout: props.layout(),
+                navigation: props.navigation(),
+                insets: props.insets(),
+                zoomAxisId: props.zoomAxisId(),
+                brushAxisIds: props.brushAxisIds(),
+                dragAction: props.dragAction(),
+                touchAction: props.touchAction(),
+                keymap: props.keymap() as ChartEngineOptions["keymap"],
+                // read without being followed: only when a model or an engine is made
+                made: () => ({
+                    defaults: {
+                        viewport: props.defaultViewport(),
+                        hiddenSeries: props.defaultHiddenSeries(),
+                        selection: props.defaultSelection(),
+                        brush: props.defaultBrush(),
                     },
-                    modelKey,
-                    engineKey,
-                    document: input,
-                    documentJson,
-                };
-                return held.context;
-            });
+                    host: props.host(),
+                    announceData: props.announceData(),
+                    direction: props.dir(),
+                    initialSize: props.initialSize(),
+                    width: props.width(),
+                    height: props.height(),
+                    aspect: props.aspect(),
+                }),
+            };
+            last = untracked(() => chartRoot.next(input, last));
+            return last;
         });
+        const current = computed(
+            (): ChartContextValue => held().chart as ChartContextValue,
+        );
+        const source = computed(() => held().source);
+        const insets = computed(() => held().insets);
         this.current = current;
         this.chart = current as unknown as Signal<ChartContextValue<T>>;
         this.chartFormat = computed(
             () => props.format() as ChartFormat | undefined,
         );
-        // the app's own names, for the parts that label a column with them (the data table): the
-        // rows' fields, and the axis ids the document gave (not the ones the model made up)
-        this.names = computed(() =>
-            chartDataTable.names(
-                props.model()
-                    ? undefined
-                    : (source()?.document ?? props.document()),
-                source(),
-            ),
-        );
+        // the app's own names, for the parts that label a column with them (the data table)
+        this.names = computed(() => held().names);
 
         // one subscription per root: a counter per kind of change, which the parts' reads follow
         const ticks = Object.fromEntries(
@@ -509,18 +371,29 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
         });
 
         // the insets and the direction of the engine made, then their changes
-        let laid: { engine: ChartEngine; key: string } | null = null;
+        let laid: {
+            engine: ChartEngine;
+            insets: Insets;
+            direction: string;
+        } | null = null;
         effect(() => {
             const { engine } = current();
-            const key = `${insets()}|${props.dir() ?? "ltr"}`;
-            if (laid?.engine === engine && laid.key === key) return;
+            const sides = insets();
+            const direction = props.dir() ?? "ltr";
+            if (
+                laid?.engine === engine &&
+                laid.insets === sides &&
+                laid.direction === direction
+            ) {
+                return;
+            }
             const made = laid?.engine !== engine;
-            laid = { engine, key };
+            laid = { engine, insets: sides, direction };
             if (made) return;
             untracked(() =>
                 engine.adapter.setLayout({
-                    insets: insetsOf(insets()),
-                    direction: props.dir() ?? "ltr",
+                    insets: sides,
+                    direction,
                 }),
             );
         });
@@ -532,7 +405,7 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
             if (from) untracked(() => chartSource.commit(from, model));
         });
 
-        const issues = computed(() => source()?.issues ?? NO_ISSUES);
+        const issues = computed(() => held().issues);
         let reported = NO_ISSUES;
         effect(() => {
             const next = issues();

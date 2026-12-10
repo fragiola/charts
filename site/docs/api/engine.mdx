@@ -467,6 +467,7 @@ model's state; an app may use them for its own markup too.
 | `chartRoot.changes(event, model)` | what a commit changed among the values a root reports (`ChartRootChanges`): a key is present when its value changed |
 | `chartRoot.insets(given, fromRows)` | the space around the plot: the sides given, the others none, or room for the default axes of a chart made from rows |
 | `chartRoot.initialSize(sizing)` | the size a root is computed for before it is measured (`ChartRootSizing`: `initialSize`, else a `width` and a `height` in pixels, else a `width` and an `aspect`) |
+| `chartRoot.next(input, last)` | what a root holds now (`ChartRootHeld`: `chart` — its `model`, `engine` and `data` —, `fromRows`, `source`, `insets`, `issues`, `names`) from what it held: its rows' table and inferred chart, its own store when given none, and a model and an engine made again only for a change of what they are made from (the `model`, else the document's content, the store, the layout, the navigation; the gesture options for the engine). The same `chart` while those say the same, each other member the same object while it says the same, and `last` itself when nothing changed |
 
 `ChartRootModelOptions` takes `data`, `layout`, `navigation` and `defaults`. `ChartRootControlled`
 and `ChartRootChanges` have the root's controlled values:
@@ -482,6 +483,11 @@ and `ChartRootChanges` have the root's controlled values:
 
 `ChartRootSizing` has `initialSize`, `width`, `height` and `aspect`; `ChartRootEngineOptions` adds
 `insets`, `direction`, `initialSize` and `previous` to `ChartEngineOptions`.
+`ChartRootInput` has the root's `document`, `model`, `data`, `rows`, `columns`, `table`, `series`,
+`axes`, `timeZone`, `extents`, `layout`, `navigation`, `insets`, `zoomAxisId`, `brushAxisIds`,
+`dragAction`, `touchAction`, `keymap`, and `made`: a function of what is read only when a model or
+an engine is made (`ChartRootMade`: `defaults`, `host`, `announceData`, `direction` and the
+sizing), which an adapter reads unfollowed.
 
 **A chart made from rows.** `chartSource.next(input, last)` is the source of a `ChartSourceInput`
 (`table`, `series`, `axes`, `timeZone`, `extents`): the same `ChartSource` while the table holds

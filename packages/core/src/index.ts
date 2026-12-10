@@ -118,8 +118,12 @@ export {
 } from "./engine/chart-host.ts";
 export {
     type ChartRootChanges,
+    type ChartRootChart,
     type ChartRootControlled,
     type ChartRootEngineOptions,
+    type ChartRootHeld,
+    type ChartRootInput,
+    type ChartRootMade,
     type ChartRootModelOptions,
     type ChartRootSizing,
     chartRoot,
