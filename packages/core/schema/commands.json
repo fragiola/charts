@@ -645,7 +645,7 @@
     },
     {
         "name": "axis.remove",
-        "description": "Remove an axis no series uses, with its zoom and its brush range. Refused while a series is drawn on it: move the series to another axis (`series.set`) or remove it first.",
+        "description": "Remove an axis no series or annotation uses, with its zoom and its brush range. Refused while a series is drawn on it (move the series to another axis with `series.set`, or remove it first) or an annotation is placed on it (`annotation.set` or `annotation.remove` first).",
         "payloadSchema": {
             "type": "object",
             "properties": {
@@ -1072,7 +1072,7 @@
     },
     {
         "name": "series.remove",
-        "description": "Remove a series from the chart, with its selected points and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.",
+        "description": "Remove a series from the chart, with its selected points, the point notes placed at its points (`at`) and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.",
         "payloadSchema": {
             "type": "object",
             "properties": {
@@ -2544,6 +2544,726 @@
                     "additionalProperties": false
                 }
             ]
+        }
+    },
+    {
+        "name": "annotation.add",
+        "description": "Add an annotation to the chart: a reference line (`kind: \"line\"`, a `value` on the axis `axisId`: a target, a threshold, an event), a band (`kind: \"band\"` with one range on one axis, across the plot) or a region (a range on an x axis and one on a y axis), or a point note (`kind: \"point\"` with `values` by axis id, one on an x and one on a y axis, or `at` a point of a series). Its `id` names it: the app draws its label and chooses its look from it. `extent: true` makes its values count in their axes' extents; `index` places it among the annotations (default: last, drawn over the others).",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "annotation": {
+                    "type": "object",
+                    "description": "an annotation, by id (its label and look are the app's): a reference line, a band or region, or a point note",
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "description": "a reference line: one value on one axis, across the plot",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "kind": {
+                                    "const": "line"
+                                },
+                                "axisId": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "value": {
+                                    "type": "number",
+                                    "description": "in the axis' units (epoch ms on a time axis, a band place on a band axis)"
+                                },
+                                "extent": {
+                                    "type": "boolean",
+                                    "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "kind",
+                                "axisId",
+                                "value"
+                            ],
+                            "additionalProperties": false
+                        },
+                        {
+                            "type": "object",
+                            "description": "a band (a range on one axis, across the plot) or a region (a range on an x axis and one on a y axis)",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "kind": {
+                                    "const": "band"
+                                },
+                                "ranges": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "description": "a range on an axis",
+                                        "properties": {
+                                            "axisId": {
+                                                "type": "string",
+                                                "minLength": 1
+                                            },
+                                            "range": {
+                                                "type": "array",
+                                                "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                                                "prefixItems": [
+                                                    {
+                                                        "type": "number"
+                                                    },
+                                                    {
+                                                        "type": "number"
+                                                    }
+                                                ],
+                                                "items": false,
+                                                "minItems": 2
+                                            }
+                                        },
+                                        "required": [
+                                            "axisId",
+                                            "range"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    "minItems": 1
+                                },
+                                "extent": {
+                                    "type": "boolean",
+                                    "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "kind",
+                                "ranges"
+                            ],
+                            "additionalProperties": false
+                        },
+                        {
+                            "type": "object",
+                            "description": "a point note at values: one on an x axis and one on a y axis, by axis id (a category's index on a band axis)",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "kind": {
+                                    "const": "point"
+                                },
+                                "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "number"
+                                    }
+                                },
+                                "extent": {
+                                    "type": "boolean",
+                                    "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "kind",
+                                "values"
+                            ],
+                            "additionalProperties": false
+                        },
+                        {
+                            "type": "object",
+                            "description": "a point note at a point of a series, which it follows as the data changes",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "kind": {
+                                    "const": "point"
+                                },
+                                "at": {
+                                    "type": "object",
+                                    "description": "a point of a series: its index in the series' data",
+                                    "properties": {
+                                        "seriesId": {
+                                            "type": "string",
+                                            "minLength": 1
+                                        },
+                                        "index": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                        }
+                                    },
+                                    "required": [
+                                        "seriesId",
+                                        "index"
+                                    ],
+                                    "additionalProperties": false
+                                },
+                                "extent": {
+                                    "type": "boolean",
+                                    "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "kind",
+                                "at"
+                            ],
+                            "additionalProperties": false
+                        }
+                    ]
+                },
+                "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "where it goes among the annotations, from 0 (default: last)"
+                }
+            },
+            "required": [
+                "annotation"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "description": "an annotation, by id (its label and look are the app's): a reference line, a band or region, or a point note",
+            "oneOf": [
+                {
+                    "type": "object",
+                    "description": "a reference line: one value on one axis, across the plot",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "kind": {
+                            "const": "line"
+                        },
+                        "axisId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "value": {
+                            "type": "number",
+                            "description": "in the axis' units (epoch ms on a time axis, a band place on a band axis)"
+                        },
+                        "extent": {
+                            "type": "boolean",
+                            "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "kind",
+                        "axisId",
+                        "value"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "description": "a band (a range on one axis, across the plot) or a region (a range on an x axis and one on a y axis)",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "kind": {
+                            "const": "band"
+                        },
+                        "ranges": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "description": "a range on an axis",
+                                "properties": {
+                                    "axisId": {
+                                        "type": "string",
+                                        "minLength": 1
+                                    },
+                                    "range": {
+                                        "type": "array",
+                                        "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                                        "prefixItems": [
+                                            {
+                                                "type": "number"
+                                            },
+                                            {
+                                                "type": "number"
+                                            }
+                                        ],
+                                        "items": false,
+                                        "minItems": 2
+                                    }
+                                },
+                                "required": [
+                                    "axisId",
+                                    "range"
+                                ],
+                                "additionalProperties": false
+                            },
+                            "minItems": 1
+                        },
+                        "extent": {
+                            "type": "boolean",
+                            "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "kind",
+                        "ranges"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "description": "a point note at values: one on an x axis and one on a y axis, by axis id (a category's index on a band axis)",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "kind": {
+                            "const": "point"
+                        },
+                        "values": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "number"
+                            }
+                        },
+                        "extent": {
+                            "type": "boolean",
+                            "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "kind",
+                        "values"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "description": "a point note at a point of a series, which it follows as the data changes",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "kind": {
+                            "const": "point"
+                        },
+                        "at": {
+                            "type": "object",
+                            "description": "a point of a series: its index in the series' data",
+                            "properties": {
+                                "seriesId": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "index": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                }
+                            },
+                            "required": [
+                                "seriesId",
+                                "index"
+                            ],
+                            "additionalProperties": false
+                        },
+                        "extent": {
+                            "type": "boolean",
+                            "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "kind",
+                        "at"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    },
+    {
+        "name": "annotation.set",
+        "description": "Replace an annotation by its id: the payload's `annotation` takes the place of the one with the same `id` (its kind, axes and values may all change). Refused when it names an axis or a series the chart does not have.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "annotation": {
+                    "type": "object",
+                    "description": "an annotation, by id (its label and look are the app's): a reference line, a band or region, or a point note",
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "description": "a reference line: one value on one axis, across the plot",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "kind": {
+                                    "const": "line"
+                                },
+                                "axisId": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "value": {
+                                    "type": "number",
+                                    "description": "in the axis' units (epoch ms on a time axis, a band place on a band axis)"
+                                },
+                                "extent": {
+                                    "type": "boolean",
+                                    "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "kind",
+                                "axisId",
+                                "value"
+                            ],
+                            "additionalProperties": false
+                        },
+                        {
+                            "type": "object",
+                            "description": "a band (a range on one axis, across the plot) or a region (a range on an x axis and one on a y axis)",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "kind": {
+                                    "const": "band"
+                                },
+                                "ranges": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "description": "a range on an axis",
+                                        "properties": {
+                                            "axisId": {
+                                                "type": "string",
+                                                "minLength": 1
+                                            },
+                                            "range": {
+                                                "type": "array",
+                                                "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                                                "prefixItems": [
+                                                    {
+                                                        "type": "number"
+                                                    },
+                                                    {
+                                                        "type": "number"
+                                                    }
+                                                ],
+                                                "items": false,
+                                                "minItems": 2
+                                            }
+                                        },
+                                        "required": [
+                                            "axisId",
+                                            "range"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    "minItems": 1
+                                },
+                                "extent": {
+                                    "type": "boolean",
+                                    "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "kind",
+                                "ranges"
+                            ],
+                            "additionalProperties": false
+                        },
+                        {
+                            "type": "object",
+                            "description": "a point note at values: one on an x axis and one on a y axis, by axis id (a category's index on a band axis)",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "kind": {
+                                    "const": "point"
+                                },
+                                "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "number"
+                                    }
+                                },
+                                "extent": {
+                                    "type": "boolean",
+                                    "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "kind",
+                                "values"
+                            ],
+                            "additionalProperties": false
+                        },
+                        {
+                            "type": "object",
+                            "description": "a point note at a point of a series, which it follows as the data changes",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "kind": {
+                                    "const": "point"
+                                },
+                                "at": {
+                                    "type": "object",
+                                    "description": "a point of a series: its index in the series' data",
+                                    "properties": {
+                                        "seriesId": {
+                                            "type": "string",
+                                            "minLength": 1
+                                        },
+                                        "index": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                        }
+                                    },
+                                    "required": [
+                                        "seriesId",
+                                        "index"
+                                    ],
+                                    "additionalProperties": false
+                                },
+                                "extent": {
+                                    "type": "boolean",
+                                    "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "kind",
+                                "at"
+                            ],
+                            "additionalProperties": false
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "annotation"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "description": "an annotation, by id (its label and look are the app's): a reference line, a band or region, or a point note",
+            "oneOf": [
+                {
+                    "type": "object",
+                    "description": "a reference line: one value on one axis, across the plot",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "kind": {
+                            "const": "line"
+                        },
+                        "axisId": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "value": {
+                            "type": "number",
+                            "description": "in the axis' units (epoch ms on a time axis, a band place on a band axis)"
+                        },
+                        "extent": {
+                            "type": "boolean",
+                            "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "kind",
+                        "axisId",
+                        "value"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "description": "a band (a range on one axis, across the plot) or a region (a range on an x axis and one on a y axis)",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "kind": {
+                            "const": "band"
+                        },
+                        "ranges": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "description": "a range on an axis",
+                                "properties": {
+                                    "axisId": {
+                                        "type": "string",
+                                        "minLength": 1
+                                    },
+                                    "range": {
+                                        "type": "array",
+                                        "description": "[start, end] in the axis' units (epoch ms for a time axis)",
+                                        "prefixItems": [
+                                            {
+                                                "type": "number"
+                                            },
+                                            {
+                                                "type": "number"
+                                            }
+                                        ],
+                                        "items": false,
+                                        "minItems": 2
+                                    }
+                                },
+                                "required": [
+                                    "axisId",
+                                    "range"
+                                ],
+                                "additionalProperties": false
+                            },
+                            "minItems": 1
+                        },
+                        "extent": {
+                            "type": "boolean",
+                            "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "kind",
+                        "ranges"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "description": "a point note at values: one on an x axis and one on a y axis, by axis id (a category's index on a band axis)",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "kind": {
+                            "const": "point"
+                        },
+                        "values": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "number"
+                            }
+                        },
+                        "extent": {
+                            "type": "boolean",
+                            "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "kind",
+                        "values"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "description": "a point note at a point of a series, which it follows as the data changes",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "kind": {
+                            "const": "point"
+                        },
+                        "at": {
+                            "type": "object",
+                            "description": "a point of a series: its index in the series' data",
+                            "properties": {
+                                "seriesId": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "index": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                }
+                            },
+                            "required": [
+                                "seriesId",
+                                "index"
+                            ],
+                            "additionalProperties": false
+                        },
+                        "extent": {
+                            "type": "boolean",
+                            "description": "the annotation's values count in their axes' extents, as data does (default false)"
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "kind",
+                        "at"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        }
+    },
+    {
+        "name": "annotation.remove",
+        "description": "Remove an annotation by its id.",
+        "payloadSchema": {
+            "type": "object",
+            "properties": {
+                "annotationId": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": [
+                "annotationId"
+            ],
+            "additionalProperties": false
+        },
+        "resultSchema": {
+            "type": "object",
+            "properties": {
+                "annotationId": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "annotationId"
+            ],
+            "additionalProperties": false
         }
     },
     {

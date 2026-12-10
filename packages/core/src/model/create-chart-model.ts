@@ -37,6 +37,7 @@ import type {
     CommandInfo,
 } from "./chart-queries.ts";
 import type {
+    Annotation,
     ChartDocument,
     ChartFocus,
     ChartState,
@@ -194,6 +195,7 @@ const envelopeSchema = {
 } as const;
 
 const EMPTY_IDS: readonly string[] = Object.freeze([]);
+const NO_ANNOTATIONS: readonly Annotation[] = Object.freeze([]);
 
 /**
  * Where the caller's input holds a command, as JSON Pointers: an error's `path` points into what
@@ -319,6 +321,8 @@ export function createChartModel<T extends ChartTypes = ChartTypes>(
                 return current.selection;
             case "focused-point":
                 return current.focusedPoint;
+            case "annotations":
+                return current.annotations ?? NO_ANNOTATIONS;
             case "focus": {
                 // the same object while the state is the same: a selector can compare it
                 let focus = focusCache.get(current);

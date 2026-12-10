@@ -1,6 +1,7 @@
 import type { ViewTransform } from "../coord/view-transform.ts";
 import type { Curve } from "../curve/curve.ts";
 import type { PointFields } from "../data/point-fields.ts";
+import type { AnnotationView } from "../geometry/annotation-views.ts";
 import type { BarRect } from "../geometry/bar-rects.ts";
 import type { Direction } from "../geometry/inline-range.ts";
 import type { BufferView } from "../marks/create-buffer-view.ts";
@@ -139,6 +140,11 @@ export interface ChartView<T extends ChartTypes = ChartTypes> {
     readonly series: readonly SeriesView<T>[];
     /** the marks of the engine's layout (polar, hierarchy, ...), when it has one */
     readonly layout?: BufferView;
+    /**
+     * the annotations as drawn, in the document's order, from the axes' maps (a zoom or a pan
+     * step places them again, no layout); one with no place in the view is left out
+     */
+    readonly annotations: readonly AnnotationView<T>[];
 }
 
 /** The point under the pointer. */

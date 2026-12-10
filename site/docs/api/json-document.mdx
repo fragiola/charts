@@ -56,6 +56,7 @@ instant in epoch milliseconds.
 | `focusedPoint` | `PointRef<T> \| null` | the focused point: the keyboard's focus at the point level; default `null` |
 | `focusedSeriesId` | `T["seriesId"]` | the focused series: the focus at the series level. A focused point wins over it: with both, only the point is kept |
 | `focusReturn` | `FocusReturn<T>` | where `focus.in` goes back to, `{ seriesId, index? }`, for a model that remembers ([Model](/docs/api/model#the-state)) |
+| `annotations` | `AnnotationJson<T>[]` | reference lines, bands, regions and point notes, in drawing order ([below](#annotations)); default: none, and a model with none writes no `annotations` |
 
 No other key is accepted, at any depth. `T` is the id registry
 ([Typed ids](/docs/concepts/typed-ids)): annotate a document written in code as
@@ -135,6 +136,33 @@ a y axis, and every other axis the app measures the same rectangle on).
 An index is not checked against the data when a document loads: the document and the data are
 stored apart. The commands that select and focus check what they are given.
 
+## Annotations
+
+`AnnotationJson<T>` (the same type as `Annotation<T>`, what the model holds) is one of three
+kinds, each named by an `id` (typed by `annotationId` in the registry, `AnnotationIdOf<T>`). The
+id is all the document says about how it reads: its label, its colour and its words are the
+app's ([Annotations](/docs/api/annotations)).
+
+| kind | fields | marks |
+| --- | --- | --- |
+| `"line"` | `axisId`, `value` | a reference line across the plot at `value` on the axis (a band place on a band axis, as a brush's) |
+| `"band"` | `ranges: AxisRange<T>[]`, at least one, one per axis | a band across the plot (one range) or a region (a range on an x axis and one on a y axis), as a brush's |
+| `"point"` | `values: { [axisId]: number }`, or `at: PointRef<T>` | a point note at values (one on an x axis and one on a y axis; a category's index on a band axis), or at a point of a series, which it follows |
+
+Every kind takes `extent?: boolean`: `true` makes its values count in their axes' extents, as data
+does (`dataExtentOf`), so a target above the data stays in view. A point `at` a series is that
+series' data already, and ignores it.
+
+```json title="annotations.json"
+{
+    "annotations": [
+        { "id": "target", "kind": "line", "axisId": "visits", "value": 500, "extent": true },
+        { "id": "forecast", "kind": "band", "ranges": [{ "axisId": "time", "range": [1767268800000, 1767355200000] }] },
+        { "id": "outage", "kind": "point", "at": { "seriesId": "web", "index": 42 } }
+    ]
+}
+```
+
 ## Validation
 
 `createChartModel` throws a `ChartValidationError` for a document that is not valid, and
@@ -156,6 +184,7 @@ the rules a schema cannot say:
 | a `follow` entry names an axis | `/follow/0` |
 | a brush range names an axis, and each axis once | `/brush/ranges/0/axisId` |
 | a selected point, the focused point, `focusedSeriesId` and `focusReturn` name a series | `/selection/0/seriesId` |
+| an annotation id is used once; a line's axis, a band's ranges (each axis once) and a point's values name axes; a point's values have an x and a y axis; a point `at` names a series | `/annotations/1/id`, `/annotations/0/axisId`, `/annotations/0/values` |
 | `timeZone`, the chart's and an axis', is `"UTC"`, `"local"` or an IANA name the runtime's `Intl` knows | `/timeZone`, `/axes/0/timeZone` |
 
 A `ValidationIssue` says what is wrong and where:
@@ -224,6 +253,7 @@ the schema itself:
 | `pointRefSchema` | a `PointRef`: `{ seriesId, index }` |
 | `chartFocusSchema` | a `ChartFocus`: one of the three levels |
 | `focusReturnSchema` | a `FocusReturn`: `{ seriesId, index? }` |
+| `annotationSchema` | an `Annotation`: a line, a band or region, or a point note (at values or at a point) |
 
 ## Validating your own JSON
 

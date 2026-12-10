@@ -352,6 +352,13 @@ const CORE_TYPES: Record<string, readonly string[]> = {
         "CommandContextBase",
         "ChartInteraction",
     ],
+    annotations: [
+        "LineAnnotation",
+        "BandAnnotation",
+        "LineAnnotationView",
+        "BandAnnotationView",
+        "PointAnnotationView",
+    ],
     "json-document": [
         "ChartDocument",
         "AxisJson",

@@ -123,7 +123,7 @@ export const axisSet = defineCommand({
 export const axisRemove = defineCommand({
     name: "axis.remove",
     description:
-        "Remove an axis no series uses, with its zoom and its brush range. Refused while a series is drawn on it: move the series to another axis (`series.set`) or remove it first.",
+        "Remove an axis no series or annotation uses, with its zoom and its brush range. Refused while a series is drawn on it (move the series to another axis with `series.set`, or remove it first) or an annotation is placed on it (`annotation.set` or `annotation.remove` first).",
     payloadSchema: {
         type: "object",
         properties: { axisId: { type: "string", minLength: 1 } },
@@ -148,6 +148,20 @@ export const axisRemove = defineCommand({
             return fail(
                 "refused",
                 `Series "${user.id}" is drawn on axis "${axisId}"`,
+                "/axisId",
+            );
+        }
+        const annotation = state.annotations?.find(
+            (entry) =>
+                ("axisId" in entry && entry.axisId === axisId) ||
+                ("ranges" in entry &&
+                    entry.ranges.some((range) => range.axisId === axisId)) ||
+                ("values" in entry && Object.hasOwn(entry.values, axisId)),
+        );
+        if (annotation) {
+            return fail(
+                "refused",
+                `Annotation "${annotation.id}" is placed on axis "${axisId}"`,
                 "/axisId",
             );
         }

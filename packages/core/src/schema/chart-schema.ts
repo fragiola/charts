@@ -307,6 +307,83 @@ export const chartFocusSchema = {
     ],
 } as const;
 
+const annotationIdSchema = { type: "string", minLength: 1 } as const;
+
+const annotationExtentSchema = {
+    type: "boolean",
+    description:
+        "the annotation's values count in their axes' extents, as data does (default false)",
+} as const;
+
+/** An annotation: a reference line, a band or region, or a point note. */
+export const annotationSchema = {
+    type: "object",
+    description:
+        "an annotation, by id (its label and look are the app's): a reference line, a band or region, or a point note",
+    oneOf: [
+        {
+            type: "object",
+            description:
+                "a reference line: one value on one axis, across the plot",
+            properties: {
+                id: annotationIdSchema,
+                kind: { const: "line" },
+                axisId: { type: "string", minLength: 1 },
+                value: {
+                    type: "number",
+                    description:
+                        "in the axis' units (epoch ms on a time axis, a band place on a band axis)",
+                },
+                extent: annotationExtentSchema,
+            },
+            required: ["id", "kind", "axisId", "value"],
+            additionalProperties: false,
+        },
+        {
+            type: "object",
+            description:
+                "a band (a range on one axis, across the plot) or a region (a range on an x axis and one on a y axis)",
+            properties: {
+                id: annotationIdSchema,
+                kind: { const: "band" },
+                ranges: { type: "array", items: axisRangeSchema, minItems: 1 },
+                extent: annotationExtentSchema,
+            },
+            required: ["id", "kind", "ranges"],
+            additionalProperties: false,
+        },
+        {
+            type: "object",
+            description:
+                "a point note at values: one on an x axis and one on a y axis, by axis id (a category's index on a band axis)",
+            properties: {
+                id: annotationIdSchema,
+                kind: { const: "point" },
+                values: {
+                    type: "object",
+                    additionalProperties: { type: "number" },
+                },
+                extent: annotationExtentSchema,
+            },
+            required: ["id", "kind", "values"],
+            additionalProperties: false,
+        },
+        {
+            type: "object",
+            description:
+                "a point note at a point of a series, which it follows as the data changes",
+            properties: {
+                id: annotationIdSchema,
+                kind: { const: "point" },
+                at: pointRefSchema,
+                extent: annotationExtentSchema,
+            },
+            required: ["id", "kind", "at"],
+            additionalProperties: false,
+        },
+    ],
+} as const;
+
 /** The chart document, version 1. */
 export const chartSchema = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -331,6 +408,7 @@ export const chartSchema = {
                 "the focused series: the keyboard's focus at the series level (a focused point wins over it)",
         },
         focusReturn: focusReturnSchema,
+        annotations: { type: "array", items: annotationSchema },
     },
     required: ["version", "axes", "series"],
     additionalProperties: false,

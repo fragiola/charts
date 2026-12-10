@@ -165,7 +165,7 @@ model.dispatch({"command":"axis.set","payload":{"axisId":"degrees","extent":null
 
 ### `axis.remove`
 
-Remove an axis no series uses, with its zoom and its brush range. Refused while a series is drawn on it: move the series to another axis (`series.set`) or remove it first.
+Remove an axis no series or annotation uses, with its zoom and its brush range. Refused while a series is drawn on it (move the series to another axis with `series.set`, or remove it first) or an annotation is placed on it (`annotation.set` or `annotation.remove` first).
 
 **Payload**
 
@@ -287,7 +287,7 @@ model.dispatch({"command":"series.move","payload":{"seriesId":"rain","index":0}}
 
 ### `series.remove`
 
-Remove a series from the chart, with its selected points and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.
+Remove a series from the chart, with its selected points, the point notes placed at its points (`at`) and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.
 
 **Payload**
 
@@ -919,6 +919,104 @@ No fields.
 ```ts
 model.run("focus.out", {});
 model.dispatch({"command":"focus.out","payload":{}});
+```
+
+## Annotations
+
+### `annotation.add`
+
+Add an annotation to the chart: a reference line (`kind: "line"`, a `value` on the axis `axisId`: a target, a threshold, an event), a band (`kind: "band"` with one range on one axis, across the plot) or a region (a range on an x axis and one on a y axis), or a point note (`kind: "point"` with `values` by axis id, one on an x and one on a y axis, or `at` a point of a series). Its `id` names it: the app draws its label and chooses its look from it. `extent: true` makes its values count in their axes' extents; `index` places it among the annotations (default: last, drawn over the others).
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `annotation` | `object` | yes | an annotation, by id (its label and look are the app's): a reference line, a band or region, or a point note |
+| `index` | `integer` | no | where it goes among the annotations, from 0 (default: last) |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `id` | `string` | yes (form 1) |  |
+| `kind` | `"line"` | yes (form 1) |  |
+| `axisId` | `string` | yes (form 1) |  |
+| `value` | `number` | yes (form 1) | in the axis' units (epoch ms on a time axis, a band place on a band axis) |
+| `extent` | `boolean` | no (form 1) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 2) |  |
+| `kind` | `"band"` | yes (form 2) |  |
+| `ranges` | `object[]` | yes (form 2) | a range on an axis |
+| `extent` | `boolean` | no (form 2) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 3) |  |
+| `kind` | `"point"` | yes (form 3) |  |
+| `values` | `object` | yes (form 3) |  |
+| `extent` | `boolean` | no (form 3) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 4) |  |
+| `kind` | `"point"` | yes (form 4) |  |
+| `at` | `object` | yes (form 4) | a point of a series: its index in the series' data |
+| `extent` | `boolean` | no (form 4) | the annotation's values count in their axes' extents, as data does (default false) |
+
+```ts
+model.run("annotation.add", {"annotation":{"id":"freezing","kind":"line","axisId":"degrees","value":0,"extent":true}});
+model.dispatch({"command":"annotation.add","payload":{"annotation":{"id":"freezing","kind":"line","axisId":"degrees","value":0,"extent":true}}});
+```
+
+### `annotation.set`
+
+Replace an annotation by its id: the payload's `annotation` takes the place of the one with the same `id` (its kind, axes and values may all change). Refused when it names an axis or a series the chart does not have.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `annotation` | `object` | yes | an annotation, by id (its label and look are the app's): a reference line, a band or region, or a point note |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `id` | `string` | yes (form 1) |  |
+| `kind` | `"line"` | yes (form 1) |  |
+| `axisId` | `string` | yes (form 1) |  |
+| `value` | `number` | yes (form 1) | in the axis' units (epoch ms on a time axis, a band place on a band axis) |
+| `extent` | `boolean` | no (form 1) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 2) |  |
+| `kind` | `"band"` | yes (form 2) |  |
+| `ranges` | `object[]` | yes (form 2) | a range on an axis |
+| `extent` | `boolean` | no (form 2) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 3) |  |
+| `kind` | `"point"` | yes (form 3) |  |
+| `values` | `object` | yes (form 3) |  |
+| `extent` | `boolean` | no (form 3) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 4) |  |
+| `kind` | `"point"` | yes (form 4) |  |
+| `at` | `object` | yes (form 4) | a point of a series: its index in the series' data |
+| `extent` | `boolean` | no (form 4) | the annotation's values count in their axes' extents, as data does (default false) |
+
+```ts
+model.run("annotation.set", {"annotation":{"id":"night","kind":"band","ranges":[{"axisId":"time","range":[1767225600000,1767250800000]}]}});
+model.dispatch({"command":"annotation.set","payload":{"annotation":{"id":"night","kind":"band","ranges":[{"axisId":"time","range":[1767225600000,1767250800000]}]}}});
+```
+
+### `annotation.remove`
+
+Remove an annotation by its id.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `annotationId` | `string` | yes |  |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `annotationId` | `string` | yes |  |
+
+```ts
+model.run("annotation.remove", {"annotationId":"night"});
+model.dispatch({"command":"annotation.remove","payload":{"annotationId":"night"}});
 ```
 
 ## Batches

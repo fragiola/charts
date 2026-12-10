@@ -114,5 +114,9 @@ export function loadDocument(
             ? { focusedSeriesId: input.focusedSeriesId }
             : {}),
         ...(input.focusReturn ? { focusReturn: input.focusReturn } : {}),
+        // none is absent, as in a document that has none
+        ...(input.annotations?.length
+            ? { annotations: input.annotations }
+            : {}),
     });
 }

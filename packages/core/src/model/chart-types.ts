@@ -13,12 +13,21 @@ import type { BarOrientation } from "./bar-orientation.ts";
  * model.run("series.hide", { seriesId: "revenue" });
  * ```
  *
- * Without one, every id is a `string`.
+ * Without one, every id is a `string`. `annotationId` is optional: a registry without it keeps
+ * every annotation id a `string` (`AnnotationIdOf`).
  */
 export interface ChartTypes {
     readonly seriesId: string;
     readonly axisId: string;
+    readonly annotationId?: string;
 }
+
+/** The annotation ids a registry names (`ChartTypes.annotationId`), else `string`. */
+export type AnnotationIdOf<T extends ChartTypes> = T extends {
+    readonly annotationId: infer A extends string;
+}
+    ? A
+    : string;
 
 /**
  * The marks of a series drawn on two cartesian axes (it names both). A `"rule"` draws one segment
@@ -179,6 +188,68 @@ export interface Brush<T extends ChartTypes = ChartTypes> {
     readonly ranges: readonly AxisRange<T>[];
 }
 
+/** What an annotation marks: a value on an axis, a region, or a point. */
+export type AnnotationKind = "line" | "band" | "point";
+
+/**
+ * A reference line: one value on one axis, drawn across the plot (a target, a threshold, an
+ * event in time). On a band axis the value is a band place (band `i` starts at `i`), as a brush's.
+ */
+export interface LineAnnotation<T extends ChartTypes = ChartTypes> {
+    readonly id: AnnotationIdOf<T>;
+    readonly kind: "line";
+    readonly axisId: T["axisId"];
+    readonly value: number;
+    /** the value counts in its axis' extent, as data does (default false) */
+    readonly extent?: boolean;
+}
+
+/**
+ * A band or a region: a range on one axis (a band across the plot) or on an x and a y axis (a
+ * rectangle), one range per axis, as a brush's ranges.
+ */
+export interface BandAnnotation<T extends ChartTypes = ChartTypes> {
+    readonly id: AnnotationIdOf<T>;
+    readonly kind: "band";
+    readonly ranges: readonly AxisRange<T>[];
+    /** the ranges count in their axes' extents, as data does (default false) */
+    readonly extent?: boolean;
+}
+
+/**
+ * A point note: at values, one on an x axis and one on a y axis (by axis id; on a band axis a
+ * category's index, drawn at its middle as a point is), or at a point of a series (`at`), which it
+ * follows as the data changes.
+ */
+export type PointAnnotation<T extends ChartTypes = ChartTypes> =
+    | {
+          readonly id: AnnotationIdOf<T>;
+          readonly kind: "point";
+          /** the point's value on each axis it is placed by, by axis id */
+          readonly values: { readonly [axisId: string]: number };
+          /** the values count in their axes' extents, as data does (default false) */
+          readonly extent?: boolean;
+      }
+    | {
+          readonly id: AnnotationIdOf<T>;
+          readonly kind: "point";
+          readonly at: PointRef<T>;
+          /** ignored: the point is the series' own data, already in its axes' extents */
+          readonly extent?: boolean;
+      };
+
+/**
+ * An annotation: a reference line, a band or region, or a point note. Ids only: its label, its
+ * look and its words are the app's (the `Chart.Annotation` part draws its shape).
+ */
+export type Annotation<T extends ChartTypes = ChartTypes> =
+    | LineAnnotation<T>
+    | BandAnnotation<T>
+    | PointAnnotation<T>;
+
+/** An annotation as a document writes it: the same as the model holds it. */
+export type AnnotationJson<T extends ChartTypes = ChartTypes> = Annotation<T>;
+
 /** The model's state: plain, frozen, JSON-shaped. */
 export interface ChartState<T extends ChartTypes = ChartTypes> {
     readonly version: 1;
@@ -206,6 +277,8 @@ export interface ChartState<T extends ChartTypes = ChartTypes> {
     readonly focusedSeriesId?: T["seriesId"];
     /** where `focus.in` returns to; kept only by a model that remembers (`navigation.remember`) */
     readonly focusReturn?: FocusReturn<T>;
+    /** the annotations, in drawing order; absent: none */
+    readonly annotations?: readonly Annotation<T>[];
 }
 
 /** An axis as a document writes it: its id may be left to the model. */
@@ -244,4 +317,6 @@ export interface ChartDocument<T extends ChartTypes = ChartTypes> {
     /** the focused series (`ChartState.focusedSeriesId`); a focused point wins over it */
     readonly focusedSeriesId?: T["seriesId"];
     readonly focusReturn?: FocusReturn<T>;
+    /** reference lines, bands, regions and point notes, in drawing order */
+    readonly annotations?: readonly AnnotationJson<T>[];
 }

@@ -22,6 +22,8 @@ import type { ChartData } from "./create-chart-data.ts";
  *   values, from the lowest of both to the highest, and does not reach zero;
  * - a log axis: only the values above zero count (a zero or a negative value has no place on
  *   it), and bars and areas do not reach zero;
+ * - an annotation with `extent: true` counts its values on the axis (a line's value, a band's
+ *   range, a point note's value; a log axis only those above zero), as data does;
  * - data with one value (flat, all-zero, a single point) gets a domain around it
  *   (`widenDomain`); no data at all: undefined.
  */
@@ -100,6 +102,25 @@ export function dataExtentOf(
                                 Math.max(0, stack.extent[1]),
                             ],
                 );
+            }
+        }
+        for (const annotation of state.annotations ?? []) {
+            if (annotation.extent !== true) continue;
+            const values =
+                annotation.kind === "line"
+                    ? annotation.axisId === axisId
+                        ? [annotation.value]
+                        : []
+                    : annotation.kind === "band"
+                      ? (annotation.ranges.find(
+                            (entry) => entry.axisId === axisId,
+                        )?.range ?? [])
+                      : "values" in annotation &&
+                          Object.hasOwn(annotation.values, axisId)
+                        ? [annotation.values[axisId] as number]
+                        : [];
+            for (const value of values) {
+                if (!log || value > 0) add([value, value]);
             }
         }
         return low <= high ? widenDomain([low, high], axis.scale) : undefined;

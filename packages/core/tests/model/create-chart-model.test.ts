@@ -148,6 +148,9 @@ describe("createChartModel", () => {
             "focus.across",
             "focus.in",
             "focus.out",
+            "annotation.add",
+            "annotation.set",
+            "annotation.remove",
             "points.shift",
             "batch",
         ]);

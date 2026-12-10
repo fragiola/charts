@@ -186,6 +186,10 @@
                     "path": "api/brush"
                 },
                 {
+                    "label": "Annotations",
+                    "path": "api/annotations"
+                },
+                {
                     "label": "Chart.Legend",
                     "path": "api/legend"
                 },

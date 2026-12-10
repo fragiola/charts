@@ -1,4 +1,7 @@
 import type {
+    Annotation,
+    AnnotationIdOf,
+    AnnotationJson,
     AxisDescriptor,
     AxisJson,
     AxisRange,
@@ -192,6 +195,22 @@ export interface CommandMap<T extends ChartTypes = ChartTypes> {
     };
     "focus.in": { payload: Empty; result: ChartFocus<T> };
     "focus.out": { payload: Empty; result: ChartFocus<T> };
+    "annotation.add": {
+        payload: {
+            readonly annotation: AnnotationJson<T>;
+            /** where it goes among the annotations, from 0 (default: last) */
+            readonly index?: number;
+        };
+        result: Annotation<T>;
+    };
+    "annotation.set": {
+        payload: { readonly annotation: AnnotationJson<T> };
+        result: Annotation<T>;
+    };
+    "annotation.remove": {
+        payload: { readonly annotationId: AnnotationIdOf<T> };
+        result: { readonly annotationId: AnnotationIdOf<T> };
+    };
     "points.shift": {
         payload: { readonly seriesId: T["seriesId"]; readonly by: number };
         result: {
@@ -223,7 +242,7 @@ export type CommandErrorCode =
     | "unknown_command"
     /** the envelope or the payload does not match its JSON Schema */
     | "invalid_payload"
-    /** the payload names a series or an axis the chart does not have */
+    /** the payload names a series, an axis or an annotation the chart does not have */
     | "not_found"
     /** a rule of the chart forbids it (the message says which) */
     | "refused"

@@ -159,6 +159,12 @@ export type {
 export { hoverPoints } from "./engine/hover-points.ts";
 export { pointPixels } from "./engine/point-pixels.ts";
 export type { TouchAction } from "./engine/structural-style.ts";
+export type {
+    AnnotationView,
+    BandAnnotationView,
+    LineAnnotationView,
+    PointAnnotationView,
+} from "./geometry/annotation-views.ts";
 export { areaPath } from "./geometry/area-path.ts";
 export {
     type AxisEdge,
@@ -337,9 +343,14 @@ export type {
     CommandInfo,
 } from "./model/chart-queries.ts";
 export type {
+    Annotation,
+    AnnotationIdOf,
+    AnnotationJson,
+    AnnotationKind,
     AxisDescriptor,
     AxisJson,
     AxisRange,
+    BandAnnotation,
     Brush,
     CartesianSeriesKind,
     ChartDocument,
@@ -348,6 +359,8 @@ export type {
     ChartTypes,
     FocusLevel,
     FocusReturn,
+    LineAnnotation,
+    PointAnnotation,
     PointRef,
     ScaleKind,
     SeriesDescriptor,
@@ -400,6 +413,7 @@ export type { Range } from "./scale/range.ts";
 export { sizeRadius } from "./scale/size-radius.ts";
 export { widenDomain } from "./scale/widen-domain.ts";
 export {
+    annotationSchema,
     axisDescriptorSchema,
     axisRangeSchema,
     axisSchema,

@@ -2,6 +2,7 @@ import type { CommandName } from "../commands/command-types.ts";
 import type { Range } from "../scale/range.ts";
 import type { JsonSchema } from "../schema/json-schema.ts";
 import type {
+    Annotation,
     AxisDescriptor,
     Brush,
     ChartDocument,
@@ -60,6 +61,8 @@ export interface ChartGetMap<T extends ChartTypes = ChartTypes> {
     "focused-point": { payload: undefined; value: PointRef<T> | null };
     /** where the keyboard's focus is: on the chart, on a series, or on a point */
     focus: { payload: undefined; value: ChartFocus<T> };
+    /** the annotations, in drawing order (empty: none) */
+    annotations: { payload: undefined; value: readonly Annotation<T>[] };
 }
 
 /** Every `is` key and its payload. */

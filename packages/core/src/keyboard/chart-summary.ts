@@ -3,6 +3,7 @@
 // rule 4).
 import type { ChartData } from "../data/create-chart-data.ts";
 import type {
+    Annotation,
     ChartState,
     ChartTypes,
     ScaleKind,
@@ -48,6 +49,8 @@ export interface ChartSummary<T extends ChartTypes = ChartTypes> {
     /** the kinds of the shown series, each once, in order of first appearance */
     readonly kinds: readonly SeriesKind[];
     readonly axes: readonly AxisSummary<T>[];
+    /** the annotations, in the document's order (empty: none): their ids name the app's words */
+    readonly annotations: readonly Annotation<T>[];
 }
 
 function widen(extent: Range | null, range: Range | null): Range | null {
@@ -111,5 +114,6 @@ export function chartSummary<T extends ChartTypes = ChartTypes>(
                 }),
             ),
         ),
+        annotations: state.annotations ?? Object.freeze([]),
     });
 }

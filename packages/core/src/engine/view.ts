@@ -29,6 +29,10 @@ import {
     type GrowingMinMaxIndex,
     type MinMaxIndex,
 } from "../downsample/min-max-index.ts";
+import {
+    type AnnotationView,
+    annotationViews,
+} from "../geometry/annotation-views.ts";
 import { areaPath } from "../geometry/area-path.ts";
 import { type BarRect, barRects } from "../geometry/bar-rects.ts";
 import { type Direction, inlineRange } from "../geometry/inline-range.ts";
@@ -53,6 +57,7 @@ import {
     seriesOrientation,
 } from "../model/bar-orientation.ts";
 import type {
+    Annotation,
     AxisDescriptor,
     ChartState,
     SeriesDescriptor,
@@ -82,6 +87,7 @@ import type {
     Tick,
     ViewStats,
 } from "./engine-types.ts";
+import { pointPixels } from "./point-pixels.ts";
 
 export interface ViewLayout {
     readonly width: number;
@@ -98,6 +104,8 @@ const EMPTY_POINTS = new Float32Array();
 /** The kinds the cartesian view draws itself; a layout draws the others. */
 const SERIES_VIEW_KINDS = new Set(["line", "area", "scatter", "bar", "rule"]);
 const FALLBACK_DOMAIN: Range = [0, 1];
+const NO_ANNOTATIONS: readonly Annotation[] = Object.freeze([]);
+const NO_ANNOTATION_VIEWS: readonly AnnotationView[] = Object.freeze([]);
 /** A band axis' outer padding when its descriptor names none. */
 const BAND_PADDING_OUTER = 0.1;
 
@@ -932,6 +940,10 @@ export function createViewComputer(
         }
         return buffers;
     };
+    /** the drawn annotations, kept while their axes, plot and points hold */
+    let annotationCache:
+        | { key: readonly unknown[]; views: readonly AnnotationView[] }
+        | undefined;
     /** a buffer layout's view, kept while its layout key holds (a viewport step reuses it) */
     let bufferCache: { key: readonly unknown[]; view: BufferView } | undefined;
     /** the lazy parts' time, added to the view that made them (read with the stats) */
@@ -1265,7 +1277,7 @@ export function createViewComputer(
             }
             layoutView = bufferCache.view;
         }
-        const view: ChartView = Object.freeze({
+        const drawn = {
             width: layout.width,
             height: layout.height,
             plot: finalPlot,
@@ -1278,6 +1290,64 @@ export function createViewComputer(
             axisBy: finalAxisBy,
             series: sameSeries ? previousView.series : Object.freeze(series),
             ...(layoutView ? { layout: layoutView } : {}),
+        };
+        // annotations from the axes' maps (Issue #64): a viewport step places them again, no
+        // layout; a point note at a series' point follows its data and its stack
+        const annotations = chart.annotations ?? NO_ANNOTATIONS;
+        const pinned = annotations.some((entry) => "at" in entry);
+        const annotationKey = [
+            annotations,
+            drawn.axisBy,
+            drawn.plot,
+            direction,
+            pinned ? drawn.series : undefined,
+            pinned ? revision : undefined,
+        ];
+        if (!annotationCache || !sameKey(annotationCache.key, annotationKey)) {
+            annotationCache = {
+                key: annotationKey,
+                views:
+                    annotations.length === 0
+                        ? NO_ANNOTATION_VIEWS
+                        : Object.freeze(
+                              annotationViews(
+                                  annotations,
+                                  drawn.plot,
+                                  direction,
+                                  drawn.axisBy,
+                                  (ref) => {
+                                      const series = drawn.series.find(
+                                          (entry) =>
+                                              entry.seriesId === ref.seriesId,
+                                      );
+                                      const stored = data.get(ref.seriesId);
+                                      if (
+                                          !series ||
+                                          !stored ||
+                                          ref.index >= stored.length
+                                      ) {
+                                          return undefined;
+                                      }
+                                      const pixels = pointPixels(
+                                          drawn as unknown as ChartView,
+                                          { ...series, id: series.seriesId },
+                                          stored,
+                                          ref.index,
+                                      );
+                                      return (
+                                          pixels && {
+                                              x: pixels.px,
+                                              y: pixels.py,
+                                          }
+                                      );
+                                  },
+                              ),
+                          ),
+            };
+        }
+        const view: ChartView = Object.freeze({
+            ...drawn,
+            annotations: annotationCache.views,
         });
         last = { state, revision, layout, layoutRevision, view };
         lazyMs = 0;

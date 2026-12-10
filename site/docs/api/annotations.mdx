@@ -1,0 +1,140 @@
+---
+title: Annotations
+description: Reference lines, bands, regions and point notes. Document state changed by commands, placed in pixels by the core, drawn by Chart.Annotations and Chart.Annotation.
+---
+
+An annotation marks something on the chart that is not a value of a series: a target or a
+threshold (a **reference line**), a forecast period or a normal range (a **band**), an area of
+interest (a **region**), an event at a point (a **point note**). It is part of the document, so a
+script, an assistant and the app's own controls change it with the same commands
+(`annotation.add`, `annotation.set`, `annotation.remove`), it is saved with the chart, and
+`restoreCommands` rewinds it. Its **id** is all it says about how it reads: the label, the colour
+and every word are the app's. See the [Annotations guide](/docs/guides/annotations).
+
+## The annotation
+
+`Annotation<T>` (`AnnotationJson<T>` in a document, the same type) is one of three kinds
+(`AnnotationKind`: `"line"`, `"band"`, `"point"`).
+
+`LineAnnotation<T>`, a reference line across the plot:
+
+| field | type | description |
+| --- | --- | --- |
+| `id` | `AnnotationIdOf<T>` | its name, unique among the annotations |
+| `kind` | `"line"` | |
+| `axisId` | `T["axisId"]` | the axis its value is on: an x axis draws a vertical line, a y axis a horizontal one |
+| `value` | `number` | in the axis' units (epoch ms on a time axis; a band place on a band axis, band `i` starting at `i`, as a brush's) |
+| `extent` | `boolean` | its value counts in the axis' extent, as data does; default `false` |
+
+`BandAnnotation<T>`, a band across the plot or a region:
+
+| field | type | description |
+| --- | --- | --- |
+| `id` | `AnnotationIdOf<T>` | its name |
+| `kind` | `"band"` | |
+| `ranges` | `readonly AxisRange<T>[]` | at least one `{ axisId, range }`, one per axis: one range is a band across the plot, a range on an x axis and one on a y axis a rectangle (a brush's ranges, in either order) |
+| `extent` | `boolean` | its ranges count in their axes' extents; default `false` |
+
+`PointAnnotation<T>`, a point note, is placed one of two ways:
+
+| field | type | description |
+| --- | --- | --- |
+| `id` | `AnnotationIdOf<T>` | its name |
+| `kind` | `"point"` | |
+| `values` | `{ readonly [axisId: string]: number }` | its value on an x axis and on a y axis, by axis id (on a band axis a category's index, drawn at its middle as a point is) |
+| `at` | `PointRef<T>` | instead of `values`: a point of a series, which the note follows as the data changes and leaves when the series is hidden; removed with the series |
+| `extent` | `boolean` | its `values` count in their axes' extents; ignored with `at` |
+
+`AnnotationIdOf<T>` is the registry's `annotationId` when it names one, else `string`
+([Typed ids](/docs/concepts/typed-ids)). The document's rules (unique ids, known axes and series)
+are on [Chart JSON](/docs/api/json-document#annotations); the commands' payloads on
+[Commands](/docs/api/commands#annotations).
+
+```ts title="annotations-model.ts"
+import { createChartModel } from "@fragiola/charts";
+
+type Types = {
+    seriesId: "visits";
+    axisId: "day" | "count";
+    annotationId: "goal" | "launch";
+};
+
+const model = createChartModel<Types>({
+    version: 1,
+    axes: [
+        { id: "day", dimension: "x", scale: "linear" },
+        { id: "count", dimension: "y", scale: "linear" },
+    ],
+    series: [{ id: "visits", kind: "line", xAxisId: "day", yAxisId: "count" }],
+});
+
+// a goal above the data: `extent` keeps it in view
+model.run("annotation.add", {
+    annotation: { id: "goal", kind: "line", axisId: "count", value: 500, extent: true },
+});
+model.run("annotation.add", {
+    annotation: { id: "launch", kind: "band", ranges: [{ axisId: "day", range: [10, 14] }] },
+});
+model.run("annotation.set", {
+    annotation: { id: "goal", kind: "line", axisId: "count", value: 600, extent: true },
+});
+model.run("annotation.remove", { annotationId: "launch" });
+
+const ids = model.get("annotations").map((annotation) => annotation.id);
+if (ids.join() !== "goal") throw new Error("one annotation was expected");
+```
+
+## As drawn
+
+The engine's view has them in pixels, `view.annotations` (`AnnotationView<T>[]`), in the
+document's order, computed from the axes' maps only: a zoom or a pan step places them again and
+runs no layout. An annotation with no place in the view is left out: a value a log axis cannot
+show, a point of a hidden series or past the end of its data. Every renderer shows the same
+`Chart.Annotation` parts: they are SVG over or under the marks, by where the app puts them.
+
+Every `AnnotationView` has:
+
+| field | type | description |
+| --- | --- | --- |
+| `annotationId` | `AnnotationIdOf<T>` | its id: what the app labels and styles it by |
+| `annotation` | `Annotation<T>` | the annotation as the model holds it |
+| `kind` | `AnnotationKind` | which of the three it is |
+| `inPlot` | `boolean` | it shows in the plot: a line's pixel or a point's pixels inside the plot, some of a band's range inside it. `false` when zoomed or panned away |
+| `label` | `{ x, y }` | where the app's label goes, in pixels: a vertical line's top end, a horizontal line's end in the reading direction, a band's top corner at the start of the reading direction, a point itself |
+
+`LineAnnotationView<T>` adds:
+
+| field | type | description |
+| --- | --- | --- |
+| `axisId` | `T["axisId"]` | its axis |
+| `dimension` | `"x" \| "y"` | its axis' dimension: `"x"` is a vertical line |
+| `x1` | `number` | its ends, across the plot at its value's pixel (kept as they are when the value is outside the plot) |
+| `y1` | `number` | |
+| `x2` | `number` | |
+| `y2` | `number` | |
+
+`BandAnnotationView<T>` adds its rectangle, cut at the plot's edges (a dimension with no range
+spans the plot), as the brush's:
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `number` | its left side |
+| `y` | `number` | its top |
+| `width` | `number` | 0 when its range is outside the plot |
+| `height` | `number` | |
+
+`PointAnnotationView<T>` adds its pixels, even outside the plot:
+
+| field | type | description |
+| --- | --- | --- |
+| `x` | `number` | |
+| `y` | `number` | |
+
+```ts title="annotation-pixels.ts"
+import type { AnnotationView } from "@fragiola/charts";
+
+/** The pixel an app's own HTML label is placed at, for annotations that show. */
+export function labelAt(annotation: AnnotationView) {
+    return annotation.inPlot ? annotation.label : undefined;
+}
+```
