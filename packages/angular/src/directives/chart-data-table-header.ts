@@ -19,6 +19,8 @@ import { injectHost } from "../utils/host.ts";
 export interface ChartDataTableHeaderState<T extends ChartTypes = ChartTypes> {
     /** the series it heads; undefined: the x column */
     readonly seriesId: T["seriesId"] | undefined;
+    /** the series' field its column holds (`"base"`, `data-field`); undefined: its values */
+    readonly field: string | undefined;
     /** the series' place among the chart's series, from 1 (`data-series-index`) */
     readonly seriesIndex: number | undefined;
     /**
@@ -34,7 +36,8 @@ export interface ChartDataTableHeaderState<T extends ChartTypes = ChartTypes> {
  * `[chartDataTableHeader]`: a column header of `[chartDataTable]` (the app's `th`, with
  * `scope="col"` unless the app gives its own), in its header template. It carries `aria-sort` and
  * `data-sorted` while the table is sorted by its column, `data-series-id` / `data-series-index`
- * for a series' column, and `data-axis-id`. Its content is the app's column name, in a
+ * for a series' column, `data-field` for the column of one of its fields (`"base"`), and
+ * `data-axis-id`. Its content is the app's column name, in a
  * `[chartDataTableSort]` button to sort by it.
  */
 @Directive({
@@ -43,15 +46,22 @@ export interface ChartDataTableHeaderState<T extends ChartTypes = ChartTypes> {
     providers: [
         {
             provide: CHART_DATA_TABLE_HEADER,
-            useFactory: () => inject(ChartDataTableHeader).seriesId,
+            useFactory: () => inject(ChartDataTableHeader).column,
         },
     ],
 })
 export class ChartDataTableHeader<T extends ChartTypes = ChartTypes> {
     /** the series this column holds; leave it out for the x column */
     readonly seriesId = input<T["seriesId"] | undefined>();
+    /** the series' field this column holds (`"base"`); leave it out for its values */
+    readonly field = input<string | undefined>();
     /** the header's state */
     readonly state: Signal<ChartDataTableHeaderState<T>>;
+    /** @internal the column it heads, for its sort button */
+    readonly column: Signal<{
+        readonly seriesId: string | undefined;
+        readonly field: string | undefined;
+    }>;
 
     constructor() {
         const element = injectHost<HTMLTableCellElement>();
@@ -61,15 +71,27 @@ export class ChartDataTableHeader<T extends ChartTypes = ChartTypes> {
                 "[chartDataTableHeader] must be inside the header of [chartDataTable]",
             );
         }
+        this.column = computed(
+            () => ({
+                seriesId: this.seriesId() as string | undefined,
+                field: this.field(),
+            }),
+            {
+                equal: (a, b) =>
+                    a.seriesId === b.seriesId && a.field === b.field,
+            },
+        );
         this.state = computed(() => {
-            const seriesId = this.seriesId() as string | undefined;
+            const { seriesId, field } = this.column();
             const { seriesIndex, axisId, sorted } = chartDataTable.header(
                 table.columns(),
                 table.sort(),
                 seriesId,
+                field,
             );
             return {
                 seriesId,
+                field,
                 seriesIndex,
                 axisId,
                 sorted,
@@ -81,6 +103,7 @@ export class ChartDataTableHeader<T extends ChartTypes = ChartTypes> {
                 ...dataAttributes({
                     "charts-part": "data-table-header",
                     "series-id": state.seriesId as string | undefined,
+                    field: state.field,
                     "series-index": state.seriesIndex,
                     "axis-id": state.axisId as string | undefined,
                     sorted: state.sorted,

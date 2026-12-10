@@ -77,9 +77,16 @@ export interface DataTableInternal {
 export const DataTableKey: InjectionKey<DataTableInternal> =
     Symbol("ChartDataTable");
 
-/** The column a `Chart.DataTableHeader` heads: `undefined` for the x column. */
-export const DataTableHeaderKey: InjectionKey<() => string | undefined> =
-    Symbol("ChartDataTableHeader");
+/**
+ * The column a `Chart.DataTableHeader` heads: its series (`undefined` for the x column) and its
+ * field (`undefined` for the series' values).
+ */
+export const DataTableHeaderKey: InjectionKey<
+    () => {
+        readonly seriesId: string | undefined;
+        readonly field: string | undefined;
+    }
+> = Symbol("ChartDataTableHeader");
 
 /** The chart's injection; throws outside `Chart.Root` (a wiring mistake, not bad input). */
 export function useChartInternal(): ChartInternal {

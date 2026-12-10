@@ -15,6 +15,8 @@ import {
 export interface ChartDataTableSortState<T extends ChartTypes = ChartTypes> {
     /** the series whose column it sorts; undefined: the x column */
     readonly seriesId: T["seriesId"] | undefined;
+    /** the series' field its column holds (`"base"`, `data-field`); undefined: its values */
+    readonly field: string | undefined;
     /** how the table is sorted by its column; undefined: it is sorted by another */
     readonly sorted: SortDirection | undefined;
 }
@@ -41,19 +43,22 @@ export function ChartDataTableSort<T extends ChartTypes = ChartTypes>(
             "Chart.DataTableSort must be inside <Chart.DataTableHeader>",
         );
     }
-    const { seriesId } = header;
+    const { seriesId, field } = header;
     const sorted =
-        table.sort.seriesId === seriesId ? table.sort.direction : undefined;
+        table.sort.seriesId === seriesId && table.sort.field === field
+            ? table.sort.direction
+            : undefined;
     const { setSort } = table;
     const onClick = React.useCallback(() => {
-        setSort(chartDataTable.nextSort(table.sort, seriesId));
-    }, [setSort, seriesId, table.sort]);
+        setSort(chartDataTable.nextSort(table.sort, seriesId, field));
+    }, [setSort, seriesId, field, table.sort]);
     return useRenderElement("button", rest, {
-        state: { seriesId, sorted },
+        state: { seriesId, field, sorted },
         props: {
             ...dataAttributes({
                 "charts-part": "data-table-sort",
                 "series-id": seriesId,
+                field,
                 sorted,
             }),
             type: "button",

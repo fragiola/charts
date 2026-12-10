@@ -47,9 +47,13 @@ export const ColumnNamesContext = React.createContext<ChartTableNames | null>(
 export const DataTableContext =
     React.createContext<DataTableContextValue | null>(null);
 
-/** The series a `Chart.DataTableHeader` heads: `undefined` for the x column. */
+/**
+ * The column a `Chart.DataTableHeader` heads: its series (`undefined` for the x column) and its
+ * field (`undefined` for the series' values).
+ */
 export const DataTableHeaderContext = React.createContext<{
     readonly seriesId: string | undefined;
+    readonly field: string | undefined;
 } | null>(null);
 
 /** The chart context; throws outside `Chart.Root` (a wiring mistake, not bad input). */

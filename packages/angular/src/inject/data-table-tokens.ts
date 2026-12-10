@@ -16,7 +16,13 @@ export const CHART_DATA_TABLE = new InjectionToken<DataTableContext>(
     "ChartDataTable",
 );
 
-/** @internal The series the enclosing `[chartDataTableHeader]` heads: `undefined` for the x column. */
+/**
+ * @internal The column the enclosing `[chartDataTableHeader]` heads: its series (`undefined` for
+ * the x column) and its field (`undefined` for the series' values).
+ */
 export const CHART_DATA_TABLE_HEADER = new InjectionToken<
-    Signal<string | undefined>
+    Signal<{
+        readonly seriesId: string | undefined;
+        readonly field: string | undefined;
+    }>
 >("ChartDataTableHeader");

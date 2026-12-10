@@ -46,7 +46,7 @@ import { ChartDataTableSort } from "./chart-data-table-sort.ts";
 
 /** The data table's state: its columns, the rows there are and the ones rendered now. */
 export interface ChartDataTableState<T extends ChartTypes = ChartTypes> {
-    /** the series that are its columns, in order */
+    /** the series that are its columns, in order (once each, whatever fields follow it) */
     readonly seriesIds: readonly T["seriesId"][];
     readonly rowCount: number;
     /** the first and one-past-last rendered rows */
@@ -97,8 +97,8 @@ export interface ChartDataTableSlots<T extends ChartTypes = ChartTypes>
     /**
      * the header row's cells: a `Chart.DataTableHeader` per column (or the app's own `th`); a slot
      * that renders nothing: no header row. Default inside `Chart.Root`: a sortable header per
-     * column, labelled with the app's own strings as the default legend is: each series' id, and
-     * for the x column the x field of a chart made from rows, else the x axis' id when the app
+     * column, labelled with the app's own strings as the default legend is: each series' id, a
+     * field's column its field's name as the store holds it (`base`), and for the x column the x field of a chart made from rows, else the x axis' id when the app
      * gave one (an axis with no `id` in the document has a made-up one: its header is a nameless
      * `td`, with no sort button; give the slot to name it)
      */
@@ -141,8 +141,9 @@ function rendered(nodes: readonly VNode[] | undefined): boolean {
 /**
  * `Chart.DataTable`: the chart's series as one `table` in a scrolling `div`, the accessible
  * alternative to the marks, whatever draws them (it reads the data store, not a painter).
- * Several series are joined on x: a row per x, a column per series, and a row per point where a
- * series has several at one x. Its columns sort (`Chart.DataTableHeader` carries `aria-sort`,
+ * Several series are joined on x: a row per x, a column per series (and one more per field its
+ * data has: a range's `base`, right after it), and a row per point where a series has several at
+ * one x. Its columns sort (`Chart.DataTableHeader` carries `aria-sort`,
  * `Chart.DataTableSort` is its button; `v-model:sort`, `default-sort`, `@sort-change`). Only the
  * rows in view are rendered, a million points or ten: `aria-rowcount` and `aria-rowindex` give
  * the real size and places, and spacer rows keep the scroll height. Its height (`class`),
@@ -201,23 +202,18 @@ export const ChartDataTable: ChartComponent<
                   )
                 : computed(() => undefined);
 
-        // the columns: the given series (compared by content), or the document's
-        let made: { key: string | undefined; series: unknown; axes: unknown } =
-            { key: undefined, series: undefined, axes: undefined };
+        // the columns: the given series, or the document's, each with its stored fields after
+        // it; the same array while they are the same (an append keeps the join it extends)
         const columns = computed((previous?: readonly ChartTableColumn[]) => {
-            const ids = toRaw(props.seriesIds);
-            const key = ids?.join("\u0000");
-            const next = { key, series: series.value, axes: axes.value };
-            if (
-                previous &&
-                next.key === made.key &&
-                next.series === made.series &&
-                next.axes === made.axes
-            ) {
-                return previous;
-            }
-            made = next;
-            return chartDataTable.columns(ids, series.value, axes.value);
+            // a change of the data may add a field
+            changes.value;
+            return chartDataTable.columns(
+                toRaw(props.seriesIds),
+                series.value,
+                axes.value,
+                data.value,
+                previous,
+            );
         });
 
         // the join, kept across appends (a stream extends it by what it appended); any other
@@ -257,6 +253,7 @@ export const ChartDataTable: ChartComponent<
                 return previous &&
                     previous.column === next.column &&
                     previous.sort.seriesId === next.sort.seriesId &&
+                    previous.sort.field === next.sort.field &&
                     previous.sort.direction === next.sort.direction
                     ? previous
                     : next;
@@ -312,10 +309,11 @@ export const ChartDataTable: ChartComponent<
                     h(
                         "td",
                         {
-                            key: cell.seriesId,
+                            key: `${cell.seriesId}\u0000${cell.field ?? ""}`,
                             ...dataAttributes({
                                 "charts-part": "data-table-cell",
                                 "series-id": cell.seriesId,
+                                field: cell.field,
                                 "series-index": sources[column]?.seriesIndex,
                                 index: cell.index,
                                 empty: cell.index === undefined,
@@ -420,10 +418,14 @@ export const ChartDataTable: ChartComponent<
                     ...sources.map((source) =>
                         h(
                             ChartDataTableHeader,
-                            { key: source.seriesId, seriesId: source.seriesId },
+                            {
+                                key: `${source.seriesId}\u0000${source.field ?? ""}`,
+                                seriesId: source.seriesId,
+                                field: source.field,
+                            },
                             () => [
                                 h(ChartDataTableSort, null, () =>
-                                    String(source.seriesId),
+                                    String(source.field ?? source.seriesId),
                                 ),
                             ],
                         ),
@@ -461,7 +463,9 @@ export const ChartDataTable: ChartComponent<
             const captioned =
                 slots.caption !== undefined || props.caption !== undefined;
             const state: ChartDataTableState = {
-                seriesIds: sources.map((source) => source.seriesId),
+                seriesIds: [
+                    ...new Set(sources.map((source) => source.seriesId)),
+                ],
                 rowCount,
                 start,
                 end,

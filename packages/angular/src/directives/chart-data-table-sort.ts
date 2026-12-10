@@ -19,6 +19,8 @@ import { injectHost } from "../utils/host.ts";
 export interface ChartDataTableSortState<T extends ChartTypes = ChartTypes> {
     /** the series whose column it sorts; undefined: the x column */
     readonly seriesId: T["seriesId"] | undefined;
+    /** the series' field its column holds (`"base"`, `data-field`); undefined: its values */
+    readonly field: string | undefined;
     /** how the table is sorted by its column; undefined: it is sorted by another */
     readonly sorted: SortDirection | undefined;
 }
@@ -50,20 +52,29 @@ export class ChartDataTableSort<T extends ChartTypes = ChartTypes> {
             );
         }
         this.state = computed(() => {
-            const seriesId = header();
+            const { seriesId, field } = header();
             const sort = table.sort();
             return {
                 seriesId,
-                sorted: sort.seriesId === seriesId ? sort.direction : undefined,
+                field,
+                sorted:
+                    sort.seriesId === seriesId && sort.field === field
+                        ? sort.direction
+                        : undefined,
             } as ChartDataTableSortState<T>;
         });
-        this.sortBy = () =>
-            table.setSort(chartDataTable.nextSort(table.sort(), header()));
+        this.sortBy = () => {
+            const { seriesId, field } = header();
+            table.setSort(
+                chartDataTable.nextSort(table.sort(), seriesId, field),
+            );
+        };
         bindAttributes(element, () => {
             const state = this.state();
             return dataAttributes({
                 "charts-part": "data-table-sort",
                 "series-id": state.seriesId as string | undefined,
+                field: state.field,
                 sorted: state.sorted,
             });
         });

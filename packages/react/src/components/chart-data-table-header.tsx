@@ -15,6 +15,8 @@ import {
 export interface ChartDataTableHeaderState<T extends ChartTypes = ChartTypes> {
     /** the series it heads; undefined: the x column */
     readonly seriesId: T["seriesId"] | undefined;
+    /** the series' field its column holds (`"base"`, `data-field`); undefined: its values */
+    readonly field: string | undefined;
     /** the series' place among the chart's series, from 1 (`data-series-index`) */
     readonly seriesIndex: number | undefined;
     /**
@@ -30,6 +32,8 @@ export type ChartDataTableHeaderProps<T extends ChartTypes = ChartTypes> =
     HtmlPartProps<ChartDataTableHeaderState<T>, HTMLTableCellElement> & {
         /** the series this column holds; leave it out for the x column */
         seriesId?: T["seriesId"];
+        /** the series' field this column holds (`"base"`); leave it out for its values */
+        field?: string;
         /** the app's column name, and a `Chart.DataTableSort` around it to sort by it */
         children?: React.ReactNode;
     };
@@ -37,12 +41,13 @@ export type ChartDataTableHeaderProps<T extends ChartTypes = ChartTypes> =
 /**
  * `Chart.DataTableHeader`: a column header of `Chart.DataTable` (a `th` with `scope="col"`), in
  * its `header`. It carries `aria-sort` and `data-sorted` while the table is sorted by its
- * column, `data-series-id` / `data-series-index` for a series' column, and `data-axis-id`.
+ * column, `data-series-id` / `data-series-index` for a series' column, `data-field` for the
+ * column of one of its fields (`"base"`), and `data-axis-id`.
  */
 export function ChartDataTableHeader<T extends ChartTypes = ChartTypes>(
     props: ChartDataTableHeaderProps<T>,
 ): React.ReactElement {
-    const { seriesId, children, ...rest } =
+    const { seriesId, field, children, ...rest } =
         props as unknown as ChartDataTableHeaderProps;
     const table = React.useContext(DataTableContext);
     if (!table) {
@@ -54,14 +59,19 @@ export function ChartDataTableHeader<T extends ChartTypes = ChartTypes>(
         table.columns,
         table.sort,
         seriesId,
+        field,
     );
-    const header = React.useMemo(() => ({ seriesId }), [seriesId]);
+    const header = React.useMemo(
+        () => ({ seriesId, field }),
+        [seriesId, field],
+    );
     return useRenderElement("th", rest, {
-        state: { seriesId, seriesIndex, axisId, sorted },
+        state: { seriesId, field, seriesIndex, axisId, sorted },
         props: {
             ...dataAttributes({
                 "charts-part": "data-table-header",
                 "series-id": seriesId,
+                field,
                 "series-index": seriesIndex,
                 "axis-id": axisId,
                 sorted,

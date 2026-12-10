@@ -7,6 +7,8 @@
     export interface ChartDataTableHeaderState<T extends ChartTypes = ChartTypes> {
         /** the series it heads; undefined: the x column */
         readonly seriesId: T["seriesId"] | undefined;
+        /** the series' field its column holds (`"base"`, `data-field`); undefined: its values */
+        readonly field: string | undefined;
         /** the series' place among the chart's series, from 1 (`data-series-index`) */
         readonly seriesIndex: number | undefined;
         /**
@@ -26,6 +28,8 @@
         > & {
             /** the series this column holds; leave it out for the x column */
             seriesId?: T["seriesId"] | undefined;
+            /** the series' field this column holds (`"base"`); leave it out for its values */
+            field?: string | undefined;
             /** the app's column name, and a `Chart.DataTableSort` around it to sort by it */
             children?: Snippet | undefined;
         };
@@ -35,7 +39,8 @@
     @component
     `Chart.DataTableHeader`: a column header of `Chart.DataTable` (a `th` with `scope="col"`), in
     its `header` snippet. It carries `aria-sort` and `data-sorted` while the table is sorted by its
-    column, `data-series-id` / `data-series-index` for a series' column, and `data-axis-id`.
+    column, `data-series-id` / `data-series-index` for a series' column, `data-field` for the
+    column of one of its fields (`"base"`), and `data-axis-id`.
 -->
 <script lang="ts" generics="T extends ChartTypes = ChartTypes">
     import { chartDataTable } from "@fragiola/charts";
@@ -52,6 +57,7 @@
 
     let {
         seriesId,
+        field,
         children,
         render,
         class: className,
@@ -70,14 +76,23 @@
         get seriesId() {
             return seriesId;
         },
+        get field() {
+            return field;
+        },
     });
     const refs = refProps<HTMLTableCellElement>((element) => {
         ref = element;
     });
     const partState = $derived.by((): ChartDataTableHeaderState<T> => {
-        const header = chartDataTable.header(table.columns, table.sort, seriesId);
+        const header = chartDataTable.header(
+            table.columns,
+            table.sort,
+            seriesId,
+            field,
+        );
         return {
             seriesId,
+            field,
             seriesIndex: header.seriesIndex,
             axisId: header.axisId as T["axisId"] | undefined,
             sorted: header.sorted,
@@ -93,6 +108,7 @@
                 ...dataAttributes({
                     "charts-part": "data-table-header",
                     "series-id": partState.seriesId,
+                    field: partState.field,
                     "series-index": partState.seriesIndex,
                     "axis-id": partState.axisId,
                     sorted: partState.sorted,

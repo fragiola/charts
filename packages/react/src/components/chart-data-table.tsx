@@ -28,7 +28,7 @@ import { ChartDataTableValues } from "./chart-data-table-values.tsx";
 
 /** The data table's state: its columns, the rows there are and the ones rendered now. */
 export interface ChartDataTableState<T extends ChartTypes = ChartTypes> {
-    /** the series that are its columns, in order */
+    /** the series that are its columns, in order (once each, whatever fields follow it) */
     readonly seriesIds: readonly T["seriesId"][];
     readonly rowCount: number;
     /** the first and one-past-last rendered rows */
@@ -73,15 +73,16 @@ export type ChartDataTableProps<T extends ChartTypes = ChartTypes> =
         /**
          * the header row's cells: a `Chart.DataTableHeader` per column (or the app's own `th`);
          * `null` for no header row. Default inside `Chart.Root`: a sortable header per column,
-         * labelled with the app's own strings as the default legend is: each series' id, and
-         * for the x column the x field of a chart made from rows, else the x axis' id when the
+         * labelled with the app's own strings as the default legend is: each series' id, a
+         * field's column its field's name as the store holds it (`base`), and for the x column the x field of a chart made from rows, else the x axis' id when the
          * app gave one (an axis with no `id` in the document has a made-up one: its header is a
          * nameless `td`, with no sort button; pass `header` to name it)
          */
         header?: React.ReactNode;
         /**
          * a row's cells: the app's formatted values. Default: a row header with the x value and
-         * a cell per series, written by the root's `format` (empty without one)
+         * a cell per column (`data-field` on a field's), written by the root's `format` (empty
+         * without one)
          */
         children?: (row: ChartDataTableRow<T>) => React.ReactNode;
     };
@@ -103,8 +104,9 @@ const selectAxes = (state: ChartState) => state.axes;
 /**
  * `Chart.DataTable`: the chart's series as one `table` in a scrolling `div`, the accessible
  * alternative to the marks, whatever draws them (it reads the data store, not a painter).
- * Several series are joined on x: a row per x, a column per series, and a row per point where a
- * series has several at one x. Its columns sort (`Chart.DataTableHeader` carries `aria-sort`,
+ * Several series are joined on x: a row per x, a column per series (and one more per field its
+ * data has: a range's `base`, right after it), and a row per point where a series has several at
+ * one x. Its columns sort (`Chart.DataTableHeader` carries `aria-sort`,
  * `Chart.DataTableSort` is its button; `sort` / `defaultSort` / `onSortChange`). Only the rows
  * in view are rendered, a million points or ten: `aria-rowcount` and `aria-rowindex` give the
  * real size and places, and spacer rows keep the scroll height. Its height (`className`),
@@ -143,13 +145,6 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
     // the columns: the given series, or the document's, with what the join needs of each
     const idsKey = (givenIds ?? NO_SERIES).join("\u0000");
     const fromDocument = givenIds === undefined;
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the ids are compared by content
-    const sources = React.useMemo(
-        (): readonly ChartTableColumn[] =>
-            chartDataTable.columns(givenIds, series, axes),
-        [idsKey, fromDocument, series, axes],
-    );
-
     // the join, kept across appends (a stream extends it by what it appended); any other
     // change, or one made before the table listened, joins again
     const [joiner] = React.useState(chartDataTable.joiner);
@@ -167,6 +162,22 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
         readRevision,
         readRevision,
     );
+    // the columns: a series' values and its stored fields after them; the same array while
+    // they are the same (an append keeps the join it extends)
+    const kept = React.useRef<readonly ChartTableColumn[] | undefined>(
+        undefined,
+    );
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the ids are compared by content; a data change may add a field
+    const sources = React.useMemo((): readonly ChartTableColumn[] => {
+        kept.current = chartDataTable.columns(
+            givenIds,
+            series,
+            axes,
+            data,
+            kept.current,
+        );
+        return kept.current;
+    }, [idsKey, fromDocument, series, axes, data, revision]);
     // biome-ignore lint/correctness/useExhaustiveDependencies: the revision is the data's change
     const joined = React.useMemo(
         () => joiner.join(data, sources),
@@ -289,17 +300,25 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
                 )}
                 {sources.map((source) => (
                     <ChartDataTableHeader
-                        key={source.seriesId}
+                        key={`${source.seriesId}\u0000${source.field ?? ""}`}
                         seriesId={source.seriesId}
+                        {...(source.field !== undefined
+                            ? { field: source.field }
+                            : {})}
                     >
                         <ChartDataTableSort>
-                            {source.seriesId}
+                            {source.field ?? source.seriesId}
                         </ChartDataTableSort>
                     </ChartDataTableHeader>
                 ))}
             </>
         ) : null;
     const headerRows = headerCells ? 1 : 0;
+    // a series once, however many of its fields are columns
+    const seriesIds = React.useMemo(
+        () => [...new Set(sources.map((source) => source.seriesId))],
+        [sources],
+    );
     const captionId = React.useId();
 
     const rows: React.ReactNode[] = [];
@@ -328,7 +347,7 @@ export function ChartDataTable<T extends ChartTypes = ChartTypes>(
 
     return useRenderElement("div", rest, {
         state: {
-            seriesIds: sources.map((source) => source.seriesId),
+            seriesIds,
             rowCount,
             start,
             end,
