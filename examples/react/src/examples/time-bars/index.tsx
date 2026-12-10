@@ -46,7 +46,7 @@ function monthlyData() {
 
 const format = chartFormat({ locale: "en" });
 /** room for the two lines of a time axis' labels under the plot, and for the values beside it */
-const insets = { bottom: 44, start: 40 };
+const insets = { top: 16, bottom: 44, start: 40, end: 28 };
 
 export default function TimeBars() {
     const [data] = useState(monthlyData);

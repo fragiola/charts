@@ -20,7 +20,7 @@ const visits = [
 const series = [{ kind: "line", x: "week", y: "count", id: "Visits" }] as const;
 const format = chartFormat({ locale: "en" });
 /** room for the labels at the plot's right */
-const insets = { end: 64, top: 24 };
+const insets = { end: 64, top: 24, bottom: 44 };
 
 const LABELS: Record<string, string> = {
     forecast: "Forecast",
