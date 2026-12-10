@@ -566,7 +566,7 @@ export class Legend {
 
 <Framework name="svelte">
 
-In Svelte a part's `children` snippet is rendered once per entity, in a component of its own: it
+In Svelte a part's `children` snippet is rendered once per entity, in a keyed block of its own: it
 is rendered again for an entity that changed, and a `$state` it reads (`highlighted` below)
 updates the markup that reads it, in place, without rendering any other item again:
 

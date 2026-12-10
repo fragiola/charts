@@ -68,7 +68,7 @@ A prop given as `undefined` is not given, as in React: `role={undefined}` leaves
 | --- | --- | --- |
 | `Chart.Root` | a `div` | the chart |
 | `Chart.Plot` | the `svg` | the SVG parts |
-| `Chart.Layer` | a `g` | the app's SVG, clipped to the plot |
+| `Chart.Layer` | an `svg` over the whole root, before a canvas | the app's SVG, clipped to the plot |
 | `Chart.Series` | a `g` per visible series | `(series)`, per series; without it, the bare part of its kind |
 | `Chart.Line`, `Chart.Area` | a `path` | none |
 | `Chart.Bars` | one `Chart.Bar` per bar | `(bar)`, per bar |
@@ -102,7 +102,7 @@ A prop given as `undefined` is not given, as in React: `role={undefined}` leaves
 | `Chart.DataTableHeader` | a `th` | the column's name |
 | `Chart.DataTableSort` | a `button` | its name |
 
-A collection part renders its snippet once per entity, in a component of its own: an entity the
+A collection part renders its snippet once per entity, in a keyed block of its own: an entity the
 core keeps (the same series view, tick or mark) is not rendered again, so a hover or a zoom
 renders only what changed.
 
@@ -140,7 +140,9 @@ renders only what changed.
 | `oncommit` | the command event | every commit |
 | `onissues` | the rows' issues | the issues change (an empty list when they are gone) |
 
-A bound value is written back only when the app gave it (`bind:` or the prop); a callback alone
+A bound value is written back only when the app gave it (`bind:` or the prop, with a value other
+than `undefined`: `$state({})` for a viewport, `$state([])` for a list, `$state(null)` for no
+brush or focused point); a callback alone
 leaves the value to the model. The `default*` props (`defaultViewport`, `defaultHiddenSeries`,
 `defaultSelection`, `defaultBrush`) seed a model the root creates, as in React. A controlled value
 is applied before the root's first render and whenever it changes; the same value in a new object

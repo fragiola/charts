@@ -179,7 +179,7 @@ The children function is called per series and memoised on the series' descripto
 function, hiding one series calls it again for that series only. In Vue the default slot is called
 the same way, each series in a component of its own; in Angular the `chartLegendTemplate` is
 rendered once per series, keyed by it; in Svelte the `children` snippet is rendered per series in a
-component of its own.
+keyed block of its own.
 
 ### Props
 

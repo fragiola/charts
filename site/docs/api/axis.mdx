@@ -371,7 +371,7 @@ tick is then rendered again only when it or its axis changes, where an inline fu
 every tick again on each render of the app. In Vue the default slot gets `{ tick, axis }`, and
 each tick is a component of its own. In Angular `*chartAxisTicks="let tick; let axis = axis"` is
 on your element, rendered once per tick and keyed by its value. In Svelte the `children` snippet
-gets `(tick, axis)`, each tick in a component of its own.
+gets `(tick, axis)`, each tick in a keyed block of its own.
 
 **Without children**, every tick is a `Chart.AxisTick` holding a `Chart.AxisTickMark` and, when
 `format` is given, a `Chart.AxisTickLabel` with its value.
