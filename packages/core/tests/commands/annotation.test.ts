@@ -211,6 +211,22 @@ describe("annotations in the document", () => {
             "/annotations/0/ranges",
         ]);
         expect(paths([{ ...TARGET, label: "Target" }])).not.toEqual([]);
+        // one range or value per dimension: a second y axis has no place to go
+        expect(
+            paths([
+                {
+                    id: "r",
+                    kind: "band",
+                    ranges: [
+                        { axisId: "y", range: [0, 1] },
+                        { axisId: "y2", range: [0, 1] },
+                    ],
+                },
+            ]),
+        ).toEqual(["/annotations/0/ranges/1/axisId"]);
+        expect(
+            paths([{ id: "n", kind: "point", values: { x: 1, y: 2, y2: 3 } }]),
+        ).toEqual(["/annotations/0/values/y2"]);
     });
 });
 

@@ -32,7 +32,7 @@ and every word are the app's. See the [Annotations guide](/docs/guides/annotatio
 | --- | --- | --- |
 | `id` | `AnnotationIdOf<T>` | its name |
 | `kind` | `"band"` | |
-| `ranges` | `readonly AxisRange<T>[]` | at least one `{ axisId, range }`, one per axis: one range is a band across the plot, a range on an x axis and one on a y axis a rectangle (a brush's ranges, in either order) |
+| `ranges` | `readonly AxisRange<T>[]` | at least one `{ axisId, range }`, one per dimension: one range is a band across the plot, a range on an x axis and one on a y axis a rectangle (a brush's ranges, in either order) |
 | `extent` | `boolean` | its ranges count in their axes' extents; default `false` |
 
 `PointAnnotation<T>`, a point note, is placed one of two ways:
@@ -41,7 +41,7 @@ and every word are the app's. See the [Annotations guide](/docs/guides/annotatio
 | --- | --- | --- |
 | `id` | `AnnotationIdOf<T>` | its name |
 | `kind` | `"point"` | |
-| `values` | `{ readonly [axisId: string]: number }` | its value on an x axis and on a y axis, by axis id (on a band axis a category's index, drawn at its middle as a point is) |
+| `values` | `{ readonly [axisId: string]: number }` | its value on one x axis and on one y axis, by axis id (on a band axis a category's index, drawn at its middle as a point is) |
 | `at` | `PointRef<T>` | instead of `values`: a point of a series, which the note follows as the data changes and leaves when the series is hidden; removed with the series |
 | `extent` | `boolean` | its `values` count in their axes' extents; ignored with `at` |
 

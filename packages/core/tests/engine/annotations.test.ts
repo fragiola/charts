@@ -4,7 +4,10 @@
 import { describe, expect, it } from "vitest";
 import { createChartData } from "../../src/data/create-chart-data.ts";
 import { dataExtentOf } from "../../src/data/data-extent-of.ts";
+import { setBarSource } from "../../src/engine/bar-anchor.ts";
 import { createChartEngine } from "../../src/engine/chart-engine.ts";
+import type { ChartView } from "../../src/engine/engine-types.ts";
+import { pointPixels } from "../../src/engine/point-pixels.ts";
 import type {
     Annotation,
     AxisDescriptor,
@@ -198,6 +201,90 @@ describe("view.annotations", () => {
         expect(engine.get("view").annotations[0]).toMatchObject({ y: 154 });
         data.set("a", { x: [0], y: [0] });
         expect(engine.get("view").annotations).toEqual([]);
+    });
+
+    it("a point note at a bar sits on the bar's anchor through zoom steps, mapping one bar", () => {
+        const data = createChartData();
+        const model = createChartModel(
+            {
+                version: 1,
+                axes: [
+                    {
+                        id: "x",
+                        dimension: "x",
+                        scale: "band",
+                        categories: ["a", "b", "c", "d"],
+                    },
+                    {
+                        id: "y",
+                        dimension: "y",
+                        scale: "linear",
+                        extent: [0, 10],
+                    },
+                ],
+                series: [{ id: "s", kind: "bar", xAxisId: "x", yAxisId: "y" }],
+                annotations: [
+                    { id: "n", kind: "point", at: { seriesId: "s", index: 2 } },
+                ],
+            },
+            { data },
+        );
+        data.set("s", { x: [0, 1, 2, 3], y: [1, 2, 6, 4] });
+        const fake = createFakeHost();
+        const engine = createChartEngine({ model, data, host: fake.host });
+        engine.adapter.setLayout({ insets: INSETS, direction: "ltr" });
+        engine.adapter.attach(fakeElement());
+        for (const domain of [
+            [0, 3],
+            [1, 3],
+            [1.5, 3.5],
+        ] as const) {
+            model.run("viewport.zoom", { axisId: "x", domain: [...domain] });
+            const view = engine.get("view");
+            const bar = view.series[0]?.bars.find((entry) => entry.index === 2);
+            expect(view.annotations[0]).toMatchObject({
+                x: bar?.anchorX,
+                y: bar?.anchorY,
+            });
+        }
+        // the point's pixels come from that one bar: the series' mapped bars are never read
+        const view = engine.get("view");
+        const drawn = {
+            seriesId: "s",
+            kind: "bar",
+            get bars(): never {
+                throw new Error("read every bar");
+            },
+        };
+        setBarSource(drawn, {
+            rects: [
+                {
+                    seriesId: "s",
+                    index: 2,
+                    value: 6,
+                    x: 2,
+                    y: 0,
+                    width: 1,
+                    height: 6,
+                    anchorX: 2.5,
+                    anchorY: 6,
+                },
+            ],
+            transform: {
+                x: { map: (value: number) => value * 10 },
+                y: { map: (value: number) => value * 100 },
+            } as never,
+        });
+        const stored = data.get("s");
+        if (!stored) throw new Error("no data");
+        expect(
+            pointPixels(
+                { ...view, series: [drawn] } as unknown as ChartView,
+                { id: "s", xAxisId: "x", yAxisId: "y" },
+                stored,
+                2,
+            ),
+        ).toEqual({ px: 25, py: 600 });
     });
 
     it("lists the annotations in the summary", () => {

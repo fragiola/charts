@@ -84,6 +84,7 @@ import {
     LOCAL_TIME_ZONE,
     resolveTimeZone,
 } from "../time-zone/resolve-time-zone.ts";
+import { setBarSource } from "./bar-anchor.ts";
 import type {
     AxisView,
     ChartView,
@@ -589,6 +590,7 @@ function buildSeries(
                 return bars.buffers;
             },
         });
+        setBarSource(view, { rects: bars.rects, transform });
         return Object.freeze(view) as SeriesView;
     };
     if (!stored || descriptor.kind === "bar") {

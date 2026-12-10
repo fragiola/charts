@@ -348,9 +348,12 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
         if (annotation.axisId !== undefined && !axes.has(annotation.axisId)) {
             issues.push({ path: `${at}/axisId`, message: "names no axis" });
         }
+        // one range (or value) per dimension: a second one on the other y axis has no place
         const ranged = new Set<string>();
+        const rangedDimensions = new Set<string>();
         annotation.ranges?.forEach((range, i) => {
-            if (!axes.has(range.axisId)) {
+            const axis = axes.get(range.axisId);
+            if (!axis) {
                 issues.push({
                     path: `${at}/ranges/${i}/axisId`,
                     message: "names no axis",
@@ -360,13 +363,25 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
                     path: `${at}/ranges/${i}/axisId`,
                     message: "repeats an axis of the annotation",
                 });
+            } else if (rangedDimensions.has(axis.dimension)) {
+                issues.push({
+                    path: `${at}/ranges/${i}/axisId`,
+                    message: "repeats a dimension of the annotation",
+                });
             }
             ranged.add(range.axisId);
+            if (axis) rangedDimensions.add(axis.dimension);
         });
         if (annotation.values) {
             const dimensions = new Set<string>();
             for (const axisId of Object.keys(annotation.values)) {
                 const axis = axes.get(axisId);
+                if (axis && dimensions.has(axis.dimension)) {
+                    issues.push({
+                        path: `${at}/values/${axisId.replace(/~/g, "~0").replace(/\//g, "~1")}`,
+                        message: "repeats a dimension of the annotation",
+                    });
+                }
                 if (axis) dimensions.add(axis.dimension);
                 else {
                     issues.push({

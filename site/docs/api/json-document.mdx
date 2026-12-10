@@ -195,7 +195,7 @@ the rules a schema cannot say:
 | a `follow` entry names an axis | `/follow/0` |
 | a brush range names an axis, and each axis once | `/brush/ranges/0/axisId` |
 | a selected point, the focused point, `focusedSeriesId` and `focusReturn` name a series | `/selection/0/seriesId` |
-| an annotation id is used once; a line's axis, a band's ranges (each axis once) and a point's values name axes; a point's values have an x and a y axis; a point `at` names a series | `/annotations/1/id`, `/annotations/0/axisId`, `/annotations/0/values` |
+| an annotation id is used once; a line's axis, a band's ranges (each dimension once) and a point's values name axes; a point's values have one x and one y axis; a point `at` names a series | `/annotations/1/id`, `/annotations/0/axisId`, `/annotations/0/values` |
 | `timeZone`, the chart's and an axis', is `"UTC"`, `"local"` or an IANA name the runtime's `Intl` knows | `/timeZone`, `/axes/0/timeZone` |
 
 A `ValidationIssue` says what is wrong and where:
