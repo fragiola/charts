@@ -304,7 +304,72 @@ data.get("btc")?.fields?.high; // Float64Array [108, 106, 110]
 ```
 
 A layout reads fields by name ([Layouts and marks](/docs/api/layouts-and-marks)); the built-in
-line, area, bar and scatter series read `x` and `y`.
+line, area, bar and scatter series read `x` and `y`, and a bar or an area also reads `base`.
+
+### `fields.base`: two-field series
+
+A bar or an area series whose data has a `fields.base` column is drawn **from `base` to `y`** (a
+horizontal bar: from `base` to `x`, along its value axis): an area between two values (a range
+area) and a bar that floats (a floating bar, a column range, a waterfall's step). Without it, a
+bar or an area starts at zero. A stacked series ignores its `base`: its stack places it.
+
+```ts title="ranges.ts"
+import { BASE_FIELD, createChartData } from "@fragiola/charts";
+
+const data = createChartData();
+data.set("temperature", {
+    x: [0, 1, 2],
+    y: [9, 11, 14], // the highs: where each mark ends
+    fields: { [BASE_FIELD]: [2, 3, 6] }, // the lows: where each starts
+});
+data.get("temperature")?.fields?.base; // Float64Array [2, 3, 6]
+```
+
+A base that is not a number (`NaN`) is a gap: the bar is not drawn, the area breaks. On a log
+axis a bar whose base is not above zero is not drawn. The guide
+[Series types](/docs/guides/series-types) draws each one.
+
+| export | what it is |
+| --- | --- |
+| `BASE_FIELD` | `"base"`: the field a ranged series starts from |
+| `baseColumnOf(series, stored, axes)` | the column a series' marks start from: its `fields.base` when it is a bar or an area that is not stacked, `undefined` otherwise |
+| `pointFields(series, index)` | a point's named values (`PointFields`): every field of a stored series at `index`, a gap as `NaN`; `undefined` for a series with no fields. What the hover, the focus record and the selection record carry |
+| `PointFields` | `{ readonly [name: string]: number }`: a point's values beside `x` and `y`, by field name |
+
+```ts
+function baseColumnOf(
+    series: SeriesDescriptor,
+    stored: SeriesData | undefined,
+    axes: readonly AxisDescriptor[],
+): Float64Array | undefined;
+function pointFields(series: SeriesData | undefined, index: number): PointFields | undefined;
+```
+
+### `waterfallColumns`
+
+```ts
+function waterfallColumns(
+    values: ArrayLike<number>,
+    options?: WaterfallOptions,
+): WaterfallColumns;
+```
+
+A waterfall's floating bars from its steps (`WaterfallColumns`), as a bar series' values for the store: `y` (where
+each bar ends: the running sum after its step) and `fields` (`base`, where it starts: the sum
+before it; `delta`, its own value; `total`, the running sum). `WaterfallOptions.totals` lists the
+indexes of the total columns, bars from zero to the sum so far. A step that is not a finite number
+is a gap: `NaN` in every column, the sum unchanged.
+
+```ts title="waterfall-store.ts"
+import { createChartData, waterfallColumns } from "@fragiola/charts";
+
+const columns = waterfallColumns([420, -180, 0, -95], { totals: [2] });
+const data = createChartData();
+data.set("profit", { x: [0, 1, 2, 3], y: columns.y, fields: columns.fields });
+data.get("profit")?.fields?.base; // Float64Array [0, 420, 0, 240]
+```
+
+The guide [Series types](/docs/guides/series-types) draws one from rows.
 
 ## Extents
 
@@ -324,6 +389,7 @@ hiding a series does not move the axis.
 | --- | --- |
 | a band axis | its categories, `[0, count]` (at least `[0, 1]`) |
 | a linear or time axis | the data's own ends for lines and scatters; bars and areas also reach zero on the axis they are measured on |
+| a bar or an area with a `base` | its bases and its values, with no forced zero |
 | a value axis with stacks | the stacks count by their layers (the sums, or 0 to 1 when expanded), and reach zero |
 | a log axis | only the values above zero count, and bars and areas do not reach zero |
 | one value only (flat, all zero, a single point) | a domain around it |

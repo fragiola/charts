@@ -136,8 +136,10 @@ if (rects[3]?.anchorY !== 260) throw new Error("the anchor is where the value is
 | `orientation` | `"vertical" \| "horizontal"` | `"vertical"` | vertical: the bands along x; horizontal: the bands along y, the values along x |
 | `base` | `number` | `0` | where a bar that is not in a pile starts (a log axis has no zero) |
 
-A `BarSeries` is `{ seriesId, values, stack? }`: one value per category (`NaN` draws no bar), and
-the name of the stack it piles in with the series of the same name. A `BandLayout` is
+A `BarSeries` is `{ seriesId, values, stack?, base? }`: one value per category (`NaN` draws no bar),
+the name of the stack it piles in with the series of the same name, and where each bar starts
+(`base`, one per category: a floating bar from `base` to its value; `NaN` draws no bar; a pile
+ignores it). A bar drawn from its own base carries it as `BarRect.base`, absent otherwise. A `BandLayout` is
 `{ bandwidth, position(index), domain? }`; with a `domain`, no bar is made past its last category.
 
 `BarRect`:

@@ -315,6 +315,7 @@ arrays for a canvas, buffers for the painters.
 | `downsampled` | `boolean` | whether points were dropped: when not, drawn point `i` is data point `start + i` |
 | `path` | `string` | SVG path data: the line, or the area down to zero (a stacked area: down to the layer below), along the series' curve; empty for scatter and bars |
 | `line` | `string` | SVG path data of the line through the points (an area's top edge); empty for scatter and bars |
+| `baseLine` | `string` | SVG path data of an area's lower edge (a range area's `fields.base`, a stacked area's layer below), along the series' curve; empty when the area's base is flat, and for the other kinds |
 | `base` | `Float32Array` | a stacked area's lower edge in pixels, interleaved as `points`; empty when the area's base is flat |
 | `baseLength` | `number` | how many points `base` holds |
 | `curve` | `Curve` | how the line joins its points (a downsampled line is drawn straight whatever it is) |
@@ -351,6 +352,7 @@ The pointer over the plot is view state, not a command. `Hover<T>`:
 | `y` | `number` | its y value |
 | `px` | `number` | its pixel along x |
 | `py` | `number` | its pixel along y |
+| `fields` | `PointFields \| undefined` | `HoverTarget` only: its other values by store field (`base`, ...), `NaN` where missing; absent for a series with no fields |
 | `inPlot` | `boolean` | `FocusTarget` only: its pixels are inside the plot (a zoom may have left the focused point outside); always `false` on a plot with no area |
 
 `SeriesFocusTarget<T>` is the series with the keyboard focus and the box its data takes in the
@@ -512,7 +514,7 @@ changed is set by a command, so the zoom, the hidden series and the selection st
 | `drawnPoints(series, data, max)` | a series' `ChartPointDatum` list, empty while it is downsampled or draws more than `max` points |
 | `selectedPoints(selection, view, data)` | the selected points' `ChartPointDatum` list, wherever their series is drawn |
 | `tooltipAnchor(scope, hover, target, series)` | the point a tooltip is placed beside |
-| `pointValues(point, series)` | a point's `PointValues` (`alongAxisId`, `along`, `valueAxisId`, `value`): its place along its series' axis and its measured value |
+| `pointValues(point, series)` | a point's `PointValues` (`alongAxisId`, `along`, `valueAxisId`, `value`, `fields`): its place along its series' axis, its measured value, and the other values its series draws as `PointFieldValue`s (`field`, `axisId`, `value`: a floating bar's or a range area's `base`, on its value axis; empty in a stack and for the other series) |
 | `axisValueText(format, axisBy, axes, axisId, value)` | one value of an axis as the app's formatter (`AxisValueTextFormat`: an adapter's `ChartFormat`) writes it, with the axis' categories when it has them (`AxisValueTextOptions`): a default tooltip value or data table cell; empty without a format, an axis id or a drawn axis |
 | `layoutStep(atRest, current, moving, pixelRuns)` | the one transform a marks or guides layer follows during a gesture, or undefined when it is drawn again |
 
@@ -522,13 +524,13 @@ adapter; its row, cell and sort types (`ChartDataTableRow`, `ChartDataTableCell`
 
 | member | description |
 | --- | --- |
-| `chartDataTable.columns(seriesIds, series, axes)` | the table's `ChartTableColumn` list (`seriesId`, `seriesIndex`, `byIndex`, `values`, `alongAxisId`, `valueAxisId`): the series given, or the document's; a bar joined on its categories, a horizontal bar's values its `x` |
+| `chartDataTable.columns(seriesIds, series, axes, data?, previous?)` | the table's `ChartTableColumn` list (`seriesId`, `field`, `seriesIndex`, `byIndex`, `values`, `alongAxisId`, `valueAxisId`): the series given, or the document's; a bar joined on its categories, a horizontal bar's values its `x`. With `data`, each series' stored fields (`base`, ...) follow it as columns of their own (`field`), on its value axis; `previous` is returned when the columns are the same, so a table re-joins only on a real change |
 | `chartDataTable.names(chart, source?)` | the app's own names (`ChartTableNames`: `fields`, `axes`): the axis ids the document gave and, for a chart made from rows, each series' field; null for a chart from a model |
 | `chartDataTable.xName(columns, names)` | the x column's default name: the rows' field, else an axis id the app gave; undefined for an axis the model named |
 | `chartDataTable.sort(asked, columns, axes)` | the sort the rows follow and the column it reads (-1: x): by x until one is asked for (descending on a reversed axis); a sort by a series that is no column is by x |
-| `chartDataTable.nextSort(sort, seriesId)` | what a sort button asks for: its column ascending, descending when it is already |
-| `chartDataTable.header(columns, sort, seriesId)` | what a header shows (`ChartTableHeader`: `seriesIndex`, `axisId`, `sorted`) |
-| `chartDataTable.joiner()` | a `ChartTableJoiner`: `heard(change)` from the store's subscription, `join(data, columns)` the `ChartTableJoin` (`join`, `values`), extended by appends and made again on any other change |
+| `chartDataTable.nextSort(sort, seriesId, field?)` | what a sort button asks for: its column (a series' values, or one of its fields) ascending, descending when it is already |
+| `chartDataTable.header(columns, sort, seriesId, field?)` | what a header shows (`ChartTableHeader`: `seriesIndex`, `axisId`, `sorted`) |
+| `chartDataTable.joiner()` | a `ChartTableJoiner`: `heard(change)` from the store's subscription, `join(data, columns)` the `ChartTableJoin` (`join`, `values`, `joinColumns`: each table column's series' column in the join, one per series whatever its fields), extended by appends and made again on any other change |
 | `chartDataTable.order(joined, sort, column)` | the rows' `RowOrder` |
 | `chartDataTable.row(joined, order, position, columns)` | the `ChartDataTableRow` at a place of the sorted table |
 

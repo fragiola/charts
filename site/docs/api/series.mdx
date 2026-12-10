@@ -312,7 +312,9 @@ Each series' `g`:
 ## Chart.Line
 
 A series' line as a `path`: a line series' line, or an area's top edge. The path is downsampled
-to what the plot can show and follows the series' curve.
+to what the plot can show and follows the series' curve. With `edge="base"` it is an area's lower
+edge instead: a range area's `fields.base` ([Series types](/docs/guides/series-types)), or a
+stacked area's layer below.
 
 <Framework name="react">
 
@@ -362,6 +364,7 @@ a `path`, except `d`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `series` | `SeriesView<T>` | the enclosing `Chart.Series` call's | the series to draw |
+| `edge` | `"value" \| "base"` | `"value"` | which edge: the line through the values (`SeriesView.line`), or an area's lower edge (`SeriesView.baseLine`: a range's base, a stacked area's layer below; empty when the base is flat) |
 
 ### State
 
@@ -371,7 +374,7 @@ a `path`, except `d`.
 
 `data-charts-part` is `"line"`. The path also carries the series' attributes, as its `g` does:
 `data-series-id`, `data-series-index`, `data-kind`, `data-curve`, `data-stacked` and
-`data-selected`.
+`data-selected`. A lower edge (`edge="base"`) also carries `data-edge="base"`.
 
 ## Chart.Area
 
@@ -585,6 +588,9 @@ a `rect`, except `x`, `y`, `width` and `height`. Rounded corners are the `rx` at
 | `stacked` | `boolean` | it is a layer of a stack |
 | `selected` | `boolean` | its point is selected |
 | `hovered` | `boolean` | the pointer is over its point |
+| `base` | `number \| undefined` | where a floating bar starts on its value axis (its series' `fields.base`); undefined for a bar from zero or in a stack |
+| `decreasing` | `boolean` | a floating bar that ends below its base (a waterfall's fall) |
+| `fields` | `PointFields \| undefined` | its point's store fields (`pointFields`): `{ base }` of a floating bar, the columns of a waterfall; undefined for a series with no fields |
 
 ### Data attributes
 
@@ -599,6 +605,7 @@ a `rect`, except `x`, `y`, `width` and `height`. Rounded corners are the `rx` at
 | `data-selected` | present while its point is selected |
 | `data-hovered` | present while the pointer is over its point |
 | `data-negative` | present when its value is under zero |
+| `data-decreasing` | present when a floating bar ends below its base |
 
 ## Chart.Points
 

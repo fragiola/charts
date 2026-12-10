@@ -1077,6 +1077,12 @@ Every renderer draws the same curve, and the series part carries it as `data-cur
 series has more points in view than pixels it is drawn straight, whatever its curve: see
 [Large data](/docs/guides/large-data).
 
+## Floating bars and range areas
+
+A bar or an area with a second value field, `base` in its spec (its store's `fields.base`), starts
+from that value instead of zero: a floating bar, a column range, a waterfall's step, a band
+between two values. A stack ignores it. [Series types](/docs/guides/series-types) draws each one.
+
 ## Selecting bars
 
 A bar is a point of its series: `{ seriesId, index }`, the index being its category's. A click on

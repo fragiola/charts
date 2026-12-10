@@ -184,7 +184,8 @@ template, in Angular; no `header` or `children` snippet, in Svelte) it draws a d
 per row, a row header with the x value and a cell per series. The text follows the same rule as
 the default legend and tooltip:
 
-- the **column names** are your own strings: each series' id, and for the x column the x field of
+- the **column names** are your own strings: each series' id (a field's column, such as a range's
+  `base`, its field's name), and for the x column the x field of
   a chart made from rows (`day` above), else the x axis' id when your document named it. An axis
   you gave no id has one the model made up, which is not a name of yours: its header is an empty
   `td`, with no sort button. Pass `header` to name it;
@@ -195,7 +196,8 @@ give it a height with your class, as `.data-table` above.
 
 ## A row per x
 
-Several series are **joined on x**: one row per distinct x, one column per series.
+Several series are **joined on x**: one row per distinct x, one column per series, and one more
+per field a series stores (a range's `base`), after its own.
 
 - A series with no point at that x has an **empty cell**: its `index` is `undefined` and its
   `value` is `NaN`. Series sampled on different days still make one table.

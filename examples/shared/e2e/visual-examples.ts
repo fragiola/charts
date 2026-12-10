@@ -19,10 +19,13 @@ export const VISUAL_EXAMPLES = [
     "grouped-bars",
     "horizontal-bars",
     "mixed-axes",
+    "range-area",
+    "range-bars",
     "scatter",
     "stacked-area",
     "stacked-bars",
     "time-lines",
+    "waterfall",
 ] as const;
 
 /** Where a framework's golden screenshots live: `e2e/screenshots/<framework>/<slug>-<theme>.png`. */

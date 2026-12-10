@@ -836,7 +836,7 @@ for a key, `{ source: "data" }` for a stream, or your own tag).
 | `kind` | When | What it holds |
 | --- | --- | --- |
 | `series` | The focus arrived on a series | `seriesId`, its `position` (from 1) among the `count` series the focus can be on (shown, with data), its `points`, its `x` and `y` extents (gaps left out; `null` when it has no value), and the level it came `from` (`"chart"`, `"series"` or `"point"`) |
-| `focus` | The focus arrived on a point | `seriesId`, `index`, its values `x` and `y`, its `position` (from 1) among the `count` points in the order the keys walk them (x order; bars: category order), `selected`, the level it came `from`, and a layout's `fields` when its marks have other values |
+| `focus` | The focus arrived on a point | `seriesId`, `index`, its values `x` and `y`, its `position` (from 1) among the `count` points in the order the keys walk them (x order; bars: category order), `selected`, the level it came `from`, and its `fields` when it has other values: its series' store fields (`base` of a range area or a floating bar) or a layout's mark's |
 | `selection` | The selection changed | Its `size` now, and the point `added` last (`seriesId`, `index`, `x`, `y`, and `fields` when there are), absent when none was added |
 | `viewport` | The keyboard zoomed or panned | `axisId` and the shown `domain`, `null` when the whole extent is shown |
 | `clear` | The keyboard cleared the brush, or the focus went back to the chart (by the keyboard, or by `focus.out` whoever ran it) | `what`: `"brush"` or `"focus"` |
