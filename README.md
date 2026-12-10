@@ -43,7 +43,7 @@
 
 Charts are where web apps get heavy: many chart libraries ship their own markup and styles, slow down on large data sets and leave keyboard and screen reader users out. **A chart should be as styleable as the rest of the app, fast on real data and readable without a mouse.** 📊
 
-**Fragiola Charts is headless, accessible and fast charts for the web**: `@fragiola/charts`, a framework-free core with zero runtime dependencies that computes everything but pixels, and its adapters, `@fragiola/charts-react`, `@fragiola/charts-vue` and `@fragiola/charts-angular`, the same unstyled `Chart.*` parts with hooks (composables in Vue, injection functions in Angular). 🎨
+**Fragiola Charts is headless, accessible and fast charts for the web**: `@fragiola/charts`, a framework-free core with zero runtime dependencies that computes everything but pixels, and its adapters, `@fragiola/charts-react`, `@fragiola/charts-vue`, `@fragiola/charts-angular` and `@fragiola/charts-svelte`, the same unstyled `Chart.*` parts with hooks (composables in Vue, injection functions in Angular, runes in Svelte). 🎨
 
 | package | what it is |
 | --- | --- |
@@ -51,6 +51,7 @@ Charts are where web apps get heavy: many chart libraries ship their own markup 
 | `@fragiola/charts-react` | the React adapter (React 19): the `Chart.*` parts, the hooks and the painter components; it re-exports the core |
 | `@fragiola/charts-vue` | the Vue adapter (Vue 3.5): the same parts, with scoped slots, `v-model` and composables; it re-exports the core |
 | `@fragiola/charts-angular` | the Angular adapter (Angular 22, zoneless): the same parts as directives on your own elements, with signals, two-way bindings and injection functions; it re-exports the core |
+| `@fragiola/charts-svelte` | the Svelte adapter (Svelte 5, runes): the same parts, with snippets, `bind:` and runes; it re-exports the core |
 
 **It is in progress and not published yet.** The first version is the cartesian family, built on the architecture proven by the maintainer's proof of concept ([`maurodesouza/poc-headless-chart`](https://github.com/maurodesouza/poc-headless-chart)). It is part of the [Fragiola](https://fragiola.com) ecosystem. 🚧
 
@@ -72,11 +73,11 @@ What the first version is built to do:
 
 - :feather: **Light core**: framework-free, with zero runtime dependencies.
 
-- :handshake: **React, Vue and Angular**: one contract in every adapter, the same 33 examples in each.
+- :handshake: **React, Vue, Angular and Svelte**: one contract in every adapter, the same 33 examples in each.
 
 ## :world_map: Roadmap ##
 
-Later: the other chart families (statistical, financial, matrix, polar, hierarchy, flow, network, geographic, 3D and others), more framework adapters (Svelte), sonification, and chart blocks in the Fragiola UI registry.
+Later: the other chart families (statistical, financial, matrix, polar, hierarchy, flow, network, geographic, 3D and others), more framework adapters, sonification, and chart blocks in the Fragiola UI registry.
 
 
 Made with :heart: by <a href="https://github.com/fragiola" target="_blank">Fragiola</a>

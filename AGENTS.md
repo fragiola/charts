@@ -2,8 +2,8 @@
 
 **Headless, accessible and fast** charts. A framework-free core computes everything but pixels
 (scales, ticks, downsampled series, geometry, hit-testing, keyboard targets, interaction state);
-painters draw its view in SVG, on a canvas, in WebGL or in a worker; the React, Vue and Angular
-adapters give the same unstyled `Chart.*` parts. It ships behaviour, accessibility and composable primitives. It ships
+painters draw its view in SVG, on a canvas, in WebGL or in a worker; the React, Vue, Angular and
+Svelte adapters give the same unstyled `Chart.*` parts. It ships behaviour, accessibility and composable primitives. It ships
 **no CSS, no colours, no icons, no rendered tooltip or legend look and no text**: every word a
 user reads or hears is the app's.
 
@@ -21,10 +21,11 @@ and Flow (`../flow`: a viewport as a transform, pan and zoom gestures).
 | `packages/react` | `@fragiola/charts-react` | the `Chart.*` primitives over the core's view (with the keyboard parts: focus indicator, live region, data table), the part hooks, and the whole core re-exported; the painter components at `/canvas`, `/webgl`, `/worker` | the core; peers `react`, `react-dom` (^19) |
 | `packages/vue` | `@fragiola/charts-vue` | the same `Chart.*` primitives and painter components in the Vue idiom (`as` and the `#render` slot, scoped slots, `v-model`, events), the composables (the hooks' names), and the whole core re-exported | the core; peer `vue` (^3.5) |
 | `packages/angular` | `@fragiola/charts-angular` | the same primitives as standalone directives on the app's own elements (Angular 22, zoneless, `OnPush`; `CHART` lists them), item templates for the children functions, `state` signals, two-way bindings and outputs, the injection functions (`injectChart…`, the hooks' counterparts), the painter directives, and the whole core re-exported; built by ng-packagr | the core; peer `@angular/core` (^22) |
+| `packages/svelte` | `@fragiola/charts-svelte` | the same primitives and painter components in Svelte 5 runes (the `render` and `children` snippets, `class` / `style` as functions of the state, `bind:` and lowercase `on…` callbacks, `bind:painter`), the runes (the hooks' names, read through `current` or `{ state, props }`), `typedChart`, and the whole core re-exported; built by `@sveltejs/package` | the core; peer `svelte` (^5.29) |
 | `fixtures/datasets` | `charts-datasets` (private) | seeded synthetic data: random walks, clustered scatter (300 k to 10 M points), small categorical sets | none |
 | `apps/playground` | private | the dev app (`pnpm dev`): scenarios at `/<scenario>`, and its Playwright suite (`e2e/`: behaviour, contract, alignment, accessibility) | the packages, the datasets |
 | `apps/perf` | private, local only | the same scenarios in ECharts, ECharts GL, uPlot, lightweight-charts and Recharts, and the performance harness (presented frames read from a Chromium trace); never in CI | the baseline libraries, as its devDependencies only |
-| `examples/shared`, `examples/react`, `examples/vue`, `examples/angular`, `site` | private | the examples (metadata in six levels, five themes, embed protocol, shared Playwright specs and the golden screenshots, one set per framework, made and compared only in CI's Playwright image), the React, Vue and Angular embed apps (the same 33 examples, one `styles.ts` and `_kit` for all), and the pages exported for fragiola.com (every adapter's code in its `<Framework>`) | |
+| `examples/shared`, `examples/react`, `examples/vue`, `examples/angular`, `examples/svelte`, `site` | private | the examples (metadata in six levels, five themes, embed protocol, shared Playwright specs and the golden screenshots, one set per framework, made and compared only in CI's Playwright image), the React, Vue, Angular and Svelte embed apps (the same 33 examples, one `styles.ts` and `_kit` for all), and the pages exported for fragiola.com (every adapter's code in its `<Framework>`) | |
 
 ## Non-negotiable rules
 
@@ -33,7 +34,7 @@ an implementation detail. The decisions behind them are in [`docs/decisions.md`]
 (1–111 from the POC, then this repository's).
 
 1. **Names.** Packages `@fragiola/charts` (core), `@fragiola/charts-react`,
-   `@fragiola/charts-vue` and `@fragiola/charts-angular`; repo `fragiola/charts`; fragiola.com slug `/charts`; www `devUrl`
+   `@fragiola/charts-vue`, `@fragiola/charts-angular` and `@fragiola/charts-svelte`; repo `fragiola/charts`; fragiola.com slug `/charts`; www `devUrl`
    `http://localhost:5201`. Every adapter's namespace `Chart`; core creators `createChartModel`, `createChartData`, `createChartEngine`.
    Every element a part renders carries `data-charts-part`; series parts carry `data-series-id`
    and `data-series-index`, point parts `data-index`, axis parts `data-axis-id`. Tokens for
@@ -55,15 +56,17 @@ an implementation detail. The decisions behind them are in [`docs/decisions.md`]
    rule 4 (the adapter's unit contract and the playground's contract e2e), not by the guard.
 4. **The headless primitive contract** (`../guidelines/components/primitives.md`), the same in
    every adapter, each in its framework's idiom (React defines the behaviour; Vue's forms are in
-   `site/docs/api/vue.mdx`, Angular's in `site/docs/api/angular.mdx`):
+   `site/docs/api/vue.mdx`, Angular's in `site/docs/api/angular.mdx`, Svelte's in
+   `site/docs/api/svelte.mdx`):
    - one namespace (`Chart.*`) and part hooks (`{ state, props }`; composables in Vue; in
-     Angular, a directive per part listed in `CHART`, and injection functions);
+     Angular, a directive per part listed in `CHART`, and injection functions; runes in Svelte);
    - `render`, never `asChild` (in Vue, `as` and the `#render` slot; in Angular, the part is a
-     directive on the app's own element); `ref` as a prop; forwarded props, internal handlers
-     first;
+     directive on the app's own element; in Svelte, the `render` snippet); `ref` as a prop
+     (`bind:ref` in Svelte); forwarded props, internal handlers first;
    - `className` and `style` as a value or a function of the state (in Vue and Angular, plain
      `class` and `style`, the state on `data-*`, in the slots in Vue and in the part's `state`
-     signal in Angular); inline style structural only;
+     signal in Angular; in Svelte, `class` and `style` as a value or a function of the state);
+     inline style structural only;
    - state only through `data-*` and ARIA, booleans present or absent;
    - **no text and no accessible names of its own.** A value formatted by `Intl` with the app's
      locale and time zone (a tick's number or date) is data, not library text; words, names,
@@ -176,6 +179,7 @@ the root of a package's `src/`.
   | `react` | `components/`, `hooks/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; the namespace in `parts.ts` |
   | `vue` | `components/`, `composables/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; the namespace in `parts.ts` |
   | `angular` | `components/` (parts with default content), `directives/`, `inject/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; `CHART` in `parts.ts` |
+  | `svelte` | `components/`, `runes/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; the namespace in `parts.ts` |
 
 - **One public function, component or hook per file**, with its types beside it. Functions used
   only together may share a file.
@@ -187,14 +191,16 @@ the root of a package's `src/`.
 
 pnpm (`packageManager` pinned), Node >= 24, TypeScript 7 (strict, `noUncheckedIndexedAccess`,
 `verbatimModuleSyntax`), tsdown for the packages, Vite 8 for the apps, Vitest 5 (core in node,
-react, vue and angular in jsdom), Playwright (Chromium) with `@axe-core/playwright`, Biome, React 19, Vue
-3.5 (single-file components in the examples and the docs, render functions in the package),
-Angular 22 (zoneless, standalone, built by ng-packagr; Vite with Analog in the examples),
-Tailwind 4 (apps and examples only). `packages/vue` and `examples/vue` pin TypeScript 6.0.3:
-`vue-tsc` (their typecheck, and the docs' Vue code) does not run on TypeScript 7 yet; so do
-`packages/angular` and `examples/angular`, for the Angular compiler (`ngc`, which also compiles the
-docs' Angular code with strict templates). **Pin dependencies to exact versions published at least 7 days before
-install** (`npm view <pkg> time`). In the repository the packages resolve to their sources
+react, vue, angular and svelte in jsdom), Playwright (Chromium) with `@axe-core/playwright`, Biome,
+React 19, Vue 3.5 (single-file components in the examples and the docs, render functions in the
+package), Angular 22 (zoneless, standalone, built by ng-packagr; Vite with Analog in the examples),
+Svelte 5 (runes, built by `@sveltejs/package`, checked by `svelte-check`), Tailwind 4 (apps and
+examples only). `packages/vue` and `examples/vue` pin TypeScript 6.0.3: `vue-tsc` (their typecheck,
+and the docs' Vue code) does not run on TypeScript 7 yet; so do `packages/angular` and
+`examples/angular`, for the Angular compiler (`ngc`, which also compiles the docs' Angular code
+with strict templates), and `packages/svelte` and `examples/svelte`, for `svelte-check` (which also
+checks the docs' Svelte code). **Pin dependencies to exact versions published at least 7 days
+before install** (`npm view <pkg> time`). In the repository the packages resolve to their sources
 through the `@fragiola/source` export condition; the published `exports` are
 `publishConfig.exports`, dist only.
 
@@ -210,7 +216,7 @@ caches go under `~/.cache`. The machine is shared: stop only your own processes,
 | `pnpm test` | Vitest: the repository's own tests and every workspace's |
 | `pnpm build` | the packages (tsdown) and the apps, then `scripts/check-dts.ts` |
 | `pnpm check:package` | pack, check `exports`, `publint`, `attw --profile esm-only`, smoke-install the tarballs in a scratch app |
-| `pnpm e2e` | Playwright against production builds of the playground and of each examples app (React, Vue, Angular) |
+| `pnpm e2e` | Playwright against production builds of the playground and of each examples app (React, Vue, Angular, Svelte) |
 | `pnpm --filter examples-<framework> visual` | the golden screenshots of that framework, compared (or written, `--update-snapshots`) in CI's Playwright image through Docker, never on the host |
 | `pnpm dev` | the playground |
 | `pnpm site:export --base <path> --out <dir>` / `site:dev` | the pages and every framework's embed for fragiola.com (dev port 5201) |
@@ -255,6 +261,6 @@ page.
 - Every PR that changes what a package ships carries a changeset.
 - A scenario added to the playground is added to its manifest in the same change.
 - The adapters stay at parity: a part, prop or example added to one is added to every adapter in
-  the same change (`examples/vue/tests/examples.test.ts` and `examples/angular/tests/examples.test.ts`
-  require React's examples, the docs' snippet test a Vue and an Angular block wherever a page
-  shows React's).
+  the same change (`examples/vue/tests/examples.test.ts`, `examples/angular/tests/examples.test.ts`
+  and `examples/svelte/tests/examples.test.ts` require React's examples, the docs' snippet test a
+  Vue, an Angular and a Svelte block wherever a page shows React's).
