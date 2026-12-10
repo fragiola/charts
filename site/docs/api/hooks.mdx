@@ -322,9 +322,16 @@ function injectChartSelector<V, T extends ChartTypes = ChartTypes>(
     select: (state: ChartState<T>) => V,
     options?: ChartSelectorOptions<V, T>,
 ): Signal<V>
+function injectChartSelector<V, T extends ChartTypes = ChartTypes>(
+    select: (state: ChartState<T>) => V,
+    options: ChartSelectorOptions<V, T> & {
+        chart: ChartRef<T> | ChartContextValue<T> | null;
+    },
+): Signal<V | undefined>
 ```
 
-A signal of the selected value: `zoomed()` in a class and in a template.
+A signal of the selected value: `zoomed()` in a class and in a template. Outside the root, with
+`{ chart }`, it is `undefined` until that chart is rendered.
 
 </Framework>
 

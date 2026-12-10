@@ -106,7 +106,7 @@ of their own.
 | `Chart.CrosshairLine` | `[chartCrosshairLine]`, a `line` | none |
 | `Chart.CrosshairMarker` | `[chartCrosshairMarker]`, a `circle` | none |
 | `Chart.FocusIndicator` | `[chartFocusIndicator]`, a `circle` (the point) or a `rect` (the series) | none |
-| `Chart.Tooltip` | `[chartTooltip]`, a `div`, while hovering | your content, reading `#tooltip="chartTooltip"`; without it, a title and a row per point |
+| `Chart.Tooltip` | `[chartTooltip]`, a `div`, while hovering | your content, reading `#tooltip="chartTooltip"`; without it, a row per point (the series' id), with the title and the values when the root has a `format` |
 | `Chart.Legend` | `[chartLegend]`, a `div` or a list | `*chartLegendTemplate="let series"`, per series; without it, a toggle per series |
 | `Chart.LegendItem` | `[chartLegendItem]="series.id"`, a `button` | your label |
 | `Chart.Brush` | `[chartBrush]`, a `rect` | none |
@@ -222,7 +222,9 @@ the props on your directive's host element themselves.
 | `injectChartLayout()` | a signal of the layout's view |
 | `injectChartFormat()` | a signal of the root's `format` |
 
-Called outside `[chartRoot]`, an injection function throws: a wiring mistake.
+Called outside `[chartRoot]`, an injection function throws: a wiring mistake. The exceptions
+are `injectChartRef`, `injectChartSelector` given a `chart`, and `injectChartFormat`, whose
+signal is `undefined` there.
 
 ```ts title="prices.ts"
 import { Component, Directive } from "@angular/core";
@@ -340,7 +342,7 @@ component's `imports`.
 
 A new `paint` or `markStyle` function repaints; another engine (another document, model or data
 on the root) makes another painter. The painter's state is the gesture under way (`state`), as in
-React.
+React; `[chartCrosshairCanvas]` has no state of its own.
 
 ```ts title="painted-prices.ts"
 import { Component } from "@angular/core";
