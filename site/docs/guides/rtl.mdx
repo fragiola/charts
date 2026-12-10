@@ -90,6 +90,48 @@ const format = chartFormat({ locale: "ar" });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="visits.ts"
+import { Component, input } from "@angular/core";
+import { CHART, type Direction } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+const rows = [
+    { month: "يناير", visits: 4210 },
+    { month: "فبراير", visits: 3180 },
+    { month: "مارس", visits: 3740 },
+    { month: "أبريل", visits: 4960 },
+];
+const series = [{ kind: "bar", x: "month", y: "visits" }] as const;
+
+@Component({
+    selector: "app-visits",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="rows" [series]="series" [format]="format" [dir]="dir()" [aspect]="2">
+            <svg chartPlot aria-label="الزيارات لكل شهر">
+                <svg:g chartGridlines axisId="y" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class Visits {
+    readonly dir = input.required<Direction>();
+    protected readonly rows = rows;
+    protected readonly series = series;
+    protected readonly format = chartFormat({ locale: "ar" });
+}
+```
+
+</Framework>
+
 The root also writes `dir` on its `div`, so the HTML inside it (the legend, the tooltip's text,
 your own controls) lays out in that direction.
 
@@ -128,6 +170,20 @@ export function usePageDirection(): Ref<Direction> {
         direction.value = document.documentElement.dir === "rtl" ? "rtl" : "ltr";
     });
     return direction;
+}
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="page-direction.ts"
+import { DOCUMENT, inject } from "@angular/core";
+import type { Direction } from "@fragiola/charts-angular";
+
+/** The direction of the page, as its root element says it (call it in an injection context). */
+export function injectPageDirection(): Direction {
+    return inject(DOCUMENT).documentElement.dir === "rtl" ? "rtl" : "ltr";
 }
 ```
 
@@ -199,6 +255,25 @@ defineProps<{ dir: Direction }>();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="tooltip-side.ts"
+import { Component, input } from "@angular/core";
+import { CHART, type Direction } from "@fragiola/charts-angular";
+
+/** The tooltip, on the side the reading ends: `<app-tooltip [dir]="dir" />` inside the root. */
+@Component({
+    selector: "app-tooltip",
+    imports: [CHART],
+    template: `<div chartTooltip [side]="dir() === 'rtl' ? 'left' : 'right'"></div>`,
+})
+export class Tooltip {
+    readonly dir = input.required<Direction>();
+}
+```
+
+</Framework>
+
 **The plot's rectangle.** `plot.x` in a part's state is in pixels from the left of the root, in
 both directions, as every pixel the view gives is.
 
@@ -250,11 +325,12 @@ direction, so one function can serve both.
   controls need no rule per direction.
 - **Values.** Tick labels and tooltip values are written by `Intl` in the locale you give
   `chartFormat`, or by your own tick and tooltip content (children functions in React, slots in
-  Vue). The numerals, the calendar and the month
+  Vue, templates in Angular). The numerals, the calendar and the month
   names are that locale's.
 - **Custom ticks.** A tick's children are placed in a `g` at the tick. `Chart.AxisTickMark` and
   `Chart.AxisTickLabel` mirror themselves; for SVG of your own, the axis' state (the tick
-  function's second argument in React, `axis` in the `Chart.AxisTicks` slot's scope in Vue) has
+  function's second argument in React, `axis` in the `Chart.AxisTicks` slot's scope in Vue,
+  `let axis = axis` in `*chartAxisTicks` in Angular) has
   its `direction` and its `edge`.
 
 <Cards>

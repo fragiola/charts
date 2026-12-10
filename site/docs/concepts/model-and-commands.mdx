@@ -257,7 +257,8 @@ stop();
 ```
 
 In a component, the root's `onCommit` and `on…Change` props (in Vue, its `commit` and `…-change`
-events, and `v-model`) receive the same events, and `useChartSelector` subscribes a component to a
+events, and `v-model`; in Angular, its `(commit)` and `(…Change)` outputs, and `[(…)]`) receive the
+same events, and `useChartSelector` (`injectChartSelector` in Angular) subscribes a component to a
 slice of the state.
 
 ## A chart by commands alone

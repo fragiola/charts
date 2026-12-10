@@ -150,7 +150,7 @@
             ]
         },
         {
-            "label": "API: primitives (@fragiola/charts-react, @fragiola/charts-vue)",
+            "label": "API: primitives (@fragiola/charts-react, @fragiola/charts-vue, @fragiola/charts-angular)",
             "collapsible": true,
             "pages": [
                 {
@@ -212,6 +212,10 @@
                 {
                     "label": "Vue",
                     "path": "api/vue"
+                },
+                {
+                    "label": "Angular",
+                    "path": "api/angular"
                 }
             ]
         },

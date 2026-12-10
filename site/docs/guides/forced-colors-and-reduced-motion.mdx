@@ -215,6 +215,56 @@ shape.
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="shaped-points.ts"
+import { Component, DestroyRef, inject, signal } from "@angular/core";
+import { CHART, type PointShape } from "@fragiola/charts-angular";
+
+const QUERY = "(forced-colors: active)";
+
+// one shape per series, by its id
+const SHAPES: Record<string, PointShape> = {
+    north: "circle",
+    east: "square",
+    south: "diamond",
+    west: "triangle",
+};
+
+/** A series' points, inside `[chartSeries]`: `<svg:g appShapedPoints />`. */
+@Component({
+    selector: "svg:g[appShapedPoints]",
+    imports: [CHART],
+    template: `
+        <svg:path
+            *chartPoints="let point"
+            [chartPoint]="point"
+            [r]="forced() ? 5 : 3"
+            [shape]="forced() ? (shapes[point.seriesId] ?? 'circle') : 'circle'"
+            class="point"
+        />
+    `,
+})
+export class ShapedPoints {
+    protected readonly shapes = SHAPES;
+    /** the mode, followed while the component lives */
+    protected readonly forced = signal(false);
+
+    constructor() {
+        const media = window.matchMedia(QUERY);
+        const update = () => this.forced.set(media.matches);
+        update();
+        media.addEventListener("change", update);
+        inject(DestroyRef).onDestroy(() => media.removeEventListener("change", update));
+    }
+}
+```
+
+Shapes that are always on are simpler, and help more readers: drop the media query and pass the
+shape.
+
+</Framework>
+
 An area's edge takes the dash; a bar has no cue token. Where two bar series must differ without
 colour, the recipe is an outline in your CSS: a `stroke-dasharray` on the bars of one series.
 

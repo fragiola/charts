@@ -313,7 +313,8 @@ same one throughout. The two histories combine: views inside a model, documents 
 ## Wiring it to a component
 
 The history is a small external store: in React, `subscribe` and `getSnapshot` go straight into
-`useSyncExternalStore`; in Vue, a `shallowRef` takes each snapshot from `subscribe`. Create it
+`useSyncExternalStore`; in Vue, a `shallowRef` takes each snapshot from `subscribe`; in Angular,
+a signal set from `subscribe` in an `effect` does. Create it
 where you create the model, once, and `destroy` it when you drop the model.
 
 <Framework name="react">
@@ -406,6 +407,53 @@ watch(
         </Chart.Root>
     </div>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="undoable-chart.ts"
+import { Component, effect, input, signal } from "@angular/core";
+import { CHART, type ChartData, type ChartModel } from "@fragiola/charts-angular";
+import type { History } from "./history";
+import { handleUndoKey } from "./undo-keys";
+
+@Component({
+    selector: "app-undoable-chart",
+    imports: [CHART],
+    template: `
+        <div (keydown)="handleUndoKey(history(), $event)">
+            <div role="toolbar" aria-label="History">
+                <button type="button" [disabled]="!snapshot().canUndo" (click)="history().undo()">Undo</button>
+                <button type="button" [disabled]="!snapshot().canRedo" (click)="history().redo()">Redo</button>
+            </div>
+            <div chartRoot [model]="model()" [data]="data()" [height]="320">
+                <svg chartPlot aria-label="Daily output of the solar and wind farms">
+                    <svg:g chartSeries>
+                        <svg:path *chartSeriesTemplate chartLine />
+                    </svg:g>
+                </svg>
+            </div>
+        </div>
+    `,
+})
+export class UndoableChart {
+    readonly model = input.required<ChartModel>();
+    readonly data = input.required<ChartData>();
+    readonly history = input.required<History>();
+    protected readonly handleUndoKey = handleUndoKey;
+    /** the history's snapshot, taken again on each of its changes */
+    protected readonly snapshot = signal({ canUndo: false, canRedo: false });
+
+    constructor() {
+        effect((onCleanup) => {
+            const history = this.history();
+            this.snapshot.set(history.getSnapshot());
+            onCleanup(history.subscribe(() => this.snapshot.set(history.getSnapshot())));
+        });
+    }
+}
 ```
 
 </Framework>

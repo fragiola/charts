@@ -1,6 +1,6 @@
 ---
 title: Painters
-description: The core painters behind the React and Vue painter components. Canvas, WebGL and worker painters over an engine, their hosts, tokens and lower-level pieces.
+description: The core painters behind the adapters' painter components. Canvas, WebGL and worker painters over an engine, their hosts, tokens and lower-level pieces.
 ---
 
 A painter draws the engine's view on a canvas. It is framework-free: it subscribes to the engine
@@ -14,10 +14,11 @@ loads one:
 | `@fragiola/charts/webgl` | `createWebglPainter`, `createMarksWebglPainter` |
 | `@fragiola/charts/worker` | `createWorkerPainter` on the page, `serveWorkerPainter` in the app's worker script |
 
-In React or Vue you use the components, which create and destroy these painters for you:
+In React, Vue or Angular you use the painter components (directives in Angular), which create and
+destroy these painters for you:
 [Painter components](/docs/api/painter-components). This page is for an adapter, or an app
 without one. The adapters' entries (`@fragiola/charts-react/canvas`, `@fragiola/charts-vue/canvas`,
-`/webgl`, `/worker`) re-export everything here, so an app imports the same names from them.
+`@fragiola/charts-angular/canvas`, `/webgl`, `/worker`) re-export everything here, so an app imports the same names from them.
 
 What a painter gives is the marks: lines, areas, bars and points, at the pixels the engine
 computed, so they land where the SVG parts would draw them. What stays in the DOM is everything

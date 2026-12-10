@@ -57,6 +57,31 @@ const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="series-legend.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+// inside [chartRoot], after [chartPlot]: the template is rendered once per series
+@Component({
+    selector: "app-series-legend",
+    imports: [CHART],
+    template: `
+        <div chartLegend aria-label="Series" class="legend">
+            <button *chartLegendTemplate="let entry" [chartLegendItem]="entry.id" class="legend-item">
+                <span aria-hidden="true" class="swatch"></span>{{ names[entry.id] ?? entry.id }}
+            </button>
+        </div>
+    `,
+})
+export class SeriesLegend {
+    protected readonly names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+}
+```
+
+</Framework>
+
 ```css title="legend.css"
 .legend {
     display: flex;
@@ -110,9 +135,19 @@ With no children, each series is a `Chart.LegendItem` holding a marker and the s
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<div chartLegend aria-label="Series"></div>
+<div chartLegend reversed aria-label="Series" class="legend-column"></div>
+```
+
+</Framework>
+
 The children function is called per series and memoised on the series' descriptor: with a stable
 function, hiding one series calls it again for that series only. In Vue the default slot is called
-the same way, each series in a component of its own.
+the same way, each series in a component of its own; in Angular the `chartLegendTemplate` is
+rendered once per series, keyed by it.
 
 ### Props
 
@@ -122,7 +157,7 @@ attributes of a `div`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `reversed` | `boolean` | `false` | the last series first: a column legend then reads like a stack, whose last series is on top |
-| `children` | `(series: SeriesDescriptor<T>) => ReactNode`; in Vue the default slot, `{ series }` | a `Chart.LegendItem` with a marker and the id | called per series, shown or hidden: put a `Chart.LegendItem` in it. Pass a stable function (declared at module level, or `useCallback`) |
+| `children` | `(series: SeriesDescriptor<T>) => ReactNode`; in Vue the default slot, `{ series }`; in Angular `*chartLegendTemplate="let series"` | a `Chart.LegendItem` with a marker and the id | called per series, shown or hidden: put a `Chart.LegendItem` in it. Pass a stable function (declared at module level, or `useCallback`) |
 
 ### State
 
@@ -170,6 +205,14 @@ title, a row of a table). For another element than a `button`, the same state an
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<button chartLegendItem="solar" class="legend-item">Solar</button>
+```
+
+</Framework>
+
 ### Props
 
 `ChartLegendItemProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -178,7 +221,7 @@ attributes of a `button`, less `aria-pressed`, which the part writes.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `seriesId` | `T["seriesId"]` | required | the series it toggles |
-| `children` | `ReactNode` (in Vue, the default slot) | none | your label: the series' name, a swatch |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the button's content) | none | your label: the series' name, a swatch |
 
 ### State
 

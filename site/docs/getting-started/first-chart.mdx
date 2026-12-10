@@ -94,6 +94,59 @@ const format = chartFormat({ locale: "en" });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="revenue.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+const sales = [
+    { month: "Jan", revenue: 42 },
+    { month: "Feb", revenue: 48 },
+    { month: "Mar", revenue: 45 },
+    { month: "Apr", revenue: 57 },
+    { month: "May", revenue: 63 },
+    { month: "Jun", revenue: 61 },
+];
+const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+const format = chartFormat({ locale: "en" });
+
+@Component({
+    selector: "app-revenue",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="sales" [series]="series" [format]="format" [aspect]="2">
+            <svg
+                chartPlot
+                aria-label="Revenue per month in 2025"
+                aria-roledescription="line chart"
+            >
+                <svg:g chartGridlines axisId="y" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:g chartCrosshair />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator r="6" />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class Revenue {
+    readonly sales = sales;
+    readonly series = series;
+    readonly format = format;
+}
+```
+
+Each part is a directive on an element you write: the root on a `div`, the plot on the `svg`, the
+SVG parts on `svg:` elements inside it. React's one `Chart.FocusIndicator` is two elements here, a
+`rect` for the series level and a `circle` for the point level.
+
+</Framework>
+
 Three things in it are yours, and stay yours on every path:
 
 - **The size.** The root fills its container's width, and **you give it a size**: a chart has no
@@ -107,7 +160,8 @@ Three things in it are yours, and stay yours on every path:
   its `aria-roledescription` are your text, in your language.
   [Accessible names](/docs/getting-started/accessible-names) lists the other parts that need one.
 
-Keep `sales`, `series` and `format` at module level or in state (in Vue, in `<script setup>`),
+Keep `sales`, `series` and `format` at module level or in state (in Vue, in `<script setup>`; in
+Angular, in fields of the component),
 so that a render does not make new ones. Rows are followed: other values for the same series update the chart in place and keep
 its zoom and selection; other series start a new chart.
 
@@ -118,7 +172,7 @@ and answers the keyboard.
 
 Every element carries `data-charts-part`, and a series' elements carry `data-series-index` (its
 place in the document, from 1) and `data-series-id`. Select them from your stylesheet, or give
-any part a class (`className` in React, `class` in Vue).
+any part a class (`className` in React, `class` in Vue and Angular).
 
 ```css title="revenue.css"
 [data-charts-part="line"] {
@@ -144,7 +198,7 @@ any part a class (`className` in React, `class` in Vue).
 
 ## Replace one part at a time
 
-A part with no children draws its default structure. Give it children (in Vue, its slot) and it
+A part with no children draws its default structure. Give it children (in Vue, its slot; in Angular, your content) and it
 draws yours instead; the parts around it do not change. Here the value axis writes its ticks as currency and the tooltip
 writes a sentence, while the x axis, the gridlines and the line stay the defaults.
 
@@ -274,6 +328,77 @@ renders only what changed.
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="revenue-composed.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+interface Sale {
+    month: string;
+    revenue: number;
+}
+
+const sales: readonly Sale[] = [
+    { month: "Jan", revenue: 42 },
+    { month: "Feb", revenue: 48 },
+    { month: "Mar", revenue: 45 },
+];
+const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+const format = chartFormat({ locale: "en" });
+const dollars = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+
+@Component({
+    selector: "app-revenue",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="sales" [series]="series" [format]="format" [aspect]="2">
+            <svg
+                chartPlot
+                aria-label="Revenue per month in 2025"
+                aria-roledescription="line chart"
+            >
+                <svg:g chartGridlines axisId="y" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y">
+                    <!-- rendered once per tick, keyed by it -->
+                    <svg:g *chartAxisTicks="let tick" [chartAxisTick]="tick">
+                        <svg:text chartAxisTickLabel>{{ dollars.format(tick.value) }}</svg:text>
+                    </svg:g>
+                </svg:g>
+                <svg:g chartCrosshair />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator r="6" />
+            </svg>
+            <div chartTooltip offset="12" #tooltip="chartTooltip">
+                @if (tooltip.state(); as shown) {
+                    <span>{{ sales[shown.target.index]?.month }}: {{ dollars.format(shown.target.y) }}</span>
+                }
+            </div>
+        </div>
+    `,
+})
+export class Revenue {
+    readonly sales = sales;
+    readonly series = series;
+    readonly format = format;
+    readonly dollars = dollars;
+}
+```
+
+A point of a series made from rows keeps its row's index, so `target.index` reads the row back.
+Every part that repeats takes an item template (`*chartAxisTicks="let tick"`), rendered once per
+tick, series or point and keyed by it: a hover or a zoom renders only what changed. A part with
+content of yours reads its state through its `exportAs` (`#tooltip="chartTooltip"`).
+
+</Framework>
+
 The same series list draws the other kinds. Change `kind`, add a `stack`, or name a second value
 axis with `yAxisId`:
 
@@ -323,7 +448,7 @@ export const document: ChartDocument = {
 ```
 
 The document and the data store are the core's (`@fragiola/charts`); in an app the same names
-come from the adapter, `@fragiola/charts-react` or `@fragiola/charts-vue`. `nice` widens the axis
+come from the adapter, `@fragiola/charts-react`, `@fragiola/charts-vue` or `@fragiola/charts-angular`. `nice` widens the axis
 to round tick values. A time axis reads its `x` values as milliseconds
 since the epoch, in the `timeZone` you name.
 
@@ -419,8 +544,24 @@ on, and the slot picks the format from it.
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<svg:g chartAxis axisId="day">
+    <svg:g *chartAxisTicks="let tick; let axis = axis" [chartAxisTick]="tick">
+        <svg:line chartAxisTickMark class="tick-mark" />
+        <svg:text chartAxisTickLabel class="tick">{{ (axis.interval?.unit === "month" ? month : dayOfMonth).format(tick.value) }}</svg:text>
+    </svg:g>
+</svg:g>
+```
+
+The formats are module values (`formats.ts`, below), fields of the component: a time axis says
+which interval its ticks are on, and the template picks the format from it.
+
+</Framework>
+
 `Chart.Tooltip` is a `div` placed on the point under the pointer, and its content is a function of
-that point (its slot's scope in Vue). `Chart.Legend` calls its child once per series of the document, and
+that point (its slot's scope in Vue, its `state` signal in Angular). `Chart.Legend` calls its child once per series of the document, and
 `Chart.LegendItem` is a toggle `button`: a click hides or shows the series, and it carries
 `aria-pressed` and, while the series is hidden, `data-hidden`.
 
@@ -471,6 +612,23 @@ export const legendItem = (series: SeriesDescriptor) => (
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<div chartTooltip offset="12" class="tooltip" #tooltip="chartTooltip">
+    @if (tooltip.state(); as shown) {
+        <strong>{{ names[shown.target.seriesId] }}</strong>
+        <span>{{ date.format(shown.target.x) }}</span>
+        <span>{{ number.format(shown.target.y) }} MWh</span>
+    }
+</div>
+<div chartLegend aria-label="Series" class="legend">
+    <button *chartLegendTemplate="let series" [chartLegendItem]="series.id" class="legend-item">{{ names[series.id] }}</button>
+</div>
+```
+
+</Framework>
+
 ## The whole chart
 
 `Chart.Root` is a `div` that creates the model and the engine and gives them to its parts. It is
@@ -478,7 +636,8 @@ the positioning context for the tooltip. `Chart.Plot` is the `svg` over it, whic
 pointer and the keyboard. `insets` is the room your axis labels take around the plot area: the
 rows path has defaults for it, a document has none.
 
-`Chart.Series` calls its child (its slot in Vue) once per visible series, inside a `g` that carries
+`Chart.Series` calls its child (its slot in Vue, its `chartSeriesTemplate` in Angular) once per
+visible series, inside a `g` that carries
 `data-series-id` and `data-series-index`. `Chart.Line` renders that series' `path`. It is never
 filled (`fill="none"`, an attribute your CSS can override) and has no stroke of its own.
 
@@ -617,6 +776,102 @@ given in the slot that has the state, or in the part's `#render` slot.
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="formats.ts"
+export const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+export const dayOfMonth = new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+});
+export const number = new Intl.NumberFormat("en");
+export const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+export const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+```
+
+```ts title="output-chart.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartSeriesState } from "@fragiola/charts-angular";
+import { document } from "./chart";
+import "./chart.css";
+import { data } from "./data";
+import { date, dayOfMonth, month, names, number } from "./formats";
+
+@Component({
+    selector: "app-output-chart",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [insets]="insets" class="chart">
+            <svg
+                chartPlot
+                aria-label="Daily output of the solar and wind farms in 2025"
+                aria-roledescription="line chart"
+            >
+                <svg:g chartGridlines axisId="output" lineClass="gridline" />
+                <svg:g chartSeries>
+                    <svg:path
+                        *chartSeriesTemplate
+                        chartLine
+                        #line="chartLine"
+                        [class]="lineClass(line.state())"
+                    />
+                </svg:g>
+                <svg:g chartAxis axisId="day">
+                    <svg:line chartAxisLine class="axis-line" />
+                    <svg:g *chartAxisTicks="let tick; let axis = axis" [chartAxisTick]="tick">
+                        <svg:line chartAxisTickMark class="tick-mark" />
+                        <svg:text chartAxisTickLabel class="tick">{{ (axis.interval?.unit === "month" ? month : dayOfMonth).format(tick.value) }}</svg:text>
+                    </svg:g>
+                </svg:g>
+                <svg:g chartAxis axisId="output">
+                    <svg:g *chartAxisTicks="let tick" [chartAxisTick]="tick">
+                        <svg:text chartAxisTickLabel class="tick">{{ number.format(tick.value) }}</svg:text>
+                    </svg:g>
+                </svg:g>
+                <svg:g chartCrosshair>
+                    <svg:line chartCrosshairLine class="crosshair" />
+                    <svg:circle chartCrosshairMarker class="marker" />
+                </svg:g>
+                <svg:rect chartFocusIndicator class="focus" />
+                <svg:circle chartFocusIndicator r="6" class="focus" />
+            </svg>
+            <div chartTooltip offset="12" class="tooltip" #tooltip="chartTooltip">
+                @if (tooltip.state(); as shown) {
+                    <strong>{{ names[shown.target.seriesId] }}</strong>
+                    <span>{{ date.format(shown.target.x) }}</span>
+                    <span>{{ number.format(shown.target.y) }} MWh</span>
+                }
+            </div>
+            <div chartLegend aria-label="Series" class="legend">
+                <button *chartLegendTemplate="let series" [chartLegendItem]="series.id" class="legend-item">{{ names[series.id] }}</button>
+            </div>
+        </div>
+    `,
+})
+export class OutputChart {
+    readonly document = document;
+    readonly data = data;
+    // the room your axis labels take around the plot area, in pixels
+    readonly insets = { top: 16, bottom: 32, start: 48, end: 16 };
+    readonly month = month;
+    readonly dayOfMonth = dayOfMonth;
+    readonly number = number;
+    readonly date = date;
+    readonly names = names;
+
+    /** The line's classes: a class per series, from the line's state. */
+    lineClass(state: ChartSeriesState): string {
+        return `line series-${state.seriesId}`;
+    }
+}
+```
+
+The series' class is on its line here (`series-solar`), read from the line's `state` signal: a
+class that follows a part's state is bound where that state is.
+
+</Framework>
+
 ```css title="chart.css"
 .chart {
     height: 320px;
@@ -633,7 +888,8 @@ given in the slot that has the state, or in the part's `#render` slot.
 }
 ```
 
-Keep `document` and `data` outside the component, or in state (in Vue, in `<script setup>`). The
+Keep `document` and `data` outside the component, or in state (in Vue, in `<script setup>`; in
+Angular, in fields). The
 root follows both: another data
 store, or a document with other content, starts a new chart (its viewport and selection reset). A
 new object with the same content changes nothing.

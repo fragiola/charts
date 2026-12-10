@@ -121,6 +121,65 @@ const insets = { top: 40 };
 
 </Framework>
 
+<Framework name="angular">
+
+The stylesheet is global, as in the other frameworks: the parts' own default content is rendered
+by their components, so a style scoped to yours would not reach it (`ViewEncapsulation.None`).
+
+```ts title="orders.ts"
+import { Component, ViewEncapsulation } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+const rows = [
+    { month: "Jan", orders: 310, returns: 24, target: 300 },
+    { month: "Feb", orders: 420, returns: 31, target: 350 },
+    { month: "Mar", orders: 390, returns: 28, target: 400 },
+    { month: "Apr", orders: 560, returns: 40, target: 450 },
+    { month: "May", orders: 640, returns: 37, target: 500 },
+];
+const series = [
+    { kind: "bar", x: "month", y: "orders" },
+    { kind: "bar", x: "month", y: "returns" },
+    { kind: "line", x: "month", y: "target" },
+] as const;
+
+@Component({
+    selector: "app-orders",
+    imports: [CHART],
+    styleUrl: "./chart.css",
+    encapsulation: ViewEncapsulation.None,
+    template: `
+        <div chartRoot [rows]="rows" [series]="series" [format]="format" [insets]="insets" class="chart">
+            <svg
+                chartPlot
+                aria-label="Orders and returns per month against the target"
+                aria-roledescription="bar chart"
+            >
+                <svg:g chartGridlines axisId="y" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:rect chartBrush />
+                <svg:g chartCrosshair scope="axis" />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator />
+            </svg>
+            <div chartTooltip scope="axis"></div>
+            <div chartLegend aria-label="Series"></div>
+        </div>
+    `,
+})
+export class Orders {
+    protected readonly rows = rows;
+    protected readonly series = series;
+    protected readonly format = chartFormat({ locale: "en" });
+    protected readonly insets = { top: 40 };
+}
+```
+
+</Framework>
+
 ## The root: a size and the values
 
 The root is a `div` with `position: relative` and no size of its own. Give it one, and declare
@@ -329,8 +388,8 @@ else. `data-side` says which side of the point it ended on.
 .chart [data-charts-part="tooltip-item"][data-target] { font-weight: 600; }
 ```
 
-When you give `Chart.Tooltip` your own content (a children function in React, its slot in Vue),
-the inner elements are yours and take your own classes.
+When you give `Chart.Tooltip` your own content (a children function in React, its slot in Vue,
+your elements inside `[chartTooltip]` in Angular), the inner elements are yours and take your own classes.
 
 ## The legend
 
@@ -432,7 +491,7 @@ the plot's edge with `data-outside`. The plot's gesture state sets the cursor.
 ## With your own classes
 
 Attribute selectors are what styles a default structure. When you compose the parts yourself,
-each takes a class (`className` in React, `class` in Vue), and the state attributes work the same
+each takes a class (`className` in React, `class` in Vue and Angular), and the state attributes work the same
 on it:
 
 <Framework name="react">
@@ -477,6 +536,33 @@ import { Chart } from "@fragiola/charts-vue";
         </g>
     </Chart.Series>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+An Angular `itemClass` is a plain value too: a class from the series' id goes on a `g` of yours,
+in the series' template.
+
+```ts title="classes.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+/** The gridlines and the series, inside `[chartPlot]`: `<svg:g appSeries />`. */
+@Component({
+    selector: "svg:g[appSeries]",
+    imports: [CHART],
+    template: `
+        <svg:g chartGridlines axisId="y" lineClass="gridline" />
+        <svg:g chartSeries itemClass="series">
+            <svg:g *chartSeriesTemplate="let series" [class]="'series-' + series.seriesId">
+                <svg:rect *chartBars="let bar" [chartBar]="bar" class="bar" />
+            </svg:g>
+        </svg:g>
+    `,
+})
+export class Series {}
 ```
 
 </Framework>

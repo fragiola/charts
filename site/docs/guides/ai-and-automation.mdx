@@ -819,7 +819,7 @@ if (description.series[0]?.highest !== 78) {
 ```
 
 In an app, the engine keeps that summary up to date: `engine.get("summary")`, or
-`useChartSummary()` (a hook in React, a composable in Vue), is the same `ChartSummary` for the
+`useChartSummary()` (a hook in React, a composable in Vue), or `injectChartSummary()` in Angular, is the same `ChartSummary` for the
 chart on screen.
 
 The values themselves are your decision. The summary above sends two extents per series; a

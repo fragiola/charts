@@ -57,6 +57,7 @@ import { DOCS_DIR } from "../sources.ts";
 const ROOT = join(import.meta.dirname, "../..");
 const REACT_SRC = join(ROOT, "packages/react/src");
 const VUE_SRC = join(ROOT, "packages/vue/src");
+const ANGULAR_SRC = join(ROOT, "packages/angular/src");
 const CORE_SRC = join(ROOT, "packages/core/src");
 const EXAMPLES = join(ROOT, "examples/react/src/examples");
 const META = join(ROOT, "examples/shared/src/meta");
@@ -107,6 +108,17 @@ const ENTRIES: Record<string, Set<string>> = {
             ]),
         ]),
     ),
+    ...Object.fromEntries(
+        ["index", "canvas", "webgl", "worker", "format"].map((entry) => [
+            entry === "index"
+                ? "@fragiola/charts-angular"
+                : `@fragiola/charts-angular/${entry}`,
+            new Set([
+                ...exportedNames(read(join(ANGULAR_SRC, `${entry}.ts`))),
+                ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
+            ]),
+        ]),
+    ),
 };
 const REACT = new Set(
     Object.entries(ENTRIES)
@@ -119,6 +131,29 @@ const VUE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
     (entry) => exportedNames(read(join(VUE_SRC, `${entry}.ts`))),
 );
 const VUE_PARTS = new Set(exportedNames(read(join(VUE_SRC, "parts.ts"))));
+/**
+ * The Angular package's own exports: every entry's, the core's names aside, and the `ɵ` names its
+ * opt-in entries build on (no app's API).
+ */
+const ANGULAR_OWN = ["index", "canvas", "webgl", "worker", "format"]
+    .flatMap((entry) => exportedNames(read(join(ANGULAR_SRC, `${entry}.ts`))))
+    .filter((name) => !name.startsWith("ɵ"));
+/**
+ * The parts of the Angular package (`CHART`), by React's names: `ChartAxisTicks` is
+ * `Chart.AxisTicks`; an item template's directive (`ChartSeriesTemplate`) is the part's children
+ * function, not a part.
+ */
+const ANGULAR_PARTS = new Set(
+    [
+        ...(
+            /export const CHART = \[([^\]]*)\]/.exec(
+                read(join(ANGULAR_SRC, "parts.ts")),
+            )?.[1] ?? ""
+        ).matchAll(/\bChart(\w+)\b/g),
+    ]
+        .map(([, name]) => name ?? "")
+        .filter((name) => !name.endsWith("Template")),
+);
 /** The catalogue: every `defineCommand({ name: "<entity>.<verb>", … })` of the core. */
 const COMMANDS = new Set(
     [
@@ -210,7 +245,9 @@ describe("what the pages name", () => {
         expect(names.length).toBeGreaterThan(5);
         for (const { path, name } of names) {
             expect(
-                REACT.has(name) || VUE_OWN.includes(name),
+                REACT.has(name) ||
+                    VUE_OWN.includes(name) ||
+                    ANGULAR_OWN.includes(name),
                 `${path}: ${name}`,
             ).toBe(true);
         }
@@ -500,6 +537,69 @@ describe("the reference's coverage: the Vue package", () => {
         expect(hooks.filter((name) => !page.includes(`\`${name}(`))).toEqual(
             [],
         );
+    });
+});
+
+describe("the reference's coverage: the Angular package", () => {
+    it("names every export of @fragiola/charts-angular on an API page", () => {
+        expect(ANGULAR_OWN.length).toBeGreaterThan(60);
+        expect(
+            ANGULAR_OWN.filter((name) => !mentions(apiSource, name)),
+            "exports no API page names",
+        ).toEqual([]);
+    });
+
+    it("renders every part of the React package, each named on the Angular page with its directive", () => {
+        const page = pageOf("angular");
+        expect(ANGULAR_PARTS.size).toBeGreaterThan(30);
+        expect([...PARTS].filter((name) => !ANGULAR_PARTS.has(name))).toEqual(
+            [],
+        );
+        expect([...ANGULAR_PARTS].filter((name) => !PARTS.has(name))).toEqual(
+            [],
+        );
+        const selector = (name: string) => `chart${name}`;
+        expect(
+            [...ANGULAR_PARTS].filter(
+                (name) =>
+                    !page.includes(`\`Chart.${name}\``) ||
+                    !(
+                        page.includes(`[${selector(name)}]`) ||
+                        page.includes(`*${selector(name)}=`)
+                    ),
+            ),
+        ).toEqual([]);
+    });
+
+    it("has every component and function of the React package's opt-in entries, in the same entry", () => {
+        for (const entry of ["canvas", "webgl", "worker", "format"] as const) {
+            const angular = ENTRIES[`@fragiola/charts-angular/${entry}`];
+            // a part's props are its directive's inputs: no type of their own in Angular
+            const react = reactExports(entry).filter(
+                (name) =>
+                    /^(?:Chart[A-Z]\w*|chartFormat)$/.test(name) &&
+                    !name.endsWith("Props"),
+            );
+            expect(react.length, entry).toBeGreaterThan(0);
+            expect(
+                react.filter((name) => !angular?.has(name)),
+                entry,
+            ).toEqual([]);
+        }
+    });
+
+    it("gives every React hook its injection function, each named on the Angular page", () => {
+        const page = pageOf("angular");
+        const injections = reactExports("")
+            .filter((name) => /^use[A-Z]/.test(name))
+            .map((name) => name.replace(/^use/, "inject"));
+        expect(injections.length).toBeGreaterThan(10);
+        expect(
+            injections.filter((name) => !ANGULAR_OWN.includes(name)),
+        ).toEqual([]);
+        expect(
+            injections.filter((name) => !page.includes(`\`${name}(`)),
+        ).toEqual([]);
     });
 });
 

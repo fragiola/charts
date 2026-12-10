@@ -9,7 +9,7 @@ swatches and the name of the group are yours: the library has no word for "Serie
 
 ## The default legend
 
-`Chart.Legend` with no children (no slot, in Vue) renders an entry per series, in the document's
+`Chart.Legend` with no children (no slot in Vue, no template in Angular) renders an entry per series, in the document's
 order:
 
 <Framework name="react">
@@ -68,6 +68,43 @@ const format = chartFormat({ locale: "en" });
         <Chart.Legend aria-label="Energy sources" class="legend" />
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="energy.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+declare const rows: readonly { day: Date; Solar: number; Wind: number }[];
+
+const series = [
+    { kind: "line", x: "day", y: "Solar" },
+    { kind: "line", x: "day", y: "Wind" },
+] as const;
+
+@Component({
+    selector: "app-energy",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="rows" [series]="series" [format]="format" timeZone="UTC" [aspect]="2">
+            <svg chartPlot aria-label="Daily output of the solar and wind farms" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+            <div chartLegend aria-label="Energy sources" class="legend"></div>
+        </div>
+    `,
+})
+export class Energy {
+    protected readonly rows = rows;
+    protected readonly series = series;
+    protected readonly format = chartFormat({ locale: "en" });
+}
 ```
 
 </Framework>
@@ -225,6 +262,47 @@ const names: Record<string, string> = {
 
 </Framework>
 
+<Framework name="angular">
+
+Give the legend a `chartLegendTemplate` and it is rendered once per series, shown or hidden, with
+the series' descriptor as `let series`. Put a `[chartLegendItem]` button in it, with your content
+inside. The template is rendered once per series, keyed by it: the legend skips the entries that
+did not change.
+
+```ts title="named-legend.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+/** Inside `[chartRoot]`, after the plot: `<app-named-legend />`. */
+@Component({
+    selector: "app-named-legend",
+    imports: [CHART],
+    template: `
+        <div chartLegend aria-label="Energy sources" class="legend">
+            <button *chartLegendTemplate="let series" [chartLegendItem]="series.id" class="legend-item">
+                <svg aria-hidden="true" viewBox="0 0 20 8" width="20" height="8" class="swatch">
+                    @if (series.kind === "line") {
+                        <svg:line x1="1" x2="19" y1="4" y2="4" />
+                    } @else {
+                        <svg:rect width="20" height="8" />
+                    }
+                </svg>
+                {{ names[series.id] ?? series.id }}
+            </button>
+        </div>
+    `,
+})
+export class NamedLegend {
+    protected readonly names: Record<string, string> = {
+        solar: "Solar farm",
+        wind: "Wind farm",
+        hydro: "Hydroelectric",
+    };
+}
+```
+
+</Framework>
+
 The button's accessible name is its content, so the name you render is the name a screen reader
 says. Keep the swatch `aria-hidden`.
 
@@ -233,9 +311,11 @@ sentences, the data table's column headers. The library never names a series for
 
 ### A control of your own
 
-`useChartLegendItem(seriesId)` (a hook in React, a composable in Vue) is the item without its
+`useChartLegendItem(seriesId)` (a hook in React, a composable in Vue, `injectChartLegendItem` in
+Angular) is the item without its
 element: the state, and the props of a toggle (`aria-pressed`, the data attributes and the click
-that runs `series.toggle`). Spread them on your own button (`v-bind` in Vue), or read the state
+that runs `series.toggle`). Spread them on your own button (`v-bind` in Vue; in Angular they are bound on the host of
+the directive or component that calls it), or read the state
 for something that is not a button at all.
 
 <Framework name="react">
@@ -295,6 +375,44 @@ import Chip from "./chip.vue";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="chip-legend.ts"
+import { Component, input } from "@angular/core";
+import { CHART, injectChartLegendItem } from "@fragiola/charts-angular";
+
+/** Your own control: the toggle's attributes and its click are bound on this button. */
+@Component({
+    selector: "button[appChip]",
+    host: { type: "button", "[class]": "item.state().hidden ? 'chip off' : 'chip'" },
+    template: `
+        <span aria-hidden="true">{{ item.state().hidden ? "○" : "●" }}</span>
+        {{ label() }}
+        @if (item.state().stack; as stack) {
+            <small> in {{ stack }}</small>
+        }
+    `,
+})
+export class Chip {
+    readonly seriesId = input.required<string>();
+    readonly label = input.required<string>();
+    protected readonly item = injectChartLegendItem(() => this.seriesId());
+}
+
+@Component({
+    selector: "app-chip-legend",
+    imports: [CHART, Chip],
+    template: `
+        <div chartLegend aria-label="Product lines">
+            <button *chartLegendTemplate="let series" appChip [seriesId]="series.id" [label]="series.id"></button>
+        </div>
+    `,
+})
+export class ChipLegend {}
+```
+
+</Framework>
+
 The state is `seriesId`, `seriesIndex`, `kind`, `stack`, `hidden` and `focused`.
 
 ## Order
@@ -327,13 +445,21 @@ import { Chart } from "@fragiola/charts-vue";
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<div chartLegend reversed aria-label="Product lines" class="legend column"></div>
+```
+
+</Framework>
+
 A stack's series are entries like any other. Group them visually by `data-stack` when a chart
 has several stacks.
 
 ## Hiding series
 
 A hidden series stays in the document and in the legend. It is not drawn, the pointer and the
-keyboard skip it, and `Chart.Series` does not call its child (its slot, in Vue) for it. Its place in the document
+keyboard skip it, and `Chart.Series` does not call its child (its slot in Vue, its template in Angular) for it. Its place in the document
 does not change, so its `data-series-index` and its tokens keep their number: hiding the first
 series moves no colour.
 
@@ -384,7 +510,7 @@ it, so a reader's choice of series comes back with the chart.
 
 On the root, `defaultHiddenSeries` seeds a chart the root creates, and `hiddenSeries` with
 `onHiddenSeriesChange` makes the list yours (in Vue, `default-hidden-series` and
-`v-model:hidden-series`): keep it in state, in the URL, or share it between charts so one legend
+`v-model:hidden-series`; in Angular, `defaultHiddenSeries` and `[(hiddenSeries)]`): keep it in state, in the URL, or share it between charts so one legend
 drives several.
 
 <Framework name="react">
@@ -448,7 +574,38 @@ const hidden = ref<readonly string[]>(["hydro"]);
 
 </Framework>
 
-The handler (the `update:hidden-series` event in Vue) is called on every commit that shows or
+<Framework name="angular">
+
+```ts title="controlled.ts"
+import { Component, signal } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+@Component({
+    selector: "app-output",
+    imports: [CHART],
+    template: `
+        <button type="button" [disabled]="hidden().length === 0" (click)="hidden.set([])">Show all</button>
+        <div chartRoot [document]="document" [data]="data" [(hiddenSeries)]="hidden" class="chart">
+            <svg chartPlot aria-label="Daily output by source" aria-roledescription="line chart">
+                <svg:g chartSeries />
+            </svg>
+            <div chartLegend aria-label="Energy sources"></div>
+        </div>
+    `,
+})
+export class Output {
+    protected readonly document = document;
+    protected readonly data = data;
+    protected readonly hidden = signal<readonly string[]>(["hydro"]);
+}
+```
+
+</Framework>
+
+The handler (the `update:hidden-series` event in Vue, `hiddenSeriesChange` in Angular) is called on every commit that shows or
 hides a series, whoever ran it: a legend item, the keyboard, an assistant.
 
 ## The group and the tab order

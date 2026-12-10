@@ -1,6 +1,6 @@
 ---
 title: Painter components
-description: The canvas, WebGL and worker components that paint a chart's marks under the SVG plot, each from its own opt-in entry of the React and the Vue package.
+description: The canvas, WebGL and worker components that paint a chart's marks under the SVG plot, each from its own opt-in entry of the React, Vue and Angular packages.
 ---
 
 When a chart has more marks than the DOM should hold, a **painter** draws them on a `canvas`
@@ -10,8 +10,11 @@ the crosshair, the brush, the selection, the focus. The painters are in the core
 inside [`Chart.Root`](/docs/api/root#chartroot).
 
 Each renderer is an opt-in entry, so a chart that draws only SVG ships none of them. The table
-names the React entries; the Vue ones are the same paths of `@fragiola/charts-vue`
-(`@fragiola/charts-vue/canvas`, `/webgl`, `/worker`), with the same components and props:
+names the React entries; the Vue and Angular ones are the same paths of `@fragiola/charts-vue`
+and `@fragiola/charts-angular` (`@fragiola/charts-angular/canvas`, `/webgl`, `/worker`), with the
+same parts and props. In Angular each part is a directive on your own `canvas` (`[chartCanvas]`,
+`[chartMarksCanvas]`, `[chartCrosshairCanvas]`, `[chartWebgl]`, `[chartMarksWebgl]`,
+`*chartWorkerCanvas`), added to your component's `imports`:
 
 | entry | components |
 | --- | --- |
@@ -27,10 +30,12 @@ All six share the same shape:
 - **Layer order is document order.** Put the canvas before `Chart.Plot`, and what goes under the
   painted marks (gridlines) in a [`Chart.Layer`](/docs/api/plot#chartlayer) before the canvas. The
   plot on top takes the gestures and draws the hovered, selected and focused points in SVG.
-- **No render per frame** (React's or Vue's). The painter listens to the engine and paints on its changes
+- **No render per frame** (React's, Vue's or Angular's). The painter listens to the engine and paints on its changes
   itself: a zoom, a pan or new data repaints the canvas without rendering a component.
 - **`painterRef`** (`painter-ref` in Vue: a function, or a ref whose `value` is set) receives
-  the core painter when the canvas mounts, and `null` when it unmounts.
+  the core painter when the canvas mounts, and `null` when it unmounts. In Angular it is the
+  directive's `painter` signal: the painter, and `null` before it is made and after it is destroyed
+  (`#canvas="chartCanvas"`, then `canvas.painter()`).
 - **`host`** replaces the canvas' window as the source of frames, the pixel ratio, the theme and
   the computed style. A test gives a fake one.
 - They take the [common props](/docs/api/root#common-props) and the attributes of a `canvas`.
@@ -120,6 +125,55 @@ const insets = { top: 16, bottom: 28, start: 48, end: 16 };
         <Chart.Tooltip />
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="canvas-chart.ts"
+import { Component, input } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { ChartCanvas } from "@fragiola/charts-angular/canvas";
+
+@Component({
+    selector: "app-canvas-chart",
+    imports: [CHART, ChartCanvas],
+    template: `
+        <div chartRoot [document]="document()" [data]="data()" [insets]="insets" class="chart">
+            <svg chartLayer>
+                <svg:g chartGridlines axisId="x" lineClass="gridline" />
+                <svg:g chartGridlines axisId="y" lineClass="gridline" />
+            </svg>
+            <canvas chartCanvas class="marks"></canvas>
+            <svg
+                chartPlot
+                aria-label="Six clusters of measurements"
+                aria-roledescription="scatter plot"
+            >
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:g chartSelectedPoints>
+                    <svg:circle
+                        *chartSelectedPointsTemplate="let point"
+                        [chartPoint]="point"
+                        r="5"
+                        class="selected-point"
+                    />
+                </svg:g>
+                <svg:g chartCrosshair />
+                <svg:rect chartFocusIndicator class="focus" />
+                <svg:circle chartFocusIndicator r="6" class="focus" />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class CanvasChart {
+    readonly document = input.required<ChartDocument>();
+    readonly data = input.required<ChartData>();
+    readonly insets = { top: 16, bottom: 28, start: 48, end: 16 };
+}
 ```
 
 </Framework>
@@ -216,6 +270,47 @@ repaints at once.
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="paint-function.ts"
+import { Component } from "@angular/core";
+import { ChartCanvas, type PaintFunction, paintMark } from "@fragiola/charts-angular/canvas";
+
+// scatter series as small crosses; every other kind as token mode draws it
+const paint: PaintFunction = (context, mark, state) => {
+    if (mark.kind !== "scatter") {
+        paintMark(context, mark, state);
+        return;
+    }
+    context.strokeStyle = state.tokens.color;
+    context.beginPath();
+    for (let index = 0; index < mark.length; index++) {
+        const x = mark.points[index * 2] ?? 0;
+        const y = mark.points[index * 2 + 1] ?? Number.NaN;
+        if (Number.isNaN(y)) continue;
+        context.moveTo(x - 3, y);
+        context.lineTo(x + 3, y);
+        context.moveTo(x, y - 3);
+        context.lineTo(x, y + 3);
+    }
+    context.stroke();
+};
+
+@Component({
+    selector: "app-crosses",
+    imports: [ChartCanvas],
+    template: `<canvas chartCanvas [paint]="paint"></canvas>`,
+})
+export class Crosses {
+    readonly paint = paint;
+}
+```
+
+Keep the function in a field: a new function repaints at once, the same one never repaints by
+itself.
+
+</Framework>
+
 <Framework name="react">
 
 Keep the function stable (module level, or `useCallback`): a new function repaints at once, a
@@ -244,6 +339,17 @@ kinds; draw the others with a `Chart.Series` of the other kinds in the plot.
 <Chart.Plot aria-label="Measurements and their trend">
     <Chart.Series kind="line" />
 </Chart.Plot>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<canvas chartCanvas kind="scatter"></canvas>
+<svg chartPlot aria-label="Measurements and their trend">
+    <svg:g chartSeries kind="line" />
+</svg>
 ```
 
 </Framework>
@@ -349,6 +455,40 @@ const markStyle = (mark: Mark) => (mark.value > 20 ? strong : quiet);
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="marks-canvas.ts"
+import { Component, input } from "@angular/core";
+import { CHART, type ChartDocument, type Mark, type MarkStyle } from "@fragiola/charts-angular";
+import { ChartMarksCanvas } from "@fragiola/charts-angular/canvas";
+
+// few distinct looks: the painter draws the marks of one look in one path
+const quiet: MarkStyle = { fill: "#93c5fd" };
+const strong: MarkStyle = { fill: "#2563eb" };
+
+@Component({
+    selector: "app-painted-marks",
+    imports: [CHART, ChartMarksCanvas],
+    template: `
+        <div chartRoot [document]="document()">
+            <canvas chartMarksCanvas [markStyle]="markStyle"></canvas>
+            <svg chartPlot aria-label="Share per region">
+                <svg:g chartMarks selected class="selected-mark" />
+                <svg:g chartMarks hovered class="hovered-mark" />
+                <svg:rect chartFocusIndicator class="focus" />
+                <svg:circle chartFocusIndicator r="6" class="focus" />
+            </svg>
+        </div>
+    `,
+})
+export class PaintedMarks {
+    readonly document = input.required<ChartDocument>();
+    readonly markStyle = (mark: Mark) => (mark.value > 20 ? strong : quiet);
+}
+```
+
+</Framework>
+
 `markStyle` is called once per mark when the marks or the function change, never per frame. Read
 the mark's fields (`seriesId`, `index`, `part`, `value`, `depth`, `tone`, `fields`) and return one
 of a few style objects; do not keep the mark.
@@ -430,6 +570,36 @@ import { ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-vue/canvas";
     <ChartCrosshairCanvas lines="both" class="crosshair" />
     <Chart.Tooltip />
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="crosshair-canvas.ts"
+import { Component, input } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-angular/canvas";
+
+@Component({
+    selector: "app-layers",
+    imports: [CHART, ChartCanvas, ChartCrosshairCanvas],
+    template: `
+        <div chartRoot [document]="document()" [data]="data()">
+            <canvas chartCanvas class="marks"></canvas>
+            <svg chartPlot aria-label="Six clusters of measurements">
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+            <canvas chartCrosshairCanvas lines="both" class="crosshair"></canvas>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class Layers {
+    readonly document = input.required<ChartDocument>();
+    readonly data = input.required<ChartData>();
+}
 ```
 
 </Framework>
@@ -546,6 +716,46 @@ const report = () => {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="webgl-chart.ts"
+import { Component, input } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { ChartWebgl, type WebglPainter } from "@fragiola/charts-angular/webgl";
+
+@Component({
+    selector: "app-webgl-layers",
+    imports: [CHART, ChartWebgl],
+    template: `
+        <button type="button" (click)="report(gl.painter())">Log what WebGL left out</button>
+        <div chartRoot [document]="document()" [data]="data()">
+            <canvas chartWebgl #gl="chartWebgl" class="marks"></canvas>
+            <svg chartPlot aria-label="Six clusters of measurements">
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:g chartSelectedPoints />
+            </svg>
+        </div>
+    `,
+})
+export class WebglLayers {
+    readonly document = input.required<ChartDocument>();
+    readonly data = input.required<ChartData>();
+
+    // the series the painter leaves to another renderer, or draws without a part of their look
+    report(painter: WebglPainter | null) {
+        for (const entry of painter?.get("unsupported") ?? []) {
+            console.warn(entry.seriesId, entry.reason, entry.drawn);
+        }
+    }
+}
+```
+
+`#gl="chartWebgl"` names the directive in the template; `viewChild(ChartWebgl)` gives it to the
+class.
+
+</Framework>
+
 The WebGL painter never draws a series wrong. It draws a line's dash; a `dash` token of more than
 16 lengths is drawn solid and listed in `painter.get("unsupported")` with the reason `"dash"`; a
 series whose colour the page cannot parse is left out with the reason `"color"` (a `light-dark()`
@@ -620,6 +830,28 @@ const markStyle = (mark: Mark) => (mark.part === "link" ? link : node);
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="marks-webgl.ts"
+import { Component } from "@angular/core";
+import type { Mark, MarkStyle } from "@fragiola/charts-angular";
+import { ChartMarksWebgl } from "@fragiola/charts-angular/webgl";
+
+const node: MarkStyle = { fill: "#2563eb" };
+const link: MarkStyle = { stroke: "#94a3b8", lineWidth: 1, opacity: 0.6 };
+
+@Component({
+    selector: "app-network",
+    imports: [ChartMarksWebgl],
+    template: `<canvas chartMarksWebgl [markStyle]="markStyle"></canvas>`,
+})
+export class Network {
+    readonly markStyle = (mark: Mark) => (mark.part === "link" ? link : node);
+}
+```
+
+</Framework>
+
 ### Props
 
 `ChartMarksWebglProps` extends the [common props](/docs/api/root#common-props) and the attributes
@@ -650,8 +882,8 @@ thread keeps only the engine, the SVG parts and one small message per frame. It 
 sends the worker each series' look.
 
 The worker is your script: a module that calls `serveWorkerPainter` with its own scope. The
-`/worker` entry is a plain module, so the worker's bundle holds the painter and nothing of React or
-Vue.
+`/worker` entry is a plain module, so the worker's bundle holds the painter and nothing of React, Vue or
+Angular.
 
 <Framework name="react">
 
@@ -679,7 +911,20 @@ serveWorkerPainter(self, {
 
 </Framework>
 
-The `worker` prop is a factory that starts it. How a worker script is bundled is your build
+<Framework name="angular">
+
+```ts title="paint-worker.ts"
+import { serveWorkerPainter } from "@fragiola/charts-angular/worker";
+
+// the worker's global scope is the port the page posts to
+serveWorkerPainter(self, {
+    now: () => performance.now(),
+});
+```
+
+</Framework>
+
+The `worker` prop (in Angular, the value of `*chartWorkerCanvas`) is a factory that starts it. How a worker script is bundled is your build
 tool's: the `new URL(…, import.meta.url)` form below is the one bundlers follow.
 
 <Framework name="react">
@@ -734,6 +979,42 @@ const startWorker = () =>
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="worker-chart.ts"
+import { Component, input } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { ChartWorkerCanvas } from "@fragiola/charts-angular/worker";
+
+// the directive calls it once per canvas it renders
+const startWorker = () =>
+    new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
+
+@Component({
+    selector: "app-worker-layers",
+    imports: [CHART, ChartWorkerCanvas],
+    template: `
+        <div chartRoot [document]="document()" [data]="data()">
+            <canvas *chartWorkerCanvas="startWorker" class="marks"></canvas>
+            <svg chartPlot aria-label="Six clusters of measurements">
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:g chartSelectedPoints />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator r="6" />
+            </svg>
+        </div>
+    `,
+})
+export class WorkerLayers {
+    readonly document = input.required<ChartDocument>();
+    readonly data = input.required<ChartData>();
+    readonly startWorker = startWorker;
+}
+```
+
+</Framework>
+
 - **Where a worker cannot paint**, the canvas painter paints on the main thread instead: when the
   browser has no `OffscreenCanvas`, or when the factory returns `undefined`. The chart is the same
   either way.
@@ -743,7 +1024,8 @@ const startWorker = () =>
   too, with the reason `"color"`.
 - **A canvas is handed to a worker once**, so the painter belongs to its element: it is kept when
   React detaches and attaches the same element again in the same task (Strict Mode), and the
-  worker is stopped when the canvas unmounts (in Vue, the canvas is keyed on the engine). When the root makes another engine (another
+  worker is stopped when the canvas unmounts (in Vue, the canvas is keyed on the engine; in
+  Angular, `*chartWorkerCanvas` is structural and renders your canvas from its template). When the root makes another engine (another
   `document`, `model` or `data`, or a gesture option such as `dragAction`), the part renders a
   new canvas for a new worker and stops the old one, so a `ref` to the element changes with it.
 

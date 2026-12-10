@@ -116,6 +116,52 @@ const dayLabel = (value: number, axis: ChartAxisState) =>
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="axes.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartAxisState } from "@fragiola/charts-angular";
+
+const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+const day = new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+});
+const number = new Intl.NumberFormat("en");
+
+// inside [chartPlot]
+@Component({
+    selector: "svg:g[appAxes]",
+    imports: [CHART],
+    template: `
+        <svg:g chartGridlines axisId="output" lineClass="gridline" />
+        <svg:g chartAxis axisId="day">
+            <svg:line chartAxisLine class="axis-line" />
+            <svg:g *chartAxisTicks="let tick; let axis = axis" [chartAxisTick]="tick">
+                <svg:line chartAxisTickMark class="tick-mark" />
+                <svg:text chartAxisTickLabel class="tick-label">{{ dayLabel(tick.value, axis) }}</svg:text>
+            </svg:g>
+        </svg:g>
+        <svg:g chartAxis axisId="output" edge="end">
+            <svg:g *chartAxisTicks="let tick" [chartAxisTick]="tick">
+                <svg:text chartAxisTickLabel class="tick-label">{{ number.format(tick.value) }}</svg:text>
+            </svg:g>
+        </svg:g>
+    `,
+})
+export class Axes {
+    protected readonly number = number;
+
+    // a time axis says which interval its ticks are on: pick the format from it
+    protected dayLabel(value: number, axis: ChartAxisState): string {
+        return (axis.interval?.unit === "month" ? month : day).format(value);
+    }
+}
+```
+
+</Framework>
+
 ```css title="axes.css"
 .axis-line,
 .tick-mark {
@@ -163,6 +209,14 @@ one they are marks only.
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<svg:g chartAxis axisId="x" />
+```
+
+</Framework>
+
 An axis has no title of its own. Render yours as a child (an SVG `text`) or beside the chart.
 
 ### Props
@@ -174,7 +228,7 @@ a `g`.
 | --- | --- | --- | --- |
 | `axisId` | `T["axisId"]` | required | the axis of the document to draw |
 | `edge` | `"top" \| "bottom" \| "start" \| "end"` | `"bottom"` for an x axis, `"start"` for a y axis | the edge of the plot area it is drawn on (`AxisEdge`) |
-| `children` | `ReactNode` (in Vue, the default slot) | a `Chart.AxisLine` and the default `Chart.AxisTicks` | the axis' parts: `Chart.AxisLine`, `Chart.AxisTicks`, your own title |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `g`'s content) | a `Chart.AxisLine` and the default `Chart.AxisTicks` | the axis' parts: `Chart.AxisLine`, `Chart.AxisTicks`, your own title |
 
 ### State
 
@@ -213,6 +267,14 @@ The axis' `line` along its edge of the plot area, from one end of the plot to th
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<svg:line chartAxisLine class="axis-line" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisLineProps<T>` are the [common props](/docs/api/root#common-props) and the attributes of
@@ -233,7 +295,8 @@ a `line`, except `x1`, `x2`, `y1` and `y2`. It has no prop of its own.
 ## Chart.AxisTicks
 
 An axis' ticks, inside `Chart.Axis`. It renders no element of its own: a `Chart.AxisTick` per
-tick, yours (the children function; the default slot in Vue) or the default one.
+tick, yours (the children function; the default slot in Vue; your element, repeated, in Angular)
+or the default one.
 
 **With a children function**, it calls the function once per tick with the tick and the axis'
 state. A `Tick` is `{ value, position }`: the value is an instant in milliseconds on a time axis,
@@ -241,7 +304,8 @@ a number on a linear or a log axis, and the category's index on a band axis; the
 pixel along the axis. Pass a stable function, declared at module level or with `useCallback`: a
 tick is then rendered again only when it or its axis changes, where an inline function calls
 every tick again on each render of the app. In Vue the default slot gets `{ tick, axis }`, and
-each tick is a component of its own.
+each tick is a component of its own. In Angular `*chartAxisTicks="let tick; let axis = axis"` is
+on your element, rendered once per tick and keyed by its value.
 
 **Without children**, every tick is a `Chart.AxisTick` holding a `Chart.AxisTickMark` and, when
 `format` is given, a `Chart.AxisTickLabel` with its value.
@@ -295,6 +359,43 @@ const percentTicks: ChartTickFormatter = (axis) =>
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="share-axis.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartTickFormatter } from "@fragiola/charts-angular";
+
+const percent = new Intl.NumberFormat("en", { style: "percent" });
+
+const percentTicks: ChartTickFormatter = (axis) =>
+    axis.ticks.map((tick) => ({ lines: [percent.format(tick.value)] }));
+
+// inside [chartPlot]: `format` writes each tick's `lines`, your element shows them
+@Component({
+    selector: "svg:g[appShareAxis]",
+    imports: [CHART],
+    template: `
+        <svg:g chartAxis axisId="share">
+            <svg:line chartAxisLine />
+            <svg:g
+                *chartAxisTicks="let tick; let lines = lines; format: percentTicks"
+                [chartAxisTick]="tick"
+            >
+                <svg:line chartAxisTickMark />
+                <svg:text chartAxisTickLabel [lines]="lines" />
+            </svg:g>
+        </svg:g>
+    `,
+})
+export class ShareAxis {
+    protected readonly percentTicks = percentTicks;
+}
+```
+
+In Angular a tick is always your element: `format` fills the `lines` of each tick's context.
+
+</Framework>
+
 ### Props
 
 `ChartAxisTicksProps<T>` are the part's own props: it renders no element, so it takes none of the
@@ -302,8 +403,8 @@ common props.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `(tick: Tick, axis: ChartAxisState<T>) => ReactNode`; in Vue the default slot, `{ tick, axis }` | the default tick | called per tick; return a `Chart.AxisTick` with your mark and text |
-| `format` | `ChartTickFormatter<T>` | none | the default ticks' labels. Not used with `children` |
+| `children` | `(tick: Tick, axis: ChartAxisState<T>) => ReactNode`; in Vue the default slot, `{ tick, axis }`; in Angular your element, `*chartAxisTicks="let tick; let axis = axis; let lines = lines"` | the default tick | called per tick; return a `Chart.AxisTick` with your mark and text |
+| `format` | `ChartTickFormatter<T>` | none | the default ticks' labels. Not used with `children`; in Angular (`format: formatter` in the microsyntax) it fills each tick's `lines` |
 
 `ChartTickFormatter<T>` is
 `(axis: AxisView<T>, options: ChartTickFormatOptions) => readonly { lines: readonly string[] }[]`.
@@ -319,8 +420,8 @@ common props.
 ## Chart.AxisTick
 
 A `g` moved to the tick, on the axis' edge: its `transform` is the tick's position along the axis
-and the edge's pixel across it. Inside `Chart.Axis`, usually returned by the children function (the slot) of
-`Chart.AxisTicks`.
+and the edge's pixel across it. Inside `Chart.Axis`, usually returned by the children function (the slot; in Angular, the element
+of `*chartAxisTicks`) of `Chart.AxisTicks`.
 
 Draw the tick's mark and text from `0, 0` yourself (the axis' `data-edge` says which way is
 out), or use `Chart.AxisTickMark` and `Chart.AxisTickLabel`, which point away from the plot by
@@ -372,6 +473,34 @@ const number = new Intl.NumberFormat("en");
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="plain-ticks.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const number = new Intl.NumberFormat("en");
+
+// inside [chartPlot]: the ticks of a bottom axis, drawn with plain SVG
+@Component({
+    selector: "svg:g[appPlainTicks]",
+    imports: [CHART],
+    template: `
+        <svg:g chartAxis axisId="x">
+            <svg:g *chartAxisTicks="let tick" [chartAxisTick]="tick">
+                <svg:line y2="5" class="tick-mark" />
+                <svg:text y="18" text-anchor="middle" class="tick-label">{{ number.format(tick.value) }}</svg:text>
+            </svg:g>
+        </svg:g>
+    `,
+})
+export class PlainTicks {
+    protected readonly number = number;
+}
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTickProps<T>` extends the [common props](/docs/api/root#common-props) and the
@@ -380,7 +509,7 @@ attributes of a `g`, except `transform`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `tick` | `Tick` | required | the tick, as `Chart.AxisTicks` gives it |
-| `children` | `ReactNode` (in Vue, the default slot) | none | the tick's mark and label: `Chart.AxisTickMark`, `Chart.AxisTickLabel`, your own SVG |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `g`'s content) | none | the tick's mark and label: `Chart.AxisTickMark`, `Chart.AxisTickLabel`, your own SVG |
 
 ### State
 
@@ -418,6 +547,14 @@ right-to-left chart. Inside `Chart.AxisTick`. It has no stroke until you give on
 
 ```vue
 <Chart.AxisTickMark :length="4" class="tick-mark" />
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<svg:line chartAxisTickMark length="4" class="tick-mark" />
 ```
 
 </Framework>
@@ -466,6 +603,14 @@ you give it, and no text of its own.
 <Chart.AxisTickLabel :offset="10" class="tick-label">
     {{ number.format(tick.value) }}
 </Chart.AxisTickLabel>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<svg:text chartAxisTickLabel offset="10" class="tick-label">{{ number.format(tick.value) }}</svg:text>
 ```
 
 </Framework>
@@ -549,6 +694,41 @@ const labels = computed(() =>
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="time-axis.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartTickFormatter } from "@fragiola/charts-angular";
+import { formatAxisTicks } from "@fragiola/charts-angular/format";
+
+const options = { locale: "en" };
+
+// one entry per tick of the axis, in order
+const timeTicks: ChartTickFormatter = (axis) => formatAxisTicks(axis, options);
+
+// inside [chartPlot]: your own tick markup around the formatted lines
+@Component({
+    selector: "svg:g[appTimeAxis]",
+    imports: [CHART],
+    template: `
+        <svg:g chartAxis axisId="time">
+            <svg:line chartAxisLine />
+            <svg:g
+                *chartAxisTicks="let tick; let lines = lines; format: timeTicks"
+                [chartAxisTick]="tick"
+            >
+                <svg:text chartAxisTickLabel [lines]="lines ?? []" class="tick-label" />
+            </svg:g>
+        </svg:g>
+    `,
+})
+export class TimeAxis {
+    protected readonly timeTicks = timeTicks;
+}
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTickLabelProps<T>` extends the [common props](/docs/api/root#common-props) and the
@@ -558,7 +738,7 @@ attributes of a `text`, except `x` and `y`.
 | --- | --- | --- | --- |
 | `offset` | `number` | `8` | its distance from the axis' edge, away from the plot, in pixels |
 | `lines` | `readonly string[]` | none | the label as lines, one under the other: a tick's formatted value |
-| `children` | `ReactNode` (in Vue, the default slot) | none | your own label, instead of `lines` |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `text`'s content) | none | your own label, instead of `lines` |
 
 ### State
 
@@ -599,7 +779,15 @@ lines are under them, or in a [`Chart.Layer`](/docs/api/plot#chartlayer) under a
 
 </Framework>
 
-The lines have no stroke until you give one, through `lineClassName` (`line-class` in Vue) or a
+<Framework name="angular">
+
+```html
+<svg:g chartGridlines axisId="output" lineClass="gridline" />
+```
+
+</Framework>
+
+The lines have no stroke until you give one, through `lineClassName` (`line-class` in Vue, `lineClass` in Angular) or a
 selector on `data-charts-part`.
 
 ### Props
@@ -610,7 +798,7 @@ attributes of a `g`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `axisId` | `T["axisId"]` | required | the axis whose ticks the lines follow |
-| `lineClassName` | `string \| ((state: ChartGridlineState<T>) => string \| undefined)` | none | each gridline's class name, or a function of its state. In Vue `line-class`, a plain value |
+| `lineClassName` | `string \| ((state: ChartGridlineState<T>) => string \| undefined)` | none | each gridline's class name, or a function of its state. In Vue `line-class`, in Angular `lineClass`: a plain value |
 
 ### State
 
@@ -665,6 +853,38 @@ import { Chart } from "@fragiola/charts-vue";
         </template>
     </Chart.Gridlines>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="zero-line.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+// inside [chartPlot]: `lineClass` is a plain value, so a stronger line at zero is drawn over the
+// gridlines from their state
+@Component({
+    selector: "svg:g[appGrid]",
+    imports: [CHART],
+    template: `
+        <svg:g chartGridlines axisId="output" lineClass="gridline" #grid="chartGridlines" />
+        @let axis = grid.state();
+        @for (tick of axis.ticks; track tick.value) {
+            @if (tick.value === 0) {
+                <svg:line
+                    class="gridline-zero"
+                    [attr.x1]="axis.plot.x"
+                    [attr.x2]="axis.plot.x + axis.plot.width"
+                    [attr.y1]="tick.position"
+                    [attr.y2]="tick.position"
+                />
+            }
+        }
+    `,
+})
+export class Grid {}
 ```
 
 </Framework>

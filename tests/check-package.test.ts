@@ -86,12 +86,15 @@ describe("the package check", () => {
         ).toHaveLength(1);
     });
 
-    it("lists the React and Vue adapters, and refuses a package that is neither", () => {
+    it("lists the React, Vue and Angular adapters, and refuses a package that is neither", () => {
         expect(ADAPTERS.map((adapter) => adapter.dir)).toEqual([
             "react",
             "vue",
+            "angular",
         ]);
-        expect(unlistedPackages(["core", "react", "vue"])).toEqual([]);
+        expect(unlistedPackages(["core", "react", "vue", "angular"])).toEqual(
+            [],
+        );
         expect(unlistedPackages(["core", "react", "svelte"])).toEqual([
             "svelte",
         ]);

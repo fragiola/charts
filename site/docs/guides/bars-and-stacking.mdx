@@ -101,6 +101,56 @@ const format = chartFormat({ locale: "en" });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="grouped.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+const sales = [
+    { quarter: "Q1", Core: 120, Cloud: 64, Support: 38 },
+    { quarter: "Q2", Core: 132, Cloud: 81, Support: 41 },
+    { quarter: "Q3", Core: 128, Cloud: 97, Support: 47 },
+    { quarter: "Q4", Core: 151, Cloud: 118, Support: 52 },
+];
+const series = [
+    { kind: "bar", x: "quarter", y: "Core" },
+    { kind: "bar", x: "quarter", y: "Cloud" },
+    { kind: "bar", x: "quarter", y: "Support" },
+] as const;
+
+@Component({
+    selector: "app-revenue",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="sales" [series]="series" [format]="format" [aspect]="2">
+            <svg
+                chartPlot
+                aria-label="Revenue per quarter for the Core, Cloud and Support lines"
+                aria-roledescription="bar chart"
+            >
+                <svg:g chartGridlines axisId="y" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator />
+            </svg>
+            <div chartTooltip scope="axis"></div>
+            <div chartLegend aria-label="Product lines"></div>
+        </div>
+    `,
+})
+export class Revenue {
+    readonly sales = sales;
+    readonly series = series;
+    readonly format = chartFormat({ locale: "en" });
+}
+```
+
+</Framework>
+
 `scope="axis"` on the tooltip lists every bar of the band under the pointer, not only the nearest
 one.
 
@@ -239,6 +289,42 @@ const series = [
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="stacked.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const sales = [
+    { quarter: "Q1", Core: 120, Cloud: 64, Support: 38 },
+    { quarter: "Q2", Core: 132, Cloud: 81, Support: 41 },
+];
+const series = [
+    { kind: "bar", x: "quarter", y: "Core", stack: true },
+    { kind: "bar", x: "quarter", y: "Cloud", stack: true },
+    { kind: "bar", x: "quarter", y: "Support", stack: true },
+] as const;
+
+@Component({
+    selector: "app-stacked-revenue",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="sales" [series]="series" [aspect]="2">
+            <svg chartPlot aria-label="Revenue per quarter, the three lines stacked">
+                <svg:g chartSeries />
+            </svg>
+            <div chartLegend reversed aria-label="Product lines"></div>
+        </div>
+    `,
+})
+export class StackedRevenue {
+    readonly sales = sales;
+    readonly series = series;
+}
+```
+
+</Framework>
+
 `reversed` on the legend lists the last series first, so a column legend reads like the stack,
 whose last series is on top. A stacked bar carries `data-stacked`, and its legend item
 `data-stack` with the stack's name.
@@ -336,6 +422,46 @@ const insets = { start: 72 };
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="horizontal.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+const visits = [
+    { country: "Brazil", visits: 4210 },
+    { country: "Portugal", visits: 3180 },
+    { country: "Germany", visits: 2740 },
+];
+const series = [{ kind: "bar", x: "visits", y: "country" }] as const;
+
+@Component({
+    selector: "app-visits",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="visits" [series]="series" [format]="format" [insets]="insets" [height]="240">
+            <svg chartPlot aria-label="Visits by country" aria-roledescription="bar chart">
+                <svg:g chartGridlines axisId="x" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class Visits {
+    readonly visits = visits;
+    readonly series = series;
+    readonly format = chartFormat({ locale: "en" });
+    // the country names are longer than a number: more room at the start
+    readonly insets = { start: 72 };
+}
+```
+
+</Framework>
+
 In a document, a horizontal bar's values are its `x`, one per category, and its `y` the category
 indexes. `orientation: "horizontal"` or `"vertical"` on the series says it outright when the axes
 do not. Grouping and stacking work the same along the other dimension, and a bar carries
@@ -421,6 +547,42 @@ const axes = { x: { bandPadding: 0.3, barGap: 0.1 } };
         </Chart.Plot>
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="band-options.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const sales = [
+    { quarter: "Q1", Core: 120, Cloud: 64 },
+    { quarter: "Q2", Core: 132, Cloud: 81 },
+];
+const series = [
+    { kind: "bar", x: "quarter", y: "Core" },
+    { kind: "bar", x: "quarter", y: "Cloud" },
+] as const;
+
+@Component({
+    selector: "app-band-options",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="sales" [series]="series" [axes]="axes" [aspect]="2">
+            <svg chartPlot aria-label="Revenue per quarter">
+                <svg:g chartSeries />
+            </svg>
+        </div>
+    `,
+})
+export class BandOptions {
+    readonly sales = sales;
+    readonly series = series;
+    // wider groups, and air between the two bars of a group
+    readonly axes = { x: { bandPadding: 0.3, barGap: 0.1 } };
+}
 ```
 
 </Framework>
@@ -560,6 +722,50 @@ const series = [
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="stacked-area.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const rows = [
+    { week: new Date(Date.UTC(2025, 0, 6)), Free: 1200, Team: 430, Business: 120 },
+    { week: new Date(Date.UTC(2025, 0, 13)), Free: 1260, Team: 455, Business: 131 },
+    { week: new Date(Date.UTC(2025, 0, 20)), Free: 1310, Team: 490, Business: 150 },
+];
+const series = [
+    { kind: "area", x: "week", y: "Free", stack: true },
+    { kind: "area", x: "week", y: "Team", stack: true },
+    { kind: "area", x: "week", y: "Business", stack: true },
+] as const;
+
+@Component({
+    selector: "app-plans",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="rows" [series]="series" timeZone="UTC" [aspect]="2">
+            <svg chartPlot aria-label="Active users per week by plan, stacked">
+                <svg:g chartSeries>
+                    <ng-template chartSeriesTemplate>
+                        <svg:path chartArea class="area" />
+                        <svg:path chartLine class="edge" />
+                    </ng-template>
+                </svg:g>
+                <svg:g chartCrosshair scope="axis" />
+            </svg>
+            <div chartTooltip scope="axis"></div>
+            <div chartLegend reversed aria-label="Plans"></div>
+        </div>
+    `,
+})
+export class Plans {
+    readonly rows = rows;
+    readonly series = series;
+}
+```
+
+</Framework>
+
 `scope="axis"` on the crosshair puts a marker on every layer at the pointer's x.
 
 ## Curves and gaps
@@ -634,6 +840,45 @@ const series = [
         </Chart.Plot>
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="curves.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const readings = [
+    { hour: 0, level: 3.2, setpoint: 3 },
+    { hour: 1, level: 3.9, setpoint: 3 },
+    { hour: 2, level: Number.NaN, setpoint: 4 },
+    { hour: 3, level: 4.4, setpoint: 4 },
+    { hour: 4, level: 4.1, setpoint: 4 },
+];
+const series = [
+    // smooth, and drawn across the missing reading
+    { kind: "area", x: "hour", y: "level", curve: "monotone", connectGaps: true },
+    // a value that holds until it changes
+    { kind: "line", x: "hour", y: "setpoint", curve: "step-after" },
+] as const;
+
+@Component({
+    selector: "app-tank",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="readings" [series]="series" [aspect]="2">
+            <svg chartPlot aria-label="Tank level against its setpoint, per hour">
+                <svg:g chartSeries />
+            </svg>
+        </div>
+    `,
+})
+export class Tank {
+    readonly readings = readings;
+    readonly series = series;
+}
 ```
 
 </Framework>
@@ -734,6 +979,48 @@ const selection = ref<readonly PointRef[]>([]);
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="selectable.ts"
+import { Component, output, signal } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument, type PointRef } from "@fragiola/charts-angular";
+
+declare const revenue: ChartDocument;
+declare const months: ChartData;
+
+@Component({
+    selector: "app-selectable-revenue",
+    imports: [CHART],
+    template: `
+        <div
+            chartRoot
+            [document]="document"
+            [data]="data"
+            [(selection)]="selection"
+            (selectionChange)="pick.emit($event)"
+            class="chart"
+        >
+            <svg chartPlot aria-label="Revenue by month and product line">
+                <svg:g chartSeries itemClass="series">
+                    <!-- no handler on the bar: hover and selection are its data attributes -->
+                    <svg:rect *chartBars="let bar" [chartBar]="bar" class="bar" />
+                </svg:g>
+                <svg:rect chartFocusIndicator class="focus" />
+                <svg:circle chartFocusIndicator class="focus" />
+            </svg>
+        </div>
+    `,
+})
+export class SelectableRevenue {
+    readonly document = revenue;
+    readonly data = months;
+    readonly selection = signal<readonly PointRef[]>([]);
+    readonly pick = output<readonly PointRef[]>();
+}
+```
+
+</Framework>
+
 ```css title="selectable.css"
 .bar { fill: currentColor; fill-opacity: 0.85; }
 .bar[data-hovered] { fill-opacity: 1; }
@@ -743,9 +1030,9 @@ const selection = ref<readonly PointRef[]>([]);
 .chart:has(.bar[data-selected]) .series:not([data-selected]) { opacity: 0.4; }
 ```
 
-The selection is controlled here (`selection` with `onSelectionChange`, `v-model:selection` in
-Vue); leave both out and the root keeps it, or seed it with `defaultSelection`
-(`default-selection`). Commands change it from anywhere:
+The selection is controlled here (`selection` with `onSelectionChange`; `v-model:selection` in
+Vue, `[(selection)]` in Angular); leave both out and the root keeps it, or seed it with
+`defaultSelection` (`default-selection` in Vue). Commands change it from anywhere:
 `"selection.set"`, `"selection.add"`, `"selection.remove"`, `"selection.toggle"` and
 `"selection.clear"`.
 

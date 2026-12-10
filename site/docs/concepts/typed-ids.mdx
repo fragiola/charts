@@ -122,9 +122,10 @@ if (model.can("series.hide", { seriesId: "revenue" })) throw new Error("vetoed")
 
 ## The parts and the hooks
 
-Every part, state and hook (a composable in Vue) takes the same parameter. `typedChart<Types>()`
-binds it once: it returns the `Chart` namespace with the registry applied to every part, so no part
-needs a type argument.
+Every part, state and hook (a composable in Vue, an injection function in Angular) takes the same
+parameter. In React and Vue, `typedChart<Types>()` binds it once: it returns the `Chart` namespace
+with the registry applied to every part, so no part needs a type argument. Angular has no
+`typedChart`; what it types is below.
 
 <Framework name="react">
 
@@ -259,7 +260,91 @@ const number = new Intl.NumberFormat("en");
 
 </Framework>
 
-With it, these do not compile (under `vue-tsc` in Vue):
+<Framework name="angular">
+
+Angular has no `typedChart`: a template takes no type argument, and each part is a directive
+that Angular types on its own, not from the root it sits in. What is typed, under `ngc` with
+strict templates:
+
+- **The root.** `[chartRoot]` takes the registry from its `document` (a `ChartDocument<Types>`) or
+  its `model`: its inputs (`zoomAxisId`, `brushAxisIds`, the controlled values), its two-way
+  bindings (`[(selection)]`, `[(hiddenSeries)]`, …) and its outputs' payloads.
+- **The injection functions**, given the registry as a type argument: `injectChart<Types>()` (its
+  `model.run`, `can`, `get` and `is`), `injectChartRef<Types>()`, `injectChartSeries<Types>()`,
+  `injectChartLegendItem<Types>("cost")`. Their arguments are checked, and so is what they return.
+
+What is not: a part's own `axisId` and `seriesId`, its `state` signal and the context of an item
+template (`let series`, `let tick`, `let axis = axis`) use the plain `ChartTypes`, where any string
+is an id. Keep your own records over the registry, and name an id of such a context through it.
+
+```ts title="cost-switch.ts"
+import { Component } from "@angular/core";
+import { injectChart, injectChartLegendItem } from "@fragiola/charts-angular";
+import type { Types } from "./types";
+
+/** The app's button: the legend item binds its `aria-pressed` and toggles the series on a click. */
+@Component({
+    selector: "button[appCostSwitch]",
+    template: `{{ item.state().hidden ? "Show cost" : "Hide cost" }}`,
+})
+export class CostSwitch {
+    // an injection function with the registry: its argument is checked, and so is what it returns
+    protected readonly item = injectChartLegendItem<Types>("cost");
+    private readonly chart = injectChart<Types>();
+
+    showRevenue() {
+        this.chart.model.run("series.show", { seriesId: "revenue" });
+    }
+}
+```
+
+```ts title="finance.ts"
+import { Component } from "@angular/core";
+import { CHART, createChartData } from "@fragiola/charts-angular";
+import { CostSwitch } from "./cost-switch";
+import { document, type Types } from "./types";
+
+const names: Record<Types["seriesId"], string> = { revenue: "Revenue", cost: "Cost" };
+const number = new Intl.NumberFormat("en");
+
+@Component({
+    selector: "app-finance",
+    imports: [CHART, CostSwitch],
+    template: `
+        <div chartRoot [document]="document" [data]="data" zoomAxisId="month" aspect="2">
+            <svg chartPlot aria-label="Revenue and cost per month">
+                <svg:g chartGridlines axisId="amount" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="month" />
+                <svg:g chartAxis axisId="amount">
+                    <svg:g *chartAxisTicks="let tick; let axis = axis" [chartAxisTick]="tick">
+                        <svg:text chartAxisTickLabel>{{ axis.axisId === "amount" ? number.format(tick.value) : "" }}</svg:text>
+                    </svg:g>
+                </svg:g>
+            </svg>
+            <div chartLegend role="group" aria-label="Series">
+                <button *chartLegendTemplate="let series" [chartLegendItem]="series.id">{{ name(series.id) }}</button>
+            </div>
+            <button type="button" appCostSwitch></button>
+        </div>
+    `,
+})
+export class Finance {
+    // the root takes the registry from the document: zoomAxisId="mnth" does not compile
+    protected readonly document = document;
+    protected readonly data = createChartData<Types>();
+    protected readonly number = number;
+
+    // an item template's series id is a plain string: name it through the registry here
+    protected name(id: string) {
+        return names[id as Types["seriesId"]];
+    }
+}
+```
+
+</Framework>
+
+With it, these do not compile (under `vue-tsc` in Vue, under `ngc` with strict templates in Angular):
 
 <Framework name="react">
 
@@ -278,6 +363,23 @@ With it, these do not compile (under `vue-tsc` in Vue):
 <Chart.LegendItem series-id="revenu" />
 <Chart.Root :document="document" :data="data" zoom-axis-id="mnth" />
 ```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<!-- the root's inputs, from its ChartDocument<Types> -->
+<div chartRoot [document]="document" zoomAxisId="mnth"></div>
+```
+
+```ts
+injectChartLegendItem<Types>("revenu");
+injectChart<Types>().model.run("series.hide", { seriesId: "revenu" });
+```
+
+A part's own id still compiles with a typo in Angular (`<svg:g chartAxis axisId="amuont" />`): it
+is found at run time, as without a registry.
 
 </Framework>
 
@@ -300,8 +402,8 @@ a type argument: call `typedChart` once per registry and use each result in its 
 | Middleware and events | `context.payload`, `event.payload`, `event.result`, the states before and after |
 | The data store | The series id of `set`, `append`, `update`, `get`, `delete` and of a listener |
 | The engine | The view's series and axes, the hover, the focused point, the keymap's own commands |
-| The parts | Every `seriesId`, `axisId`, `seriesIds`, `zoomAxisId`, `brushAxisIds`, the controlled props and their callbacks (in Vue, the `v-model`s and the events) |
-| States, hooks and composables | What a `className` function, a `render` function and a children function receive (in Vue, the `#render` slot's and every slot's scope); a hook's or composable's argument and result |
+| The parts | Every `seriesId`, `axisId`, `seriesIds`, `zoomAxisId`, `brushAxisIds`, the controlled props and their callbacks (in Vue, the `v-model`s and the events; in Angular, only the root's inputs, two-way bindings and outputs) |
+| States, hooks and composables | What a `className` function, a `render` function and a children function receive (in Vue, the `#render` slot's and every slot's scope; not in Angular, where a part's `state` signal and an item template's context use the plain `ChartTypes`); a hook's, composable's or injection function's argument and result |
 
 ## What stays a string
 
@@ -362,6 +464,27 @@ export type Types = {
 };
 
 export const Chart = typedChart<Types>();
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="rows-types.ts"
+import type { SeriesSpec } from "@fragiola/charts-angular";
+
+export const SERIES = [
+    { kind: "bar", x: "quarter", y: "online" },
+    { kind: "bar", x: "quarter", y: "stores" },
+] as const satisfies readonly SeriesSpec[];
+
+export type Types = {
+    seriesId: (typeof SERIES)[number]["y"]; // "online" | "stores"
+    axisId: "x" | "y";
+};
+
+// a root given a value typed by it (a [(selection)] of PointRef<Types>[]) takes the registry,
+// and so does an injection function given it: injectChart<Types>()
 ```
 
 </Framework>

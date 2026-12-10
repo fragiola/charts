@@ -246,6 +246,30 @@ import { Chart } from "@fragiola/charts-vue";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="bars.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+/** Inside a series' template: `<svg:g appBars />`. */
+@Component({
+    selector: "svg:g[appBars]",
+    imports: [CHART],
+    template: `
+        <!-- data-hovered: a boolean attribute; data-[orientation=horizontal]: a value -->
+        <svg:rect
+            *chartBars="let bar"
+            [chartBar]="bar"
+            class="fill-current opacity-85 data-hovered:opacity-100 data-selected:stroke-2 data-[orientation=horizontal]:[rx:2px]"
+        />
+    `,
+})
+export class Bars {}
+```
+
+</Framework>
+
 And from a parent, for the elements of a default structure, with an arbitrary variant:
 
 <Framework name="react">
@@ -290,8 +314,35 @@ const series = [
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="series-items.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const series = [
+    "[&_[data-series-index='1']]:text-blue-600",
+    "[&_[data-series-index='2']]:text-orange-600",
+    "[&_[data-charts-part=line]]:stroke-current",
+    "[&_[data-charts-part=bar]]:fill-current",
+    "[&_[data-charts-part=bar][data-hovered]]:opacity-100",
+].join(" ");
+
+/** Inside `[chartPlot]`: `<svg:g appSeries />`. */
+@Component({
+    selector: "svg:g[appSeries]",
+    imports: [CHART],
+    template: `<svg:g chartSeries [class]="series" />`,
+})
+export class Series {
+    readonly series = series;
+}
+```
+
+</Framework>
+
 When a look depends on more than an attribute can say, a class can follow the part's state (a
-`className` function in React, the `#render` slot in Vue):
+`className` function in React, the `#render` slot in Vue, the part's `state` signal in Angular):
 [The primitive contract](/docs/concepts/primitive-contract).
 
 <Cards>

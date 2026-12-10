@@ -1,12 +1,12 @@
 ---
 title: Composition
-description: One namespace of parts. A part with no children draws its default structure; children (a slot in Vue) replace it one part at a time, down to every bar.
+description: One namespace of parts. A part with no children draws its default structure; your children replace it one part at a time, down to every bar.
 ---
 
 Every part is under one name: `Chart.Root`, `Chart.Plot`, `Chart.Series`, `Chart.Axis`,
 `Chart.Tooltip` and the rest. There is no second, "simple" component with its own props: a chart
 in five lines and a chart where you render every tick are **the same parts**, with or without
-children (in Vue, with or without a slot).
+children (in Vue, with or without a slot; in Angular, with or without content of yours).
 
 The library gives the structure and the geometry. What a part holds, how it looks and every word
 in it are yours to replace, one part at a time.
@@ -100,6 +100,60 @@ const format = chartFormat({ locale: "en" });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="revenue.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+const sales = [
+    { month: "Jan", revenue: 120, cost: 80 },
+    { month: "Feb", revenue: 132, cost: 84 },
+    { month: "Mar", revenue: 128, cost: 91 },
+    { month: "Apr", revenue: 151, cost: 95 },
+];
+const series = [
+    { kind: "line", x: "month", y: "revenue" },
+    { kind: "line", x: "month", y: "cost" },
+] as const;
+const format = chartFormat({ locale: "en" });
+
+@Component({
+    selector: "app-revenue",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="sales" [series]="series" [format]="format" [aspect]="2">
+            <svg
+                chartPlot
+                aria-label="Revenue and cost per month"
+                aria-roledescription="line chart"
+            >
+                <svg:g chartGridlines axisId="y" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:g chartCrosshair />
+                <svg:rect chartFocusIndicator />
+                <svg:circle chartFocusIndicator r="6" />
+            </svg>
+            <div chartTooltip></div>
+            <div chartLegend aria-label="Series"></div>
+        </div>
+    `,
+})
+export class Revenue {
+    readonly sales = sales;
+    readonly series = series;
+    readonly format = format;
+}
+```
+
+Each part is a directive on an element you write, and an empty element is a part with no
+children. The focus indicator is two elements: a `rect` for the series, a `circle` for the point.
+
+</Framework>
+
 | Part with no children | Draws |
 | --- | --- |
 | `Chart.Series` | Per visible series, the part of its kind: a `Chart.Line`; a `Chart.Area` under its `Chart.Line`; `Chart.Bars`; `Chart.Points` |
@@ -115,7 +169,7 @@ Two rules keep the defaults free of the library's own text:
 
 - **A label is the series' id**, which is your own string. A chart from rows names each series
   after the field it measures (`revenue`), so the default legend reads your field names. When an
-  id is not a name to show, give the legend and the tooltip children (a slot in Vue).
+  id is not a name to show, give the legend and the tooltip children (a slot in Vue, content or a template in Angular).
 - **A value appears only when the root has a `format`**: `chartFormat({ locale })` from the
   `/format` entry writes numbers and dates with `Intl`. Without it, the default axis draws marks
   with no labels and the default tooltip lists the series with no values.
@@ -125,7 +179,7 @@ Style the default structure from outside, by `data-charts-part` and `data-series
 
 ## Children replace one part at a time
 
-Give a part children (in Vue, fill its slot) and they replace what it would have drawn, **for that
+Give a part children (in Vue, fill its slot; in Angular, put your elements in it) and they replace what it would have drawn, **for that
 part only**. The rest
 of the chart stays as it was. Here the y axis gets its own ticks, with a unit, and nothing else
 changes:
@@ -188,18 +242,50 @@ const dollars = new Intl.NumberFormat("en", {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="revenue-axis.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const dollars = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+
+/** Inside `[chartPlot]`: `<svg:g appRevenueAxis />`. */
+@Component({
+    selector: "svg:g[appRevenueAxis]",
+    imports: [CHART],
+    template: `
+        <svg:g chartAxis axisId="y">
+            <svg:g *chartAxisTicks="let tick" [chartAxisTick]="tick">
+                <svg:text chartAxisTickLabel class="tick">{{ dollars.format(tick.value * 1000) }}</svg:text>
+            </svg:g>
+        </svg:g>
+    `,
+})
+export class RevenueAxis {
+    readonly dollars = dollars;
+}
+```
+
+</Framework>
+
 This axis has ticks and no line, because its children say so: `Chart.Axis` renders what you put
 in it, and a `Chart.AxisLine` is one more child.
 
 You can go as deep as the picture needs. A tick is a `g` moved to its place, so any SVG inside
-`Chart.AxisTick` is placed with it; a series' function (or slot) may draw your own `path` built
+`Chart.AxisTick` is placed with it; a series' function (or slot, or template) may draw your own `path` built
 from `series.points`.
 
 ## Parts that repeat
 
 A part that repeats calls your content once per entity: in React a **function** as its child, in
 Vue its default **scoped slot**, whose scope names the entity (`{ series }`, `{ bar }`,
-`{ point }`, `{ tick, axis }`):
+`{ point }`, `{ tick, axis }`), in Angular an **item template** (`*chartSeriesTemplate="let
+series"`, `*chartBars="let bar"`, `*chartAxisTicks="let tick; let axis = axis"`):
 
 | Part | Called per | With |
 | --- | --- | --- |
@@ -247,6 +333,33 @@ import { Chart } from "@fragiola/charts-vue";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="bars.ts"
+import { Component } from "@angular/core";
+import { type BarRect, CHART } from "@fragiola/charts-angular";
+
+/** Inside `[chartPlot]`: `<svg:g appBars />`. */
+@Component({
+    selector: "svg:g[appBars]",
+    imports: [CHART],
+    template: `
+        <svg:g chartSeries itemClass="series">
+            <ng-template chartSeriesTemplate>
+                <svg:rect *chartBars="let bar" [chartBar]="bar" [class]="barClass(bar)" />
+            </ng-template>
+        </svg:g>
+    `,
+})
+export class Bars {
+    barClass(bar: BarRect): string {
+        return bar.value < 0 ? "bar loss" : "bar";
+    }
+}
+```
+
+</Framework>
+
 `Chart.Line`, `Chart.Area`, `Chart.Bars` and `Chart.Points` take the series of the `Chart.Series`
 call they are in, so `Chart.Bars` needs no series of yours.
 
@@ -254,7 +367,7 @@ call they are in, so `Chart.Bars` needs no series of yours.
 
 The engine keeps an entity that did not change **the same object**: a zoom on x gives new ticks
 for the x axis and the very same ones for y; a hover changes no series at all. A part compares
-its function (in Vue, its slot) and each entity by identity, and calls it again only for what
+its function (in Vue, its slot; in Angular, its template) and each entity by identity, and calls it again only for what
 changed.
 
 <Framework name="react">
@@ -323,6 +436,46 @@ const highlighted = ref<string | null>(null);
 
 </Framework>
 
+<Framework name="angular">
+
+In Angular an item template is rendered once per entity, keyed by it: Angular renders it again
+for an entity that changed, and nothing else. A signal it reads (`highlighted` below) updates the
+bindings that read it, in place, without rendering any item again:
+
+```ts title="highlight.ts"
+import { Component, signal } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const names: Record<string, string> = { revenue: "Revenue", cost: "Cost" };
+
+@Component({
+    selector: "app-legend",
+    imports: [CHART],
+    template: `
+        <div chartLegend aria-label="Series">
+            <button
+                *chartLegendTemplate="let series"
+                [chartLegendItem]="series.id"
+                [class]="itemClass(series.id)"
+                (pointerenter)="highlighted.set(series.id)"
+                (pointerleave)="highlighted.set(null)"
+            >{{ names[series.id] }}</button>
+        </div>
+    `,
+})
+export class Legend {
+    readonly names = names;
+    // the items' classes update when `highlighted` changes; no item is rendered again
+    readonly highlighted = signal<string | null>(null);
+
+    itemClass(id: string): string {
+        return id === this.highlighted() ? "item highlighted" : "item";
+    }
+}
+```
+
+</Framework>
+
 A part never hides a change from you: when the function is another one (or the slot reads state
 that changed), it is called again, so what it reads is never stale.
 
@@ -336,7 +489,7 @@ that changed), it is called again, so what it reads is never stale.
   series, and own the values.
 
 Both end in the same document, drawn by the same parts. The rows path is not a wrapper to grow
-out of: every part above takes children (a slot in Vue) on either path, and a chart that started from rows can
+out of: every part above takes children (a slot in Vue, a template in Angular) on either path, and a chart that started from rows can
 have every part replaced without touching its root. Move to a document when you want what it
 declares: ids of your own, a data store you stream into, a model you keep outside the root.
 

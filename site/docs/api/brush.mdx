@@ -120,6 +120,64 @@ const zoom = () => {
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="range-brush.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartBrushHandleState } from "@fragiola/charts-angular";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+
+// inside `<svg chartPlot>`, after the series: the region, then its two handles
+@Component({
+    selector: "svg:g[appRangeBrush]",
+    imports: [CHART],
+    template: `
+        <svg:rect chartBrush class="brush" />
+        <svg:rect
+            chartBrushHandle
+            edge="start"
+            aria-label="Range start"
+            [valueText]="dayText"
+            class="brush-handle"
+        />
+        <svg:rect
+            chartBrushHandle
+            edge="end"
+            aria-label="Range end"
+            [valueText]="dayText"
+            class="brush-handle"
+        />
+    `,
+})
+export class RangeBrush {
+    // the handle's value in words, for a screen reader
+    protected readonly dayText = (state: ChartBrushHandleState) => day.format(state.value);
+}
+```
+
+```ts title="zoom-to-brush.ts"
+import { Component } from "@angular/core";
+import { injectChart } from "@fragiola/charts-angular";
+
+// inside `[chartRoot]`: what the region is for is the app's
+@Component({
+    selector: "app-zoom-to-brush",
+    template: `<button type="button" (click)="zoom()">Zoom to the range</button>`,
+})
+export class ZoomToBrush {
+    private readonly chart = injectChart();
+
+    protected zoom() {
+        // refused while nothing is brushed; the brush stays, so clear it after
+        const zoomed = this.chart.model.run("viewport.fit", { to: "brush" });
+        if (zoomed.ok) this.chart.model.run("brush.clear", {});
+    }
+}
+```
+
+</Framework>
+
 ```css title="brush.css"
 .brush {
     fill: highlight;
@@ -170,6 +228,15 @@ slider over the first range's lower end, which the keys move (see [Keyboard](#ke
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<svg:rect chartBrush class="brush" />
+<svg:rect chartBrush focusable aria-label="Selected period" [valueText]="periodText" class="brush" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartBrushProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -178,7 +245,7 @@ attributes of an SVG `rect`, less `x`, `y`, `width` and `height`, which the part
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `focusable` | `boolean` | `false` | the body is a tab stop too: a `role="slider"` whose value is the first drawn range's lower end, moved by the keys. Name it (`aria-label`) |
-| `valueText` | `(state: ChartBrushState<T>) => string` | none | with `focusable`, your words for the body's value (`aria-valuetext`: the period as a sentence). Pass a stable function (`:value-text` in Vue) |
+| `valueText` | `(state: ChartBrushState<T>) => string` | none | with `focusable`, your words for the body's value (`aria-valuetext`: the period as a sentence). Pass a stable function (`:value-text` in Vue, `[valueText]` in Angular) |
 
 ### State
 
@@ -255,6 +322,15 @@ your CSS.
 
 </Framework>
 
+<Framework name="angular">
+
+```html
+<svg:rect chartBrushHandle edge="start" aria-label="Range start" />
+<svg:rect chartBrushHandle edge="end" axisId="output" size="12" aria-label="Highest value" />
+```
+
+</Framework>
+
 ### Props
 
 `ChartBrushHandleProps<T>` extends the [common part props](/docs/api/root#common-props) and the
@@ -265,7 +341,7 @@ attributes of an SVG `rect`, less `x`, `y`, `width` and `height`.
 | `edge` | `"start" \| "end"` | required | the end of the range it moves: `start` is the range's lower value, wherever the axis draws it |
 | `axisId` | `T["axisId"]` | the first drawn range's axis | the axis whose range it moves: name it for a rectangle's four handles |
 | `size` | `number` | `8` | its thickness along the axis, in pixels, centred on the range's end. Across the axis it spans the region |
-| `valueText` | `(state: ChartBrushHandleState<T>) => string` | none | your words for the handle's value (`aria-valuetext`: a formatted date, a category's name). Pass a stable function (`:value-text` in Vue). Without it a screen reader reads `aria-valuenow`, the raw number |
+| `valueText` | `(state: ChartBrushHandleState<T>) => string` | none | your words for the handle's value (`aria-valuetext`: a formatted date, a category's name). Pass a stable function (`:value-text` in Vue, `[valueText]` in Angular). Without it a screen reader reads `aria-valuenow`, the raw number |
 
 ### State
 

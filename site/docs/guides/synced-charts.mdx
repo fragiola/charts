@@ -160,9 +160,9 @@ memory.engine.adapter.destroy();
 
 The model and the engine of a chart live inside its `Chart.Root`. `useChartRef` gives them to
 the component that renders the charts: pass the handle to each root as its chart ref, and read
-it (`current` in React, `.value` in Vue), which is `null` until the chart is mounted. The handle
+it (`current` in React and Angular, `.value` in Vue), which is `null` until the chart is mounted. The handle
 changes when a chart mounts, is replaced or unmounts, so code that follows it (an effect in
-React, a `watch` in Vue) wires the charts at the right time.
+React and Angular, a `watch` in Vue) wires the charts at the right time.
 
 <Framework name="react">
 
@@ -273,18 +273,81 @@ watch(
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="dashboard.ts"
+import { Component, effect } from "@angular/core";
+import {
+    CHART,
+    type ChartData,
+    type ChartDocument,
+    injectChartRef,
+} from "@fragiola/charts-angular";
+import { syncHover, syncViewport } from "./sync";
+
+declare const cpuDocument: ChartDocument;
+declare const memoryDocument: ChartDocument;
+declare const data: ChartData;
+
+@Component({
+    selector: "app-dashboard",
+    imports: [CHART],
+    template: `
+        <div chartRoot [chartRef]="cpu" [document]="cpuDocument" [data]="data" class="chart">
+            <svg chartPlot aria-label="Processor use, last two days" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:g chartCrosshair />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+        <div chartRoot [chartRef]="memory" [document]="memoryDocument" [data]="data" class="chart narrow">
+            <svg chartPlot aria-label="Memory use, last two days" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:g chartCrosshair />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class Dashboard {
+    protected readonly cpuDocument = cpuDocument;
+    protected readonly memoryDocument = memoryDocument;
+    protected readonly data = data;
+    protected readonly cpu = injectChartRef();
+    protected readonly memory = injectChartRef();
+
+    constructor() {
+        // `current` reads a signal: the effect runs again when a chart mounts or is replaced
+        effect((onCleanup) => {
+            const first = this.cpu.current;
+            const second = this.memory.current;
+            if (!first || !second) return;
+            const stopHover = syncHover([first.engine, second.engine], "time");
+            const stopViewport = syncViewport([first.model, second.model], ["time"]);
+            onCleanup(() => {
+                stopHover();
+                stopViewport();
+            });
+        });
+    }
+}
+```
+
+</Framework>
+
 Each chart renders its own `Chart.Crosshair` and `Chart.Tooltip` from its own hover, so the
 tooltip of the chart under the pointer and the tooltips of the others are the same part: each
 shows its own series' point at the shared time.
 
-A component inside a root reads the same objects with `useChart()` (a composable in Vue).
+A component inside a root reads the same objects with `useChart()` (a composable in Vue,
+`injectChart()` in Angular).
 
 ## The viewport
 
 There are two ways to share a zoom, and both work with the gestures of every chart.
 
 **A controlled viewport** is the shortest. Keep one `Viewport` in state and give it to each root
-with the same handler (`v-model:viewport` in Vue). It needs the charts to name their shared axis the same way, since a
+with the same handler (`v-model:viewport` in Vue, `[(viewport)]` in Angular). It needs the charts to name their shared axis the same way, since a
 viewport is keyed by axis id:
 
 <Framework name="react">
@@ -360,6 +423,44 @@ const viewport = ref<Viewport>({});
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="stack.ts"
+import { Component, signal } from "@angular/core";
+import {
+    CHART,
+    type ChartData,
+    type ChartDocument,
+    type Viewport,
+} from "@fragiola/charts-angular";
+
+declare const documents: readonly ChartDocument[];
+declare const data: ChartData;
+declare const labels: readonly string[];
+
+@Component({
+    selector: "app-stack",
+    imports: [CHART],
+    template: `
+        @for (document of documents; track labels[$index]) {
+            <div chartRoot [(viewport)]="viewport" [document]="document" [data]="data" class="chart">
+                <svg chartPlot [attr.aria-label]="labels[$index]" aria-roledescription="line chart">
+                    <svg:g chartSeries />
+                </svg>
+            </div>
+        }
+    `,
+})
+export class Stack {
+    protected readonly documents = documents;
+    protected readonly data = data;
+    protected readonly labels = labels;
+    protected readonly viewport = signal<Viewport>({});
+}
+```
+
+</Framework>
+
 Every step of a gesture then goes through the app's state and renders each root, and the other
 charts receive each step as a commit of its own.
 
@@ -377,9 +478,9 @@ live in different components, or whose axes have different ids (map the ids in t
 Everything a chart holds is model state behind commands, so the same two lines share it:
 
 - the **brush**, with `event.after.brush` and `brush.set` or `brush.clear`, or the controlled
-  `brush` and `onBrushChange` props (`v-model:brush` in Vue);
+  `brush` and `onBrushChange` props (`v-model:brush` in Vue, `[(brush)]` in Angular);
 - **hidden series**, with `series.hide` and `series.show`, or `hiddenSeries` and
-  `onHiddenSeriesChange` (`v-model:hidden-series` in Vue): one legend for several charts;
+  `onHiddenSeriesChange` (`v-model:hidden-series` in Vue, `[(hiddenSeries)]` in Angular): one legend for several charts;
 - the **selection**, with `selection.set`, when the charts show the same points.
 
 A brush on one chart can also drive what another one shows without being copied: read the

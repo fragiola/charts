@@ -34,4 +34,10 @@ describe("the loader generator", () => {
         expect(source).toContain('import type { Component } from "vue";');
         expect(source).toContain('import("../examples/live-feed/index.vue")');
     });
+
+    it("imports an Angular example by its entry module (index.ts)", () => {
+        const source = loadersSource("angular", [entry]);
+        expect(source).toContain('import type { Type } from "@angular/core";');
+        expect(source).toContain('import("../examples/live-feed/index")');
+    });
 });

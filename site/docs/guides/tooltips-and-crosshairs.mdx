@@ -13,7 +13,7 @@ the values as numbers. The words, the formats and the look are yours.
 
 ## The default tooltip
 
-`Chart.Tooltip` with no children (no slot in Vue) draws a structure and no word of its own:
+`Chart.Tooltip` with no children (no slot in Vue, no content in Angular) draws a structure and no word of its own:
 
 <Framework name="react">
 
@@ -73,6 +73,44 @@ const format = chartFormat({ locale: "en" });
         <Chart.Tooltip scope="axis" class="tooltip" />
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="sales.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+declare const sales: readonly { month: Date; Online: number; Stores: number }[];
+
+const series = [
+    { kind: "line", x: "month", y: "Online" },
+    { kind: "line", x: "month", y: "Stores" },
+] as const;
+
+@Component({
+    selector: "app-sales",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="sales" [series]="series" [format]="format" timeZone="UTC" [aspect]="2">
+            <svg chartPlot aria-label="Sales per month, online and in stores" aria-roledescription="line chart">
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+                <svg:g chartCrosshair scope="axis" />
+            </svg>
+            <div chartTooltip scope="axis" class="tooltip"></div>
+        </div>
+    `,
+})
+export class Sales {
+    readonly sales = sales;
+    readonly series = series;
+    readonly format = chartFormat({ locale: "en" });
+}
 ```
 
 </Framework>
@@ -192,6 +230,23 @@ import { Chart } from "@fragiola/charts-vue";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="placed.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+// inside [chartRoot]: above the point, its left edge on it, 12 pixels away
+@Component({
+    selector: "app-placed-tooltip",
+    imports: [CHART],
+    template: `<div chartTooltip side="top" align="start" offset="12" class="tooltip"></div>`,
+})
+export class PlacedTooltip {}
+```
+
+</Framework>
+
 The tooltip takes no pointer events, and it is a child of `Chart.Root`, after the plot: the root
 is its positioning context.
 
@@ -199,9 +254,10 @@ is its positioning context.
 
 <Example id="custom-tooltip" />
 
-A function as the child (the default slot in Vue) replaces the default structure. It gets the
+A function as the child (the default slot in Vue, your own content in Angular) replaces the default structure. It gets the
 target (the point under the pointer) and the tooltip's state, whose `points` are the points of
-the scope. In React, define it outside the component:
+the scope (in Angular, the `state` signal read through `#tooltip="chartTooltip"`). In React,
+define it outside the component:
 
 <Framework name="react">
 
@@ -270,13 +326,49 @@ const total = (points: readonly HoverTarget[]) => points.reduce((sum, point) => 
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="own-content.ts"
+import { Component } from "@angular/core";
+import { CHART, type HoverTarget } from "@fragiola/charts-angular";
+
+const names: Record<string, string> = { online: "Online shop", stores: "Stores" };
+
+// inside [chartRoot]: the content reads the tooltip's state, the target and the points of the scope
+@Component({
+    selector: "app-sales-tooltip",
+    imports: [CHART],
+    template: `
+        <div chartTooltip scope="axis" class="tooltip" #tooltip="chartTooltip">
+            @if (tooltip.state(); as state) {
+                <strong>{{ month.format(state.target.x) }}</strong>
+                @for (point of state.points; track point.seriesId) {
+                    <span [attr.data-current]="point.seriesId === state.target.seriesId ? '' : null">{{ names[point.seriesId] }}: {{ money.format(point.y) }}</span>
+                }
+                <span>Total: {{ money.format(total(state.points)) }}</span>
+            }
+        </div>
+    `,
+})
+export class SalesTooltip {
+    readonly names = names;
+    readonly month = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
+    readonly money = new Intl.NumberFormat("en", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+    total(points: readonly HoverTarget[]) {
+        return points.reduce((sum, point) => sum + point.y, 0);
+    }
+}
+```
+
+</Framework>
+
 The tooltip measures itself after each render, and again on its own `ResizeObserver` when its
 content changes size with no render of the tooltip (your component's state, an image, a web
 font that loads), so content of any size is placed right.
 
 ### A readout outside the plot
 
-The same data is two hooks (composables in Vue), for a legend that shows values, a header above
+The same data is two hooks (composables in Vue, injection functions in Angular), for a legend that shows values, a header above
 the chart or a status line. `useChartHover()` is the pointer and its target, or `null`.
 `useChartHoverPoints()` is every visible series' point at that place, empty while nothing is
 hovered.
@@ -337,13 +429,45 @@ const points = useChartHoverPoints();
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="readout.ts"
+import { Component } from "@angular/core";
+import { injectChartHover, injectChartHoverPoints } from "@fragiola/charts-angular";
+
+// inside [chartRoot], anywhere
+@Component({
+    selector: "app-readout",
+    template: `
+        @if (hover()?.target; as target) {
+            <p class="readout">
+                {{ day.format(target.x) }}
+                @for (point of points(); track point.seriesId) {
+                    <span>{{ point.seriesId }} {{ number.format(point.y) }}</span>
+                }
+            </p>
+        } @else {
+            <p class="readout">Move over the chart to read a day.</p>
+        }
+    `,
+})
+export class Readout {
+    readonly hover = injectChartHover();
+    readonly points = injectChartHoverPoints();
+    readonly day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+    readonly number = new Intl.NumberFormat("en");
+}
+```
+
+</Framework>
+
 Only the components that call these hooks render when the pointer moves.
 
 ## The crosshair
 
 `Chart.Crosshair` is a `g` inside the plot, rendered while the pointer is over it. It carries
-`data-scope`, and `data-targeted` while a point is under the pointer. With no children (no slot)
-it draws a
+`data-scope`, and `data-targeted` while a point is under the pointer. With no children (no slot,
+no content) it draws a
 vertical `Chart.CrosshairLine` and a `Chart.CrosshairMarker` on each point of its scope. It takes
 no pointer events.
 
@@ -367,7 +491,7 @@ holds the axis' `value` at the line, in the axis' units. Without one, `dimension
 it goes (`"x"`, vertical, by default).
 
 `snap` (on by default) puts the line through the point under the pointer, and through the middle
-of the band on a band axis. Turned off (`snap={false}`, `:snap="false"` in Vue), it follows the
+of the band on a band axis. Turned off (`snap={false}`; `:snap="false"` in Vue, `[snap]="false"` in Angular), it follows the
 pointer.
 
 <Framework name="react">
@@ -417,15 +541,43 @@ import { Chart } from "@fragiola/charts-vue";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="two-lines.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+// inside <svg chartPlot>: <svg:g appCrosshairs />
+@Component({
+    selector: "svg:g[appCrosshairs]",
+    imports: [CHART],
+    template: `
+        <!-- a line on each axis, both through the hovered point -->
+        <svg:g chartCrosshair>
+            <svg:line chartCrosshairLine axisId="weight" class="crosshair" />
+            <svg:line chartCrosshairLine axisId="height" class="crosshair" />
+            <svg:circle chartCrosshairMarker r="5" class="marker" />
+        </svg:g>
+        <!-- a ruler that follows the pointer, whatever is under it -->
+        <svg:g chartCrosshair>
+            <svg:line chartCrosshairLine axisId="weight" [snap]="false" class="crosshair" />
+        </svg:g>
+    `,
+})
+export class Crosshairs {}
+```
+
+</Framework>
+
 ### Markers
 
 `Chart.CrosshairMarker` is a `circle` on a hovered point, with `data-series-id`,
 `data-series-index` and `data-index`. Its radius is the `r` attribute, 4 until you give your own
-as a prop or in CSS. With no `point` it marks the point under the pointer and renders nothing
+as a prop (an attribute in Angular) or in CSS. With no `point` it marks the point under the pointer and renders nothing
 when there is none.
 
-For a marker per series, give the crosshair a function (its default slot in Vue): it gets the
-state, whose `points` follow the scope.
+For a marker per series, give the crosshair a function (its default slot in Vue, content reading its `state` signal in
+Angular): it gets the state, whose `points` follow the scope.
 
 <Framework name="react">
 
@@ -469,12 +621,36 @@ import { Chart } from "@fragiola/charts-vue";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="markers.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+// inside <svg chartPlot>: <svg:g appMarkers />, the crosshair's content reading its state
+@Component({
+    selector: "svg:g[appMarkers]",
+    imports: [CHART],
+    template: `
+        <svg:g chartCrosshair scope="axis" #crosshair="chartCrosshair">
+            <svg:line chartCrosshairLine class="crosshair" />
+            @for (point of crosshair.state()?.points ?? []; track point.seriesId) {
+                <svg:circle [chartCrosshairMarker]="point" r="5" class="marker" />
+            }
+        </svg:g>
+    `,
+})
+export class Markers {}
+```
+
+</Framework>
+
 Colour each marker by `data-series-index`, as the series themselves.
 
 ## A painted crosshair
 
 `ChartCrosshairCanvas`, from the `/canvas` entry of the adapter (`@fragiola/charts-react/canvas`,
-`@fragiola/charts-vue/canvas`), draws the crosshair on a `canvas` over the whole root, straight
+`@fragiola/charts-vue/canvas`, `@fragiola/charts-angular/canvas`), draws the crosshair on a `canvas` over the whole root, straight
 from the engine's hover: a pointer move renders no component and changes no DOM. Use it when the marks are painted too (`ChartCanvas`, `ChartWebgl`) and the
 chart holds enough points that the hover should cost as little as it can. `Chart.Crosshair` is
 the SVG one, styled by CSS.
@@ -525,6 +701,39 @@ declare const data: ChartData;
         <Chart.Tooltip class="tooltip" />
     </Chart.Root>
 </template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="cloud.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartData, type ChartDocument } from "@fragiola/charts-angular";
+import { ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-angular/canvas";
+
+declare const cloud: ChartDocument;
+declare const people: ChartData;
+
+@Component({
+    selector: "app-cloud",
+    imports: [CHART, ChartCanvas, ChartCrosshairCanvas],
+    template: `
+        <div chartRoot [document]="document" [data]="data" class="chart">
+            <canvas chartCanvas></canvas>
+            <svg chartPlot aria-label="Height by weight, twenty thousand people" aria-roledescription="scatter plot">
+                <svg:rect chartFocusIndicator class="focus" />
+                <svg:circle chartFocusIndicator r="6" class="focus" />
+            </svg>
+            <canvas chartCrosshairCanvas lines="both" class="painted-crosshair"></canvas>
+            <div chartTooltip class="tooltip"></div>
+        </div>
+    `,
+})
+export class Cloud {
+    readonly document = cloud;
+    readonly data = people;
+}
 ```
 
 </Framework>

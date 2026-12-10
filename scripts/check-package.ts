@@ -8,12 +8,13 @@
 //   condition, and use only the `types`, `import` and `default` conditions, with targets in `dist`
 //   (or a JSON file in `schema`, the published schemas) that the tarball holds;
 // - publint (strict) and attw (`esm-only` profile) pass on the tarball;
-// - every package is the core or an adapter of `ADAPTERS` (React, Vue), and each adapter depends on
+// - every package is the core or an adapter of `ADAPTERS` (React, Vue, Angular), and each adapter depends on
 //   the core at its exact version and passes its smoke test: a scratch app outside the workspace
 //   that installs the adapter's tarball only (the core tarball comes as its dependency),
 //   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
 //   React package's own devDependencies; `vueSmoke`: a Vite + Vue app of render functions, its
-//   pins the Vue package's). Each app draws a chart from every entry (`/canvas`, `/webgl`,
+//   pins the Vue package's; `angularSmoke`: a Vite + Angular app checked by ngc, its pins the
+//   Angular package's). Each app draws a chart from every entry (`/canvas`, `/webgl`,
 //   `/worker`, with labels from `/format`) and starts its own worker script, which serves the
 //   worker painter: the build must emit that worker as a chunk of its own, with no framework in
 //   it. The core's
@@ -147,7 +148,7 @@ function lint(name: string, tarball: string): string[] {
 }
 
 /** The frameworks an adapter is written for. */
-export type Framework = "react" | "vue";
+export type Framework = "react" | "vue" | "angular";
 
 /** What `check:package` checks of an adapter, besides what every package gets. */
 export interface AdapterCheck {
@@ -764,10 +765,272 @@ async function vueSmoke(
     await loadThroughDevServer(app, "/src/main.ts");
 }
 
+// The Angular package only, the core's names included: an Angular app installs that one only. One
+// standalone component with the parts on its own elements, from Flow's Angular smoke (fragiola/flow,
+// scripts/check-package.ts), same author and licence: a typed model, a line chart in SVG with its
+// axes, crosshair, tooltip, legend, keyboard parts and data table, \`[(hiddenSeries)]\`, a chart
+// ref and a selector outside the root, an injection function; the same data on a canvas (with its
+// crosshair), with WebGL and in a worker, from the three opt-in painter entries, with tick labels
+// and the root's format from the format entry. The worker is the app's own script
+// (src/paint-worker.ts), started the way a bundler understands. Bootstrapped zoneless, checked by
+// ngc (strict templates).
+const ANGULAR_SMOKE_MAIN = `import {
+    Component,
+    provideZonelessChangeDetection,
+    signal,
+    viewChild,
+} from "@angular/core";
+import { bootstrapApplication } from "@angular/platform-browser";
+import {
+    CHART,
+    type ChartDocument,
+    type ChartState,
+    type ChartTypes,
+    createChartData,
+    createChartModel,
+    injectChartHover,
+    injectChartRef,
+    injectChartSelector,
+} from "@fragiola/charts-angular";
+import { ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-angular/canvas";
+import { ChartAxisTickLabels, chartFormat, formatNumberTicks } from "@fragiola/charts-angular/format";
+import { ChartWebgl } from "@fragiola/charts-angular/webgl";
+import { ChartWorkerCanvas } from "@fragiola/charts-angular/worker";
+
+interface Types extends ChartTypes {
+    seriesId: "a" | "b";
+    axisId: "x" | "y";
+}
+
+const DOCUMENT: ChartDocument<Types> = {
+    version: 1,
+    axes: [
+        { id: "x", dimension: "x", scale: "linear" },
+        { id: "y", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [
+        { id: "a", kind: "line", xAxisId: "x", yAxisId: "y" },
+        { id: "b", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+    ],
+};
+const data = createChartData<Types>();
+const x = Float64Array.from({ length: 200 }, (_, index) => index);
+data.set("a", { x, y: x.map((value) => Math.sin(value / 10)) });
+data.set("b", { x, y: x.map((value) => Math.cos(value / 10)) }, { sorted: false });
+
+@Component({
+    selector: "app-readout",
+    template: "<output>{{ hover()?.target?.index ?? '' }}</output>",
+})
+class Readout {
+    readonly hover = injectChartHover<Types>();
+}
+
+const zoomed = (state: ChartState<Types>) => Object.keys(state.viewport).length > 0;
+
+@Component({
+    selector: "app-root",
+    imports: [CHART, Readout, ChartCanvas, ChartCrosshairCanvas, ChartAxisTickLabels, ChartWebgl, ChartWorkerCanvas],
+    template: \`
+        <button type="button" [disabled]="!isZoomed()" (click)="chart.current?.model?.run('viewport.reset', {})">Reset</button>
+        <button type="button" (click)="canvas()?.painter()?.run('refresh-tokens')">Refresh</button>
+        <div chartRoot [model]="model" [data]="data" [format]="format" [chartRef]="chart" [insets]="{ start: 40, bottom: 24 }"
+            [(hiddenSeries)]="hidden" style="height: 240px">
+            <canvas chartCanvas kind="scatter"></canvas>
+            <svg chartPlot aria-label="Two series">
+                <svg:g chartGridlines axisId="y" />
+                <svg:g chartSeries>
+                    <ng-template chartSeriesTemplate let-series>
+                        @if (series.kind === "line") {
+                            <svg:path chartLine class="line" />
+                        }
+                    </ng-template>
+                </svg:g>
+                <svg:g chartAxis axisId="x">
+                    <svg:line chartAxisLine />
+                    <svg:g *chartAxisTicks="let tick" [chartAxisTick]="tick">
+                        <svg:text chartAxisTickLabel>{{ label(tick.value) }}</svg:text>
+                    </svg:g>
+                </svg:g>
+                <svg:g chartAxis axisId="y"><svg:g chartAxisTickLabels locale="en" /></svg:g>
+                <svg:g chartCrosshair />
+                <svg:circle chartFocusIndicator />
+            </svg>
+            <canvas chartCrosshairCanvas lines="both"></canvas>
+            <div chartTooltip #tooltip="chartTooltip">{{ tooltip.state()?.target?.index }}</div>
+            <ul chartLegend>
+                <li *chartLegendTemplate="let series">
+                    <button [chartLegendItem]="series.id">{{ hidden().includes(series.id) ? "show" : "hide" }} {{ series.id }}</button>
+                </li>
+            </ul>
+            <div chartLiveRegion [format]="say"></div>
+            <div chartDataTable [rowHeight]="24" caption="Two series" style="height: 120px"></div>
+            <app-readout />
+        </div>
+        <div chartRoot [document]="document" [data]="data" style="height: 240px">
+            <canvas chartWebgl></canvas>
+            <svg chartPlot aria-label="WebGL"></svg>
+        </div>
+        <div chartRoot [document]="document" [data]="data" style="height: 240px">
+            <canvas *chartWorkerCanvas="startWorker"></canvas>
+            <svg chartPlot aria-label="Worker"></svg>
+        </div>
+    \`,
+})
+class App {
+    readonly model = createChartModel<Types>(DOCUMENT);
+    readonly document = DOCUMENT;
+    readonly data = data;
+    readonly format = chartFormat({ locale: "en" });
+    readonly chart = injectChartRef<Types>();
+    readonly isZoomed = injectChartSelector(zoomed, { chart: this.chart });
+    readonly hidden = signal<readonly Types["seriesId"][]>([]);
+    readonly canvas = viewChild(ChartCanvas);
+    readonly say = (announcement: { kind: string }) => announcement.kind;
+    readonly label = (value: number) => formatNumberTicks([value])[0];
+    readonly startWorker = () =>
+        new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
+}
+
+bootstrapApplication(App, {
+    providers: [provideZonelessChangeDetection()],
+}).catch((error: unknown) => console.error(error));
+`;
+
+// The app's worker script: the worker side of the worker painter, from the one package the app
+// installs. In a build it is a chunk of its own, with no Angular in it.
+const ANGULAR_SMOKE_WORKER = `import { serveWorkerPainter } from "@fragiola/charts-angular/worker";
+
+serveWorkerPainter(self, {
+    now: () => performance.now(),
+});
+`;
+
+/**
+ * A scratch Vite + Angular app in `dir` (@analogjs/vite-plugin-angular) that depends on the
+ * Angular tarball only (the core tarball comes as its dependency), on the Angular tools and the
+ * TypeScript 6.0 its pins name (the Angular package's devDependencies). From Flow's
+ * (fragiola/flow, scripts/check-package.ts), same author and licence.
+ */
+function writeAngularSmokeApp(
+    dir: string,
+    core: string,
+    angular: string,
+): void {
+    const version = (name: string) => smokeVersion("packages/angular", name);
+    const manifest = {
+        name: "charts-smoke-angular",
+        private: true,
+        type: "module",
+        dependencies: {
+            "@angular/common": version("@angular/common"),
+            "@angular/compiler": version("@angular/compiler"),
+            "@angular/core": version("@angular/core"),
+            "@angular/platform-browser": version("@angular/platform-browser"),
+            "@fragiola/charts-angular": `file:${angular}`,
+            rxjs: version("rxjs"),
+        },
+        devDependencies: {
+            "@analogjs/vite-plugin-angular": version(
+                "@analogjs/vite-plugin-angular",
+            ),
+            "@angular/build": version("@angular/build"),
+            "@angular/compiler-cli": version("@angular/compiler-cli"),
+            typescript: version("typescript"),
+            vite: version("vite"),
+        },
+    };
+    writeFileSync(
+        join(dir, "package.json"),
+        `${JSON.stringify(manifest, null, 4)}\n`,
+    );
+    // the core tarball for the version the Angular tarball pins; the Analog plugin's TypeScript is
+    // the app's (6.0), and @angular/build's native helpers keep their prebuilt binaries
+    writeFileSync(
+        join(dir, "pnpm-workspace.yaml"),
+        [
+            "overrides:",
+            `  "@fragiola/charts": "file:${core}"`,
+            "packageExtensions:",
+            '  "@analogjs/vite-plugin-angular":',
+            "    peerDependencies:",
+            '      typescript: "*"',
+            "allowBuilds:",
+            "  esbuild: true",
+            '  "@parcel/watcher": false',
+            "  lmdb: false",
+            "  msgpackr-extract: false",
+            "",
+        ].join("\n"),
+    );
+    writeFileSync(
+        join(dir, "vite.config.js"),
+        `import angular from "@analogjs/vite-plugin-angular";\nimport { defineConfig } from "vite";\n\nexport default defineConfig({ plugins: [angular({ tsconfig: "tsconfig.json" })] });\n`,
+    );
+    writeFileSync(
+        join(dir, "index.html"),
+        `<!doctype html>\n<html lang="en">\n<body>\n<app-root></app-root>\n<script type="module" src="/src/main.ts"></script>\n</body>\n</html>\n`,
+    );
+    // strict, strict templates, with the published declarations checked too (no skipLibCheck)
+    const tsconfig = {
+        compilerOptions: {
+            target: "ES2022",
+            lib: ["ES2022", "DOM", "DOM.Iterable"],
+            module: "ESNext",
+            moduleResolution: "bundler",
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            verbatimModuleSyntax: true,
+            useDefineForClassFields: false,
+            types: [],
+        },
+        angularCompilerOptions: {
+            strictTemplates: true,
+            strictInjectionParameters: true,
+            strictInputAccessModifiers: true,
+        },
+        include: ["src"],
+    };
+    writeFileSync(
+        join(dir, "tsconfig.json"),
+        `${JSON.stringify(tsconfig, null, 4)}\n`,
+    );
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src/main.ts"), ANGULAR_SMOKE_MAIN);
+    writeFileSync(join(dir, "src/paint-worker.ts"), ANGULAR_SMOKE_WORKER);
+}
+
+/**
+ * The Angular smoke test: the scratch Vite + Angular app installs the Angular tarball, typechecks
+ * (ngc, strict templates), builds (its worker a chunk of its own) and loads its dev server; the
+ * core's schema files are read from the adapter's install.
+ */
+async function angularSmoke(
+    app: string,
+    tarballs: { core: string; adapter: string },
+): Promise<void> {
+    writeAngularSmokeApp(app, tarballs.core, tarballs.adapter);
+    run("pnpm", ["install", "--no-frozen-lockfile"], app);
+    run("pnpm", ["exec", "ngc", "-p", "tsconfig.json", "--noEmit"], app);
+    run("pnpm", ["exec", "vite", "build"], app);
+    checkBuiltWorker(app, "angular");
+    const fromAdapter = createRequire(
+        realpathSync(
+            join(app, "node_modules/@fragiola/charts-angular/package.json"),
+        ),
+    );
+    const schemaProblems = schemaExportProblems((specifier) =>
+        fromAdapter(specifier),
+    );
+    if (schemaProblems.length > 0) throw new Error(schemaProblems.join("\n"));
+    await loadThroughDevServer(app, "/src/main.ts");
+}
+
 /** Every adapter, one per package under packages/ but the core (`unlistedPackages` checks it). */
 export const ADAPTERS: readonly AdapterCheck[] = [
     { dir: "react", framework: "react", smoke: reactSmoke },
     { dir: "vue", framework: "vue", smoke: vueSmoke },
+    { dir: "angular", framework: "angular", smoke: angularSmoke },
 ];
 
 /** The packages/ directories that are neither the core nor an adapter of `adapters`. */

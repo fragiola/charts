@@ -273,7 +273,7 @@ describe("project.json", () => {
             contract: 1,
             slug: "charts",
             title: "Charts",
-            frameworks: ["react", "vue"],
+            frameworks: ["react", "vue", "angular"],
             defaultFramework: "react",
             repository: "https://github.com/fragiola/charts",
         });
@@ -515,7 +515,7 @@ describe("the sidebar", () => {
             "Getting started",
             "Concepts",
             "Guides",
-            "API: primitives (@fragiola/charts-react, @fragiola/charts-vue)",
+            "API: primitives (@fragiola/charts-react, @fragiola/charts-vue, @fragiola/charts-angular)",
             "API: core (@fragiola/charts)",
             "More",
         ]);

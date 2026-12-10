@@ -12,8 +12,9 @@ import {
     needOf,
 } from "../../scripts/e2e-suites.ts";
 
-// the examples apps the repository has: React's and Vue's (an adapter added later brings its own)
-const EXAMPLES = ["react", "vue"];
+// the examples apps the repository has: React's, Vue's and Angular's (an adapter added later brings
+// its own)
+const EXAMPLES = ["react", "vue", "angular"];
 const ALL = { playground: true, examples: EXAMPLES };
 const NONE = { playground: false, examples: [] };
 
@@ -72,6 +73,28 @@ describe("the E2E suites a change runs", () => {
         ).toEqual({ playground: true, examples: ["react", "vue"] });
     });
 
+    it("runs only Angular's examples for Angular", () => {
+        expect(needOf("packages/angular/src/index.ts")).toEqual({
+            playground: false,
+            framework: "angular",
+        });
+        expect(
+            e2eSuites(
+                [
+                    "packages/angular/src/components/chart-root.ts",
+                    "examples/angular/src/examples/basic-line/index.ts",
+                ],
+                EXAMPLES,
+            ),
+        ).toEqual({ playground: false, examples: ["angular"] });
+        expect(
+            e2eSuites(
+                ["packages/angular/src/index.ts", "packages/vue/src/index.ts"],
+                EXAMPLES,
+            ),
+        ).toEqual({ playground: false, examples: ["vue", "angular"] });
+    });
+
     it("runs every suite for an unknown path, or anything else that is not known to be safe", () => {
         for (const path of [
             "packages/core/src/scales/linear.ts",
@@ -102,7 +125,7 @@ describe("the E2E suites a change runs", () => {
 
     it("finds the examples apps with a Playwright config, and none in a missing folder", () => {
         // examples/shared has no config: every app runs its specs
-        expect(examplesFrameworks()).toEqual(["react", "vue"]);
+        expect(examplesFrameworks()).toEqual(["angular", "react", "vue"]);
         expect(examplesFrameworks(join(tmpdir(), "no-such-examples"))).toEqual(
             [],
         );

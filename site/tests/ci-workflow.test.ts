@@ -18,6 +18,7 @@ const PLAYWRIGHT_APPS = [
     "examples/shared",
     "examples/react",
     "examples/vue",
+    "examples/angular",
 ];
 
 /** The `@playwright/test` versions the apps pin (an app that does not exist pins none). */

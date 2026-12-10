@@ -4,7 +4,7 @@ description: The part that shows your message over the plot area while the chart
 ---
 
 A chart with no data is not an error: the axes have nothing to scale, the series draw nothing, and
-the plot is blank. `Chart.Empty` is where you say so. It renders your children (its default slot, in Vue) in a `div` over the
+the plot is blank. `Chart.Empty` is where you say so. It renders your children (its default slot in Vue, your element's content in Angular) in a `div` over the
 plot area while the chart has no data, and nothing at all while it has some. The message, its
 actions and its look are yours: the part has no text, no role and no name of its own.
 
@@ -96,6 +96,57 @@ const format = chartFormat({ locale: "en" });
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="tickets-chart.ts"
+import { Component, input, output } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { chartFormat } from "@fragiola/charts-angular/format";
+
+interface Day {
+    day: string;
+    tickets: number;
+}
+
+const series = [{ kind: "bar", x: "day", y: "tickets" }] as const;
+const format = chartFormat({ locale: "en" });
+
+@Component({
+    selector: "app-tickets-chart",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="rows()" [series]="series" [format]="format" [aspect]="2">
+            <svg
+                chartPlot
+                aria-label="Support tickets opened per day this week"
+                aria-roledescription="bar chart"
+            >
+                <svg:g chartGridlines axisId="y" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+            <div chartEmpty class="empty">
+                <p>No tickets to show yet</p>
+                <button type="button" (click)="reload.emit()">Load again</button>
+            </div>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class TicketsChart {
+    readonly rows = input.required<readonly Day[]>();
+    readonly reload = output();
+    protected readonly series = series;
+    protected readonly format = format;
+}
+```
+
+The `div` is yours: out of the document while the chart has data, put back in its place when it
+has none.
+
+</Framework>
+
 ```css title="tickets-chart.css"
 .empty {
     display: grid;
@@ -135,11 +186,11 @@ For an empty state outside the plot area, or to switch something else on the sam
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `ReactNode` (in Vue, the default slot) | none | what the chart shows while it has no data: your message and actions |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, your element's content) | none | what the chart shows while it has no data: your message and actions |
 
 ### State
 
-`ChartEmptyState`, passed to the part's `render`, `className` and `style` functions (in Vue, the `state` of its `#render` slot).
+`ChartEmptyState`, passed to the part's `render`, `className` and `style` functions (in Vue, the `state` of its `#render` slot; in Angular, its `state` signal, `null` while the chart has data).
 
 | field | type | description |
 | --- | --- | --- |

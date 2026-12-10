@@ -73,6 +73,49 @@ it goes through the `#render` slot's `state` ([Vue](/docs/api/vue)).
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="plot.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartPlotState } from "@fragiola/charts-angular";
+
+// inside [chartRoot]
+@Component({
+    selector: "app-plot",
+    imports: [CHART],
+    template: `
+        <svg
+            chartPlot
+            #plot="chartPlot"
+            aria-label="Daily output of the solar farm in 2025"
+            aria-roledescription="line chart"
+            [class]="plotClass(plot.state())"
+        >
+            <svg:g chartGridlines axisId="output" lineClass="gridline" />
+            <svg:g chartSeries>
+                <svg:path *chartSeriesTemplate chartLine class="line" />
+            </svg:g>
+            <svg:g chartAxis axisId="day" />
+            <svg:g chartAxis axisId="output" />
+            <svg:rect chartFocusIndicator class="focus" />
+            <svg:circle chartFocusIndicator r="6" class="focus" />
+        </svg>
+    `,
+})
+export class Plot {
+    protected plotClass(state: ChartPlotState): string {
+        return state.focusVisible ? "plot plot-focus" : "plot";
+    }
+}
+```
+
+The plot's state is its `state` signal, read through `#plot="chartPlot"`, and is on its `data-*`
+attributes, which the CSS below reads ([Angular](/docs/api/angular)). The focus indicator is a
+`circle` for the point level and a `rect` for the series level, where React's one part draws
+either.
+
+</Framework>
+
 ```css title="plot.css"
 .plot {
     outline: none;
@@ -105,11 +148,11 @@ render after it (the legend's items, the data table).
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `ReactNode` (in Vue, the default slot) | none | the SVG parts of the chart, and any SVG of your own |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `svg`'s content) | none | the SVG parts of the chart, and any SVG of your own |
 
 ### State
 
-`ChartPlotState`, passed to the plot's `render`, `className` and `style` functions (in Vue, the `state` of its `#render` slot).
+`ChartPlotState`, passed to the plot's `render`, `className` and `style` functions (in Vue, the `state` of its `#render` slot; in Angular, its `state` signal).
 
 | field | type | description |
 | --- | --- | --- |
@@ -260,6 +303,37 @@ import { ChartCanvas } from "@fragiola/charts-vue/canvas";
 
 </Framework>
 
+<Framework name="angular">
+
+```ts title="layers.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { ChartCanvas } from "@fragiola/charts-angular/canvas";
+
+// inside [chartRoot]: the layer, the canvas, then the plot
+@Component({
+    selector: "app-layers",
+    imports: [CHART, ChartCanvas],
+    template: `
+        <svg chartLayer>
+            <svg:g chartGridlines axisId="x" lineClass="gridline" />
+            <svg:g chartGridlines axisId="y" lineClass="gridline" />
+        </svg>
+        <canvas chartCanvas class="marks"></canvas>
+        <svg chartPlot aria-label="Weight against height" aria-roledescription="scatter plot">
+            <svg:g chartAxis axisId="x" />
+            <svg:g chartAxis axisId="y" />
+            <svg:g chartSelectedPoints />
+            <svg:rect chartFocusIndicator />
+            <svg:circle chartFocusIndicator r="6" />
+        </svg>
+    `,
+})
+export class Layers {}
+```
+
+</Framework>
+
 See [Renderers and layers](/docs/concepts/renderers-and-layers) and the
 [painter components](/docs/api/painter-components#chartcanvas).
 
@@ -270,7 +344,7 @@ an `svg`.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `ReactNode` (in Vue, the default slot) | none | the SVG parts drawn under the canvas |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the `svg`'s content) | none | the SVG parts drawn under the canvas |
 
 ### State
 

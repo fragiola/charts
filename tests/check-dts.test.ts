@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
     anyUses,
     declaredNames,
+    exportedTypes,
     publicNames,
     unexportedNames,
 } from "../scripts/check-dts.ts";
@@ -41,6 +42,14 @@ describe("check-dts", () => {
         );
     });
 
+    it("counts a declaration exported under another name as public", () => {
+        expect(
+            publicNames(
+                "declare function bind(): void;\nexport { bind as ɵbind };\n",
+            ).sort(),
+        ).toEqual(["bind", "ɵbind"]);
+    });
+
     it("reads every declaration of a file, a bundler's suffix dropped", () => {
         expect(declaredNames(CHUNK)).toEqual([
             "Options",
@@ -72,5 +81,27 @@ describe("check-dts", () => {
             ],
         ]);
         expect(unexportedNames(files)).toEqual([]);
+    });
+
+    it("takes a package's entries from the types of its exports: ng-packagr's one file", () => {
+        expect(
+            exportedTypes({
+                exports: {
+                    ".": {
+                        "@fragiola/source": "./src/index.ts",
+                        types: "./dist/types/fragiola-charts-angular.d.ts",
+                        import: "./dist/fesm2022/fragiola-charts-angular.mjs",
+                    },
+                    "./package.json": "./package.json",
+                },
+            }),
+        ).toEqual(["types/fragiola-charts-angular.d.ts"]);
+        const files = new Map([["types/fragiola-charts-angular.d.ts", ENTRY]]);
+        expect(unexportedNames(files)).toContain(
+            "types/fragiola-charts-angular.d.ts: read",
+        );
+        expect(
+            unexportedNames(files, [], ["types/fragiola-charts-angular.d.ts"]),
+        ).toEqual(["types/fragiola-charts-angular.d.ts: Local"]);
     });
 });
