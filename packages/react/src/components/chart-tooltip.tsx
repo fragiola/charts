@@ -6,6 +6,7 @@ import {
     placeTooltip,
     type TooltipAlign,
     type TooltipSide,
+    tooltipAnchor,
 } from "@fragiola/charts";
 import * as React from "react";
 import { useEngineValue, useSeriesOf } from "../hooks/internal.ts";
@@ -148,14 +149,7 @@ function TooltipElement(
     const points = React.useMemo(() => shared ?? [target], [shared, target]);
     // one point: on it. Every series at a place: on the place along the axis the series are
     // laid on, and with the pointer across it
-    const horizontal =
-        series?.kind === "bar" && series.orientation === "horizontal";
-    const anchor =
-        scope === "axis"
-            ? horizontal
-                ? { x: hover.x, y: target.py }
-                : { x: target.px, y: hover.y }
-            : { x: target.px, y: target.py };
+    const anchor = tooltipAnchor(scope, hover, target, series);
     const placed = placeTooltip({
         anchor,
         size,

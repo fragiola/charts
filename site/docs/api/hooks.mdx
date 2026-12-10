@@ -1,9 +1,10 @@
 ---
 title: Hooks
-description: The hooks under the parts. useChart gives the model, the engine and the data, useChartSelector reads a slice of the state, the rest wire your own elements.
+description: The hooks and composables under the parts. useChart gives the model, engine and data, useChartSelector reads a slice of state, the rest wire your elements.
 ---
 
-The `Chart.*` parts are built on hooks, and the hooks are exported as the lower layer. Use them
+The `Chart.*` parts are built on hooks (composables in Vue, with the same names), and they are
+exported as the lower layer. Use them
 when a part's element does not fit your markup, or when a component of yours needs something the
 chart knows: the hovered point for a readout, the zoom for a reset button, the plot's rectangle
 for a drawing of your own.
@@ -11,6 +12,15 @@ for a drawing of your own.
 Each hook subscribes to the slice it returns and to nothing else. A pointer move re-renders the
 components that read the hover; a zoom, the ones that read the view; a hidden series, the ones
 that read the series. Pick the narrowest hook for what the component shows.
+
+<Framework name="vue">
+
+In Vue each composable is called in `setup` and returns computed refs (`.value` in a script,
+unwrapped in a template), or `{ state, props }` of computed refs; an argument (an axis id, a series
+id) may be a value, a ref or a getter. "Re-renders" below means the computed changes, and so the
+renders that read it run again ([Vue](/docs/api/vue#composables)).
+
+</Framework>
 
 | hook | returns | re-renders when |
 | --- | --- | --- |
@@ -45,6 +55,8 @@ argument states which registry you know the chart has. See [typed ids](/docs/con
 The chart's model, engine and data, from inside `Chart.Root`. It is how a component under the
 root runs a command, asks the model a question or reaches the data store.
 
+<Framework name="react">
+
 ```tsx title="show-all.tsx"
 import { useChart } from "@fragiola/charts-react";
 
@@ -71,9 +83,55 @@ export function ShowAll() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="show-all.vue"
+<script setup lang="ts">
+import { useChart } from "@fragiola/charts-vue";
+
+// inside Chart.Root: one undo step for the whole change
+const chart = useChart();
+
+function showAll() {
+    const commands = chart.model
+        .get("chart-state")
+        .series.filter((series) => series.hidden)
+        .map((series) => ({
+            command: "series.show" as const,
+            payload: { seriesId: series.id },
+        }));
+    if (commands.length > 0) chart.model.run("batch", { commands });
+}
+</script>
+
+<template>
+    <button type="button" @click="showAll">Show all</button>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChart<T extends ChartTypes = ChartTypes>(): ChartContextValue<T>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChart<T extends ChartTypes = ChartTypes>(): ChartContextValue<T>
+```
+
+Call it in `setup`. Its fields are read when used: the root makes another model and engine for
+another `document`, `model` or `data`, and a render or a computed that reads `chart.model` follows
+it, so do not destructure it once in `setup` when the root's model can change.
+
+</Framework>
 
 `ChartContextValue<T>`:
 
@@ -92,6 +150,8 @@ not re-read when the model changes.
 
 A value selected from the model's state (`viewport`, `selection`, `series`, `brush`, ...). The
 component re-renders only when the selected value changes.
+
+<Framework name="react">
 
 ```tsx title="hidden-count.tsx"
 import { type ChartState, useChartSelector } from "@fragiola/charts-react";
@@ -117,12 +177,58 @@ export function Status() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="hidden-count.vue"
+<script setup lang="ts">
+import { type ChartState, useChartSelector } from "@fragiola/charts-vue";
+
+const isZoomed = (state: ChartState) => Object.keys(state.viewport).length > 0;
+const hiddenIds = (state: ChartState) =>
+    state.series.filter((series) => series.hidden).map((series) => series.id);
+
+// the selector builds a new array each time: compare its content
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((id, index) => id === b[index]);
+
+const zoomed = useChartSelector(isZoomed);
+const hidden = useChartSelector(hiddenIds, { equal: sameIds });
+</script>
+
+<template>
+    <output>
+        {{ zoomed ? "Zoomed. " : "" }}{{ hidden.length > 0 ? `${hidden.length} series hidden.` : "" }}
+    </output>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartSelector<V, T extends ChartTypes = ChartTypes>(
     select: (state: ChartState<T>) => V,
     options?: ChartSelectorOptions<V, T>,
 ): V
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartSelector<V, T extends ChartTypes = ChartTypes>(
+    select: (state: ChartState<T>) => V,
+    options?: ChartSelectorOptions<V, T>,
+): ComputedRef<V>
+```
+
+A computed ref of the selected value: `.value` in a script, unwrapped in a template.
+
+</Framework>
 
 With the `chart` option the result is `V | undefined`: `undefined` until that chart is mounted.
 
@@ -134,7 +240,7 @@ With the `chart` option the result is `V | undefined`: `undefined` until that ch
 | `equal` | `(a: V, b: V) => boolean` | whether two selected values are the same (default `Object.is`): while they are, the last one is kept and the component does not re-render |
 
 `useChartSelector(select, { equal })` subscribes to a slice. It is `useSyncExternalStore` over
-`model.subscribe`, so:
+`model.subscribe` in React, and a computed over the same subscription in Vue, so:
 
 - `select` runs after every commit of the model, transient ones included (a drag commits on each
   move): keep it cheap and pure;
@@ -143,7 +249,8 @@ With the `chart` option the result is `V | undefined`: `undefined` until that ch
   previous state, so `state.series` is the same array until a series changes. A selector that
   builds an array or an object on each call needs an `equal` that compares contents, or the
   component re-renders on every commit;
-- pass a stable `select`. An inline closure works and costs one more run per render;
+- pass a stable `select` (React: an inline closure works and costs one more run per render; Vue's
+  `setup` runs once, so it is stable);
 - inside a root without `chart`, it reads the enclosing chart. Outside a root without `chart`, it
   throws.
 
@@ -154,8 +261,10 @@ that follow a stream's end), the brush, the selection, the focus. The hover, the
 ## useChartRef
 
 A handle to a chart for the components outside its `Chart.Root`: a toolbar, a side panel, another
-chart. Give it to the root's `chartRef` and read the chart from wherever the handle goes. It is
-the one hook that needs no root around it.
+chart. Give it to the root's `chartRef` (`chart-ref` in Vue) and read the chart from wherever the
+handle goes. It is the one hook that needs no root around it.
+
+<Framework name="react">
 
 ```tsx title="dashboard.tsx"
 import {
@@ -195,9 +304,76 @@ export function Dashboard() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="dashboard.vue"
+<script setup lang="ts">
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type ChartState,
+    useChartRef,
+    useChartSelector,
+} from "@fragiola/charts-vue";
+
+defineProps<{ document: ChartDocument; data: ChartData }>();
+
+const isZoomed = (state: ChartState) => Object.keys(state.viewport).length > 0;
+
+const chart = useChartRef();
+// undefined until the chart is mounted
+const zoomed = useChartSelector(isZoomed, { chart });
+</script>
+
+<template>
+    <button
+        type="button"
+        :disabled="!zoomed"
+        @click="chart.value?.model.run('viewport.reset', {})"
+    >
+        Reset zoom
+    </button>
+    <Chart.Root :chart-ref="chart" :document="document" :data="data" class="chart">
+        <Chart.Plot aria-label="Daily output in 2025" aria-roledescription="line chart">
+            <Chart.Series />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartRef<T extends ChartTypes = ChartTypes>(): ChartRef<T>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartRef<T extends ChartTypes = ChartTypes>(): ChartRef<T>
+```
+
+`ChartRef<T>` is `{ readonly value: ChartContextValue<T> | null }`: a reactive handle, read as
+`chart.value` in a script and in a template (it is not a Vue ref, so a template does not unwrap
+it, and `:chart-ref="chart"` passes the handle itself). A render or a computed that reads
+`chart.value` follows the chart as it mounts, is replaced and unmounts. `chart-ref` also takes a
+function, called with the chart and then with `null`.
+
+</Framework>
+
+The handle is the same object for the component's life. Nothing but the chart's mounting, its
+replacement (a new `document`, `model` or `data` on the root, or a gesture option that makes a new
+engine) and its unmounting changes it: for the chart's state, pass the handle to
+`useChartSelector`.
+
+<Framework name="react">
 
 `ChartRef<T>`:
 
@@ -205,19 +381,21 @@ function useChartRef<T extends ChartTypes = ChartTypes>(): ChartRef<T>
 | --- | --- | --- |
 | `current` | `ChartContextValue<T> \| null` | the chart's model, engine and data; null until the chart is mounted and after it is gone |
 
-The handle is the same object for the component's life. The component that called `useChartRef`
-re-renders when the chart mounts, when it is replaced (a new `document`, `model` or `data` on the
-root, or a gesture option that makes a new engine) and when it unmounts, so `chart.current` read during render is current. Nothing else
-re-renders it: for the chart's state, pass the handle to `useChartSelector`.
+The component that called `useChartRef` re-renders when the chart mounts, is replaced and
+unmounts, so `chart.current` read during render is current.
 
 `chartRef` also takes an ordinary React ref (`useRef<ChartContextValue>(null)`, or a callback
 ref). That one fills `current` without a re-render, which is enough for an event handler.
+
+</Framework>
 
 ## useChartView
 
 The whole view the engine computed: the size, the plot, every axis with its ticks and every
 visible series with its geometry. No pixel is decided by a renderer, so this is what a drawing of
 your own reads.
+
+<Framework name="react">
 
 ```tsx title="plot-frame.tsx"
 import { useChartView } from "@fragiola/charts-react";
@@ -246,9 +424,55 @@ export function PlotFrame() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="plot-frame.vue"
+<script setup lang="ts">
+import { useChartView } from "@fragiola/charts-vue";
+
+// inside Chart.Plot: a frame around the plot area, and the day axis' zoomed span as a note
+const view = useChartView();
+</script>
+
+<template>
+    <rect
+        :x="view.plot.x"
+        :y="view.plot.y"
+        :width="view.plot.width"
+        :height="view.plot.height"
+        fill="none"
+        class="plot-frame"
+    />
+    <text
+        v-if="view.axisBy.day?.zoomed"
+        :x="view.plot.x + view.plot.width"
+        :y="view.plot.y - 4"
+        text-anchor="end"
+    >
+        {{ Math.round((view.axisBy.day.domain[1] - view.axisBy.day.domain[0]) / 86_400_000) }} days
+    </text>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartView<T extends ChartTypes = ChartTypes>(): ChartView<T>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartView<T extends ChartTypes = ChartTypes>(): ComputedRef<ChartView<T>>
+```
+
+</Framework>
 
 `ChartView`, `AxisView` and `SeriesView` are described field by field on
 [Engine](/docs/api/engine). The ones a component reads most:
@@ -271,6 +495,8 @@ for one series `useChartSeries`: they re-render for their own slice.
 An axis' state, and the `data-*` attributes of an axis part: the lower layer of `Chart.Axis`. For
 an element of yours placed by an axis: a title on its edge, a band behind a range of values.
 
+<Framework name="react">
+
 ```tsx title="axis-title.tsx"
 import { useChartAxis } from "@fragiola/charts-react";
 import type { ReactNode } from "react";
@@ -292,12 +518,57 @@ export function AxisTitle(props: { axisId: string; children: ReactNode }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="axis-title.vue"
+<script setup lang="ts">
+import { useChartAxis } from "@fragiola/charts-vue";
+
+// inside Chart.Plot: a title centred under an x axis, in the bottom inset
+const props = defineProps<{ axisId: string }>();
+const { state, props: attributes } = useChartAxis(() => props.axisId, "bottom");
+</script>
+
+<template>
+    <text
+        v-bind="attributes"
+        :x="state.plot.x + state.plot.width / 2"
+        :y="state.edgePosition + 28"
+        text-anchor="middle"
+        class="axis-title"
+    >
+        <slot />
+    </text>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartAxis<T extends ChartTypes = ChartTypes>(
     axisId: T["axisId"],
     edge?: AxisEdge,
 ): { state: ChartAxisState<T>; props: Record<string, string> }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartAxis<T extends ChartTypes = ChartTypes>(
+    axisId: MaybeRefOrGetter<T["axisId"]>,
+    edge?: MaybeRefOrGetter<AxisEdge | undefined>,
+): { state: ComputedRef<ChartAxisState<T>>; props: ComputedRef<Record<string, string>> }
+```
+
+The id and the edge may be values, refs or getters (`() => props.axisId`).
+
+</Framework>
 
 `AxisEdge` is `"top" | "bottom" | "start" | "end"`: the plot edge an axis is drawn on, physical
 for an x axis (`top`, `bottom`) and logical for a y axis (`start` is the left in LTR and the right
@@ -329,6 +600,8 @@ selection or a zoom of another axis does not re-render the component.
 A series' state, and the `data-*` attributes of a series part: the lower layer of `Chart.Line`,
 `Chart.Area` and `Chart.Bars`. Inside the children of `Chart.Series` it reads that call's series;
 elsewhere, pass a series of the view.
+
+<Framework name="react">
 
 ```tsx title="end-label.tsx"
 import { Chart, useChartSeries } from "@fragiola/charts-react";
@@ -367,11 +640,71 @@ export function LabelledLines() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="end-label.vue"
+<script setup lang="ts">
+import { useChartSeries } from "@fragiola/charts-vue";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+
+// the series' name beside its last drawn point
+const { state, props } = useChartSeries();
+</script>
+
+<template>
+    <text
+        v-if="state.series.length > 0"
+        v-bind="props"
+        :x="state.series.points[(state.series.length - 1) * 2]"
+        :y="state.series.points[(state.series.length - 1) * 2 + 1]"
+        :dx="6"
+        dy="0.32em"
+        class="end-label"
+    >
+        {{ names[state.seriesId] }}
+    </text>
+</template>
+```
+
+```vue title="labelled-lines.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import EndLabel from "./end-label.vue";
+</script>
+
+<template>
+    <!-- the default slot of Chart.Series: called once per series -->
+    <Chart.Series>
+        <Chart.Line class="line" />
+        <EndLabel />
+    </Chart.Series>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartSeries<T extends ChartTypes = ChartTypes>(
     series?: SeriesView<T>,
 ): { state: ChartSeriesState<T>; props: Record<string, string> }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartSeries<T extends ChartTypes = ChartTypes>(
+    series?: MaybeRefOrGetter<SeriesView<T> | undefined>,
+): { state: ComputedRef<ChartSeriesState<T>>; props: ComputedRef<Record<string, string>> }
+```
+
+</Framework>
 
 `state` is a `ChartSeriesState<T>`:
 
@@ -399,6 +732,8 @@ A series' toggle as a hook: the lower layer of `Chart.LegendItem`, for a control
 part's `button`. It gives the state and the props of a toggle; the element, its name and its text
 are yours.
 
+<Framework name="react">
+
 ```tsx title="series-chip.tsx"
 import { useChartLegendItem } from "@fragiola/charts-react";
 
@@ -416,11 +751,52 @@ export function SeriesChip(props: { seriesId: string }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="series-chip.vue"
+<script setup lang="ts">
+import { useChartLegendItem } from "@fragiola/charts-vue";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+
+// inside Chart.Root: your own button, with the toggle's attributes and its click
+const props = defineProps<{ seriesId: string }>();
+const { state, props: toggle } = useChartLegendItem(() => props.seriesId);
+</script>
+
+<template>
+    <button v-bind="toggle" type="button" :class="state.hidden ? 'chip chip-off' : 'chip'">
+        <span aria-hidden="true" :class="`swatch swatch-${state.kind}`" />
+        {{ names[seriesId] }}
+    </button>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartLegendItem<T extends ChartTypes = ChartTypes>(
     seriesId: T["seriesId"],
 ): { state: ChartLegendItemState<T>; props: ChartLegendToggleProps }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartLegendItem<T extends ChartTypes = ChartTypes>(
+    seriesId: MaybeRefOrGetter<T["seriesId"]>,
+): { state: ComputedRef<ChartLegendItemState<T>>; props: ComputedRef<ChartLegendToggleProps> }
+```
+
+Bind `props` with `v-bind`: its `onClick` becomes the element's click listener.
+
+</Framework>
 
 `state` is a `ChartLegendItemState<T>`:
 
@@ -446,6 +822,8 @@ The component re-renders when one of the six state fields changes, and for no ot
 The pointer over the plot and the point under it, or null while the pointer is elsewhere. What
 `Chart.Crosshair` and `Chart.Tooltip` read; use it for a readout of your own.
 
+<Framework name="react">
+
 ```tsx title="readout.tsx"
 import { useChartHover } from "@fragiola/charts-react";
 
@@ -463,9 +841,45 @@ export function Readout() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="readout.vue"
+<script setup lang="ts">
+import { useChartHover } from "@fragiola/charts-vue";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// inside Chart.Root, beside the plot: the hovered point in a fixed place
+const hover = useChartHover();
+</script>
+
+<template>
+    <output class="readout">
+        {{ hover?.target ? `${day.format(hover.target.x)}: ${number.format(hover.target.y)} MWh` : "" }}
+    </output>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartHover<T extends ChartTypes = ChartTypes>(): Hover<T> | null
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartHover<T extends ChartTypes = ChartTypes>(): ComputedRef<Hover<T> | null>
+```
+
+</Framework>
 
 `Hover<T>`:
 
@@ -493,6 +907,8 @@ Every visible series' point at the hover's place on its category or x axis, in t
 an empty array while nothing is hovered. The data of a tooltip that lists all the series at one
 x, as `Chart.Tooltip` with `scope="axis"` does, for a readout outside the plot.
 
+<Framework name="react">
+
 ```tsx title="hover-list.tsx"
 import { useChartHoverPoints } from "@fragiola/charts-react";
 
@@ -515,9 +931,48 @@ export function HoverList() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="hover-list.vue"
+<script setup lang="ts">
+import { useChartHoverPoints } from "@fragiola/charts-vue";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+// inside Chart.Root: a row per series at the pointer's place
+const points = useChartHoverPoints();
+</script>
+
+<template>
+    <dl class="hover-list">
+        <div v-for="point in points" :key="point.seriesId" :data-series-id="point.seriesId">
+            <dt>{{ names[point.seriesId] }}</dt>
+            <dd>{{ number.format(point.y) }} MWh</dd>
+        </div>
+    </dl>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartHoverPoints<T extends ChartTypes = ChartTypes>(): readonly HoverTarget<T>[]
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartHoverPoints<T extends ChartTypes = ChartTypes>(): ComputedRef<readonly HoverTarget<T>[]>
+```
+
+</Framework>
 
 Each entry is a `HoverTarget` (the table above). `useChartHover().target` is the nearest point
 alone; this is one point per series at that place. It is re-read on a hover and on a view change.
@@ -527,6 +982,8 @@ alone; this is one point per series at that place. It is re-read on a hover and 
 The brush as drawn, or null while there is none: the region's rectangle and its ranges in pixels.
 The lower layer of `Chart.Brush` and `Chart.BrushHandle`, for brush markup of your own: a label
 of the range, a custom handle, a dimmed area outside the region.
+
+<Framework name="react">
 
 ```tsx title="brush-label.tsx"
 import { useChartBrush } from "@fragiola/charts-react";
@@ -546,9 +1003,51 @@ export function BrushLabel() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="brush-label.vue"
+<script setup lang="ts">
+import { useChartBrush } from "@fragiola/charts-vue";
+import { computed } from "vue";
+
+const day = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" });
+
+// inside Chart.Plot: the brushed days, written over the region
+const brush = useChartBrush();
+const days = computed(() => brush.value?.ranges.find((range) => range.dimension === "x"));
+</script>
+
+<template>
+    <text
+        v-if="brush && days"
+        :x="brush.x + brush.width / 2"
+        :y="brush.y + 14"
+        text-anchor="middle"
+    >
+        {{ day.format(days.range[0]) }} to {{ day.format(days.range[1]) }}
+    </text>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartBrush<T extends ChartTypes = ChartTypes>(): ChartBrushView<T> | null
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartBrush<T extends ChartTypes = ChartTypes>(): ComputedRef<ChartBrushView<T> | null>
+```
+
+</Framework>
 
 `ChartBrushView<T>`:
 
@@ -577,6 +1076,8 @@ it); a view change that leaves both alone keeps the same object.
 
 The gesture under way on the plot, from the engine's view state.
 
+<Framework name="react">
+
 ```tsx title="gesture-hint.tsx"
 import { useChartGesture } from "@fragiola/charts-react";
 
@@ -591,9 +1092,42 @@ export function GestureHint() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="gesture-hint.vue"
+<script setup lang="ts">
+import { useChartGesture } from "@fragiola/charts-vue";
+
+// inside Chart.Root: a hint while the user drags
+const gesture = useChartGesture();
+</script>
+
+<template>
+    <output class="hint">
+        {{ gesture.panning ? "Release to stop panning" : gesture.brushing ? "Release to set the range" : "" }}
+    </output>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartGesture(): ChartGesture
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartGesture(): ComputedRef<ChartGesture>
+```
+
+</Framework>
 
 `ChartGesture`:
 
@@ -615,6 +1149,8 @@ Whether the chart has no data: no series of its document has a point in the data
 series' points count, so hiding every series is not an empty chart. What
 [`Chart.Empty`](/docs/api/empty) reads.
 
+<Framework name="react">
+
 ```tsx title="loading-note.tsx"
 import { useChartEmpty } from "@fragiola/charts-react";
 
@@ -626,9 +1162,41 @@ export function LoadingNote(props: { loading: boolean }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="loading-note.vue"
+<script setup lang="ts">
+import { useChartEmpty } from "@fragiola/charts-vue";
+
+// inside Chart.Root
+defineProps<{ loading: boolean }>();
+const empty = useChartEmpty();
+</script>
+
+<template>
+    <p v-if="empty" class="chart-note">{{ loading ? "Loading the readings" : "No readings yet" }}</p>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartEmpty(): boolean
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartEmpty(): ComputedRef<boolean>
+```
+
+</Framework>
 
 It subscribes to the emptiness alone. The component re-renders when the chart goes from empty to
 not empty or back, and never for an append or a replacement that keeps it: a stream of points
@@ -639,6 +1207,8 @@ renders it zero times.
 What the chart holds, as data (`engine.get("summary")`): the series with their kinds, point
 counts and extents, and the axes. Write your own summary from it, in the element the plot's
 `aria-describedby` points at. The library never writes the sentence.
+
+<Framework name="react">
 
 ```tsx title="summary.tsx"
 import { useChartSummary } from "@fragiola/charts-react";
@@ -658,9 +1228,52 @@ export function Summary(props: { id: string }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="summary.vue"
+<script setup lang="ts">
+import { useChartSummary } from "@fragiola/charts-vue";
+import { computed } from "vue";
+
+const number = new Intl.NumberFormat("en");
+
+// inside Chart.Root; give the same id to aria-describedby on Chart.Plot
+defineProps<{ id: string }>();
+const summary = useChartSummary();
+const output = computed(
+    () => summary.value.axes.find((axis) => axis.axisId === "output")?.extent,
+);
+</script>
+
+<template>
+    <p :id="id">
+        {{ summary.shown }} {{ summary.shown === 1 ? "line" : "lines" }},
+        {{ number.format(summary.points) }} points{{
+            output ? `, between ${number.format(output[0])} and ${number.format(output[1])} MWh` : ""
+        }}.
+    </p>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartSummary<T extends ChartTypes = ChartTypes>(): ChartSummary<T>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartSummary<T extends ChartTypes = ChartTypes>(): ComputedRef<ChartSummary<T>>
+```
+
+</Framework>
 
 `ChartSummary<T>` (with `SeriesSummary` and `AxisSummary`, field by field on
 [Navigation](/docs/api/navigation)):
@@ -682,6 +1295,8 @@ The marks, guides and frame of the chart's layout (the `layout` of `Chart.Root`:
 hierarchy, ...), or `undefined` for a cartesian chart. For elements of your own placed by the
 layout: a donut's centre slot, a label per guide.
 
+<Framework name="react">
+
 ```tsx title="donut-total.tsx"
 import { useChartLayout } from "@fragiola/charts-react";
 import type { ReactNode } from "react";
@@ -698,9 +1313,51 @@ export function DonutTotal(props: { children: ReactNode }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="donut-total.vue"
+<script setup lang="ts">
+import { useChartLayout } from "@fragiola/charts-vue";
+import { computed } from "vue";
+
+// inside Chart.Plot: text in the hole of a donut
+const layout = useChartLayout();
+const frame = computed(() => layout.value?.frame);
+</script>
+
+<template>
+    <text
+        v-if="frame && frame.innerRadius !== 0"
+        :x="frame.cx"
+        :y="frame.cy"
+        text-anchor="middle"
+        dy="0.32em"
+        class="donut-total"
+    >
+        <slot />
+    </text>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartLayout(): BufferView | undefined
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartLayout(): ComputedRef<BufferView | undefined>
+```
+
+</Framework>
 
 It is the engine's `view.layout`: a `BufferView`, which is a `LayoutView` with the mark buffers
 behind it (both on [Layouts and marks](/docs/api/layouts-and-marks), with `Mark`, `Guide` and
@@ -724,6 +1381,8 @@ values with (the ticks of a `Chart.Axis` with no children, the values of a `Char
 a `Chart.DataTable` with none). Read it to write a value of your own the same way the defaults
 do.
 
+<Framework name="react">
+
 ```tsx title="formatted-readout.tsx"
 import { useChartAxis, useChartFormat, useChartHover } from "@fragiola/charts-react";
 
@@ -737,9 +1396,51 @@ export function FormattedReadout(props: { axisId: string }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="formatted-readout.vue"
+<script setup lang="ts">
+import { useChartAxis, useChartFormat, useChartHover } from "@fragiola/charts-vue";
+import { computed } from "vue";
+
+// inside Chart.Root: the hovered value, written as the root's format writes the axis
+const props = defineProps<{ axisId: string }>();
+const format = useChartFormat();
+const { state } = useChartAxis(() => props.axisId);
+const hover = useChartHover();
+const text = computed(() => {
+    const axis = state.value.axis;
+    const target = hover.value?.target;
+    return format.value && axis && target ? format.value.value(axis, target.y, {}) : "";
+});
+</script>
+
+<template>
+    <output v-if="text">{{ text }}</output>
+</template>
+```
+
+</Framework>
+
+<Framework name="react">
+
 ```ts
 function useChartFormat<T extends ChartTypes = ChartTypes>(): ChartFormat<T> | undefined
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function useChartFormat<T extends ChartTypes = ChartTypes>(): ComputedRef<ChartFormat<T> | undefined>
+```
+
+`chartFormat()` of `@fragiola/charts-vue/format` makes one, with the same `Intl` formats.
+
+</Framework>
 
 `ChartFormat<T>`:
 
@@ -761,6 +1462,8 @@ type argument (`<Chart.Axis<Types> axisId="time" />`); `typedChart<Types>()` ret
 namespace with the argument already given, so every `seriesId` and `axisId` is checked without
 writing it at each part.
 
+<Framework name="react">
+
 ```tsx title="typed-chart.tsx"
 import { type ChartTypes, typedChart } from "@fragiola/charts-react";
 
@@ -771,6 +1474,25 @@ export interface Types extends ChartTypes {
 
 export const Chart = typedChart<Types>();
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts title="typed-chart.ts"
+import { type ChartTypes, typedChart } from "@fragiola/charts-vue";
+
+export interface Types extends ChartTypes {
+    seriesId: "revenue" | "cost";
+    axisId: "time" | "amount";
+}
+
+export const Chart = typedChart<Types>();
+```
+
+</Framework>
+
+<Framework name="react">
 
 ```tsx title="typed-usage.tsx"
 import { Chart } from "./typed-chart";
@@ -786,11 +1508,44 @@ export function Parts() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="typed-usage.vue"
+<script setup lang="ts">
+import { Chart } from "./typed-chart";
+</script>
+
+<template>
+    <Chart.Axis axis-id="time" />
+    <Chart.Gridlines axis-id="amount" />
+    <Chart.LegendItem series-id="revenue">Revenue</Chart.LegendItem>
+</template>
+```
+
+A template cannot pass a type argument, so `typedChart<Types>()` is how a Vue chart is typed: a
+typo, `series-id="revenu"`, is an error under `vue-tsc`.
+
+</Framework>
+
 A typo, `seriesId="revenu"`, is a compile error.
+
+<Framework name="react">
 
 ```ts
 function typedChart<T extends ChartTypes>(): TypedChart<T>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts
+function typedChart<T extends ChartTypes>(): TypedChart<T>
+```
+
+</Framework>
 
 Nothing is wrapped: `typedChart<Types>().Series` and `Chart.Series` are one function, so the two
 namespaces mix freely and the typed one costs nothing at run time. `TypedChart<T>` has every part

@@ -18,6 +18,8 @@ for the width: put the chart in a column, a card or a grid cell, and it is as wi
 `aspect` is the chart's width over its height. The root keeps its container's width and takes
 that share of it as its height, at every width.
 
+<Framework name="react">
+
 ```tsx title="aspect.tsx"
 import { Chart } from "@fragiola/charts-react";
 import { chartFormat } from "@fragiola/charts-react/format";
@@ -43,15 +45,48 @@ export function Visits() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="aspect.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+const visits = [
+    { day: "Mon", visits: 310 },
+    { day: "Tue", visits: 420 },
+    { day: "Wed", visits: 380 },
+];
+const series = [{ kind: "bar", x: "day", y: "visits" }] as const;
+const format = chartFormat({ locale: "en" });
+</script>
+
+<template>
+    <Chart.Root :rows="visits" :series="series" :format="format" :aspect="16 / 9">
+        <Chart.Plot aria-label="Visits per day" aria-roledescription="bar chart">
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 It is the CSS `aspect-ratio` property, written on the root's `style`, and it behaves as CSS does.
 In a flex row, a root with `aspect` and no width collapses to 0 by 0 (a flex item with no width
 shrinks to its content, and the root's only content is an absolutely placed `svg`), so give it a
-width there: `width="100%"` on the root, or `flex: 1` with `min-width: 0` in your CSS.
+width there: a `width` of `"100%"` on the root, or `flex: 1` with `min-width: 0` in your CSS.
 
 ## A width and a height
 
 `width` and `height` take pixels as a number, or any CSS length as a string. Use them for a chart
 with a fixed size, or give only `height` and leave the width to the container.
+
+<Framework name="react">
 
 ```tsx title="fixed.tsx"
 import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
@@ -80,6 +115,34 @@ export function Panel() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="sparkline.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :width="160" :height="40">
+        <Chart.Plot aria-label="Requests in the last hour">
+            <Chart.Series />
+        </Chart.Plot>
+    </Chart.Root>
+    <Chart.Root :document="document" :data="data" height="20rem">
+        <Chart.Plot aria-label="Requests per minute today">
+            <Chart.Series />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 The three props are structural style, like the root's position. With none of them the root
 writes no size at all, and the height comes from your stylesheet:
 
@@ -97,6 +160,8 @@ whatever box it ends up with.
 `insets` is the room kept around the plot area for what you draw there: tick labels, an axis
 title, a legend over the plot. It is in pixels, with logical sides (`top`, `bottom`, `start`,
 `end`), so `start` is on the right in a right-to-left page.
+
+<Framework name="react">
 
 ```tsx title="insets.tsx"
 import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
@@ -128,21 +193,59 @@ export function Totals() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="insets.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const format = chartFormat({ locale: "en" });
+// 56 px at the start for labels such as "1,250,000"
+const insets = { top: 16, bottom: 32, start: 56, end: 16 };
+</script>
+
+<template>
+    <Chart.Root
+        :document="document"
+        :data="data"
+        :format="format"
+        :insets="insets"
+        :aspect="2"
+    >
+        <Chart.Plot aria-label="Total per month">
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 | Chart given as | Default insets |
 | --- | --- |
 | `rows`, `columns` or `table` | top 8, end 16, bottom 28, start 48: room for one line of tick labels under the plot and a value axis at its start |
 | `document` or `model` | none: the plot area is the whole element |
 
-What you pass is merged over the defaults, side by side: `insets={{ end: 44 }}` on a chart from
-rows keeps the other three. The library does not measure your labels: when they are wider, give
+What you pass is merged over the defaults, side by side: `{ end: 44 }` as the insets of a chart
+from rows keeps the other three. The library does not measure your labels: when they are wider, give
 more room. The sides are followed by value, so a new object with the same numbers changes nothing.
 
 ## Server rendering
 
 On a server there is no element to measure, so the chart needs to be told a size to draw for.
-`initialSize` is that size: the server renders the whole structure at it (the ticks, the series'
+`initialSize` (`initial-size` in a Vue template) is that size: the server renders the whole structure at it (the ticks, the series'
 paths, the legend), the first client render draws the same picture, and the measured size replaces
 it once the element is observed.
+
+<Framework name="react">
 
 ```tsx title="server-chart.tsx"
 import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
@@ -175,6 +278,43 @@ export function Orders() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="server-chart.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const format = chartFormat({ locale: "en-GB", timeZone: "Europe/London" });
+const initialSize = { width: 640, height: 320 };
+const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+</script>
+
+<template>
+    <Chart.Root
+        :document="document"
+        :data="data"
+        :format="format"
+        :insets="insets"
+        :aspect="2"
+        :initial-size="initialSize"
+    >
+        <Chart.Plot aria-label="Orders per day">
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 A size in pixels is also what a server renders: a numeric `width` with a numeric `height`, or a
 numeric `width` with an `aspect`, is the initial size when `initialSize` is not given. Without any
 of them the server renders the parts with nothing drawn, and the chart appears when the browser
@@ -191,6 +331,8 @@ server names both, or its text differs when the page hydrates: pass `locale` to 
 The time zone decides where a time axis puts its ticks (midnight, the first of the month) and
 what the dates say, so it belongs to the chart: `timeZone` on the root for a chart made from rows,
 the `timeZone` field of a document otherwise.
+
+<Framework name="react">
 
 ```tsx title="server-rows.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -223,6 +365,44 @@ export function Signups() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="server-rows.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+const signups = [
+    { day: new Date("2025-03-01T00:00:00Z"), signups: 31 },
+    { day: new Date("2025-03-02T00:00:00Z"), signups: 44 },
+    { day: new Date("2025-03-03T00:00:00Z"), signups: 39 },
+];
+const series = [{ kind: "line", x: "day", y: "signups" }] as const;
+const format = chartFormat({ locale: "pt-PT" });
+</script>
+
+<template>
+    <Chart.Root
+        :rows="signups"
+        :series="series"
+        :format="format"
+        time-zone="Europe/Lisbon"
+        :width="640"
+        :height="320"
+    >
+        <Chart.Plot aria-label="Registos por dia" aria-roledescription="gráfico de linhas">
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 `chartFormat` writes dates in the axis' own zone, so naming the zone on the chart is enough for
 both the ticks and the text.

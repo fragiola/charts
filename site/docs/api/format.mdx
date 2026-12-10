@@ -10,9 +10,9 @@ return is `Intl`'s: no word, unit or separator is the library's. The main entrie
 them, so an app that writes its own labels ships none of this. Which locale, which notation and
 any unit around a number stay yours.
 
-Both packages have the entry. `@fragiola/charts/format` holds the functions;
-`@fragiola/charts-react/format` re-exports them all and adds what renders them: `chartFormat`
-and `ChartAxisTickLabels`.
+Every package has the entry. `@fragiola/charts/format` holds the functions;
+`@fragiola/charts-react/format` and `@fragiola/charts-vue/format` re-export them all and add what
+renders them: `chartFormat` and `ChartAxisTickLabels`.
 
 ```ts title="formats.ts"
 import { formatDate, formatNumber, formatNumberTicks } from "@fragiola/charts/format";
@@ -287,7 +287,7 @@ export function describeValue(axisId: string, value: number, locale: string): st
 function chartFormat(options?: ChartFormatOptions): ChartFormat;
 ```
 
-From `@fragiola/charts-react/format`. It makes the `format` of `Chart.Root`: what the default
+From `@fragiola/charts-react/format` and `@fragiola/charts-vue/format`. It makes the `format` of `Chart.Root`: what the default
 parts write values with, the tick labels of a `Chart.Axis` with no children and the values of a
 `Chart.Tooltip` with none. Ticks go through `formatAxisTicks` and values through
 `formatAxisValue`, with the options given here: numbers at the precision of their tick step,
@@ -305,6 +305,8 @@ frozen; make it once, at module level or in `useMemo`, so a render does not make
 A `ChartFormat` is two functions, `ticks` and `value`
 ([useChartFormat](/docs/api/hooks#usechartformat)), so an app may write its own, or wrap this
 one:
+
+<Framework name="react">
 
 ```tsx title="format.tsx"
 import { Chart, type ChartFormat } from "@fragiola/charts-react";
@@ -343,17 +345,62 @@ export function Energy() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="format.vue"
+<script setup lang="ts">
+import { Chart, type ChartFormat } from "@fragiola/charts-vue";
+import { chartFormat, formatNumber } from "@fragiola/charts-vue/format";
+
+const readings = [
+    { day: new Date(2026, 0, 5), energy: 1840 },
+    { day: new Date(2026, 0, 6), energy: 2210 },
+    { day: new Date(2026, 0, 7), energy: 1975 },
+];
+const series = [{ kind: "line", x: "day", y: "energy" }] as const;
+
+const compact = chartFormat({ locale: "en", notation: "compact" });
+
+// short ticks, and the tooltip's value in full with the app's unit
+const format: ChartFormat = {
+    ticks: compact.ticks,
+    value: (axis, value, options) =>
+        axis.dimension === "y"
+            ? `${formatNumber(value, { locale: "en" })} kWh`
+            : compact.value(axis, value, options),
+};
+</script>
+
+<template>
+    <Chart.Root :rows="readings" :series="series" :format="format" :aspect="2">
+        <Chart.Plot aria-label="Energy per day" aria-roledescription="line chart">
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.Crosshair />
+        </Chart.Plot>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 Without a `format`, the default parts render their marks and no text.
 
 ## ChartAxisTickLabels
 
-From `@fragiola/charts-react/format`. `ChartAxisTickLabels` is `Chart.AxisTicks` with every
+From `@fragiola/charts-react/format` and `@fragiola/charts-vue/format`. `ChartAxisTickLabels` is `Chart.AxisTicks` with every
 tick's value formatted by `Intl`, for one axis: it goes inside `Chart.Axis`, beside
 `Chart.AxisLine`. Use it when one axis needs another locale, zone or notation than the chart's
 `format`, or when the chart has no `format` at all. It renders no element of its own: per tick,
 a `Chart.AxisTick` holding a `Chart.AxisTickMark` and a `Chart.AxisTickLabel` with the tick's
 lines ([Chart.AxisTicks](/docs/api/axis#chartaxisticks)). A band axis' categories are read from
 its descriptor.
+
+<Framework name="react">
 
 ```tsx title="tick-labels.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -384,6 +431,41 @@ export function Visits() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="tick-labels.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { ChartAxisTickLabels } from "@fragiola/charts-vue/format";
+
+const visits = [
+    { day: new Date(2026, 0, 5), total: 1_240_000 },
+    { day: new Date(2026, 0, 6), total: 1_810_000 },
+    { day: new Date(2026, 0, 7), total: 1_560_000 },
+];
+const series = [{ kind: "line", x: "day", y: "total" }] as const;
+</script>
+
+<template>
+    <Chart.Root :rows="visits" :series="series" :aspect="2">
+        <Chart.Plot aria-label="Visits per day" aria-roledescription="line chart">
+            <Chart.Series />
+            <Chart.Axis axis-id="x">
+                <Chart.AxisLine />
+                <ChartAxisTickLabels locale="pt-BR" />
+            </Chart.Axis>
+            <Chart.Axis axis-id="y">
+                <ChartAxisTickLabels locale="pt-BR" notation="compact" />
+            </Chart.Axis>
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTickLabelsProps`:
@@ -394,7 +476,7 @@ export function Visits() {
 | `timeZone` | `string` | the axis' own, the chart's | the zone a time axis' dates are written in |
 | `notation` | `NumberNotation` | `"standard"` | how a linear or a log axis' numbers are written |
 
-It takes no `className`, `render` or children: the elements are the tick parts', styled by
+It takes no `className`, `render` or children (no `class`, `as` or slot in Vue): the elements are the tick parts', styled by
 their own part names ([Chart.AxisTick](/docs/api/axis#chartaxistick)).
 
 ### Your own tick markup
@@ -402,6 +484,8 @@ their own part names ([Chart.AxisTick](/docs/api/axis#chartaxistick)).
 For labels that `Intl` alone does not write (a unit, a shorter date), give `Chart.AxisTicks` a
 `format`: a function of the axis that returns the lines of every tick. `formatAxisTicks` is one,
 and wraps well:
+
+<Framework name="react">
 
 ```tsx title="unit-ticks.tsx"
 import { Chart, type ChartTickFormatter } from "@fragiola/charts-react";
@@ -422,3 +506,28 @@ export function TemperatureAxis() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="unit-ticks.vue"
+<script setup lang="ts">
+import { Chart, type ChartTickFormatter } from "@fragiola/charts-vue";
+import { formatAxisTicks } from "@fragiola/charts-vue/format";
+
+const celsius: ChartTickFormatter = (axis, options) =>
+    formatAxisTicks(axis, { ...options, locale: "en" }).map((label) => ({
+        lines: label.lines.map((line) => `${line} °C`),
+    }));
+</script>
+
+<template>
+    <Chart.Axis axis-id="y">
+        <Chart.AxisLine />
+        <Chart.AxisTicks :format="celsius" />
+    </Chart.Axis>
+</template>
+```
+
+</Framework>

@@ -8,6 +8,8 @@ toggle `button`. The parts give the list, the pressed state and the command; the
 the swatches and the layout are yours. A legend goes inside `Chart.Root`, usually after
 `Chart.Plot`, so that Tab reaches it after the plot.
 
+<Framework name="react">
+
 ```tsx title="legend.tsx"
 import { Chart, type SeriesDescriptor } from "@fragiola/charts-react";
 
@@ -30,6 +32,30 @@ export function Legend() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="series-legend.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+</script>
+
+<template>
+    <!-- inside Chart.Root, after Chart.Plot: the slot is called once per series -->
+    <Chart.Legend aria-label="Series" class="legend" v-slot="{ series: entry }">
+        <Chart.LegendItem :series-id="entry.id" class="legend-item">
+            <span aria-hidden="true" class="swatch" />
+            {{ names[entry.id] ?? entry.id }}
+        </Chart.LegendItem>
+    </Chart.Legend>
+</template>
+```
+
+</Framework>
 
 ```css title="legend.css"
 .legend {
@@ -64,15 +90,29 @@ With no children, each series is a `Chart.LegendItem` holding a marker and the s
 | part | element | content |
 | --- | --- | --- |
 | `legend-marker` | `span` | an empty swatch for your CSS, hidden from assistive technology (`aria-hidden`) |
-| `legend-label` | `span` | the series' id, your own string. Name the series in a children function when its id is not its name |
+| `legend-label` | `span` | the series' id, your own string. Name the series in a children function (a slot) when its id is not its name |
+
+<Framework name="react">
 
 ```tsx
 <Chart.Legend aria-label="Series" />
 <Chart.Legend reversed aria-label="Series" className="legend-column" />
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Legend aria-label="Series" />
+<Chart.Legend reversed aria-label="Series" class="legend-column" />
+```
+
+</Framework>
+
 The children function is called per series and memoised on the series' descriptor: with a stable
-function, hiding one series calls it again for that series only.
+function, hiding one series calls it again for that series only. In Vue the default slot is called
+the same way, each series in a component of its own.
 
 ### Props
 
@@ -82,7 +122,7 @@ attributes of a `div`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `reversed` | `boolean` | `false` | the last series first: a column legend then reads like a stack, whose last series is on top |
-| `children` | `(series: SeriesDescriptor<T>) => ReactNode` | a `Chart.LegendItem` with a marker and the id | called per series, shown or hidden: put a `Chart.LegendItem` in it. Pass a stable function (declared at module level, or `useCallback`) |
+| `children` | `(series: SeriesDescriptor<T>) => ReactNode`; in Vue the default slot, `{ series }` | a `Chart.LegendItem` with a marker and the id | called per series, shown or hidden: put a `Chart.LegendItem` in it. Pass a stable function (declared at module level, or `useCallback`) |
 
 ### State
 
@@ -114,9 +154,21 @@ It works anywhere inside `Chart.Root`, in a `Chart.Legend` or on its own (a butt
 title, a row of a table). For another element than a `button`, the same state and props come from
 [`useChartLegendItem`](/docs/api/hooks#usechartlegenditem).
 
+<Framework name="react">
+
 ```tsx
 <Chart.LegendItem seriesId="solar" className="legend-item">Solar</Chart.LegendItem>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.LegendItem series-id="solar" class="legend-item">Solar</Chart.LegendItem>
+```
+
+</Framework>
 
 ### Props
 
@@ -126,7 +178,7 @@ attributes of a `button`, less `aria-pressed`, which the part writes.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `seriesId` | `T["seriesId"]` | required | the series it toggles |
-| `children` | `ReactNode` | none | your label: the series' name, a swatch |
+| `children` | `ReactNode` (in Vue, the default slot) | none | your label: the series' name, a swatch |
 
 ### State
 

@@ -8,7 +8,8 @@ These parts draw the series of a cartesian chart in SVG, inside
 bar's rectangle, a point's centre. What they look like is yours: none has a fill colour, a stroke
 or a size you did not give, and each writes its state as `data-*` attributes for your CSS.
 
-`Chart.Series` is the layer: it calls its child once per visible series. Inside that call,
+`Chart.Series` is the layer: it calls its child (a function in React, the default slot in Vue)
+once per visible series. Inside that call,
 `Chart.Line`, `Chart.Area`, `Chart.Bars` and `Chart.Points` draw that series. With no child at
 all, `Chart.Series` picks the part of each series' kind itself.
 
@@ -19,7 +20,9 @@ Every part here that renders an element takes the [common props](/docs/api/root#
 ## Chart.Series
 
 The series layer: a `g` clipped to the plot area, with one `g` per visible series around what
-your function returns for it. A hidden series is not visible: it has no `g`.
+your function (your slot) returns for it. A hidden series is not visible: it has no `g`.
+
+<Framework name="react">
 
 ```tsx title="series.tsx"
 import {
@@ -57,6 +60,38 @@ export function SeriesLayer() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="series-layer.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <!-- the slot is called once per visible series: draw each by its kind -->
+    <Chart.Series v-slot="{ series }">
+        <g :class="`series series-${series.seriesId}`">
+            <template v-if="series.kind === 'area'">
+                <Chart.Area class="area" />
+                <Chart.Line class="line" />
+            </template>
+            <Chart.Bars v-else-if="series.kind === 'bar'" v-slot="{ bar }">
+                <Chart.Bar :bar="bar" class="bar" />
+            </Chart.Bars>
+            <Chart.Points v-else-if="series.kind === 'scatter'" shape="diamond" />
+            <Chart.Line v-else class="line" />
+        </g>
+    </Chart.Series>
+</template>
+```
+
+In Vue `item-class` is a plain value: a class from the series reads the slot's `series` (its
+`seriesId`, `kind`, `index`), or the series' `data-*` attributes.
+
+</Framework>
+
 ```css title="series.css"
 .series-solar {
     color: darkorange;
@@ -80,7 +115,8 @@ export function SeriesLayer() {
 
 **Pass a stable function.** Declare the children function at module level, or with
 `useCallback`. Each series is then drawn again only when its own geometry changes, and a hover or
-a selection elsewhere re-renders none of them.
+a selection elsewhere re-renders none of them. In Vue a template's slot that reads only its scope
+is stable already: each series is a component of its own, rendered again only when it changes.
 
 **Default structure.** Without children, each series is drawn by the bare part of its kind:
 
@@ -93,16 +129,30 @@ a selection elsewhere re-renders none of them.
 | `"layout"` | nothing: a layout's marks are drawn by [`Chart.Marks`](/docs/api/marks#chartmarks) |
 
 The default parts are unstyled like any other: give the series a colour through `itemClassName`
-or the layer's `className`, and style the parts by their `data-charts-part`.
+(`item-class`) or the layer's `className` (`class`), and style the parts by their
+`data-charts-part`.
 
 **Several layers.** `kind` keeps only the series of some kinds, so a chart can draw its bars in
 one `Chart.Series` and its lines in another, above them, or leave one kind to a
 [canvas](/docs/api/painter-components#chartcanvas).
 
+<Framework name="react">
+
 ```tsx
 <Chart.Series kind="bar" />
 <Chart.Series kind={["line", "area"]}>{drawSeries}</Chart.Series>
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Series kind="bar" />
+<Chart.Series :kind="['line', 'area']" v-slot="{ series }">...</Chart.Series>
+```
+
+</Framework>
 
 ### Props
 
@@ -112,20 +162,21 @@ of a `g`, which go on the layer.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `kind` | `SeriesKind \| readonly SeriesKind[]` | every kind | only the series of these kinds |
-| `children` | `(series: SeriesView<T>) => ReactNode` | the part of each series' kind | called once per visible series, inside its `g`. `SeriesView` is the series as the engine drew it: see [The engine](/docs/api/engine) |
-| `itemClassName` | `string \| ((state: ChartSeriesState<T>) => string \| undefined)` | none | the class name of each series' `g`, or a function of its state |
+| `children` | `(series: SeriesView<T>) => ReactNode`; in Vue the default slot, `{ series }` | the part of each series' kind | called once per visible series, inside its `g`. `SeriesView` is the series as the engine drew it: see [The engine](/docs/api/engine) |
+| `itemClassName` | `string \| ((state: ChartSeriesState<T>) => string \| undefined)` | none | the class name of each series' `g`, or a function of its state. In Vue `item-class`, a plain value |
 
 ### State
 
 `ChartSeriesLayerState` is the layer's state, passed to the `render`, `className` and `style`
-functions of `Chart.Series`.
+functions of `Chart.Series` (in Vue, the `state` of its `#render` slot).
 
 | field | type | description |
 | --- | --- | --- |
 | `count` | `number` | how many series the layer draws |
 
 Each series' `g` has the series' state, `ChartSeriesState`, which `itemClassName` receives and
-[`useChartSeries`](/docs/api/hooks#usechartseries) returns.
+[`useChartSeries`](/docs/api/hooks#usechartseries) returns (in Vue, the `#render` slot of a
+`Chart.Line`, `Chart.Area` or `Chart.Bars`' part gets it too).
 
 ### Data attributes
 
@@ -154,9 +205,21 @@ Each series' `g`:
 A series' line as a `path`: a line series' line, or an area's top edge. The path is downsampled
 to what the plot can show and follows the series' curve.
 
+<Framework name="react">
+
 ```tsx
 <Chart.Line className="line" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Line class="line" />
+```
+
+</Framework>
 
 It has no stroke until you give one, and it is never filled: `fill="none"` is an SVG presentation
 attribute, the weakest declaration there is, so any CSS rule (a class, a `fill-*` utility)
@@ -190,10 +253,23 @@ An area series' filled `path`: the downsampled line closed down to zero, or, for
 down to the layer below. Its outline is a `Chart.Line` beside it in the same series, so the stroke
 follows the top edge only.
 
+<Framework name="react">
+
 ```tsx
 <Chart.Area className="area" />
 <Chart.Line className="line" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Area class="area" />
+<Chart.Line class="line" />
+```
+
+</Framework>
 
 It is unstyled: with no `fill` of yours it takes the SVG default.
 
@@ -218,11 +294,13 @@ and `data-selected`.
 
 ## Chart.Bars
 
-A bar series' bars: one `Chart.Bar`, or what your function returns, per category that has a
-value. It renders no element of its own. Grouped, stacked and horizontal bars are the same part:
+A bar series' bars: one `Chart.Bar`, or what your function (your slot) returns, per category
+that has a value. It renders no element of its own. Grouped, stacked and horizontal bars are the same part:
 the document decides, with the band axis' `barMode`, the series' `stack`, and which of the two
 axes is the band axis. Horizontal bars read top-down, the first category on top, unless their
 band axis is `reversed`. See [Bars and stacking](/docs/guides/bars-and-stacking).
+
+<Framework name="react">
 
 ```tsx title="bars.tsx"
 import { type BarRect, Chart } from "@fragiola/charts-react";
@@ -234,6 +312,24 @@ const drawBar = (bar: BarRect) => (
 export const drawBars = () => <Chart.Bars>{drawBar}</Chart.Bars>;
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="bars.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Bars v-slot="{ bar }">
+        <Chart.Bar :bar="bar" :class="bar.value < 0 ? 'bar bar-loss' : 'bar'" />
+    </Chart.Bars>
+</template>
+```
+
+</Framework>
+
 ### Props
 
 `ChartBarsProps<T>` are the part's own props: it renders no element, so it takes none of the
@@ -242,7 +338,7 @@ common props.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `series` | `SeriesView<T>` | the enclosing `Chart.Series` call's | the series to draw |
-| `children` | `(bar: BarRect) => ReactNode` | a bare `Chart.Bar` | called per bar. Pass a stable function: an inline one calls every bar again on each render of the app |
+| `children` | `(bar: BarRect) => ReactNode`; in Vue the default slot, `{ bar }` | a bare `Chart.Bar` | called per bar. Pass a stable function: an inline one calls every bar again on each render of the app |
 
 `BarRect` is the bar as the engine placed it: its `seriesId`, the `index` of its category, its
 `value`, its rectangle in pixels (`x`, `y`, `width`, `height`) and its anchor (`anchorX`,
@@ -254,9 +350,21 @@ common props.
 One bar's `rect`, placed by the engine: grouped or stacked, vertical or horizontal, as the
 document says.
 
+<Framework name="react">
+
 ```tsx
 <Chart.Bar bar={bar} className="bar" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Bar :bar="bar" class="bar" />
+```
+
+</Framework>
 
 ### Props
 
@@ -297,8 +405,10 @@ a `rect`, except `x`, `y`, `width` and `height`. Rounded corners are the `rx` at
 
 ## Chart.Points
 
-A series' points: one `Chart.Point`, or what your function returns, each. It renders no element
+A series' points: one `Chart.Point`, or what your function (your slot) returns, each. It renders no element
 of its own.
+
+<Framework name="react">
 
 ```tsx title="points.tsx"
 import { Chart, type ChartPointDatum } from "@fragiola/charts-react";
@@ -309,6 +419,24 @@ const drawPoint = (point: ChartPointDatum) => (
 
 export const drawPoints = () => <Chart.Points>{drawPoint}</Chart.Points>;
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="drawn-points.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Points v-slot="{ point }">
+        <Chart.Point :point="point" :r="4" class="point" />
+    </Chart.Points>
+</template>
+```
+
+</Framework>
 
 **For small sets.** `Chart.Points` renders none while its series is downsampled (more points in
 view than the plot has pixels for), and none when the series draws more than `max` points (5000 by default): an
@@ -328,7 +456,7 @@ common props.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `series` | `SeriesView<T>` | the enclosing `Chart.Series` call's | the series to draw |
-| `children` | `(point: ChartPointDatum<T>) => ReactNode` | a bare `Chart.Point` | called per drawn point. Pass a stable function |
+| `children` | `(point: ChartPointDatum<T>) => ReactNode`; in Vue the default slot, `{ point }` | a bare `Chart.Point` | called per drawn point. Pass a stable function |
 | `shape` | `"square" \| "circle" \| "diamond" \| "triangle" \| "cross"` | `"circle"` | the default points' shape: the `shape` of each `Chart.Point`. Not used with `children` |
 | `max` | `number` | `5000` | the most points drawn as elements: a series drawing more renders none |
 
@@ -336,12 +464,25 @@ common props.
 
 A point's `circle` at its pixels.
 
+<Framework name="react">
+
 ```tsx
 <Chart.Point point={point} r={4} className="point" />
 <Chart.Point point={point} shape="triangle" r={5} />
 ```
 
-**The radius** is the `r` attribute: 3 until you give your own, as a prop (`r={5}`) or in CSS
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Point :point="point" :r="4" class="point" />
+<Chart.Point :point="point" shape="triangle" :r="5" />
+```
+
+</Framework>
+
+**The radius** is the `r` attribute: 3 until you give your own, as a prop (`r={5}`, `:r="5"`) or in CSS
 (`r: 5px`, which wins over the attribute).
 
 **The shape** is the cue beside colour that tells one series' points from another's. With a
@@ -400,7 +541,9 @@ its pixels.
 
 A `g`, clipped to the plot area, with a mark per selected point, wherever the series is drawn.
 It is how a chart whose points are painted on a canvas shows its selection in the DOM layer, with
-a `className` and `data-*` like any part.
+a class and `data-*` like any part.
+
+<Framework name="react">
 
 ```tsx title="selected-points.tsx"
 import { Chart, type ChartPointDatum } from "@fragiola/charts-react";
@@ -414,6 +557,24 @@ export function Selection() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="selected-points.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.SelectedPoints v-slot="{ point }">
+        <Chart.Point :point="point" :r="5" class="selected-point" />
+    </Chart.SelectedPoints>
+</template>
+```
+
+</Framework>
+
 A selected point of a hidden series, or one past the end of its series' data, is left out. The
 selection itself is model state: a click on the plot, Enter on a focused point, or a
 `selection.set` command changes it.
@@ -425,7 +586,7 @@ attributes of a `g`.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `(point: ChartPointDatum<T>) => ReactNode` | a bare `Chart.Point` | called per selected point of a visible series. Pass a stable function |
+| `children` | `(point: ChartPointDatum<T>) => ReactNode`; in Vue the default slot, `{ point }` | a bare `Chart.Point` | called per selected point of a visible series. Pass a stable function |
 
 ### State
 

@@ -9,7 +9,10 @@ swatches and the name of the group are yours: the library has no word for "Serie
 
 ## The default legend
 
-`Chart.Legend` with no children renders an entry per series, in the document's order:
+`Chart.Legend` with no children (no slot, in Vue) renders an entry per series, in the document's
+order:
+
+<Framework name="react">
 
 ```tsx title="energy.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -36,6 +39,38 @@ export function Energy() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="energy.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+declare const rows: readonly { day: Date; Solar: number; Wind: number }[];
+
+const series = [
+    { kind: "line", x: "day", y: "Solar" },
+    { kind: "line", x: "day", y: "Wind" },
+] as const;
+const format = chartFormat({ locale: "en" });
+</script>
+
+<template>
+    <Chart.Root :rows="rows" :series="series" :format="format" time-zone="UTC" :aspect="2">
+        <Chart.Plot aria-label="Daily output of the solar and wind farms" aria-roledescription="line chart">
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+        </Chart.Plot>
+        <Chart.Legend aria-label="Energy sources" class="legend" />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 What it renders:
 
@@ -118,6 +153,8 @@ arrows, the entry of the focused one can light up.
 
 <Example id="custom-legend" />
 
+<Framework name="react">
+
 Give the legend a function and it calls it once per series, shown or hidden, with the series'
 descriptor. Put a `Chart.LegendItem` in it, with your content as its children. **Define the
 function outside the component**, or with `useCallback`: a stable function lets the legend skip
@@ -153,6 +190,41 @@ export const legend = (
 );
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+Give the legend a default slot and it is called once per series, shown or hidden, with the
+series' descriptor as `series`. Put a `Chart.LegendItem` in it, with your content inside. A slot
+that reads only its scope is stable: the legend skips the entries that did not change.
+
+```vue title="named-legend.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const names: Record<string, string> = {
+    solar: "Solar farm",
+    wind: "Wind farm",
+    hydro: "Hydroelectric",
+};
+</script>
+
+<template>
+    <!-- inside Chart.Root, after Chart.Plot -->
+    <Chart.Legend aria-label="Energy sources" class="legend" v-slot="{ series }">
+        <Chart.LegendItem :series-id="series.id" class="legend-item">
+            <svg aria-hidden="true" viewBox="0 0 20 8" width="20" height="8" class="swatch">
+                <line v-if="series.kind === 'line'" x1="1" x2="19" y1="4" y2="4" />
+                <rect v-else width="20" height="8" />
+            </svg>
+            {{ names[series.id] ?? series.id }}
+        </Chart.LegendItem>
+    </Chart.Legend>
+</template>
+```
+
+</Framework>
+
 The button's accessible name is its content, so the name you render is the name a screen reader
 says. Keep the swatch `aria-hidden`.
 
@@ -161,9 +233,12 @@ sentences, the data table's column headers. The library never names a series for
 
 ### A control of your own
 
-`useChartLegendItem(seriesId)` is the item without its element: the state, and the props of a
-toggle (`aria-pressed`, the data attributes and the click that runs `series.toggle`). Spread them
-on your own button, or read the state for something that is not a button at all.
+`useChartLegendItem(seriesId)` (a hook in React, a composable in Vue) is the item without its
+element: the state, and the props of a toggle (`aria-pressed`, the data attributes and the click
+that runs `series.toggle`). Spread them on your own button (`v-bind` in Vue), or read the state
+for something that is not a button at all.
+
+<Framework name="react">
 
 ```tsx title="chip.tsx"
 import { Chart, type SeriesDescriptor, useChartLegendItem } from "@fragiola/charts-react";
@@ -184,6 +259,42 @@ const chip = (series: SeriesDescriptor) => <Chip seriesId={series.id} label={ser
 export const legend = <Chart.Legend aria-label="Product lines">{chip}</Chart.Legend>;
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="chip.vue"
+<script setup lang="ts">
+import { useChartLegendItem } from "@fragiola/charts-vue";
+
+const props = defineProps<{ seriesId: string; label: string }>();
+const { state, props: toggle } = useChartLegendItem(() => props.seriesId);
+</script>
+
+<template>
+    <button type="button" v-bind="toggle" :class="state.hidden ? 'chip off' : 'chip'">
+        <span aria-hidden="true">{{ state.hidden ? "○" : "●" }}</span>
+        {{ label }}
+        <small v-if="state.stack"> in {{ state.stack }}</small>
+    </button>
+</template>
+```
+
+```vue title="chip-legend.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import Chip from "./chip.vue";
+</script>
+
+<template>
+    <Chart.Legend aria-label="Product lines" v-slot="{ series }">
+        <Chip :series-id="series.id" :label="series.id" />
+    </Chart.Legend>
+</template>
+```
+
+</Framework>
+
 The state is `seriesId`, `seriesIndex`, `kind`, `stack`, `hidden` and `focused`.
 
 ## Order
@@ -192,11 +303,29 @@ The entries follow the document's order. `reversed` lists the last series first,
 carries `data-reversed`: a legend laid out as a column beside a stack then reads like the stack,
 whose last series is on top.
 
+<Framework name="react">
+
 ```tsx title="stack-legend.tsx"
 import { Chart } from "@fragiola/charts-react";
 
 export const legend = <Chart.Legend reversed aria-label="Product lines" className="legend column" />;
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="stack-legend.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Legend reversed aria-label="Product lines" class="legend column" />
+</template>
+```
+
+</Framework>
 
 A stack's series are entries like any other. Group them visually by `data-stack` when a chart
 has several stacks.
@@ -204,7 +333,7 @@ has several stacks.
 ## Hiding series
 
 A hidden series stays in the document and in the legend. It is not drawn, the pointer and the
-keyboard skip it, and `Chart.Series` does not call its child for it. Its place in the document
+keyboard skip it, and `Chart.Series` does not call its child (its slot, in Vue) for it. Its place in the document
 does not change, so its `data-series-index` and its tokens keep their number: hiding the first
 series moves no colour.
 
@@ -254,8 +383,11 @@ it, so a reader's choice of series comes back with the chart.
 ### Controlled
 
 On the root, `defaultHiddenSeries` seeds a chart the root creates, and `hiddenSeries` with
-`onHiddenSeriesChange` makes the list yours: keep it in state, in the URL, or share it between
-charts so one legend drives several.
+`onHiddenSeriesChange` makes the list yours (in Vue, `default-hidden-series` and
+`v-model:hidden-series`): keep it in state, in the URL, or share it between charts so one legend
+drives several.
+
+<Framework name="react">
 
 ```tsx title="controlled.tsx"
 import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
@@ -288,8 +420,36 @@ export function Output() {
 }
 ```
 
-The handler is called on every commit that shows or hides a series, whoever ran it: a legend
-item, the keyboard, an assistant.
+</Framework>
+
+<Framework name="vue">
+
+```vue title="controlled.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+import { ref } from "vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const hidden = ref<readonly string[]>(["hydro"]);
+</script>
+
+<template>
+    <button type="button" :disabled="hidden.length === 0" @click="hidden = []">Show all</button>
+    <Chart.Root :document="document" :data="data" v-model:hidden-series="hidden" class="chart">
+        <Chart.Plot aria-label="Daily output by source" aria-roledescription="line chart">
+            <Chart.Series />
+        </Chart.Plot>
+        <Chart.Legend aria-label="Energy sources" />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+The handler (the `update:hidden-series` event in Vue) is called on every commit that shows or
+hides a series, whoever ran it: a legend item, the keyboard, an assistant.
 
 ## The group and the tab order
 

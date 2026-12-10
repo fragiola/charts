@@ -10,7 +10,7 @@ way) and **changes the model only by running commands**, so your middleware sees
 and selection a gesture makes. The words, the look and the drawing stay with the app and its
 renderer.
 
-In React you never create one: `Chart.Root` does, and `useChart()` gives you the engine of the
+In an app you never create one: `Chart.Root` does, and `useChart()` gives you the engine of the
 chart your component renders in ([Hooks](/docs/api/hooks)). An engine has the model's verbs, for
 what depends on pixels: the model changes and reads the chart
 ([Model](/docs/api/model), [Command bus](/docs/api/command-bus)), the engine acts on the screen
@@ -51,7 +51,7 @@ the data store that holds its values. Its options are a `ChartEngineOptions<T>`:
 `TouchAction` is `"none" | "pan-x" | "pan-y"`. It is the only style the core writes: the plot's
 `touch-action`, set by `attach` and removed by its cleanup.
 
-## Using the engine without React
+## Using the engine without an adapter
 
 An engine needs no element to compute a view: give it a size with the `"measure"` action and read.
 This module runs in Node as it is. It listens to the model and the data from its first
@@ -116,7 +116,7 @@ engine.adapter.destroy();
 ```
 
 On a page, the engine takes its input from the element it is attached to. The element is yours
-(the React package attaches `Chart.Plot`'s); the renderer reads `engine.get("view")` on every
+(the React and Vue packages attach `Chart.Plot`'s); the renderer reads `engine.get("view")` on every
 `"view"` change.
 
 ```ts title="attach.ts"
@@ -424,8 +424,8 @@ the element once, and a box with no size is not reported: the size the chart was
 
 ## For adapter authors: `engine.adapter`
 
-`engine.adapter` is an `EngineAdapter`: what a framework adapter calls, and an app in React never
-does. The React package calls `attach` from `Chart.Plot`, `attachBrushHandle` from
+`engine.adapter` is an `EngineAdapter`: what a framework adapter calls, and an app never does. The
+React and the Vue packages call `attach` from `Chart.Plot`, `attachBrushHandle` from
 `Chart.BrushHandle` and `setLayout` from `Chart.Root`.
 
 | member | description |
@@ -450,6 +450,80 @@ The adapter's side of a render:
 3. call `attach` with the plot's element when it mounts, and its cleanup when it unmounts;
 4. `subscribe`, and render again from `get("view")`, `get("hover")` and the rest on the changes
    that concern each part.
+
+### The rules every adapter shares
+
+What a part shows beyond the view itself is computed by the core, so the React and Vue parts
+render and wire only, and agree to the pixel. Each is a plain function of the engine's view and the
+model's state; an app may use them for its own markup too.
+
+**The root.** `chartRoot` is what `Chart.Root` does in every adapter:
+
+| member | description |
+| --- | --- |
+| `chartRoot.createModel(chart, options)` | the model a root creates for a document (`ChartRootModelOptions`): an axis' full domain is the `layout`'s extent when it has one, else the data's; the `defaults` seed it before anything listens |
+| `chartRoot.createEngine(options)` | the engine a root creates (`ChartRootEngineOptions`: the engine's options, plus `insets`, `direction`, `initialSize` and the `previous` engine with its model): laid out at once, measured at the size of the engine it replaces or else at `initialSize`, and, over the same model, hovered where the last one was |
+| `chartRoot.apply(model, values)` | brings each controlled value given (`ChartRootControlled`) to the model by the command a user would run, when it differs from the model's; a value left `undefined` is not controlled |
+| `chartRoot.changes(event, model)` | what a commit changed among the values a root reports (`ChartRootChanges`): a key is present when its value changed |
+| `chartRoot.insets(given, fromRows)` | the space around the plot: the sides given, the others none, or room for the default axes of a chart made from rows |
+| `chartRoot.initialSize(sizing)` | the size a root is computed for before it is measured (`ChartRootSizing`: `initialSize`, else a `width` and a `height` in pixels, else a `width` and an `aspect`) |
+
+`ChartRootModelOptions` takes `data`, `layout`, `navigation` and `defaults`. `ChartRootControlled`
+and `ChartRootChanges` have the root's controlled values:
+
+| field | type | description |
+| --- | --- | --- |
+| `viewport` | `Viewport` | the zoomed axes' domains |
+| `hiddenSeries` | `readonly SeriesId[]` | the hidden series |
+| `selection` | `readonly PointRef[]` | the selected points |
+| `brush` | `Brush \| null` | the brush; `null`: none |
+| `focusedPoint` | `PointRef \| null` | the keyboard's focused point; `null`: none |
+| `focus` | `ChartFocus` | `ChartRootChanges` only: the keyboard's focus, when it moved at any level |
+
+`ChartRootSizing` has `initialSize`, `width`, `height` and `aspect`; `ChartRootEngineOptions` adds
+`insets`, `direction`, `initialSize` and `previous` to `ChartEngineOptions`.
+
+**A chart made from rows.** `chartSource.next(input, last)` is the source of a `ChartSourceInput`
+(`table`, `series`, `axes`, `timeZone`, `extents`): the same `ChartSource` while the table holds
+the same values and the spec says the same; the same store with a new document while only values
+changed; a new store, filled, when the series changed. `chartSource.commit(source, model)` brings
+a chart to a source that kept its store: the store takes the table's values and each axis that
+changed is set by a command, so the zoom, the hidden series and the selection stay the user's. A
+`ChartSource` holds `table`, `spec`, `specJson`, `document`, `seriesJson`, `data`, `issues` and
+`filled`.
+
+**The parts.**
+
+| function | what it gives |
+| --- | --- |
+| `axisEdgePosition(plot, edge, direction)` | the pixel of an `AxisEdge` (`top`, `bottom`, `start`, `end`; the logical ones mirrored in rtl) |
+| `axisOutward(edge, direction)` | the unit vector pointing away from the plot on an edge: where a tick's mark points |
+| `tickLabelPlace(options)` | a `TickLabelPlace` (`x`, `y`, `textAnchor`, `dominantBaseline`, `firstLine`, `lineHeight`) from `TickLabelOptions` (`dimension`, `edge`, `direction`, `offset`, `lines`) |
+| `crosshairLine(hover, plot, dimension, axis, snap)` | a `CrosshairLine` (`position`, `value`, `x1`, `x2`, `y1`, `y2`): through the hovered point when it snaps, on a band's middle on a band axis |
+| `brushView(brush, plot, axisBy)` | the brush as drawn (`ChartBrushView`), or null; `sameBrushView(a, b)` compares two |
+| `brushSlider(range, extent, log)` | a focusable brush body's `BrushSlider` (`orientation`, `now`, `min`, `max`) |
+| `brushHandlePlace(options)` | a `BrushHandlePlace` (`value`, `position`, `outside`, `min`, `max`, `x`, `y`, `width`, `height`) of a handle on one end of a range |
+| `drawnPoints(series, data, max)` | a series' `ChartPointDatum` list, empty while it is downsampled or draws more than `max` points |
+| `selectedPoints(selection, view, data)` | the selected points' `ChartPointDatum` list, wherever their series is drawn |
+| `tooltipAnchor(scope, hover, target, series)` | the point a tooltip is placed beside |
+| `pointValues(point, series)` | a point's `PointValues` (`alongAxisId`, `along`, `valueAxisId`, `value`): its place along its series' axis and its measured value |
+| `layoutStep(atRest, current, moving, pixelRuns)` | the one transform a marks or guides layer follows during a gesture, or undefined when it is drawn again |
+
+**The data table.** `chartDataTable` is what [`Chart.DataTable`](/docs/api/data-table) does in every
+adapter; its row, cell and sort types (`ChartDataTableRow`, `ChartDataTableCell`,
+`ChartTableSort`) are the core's:
+
+| member | description |
+| --- | --- |
+| `chartDataTable.columns(seriesIds, series, axes)` | the table's `ChartTableColumn` list (`seriesId`, `seriesIndex`, `byIndex`, `values`, `alongAxisId`, `valueAxisId`): the series given, or the document's; a bar joined on its categories, a horizontal bar's values its `x` |
+| `chartDataTable.names(chart, source?)` | the app's own names (`ChartTableNames`: `fields`, `axes`): the axis ids the document gave and, for a chart made from rows, each series' field; null for a chart from a model |
+| `chartDataTable.xName(columns, names)` | the x column's default name: the rows' field, else an axis id the app gave; undefined for an axis the model named |
+| `chartDataTable.sort(asked, columns, axes)` | the sort the rows follow and the column it reads (-1: x): by x until one is asked for (descending on a reversed axis); a sort by a series that is no column is by x |
+| `chartDataTable.nextSort(sort, seriesId)` | what a sort button asks for: its column ascending, descending when it is already |
+| `chartDataTable.header(columns, sort, seriesId)` | what a header shows (`ChartTableHeader`: `seriesIndex`, `axisId`, `sorted`) |
+| `chartDataTable.joiner()` | a `ChartTableJoiner`: `heard(change)` from the store's subscription, `join(data, columns)` the `ChartTableJoin` (`join`, `values`), extended by appends and made again on any other change |
+| `chartDataTable.order(joined, sort, column)` | the rows' `RowOrder` |
+| `chartDataTable.row(joined, order, position, columns)` | the `ChartDataTableRow` at a place of the sorted table |
 
 ## Life cycle
 

@@ -1,6 +1,6 @@
 ---
 title: The primitive contract
-description: What every part accepts and what none writes. render, ref, className and style from the state, forwarded props, structural style, no text, no colour.
+description: What every part accepts and what none writes. Its element replaced, a ref, class and style from the state, forwarded props, structural style, no text or colour.
 ---
 
 Every part of the `Chart` namespace, and every painter component, follows the same rules. They
@@ -10,12 +10,14 @@ package's tests enforce each rule on every part.
 
 <Example id="custom-render" />
 
-## `render`, never `asChild`
+## Replace the element, never `asChild`
 
-A part renders one element by default (a `g`, a `path`, a `rect`, a `div`, a `button`). `render`
-replaces it. There is no `asChild`.
+A part renders one element by default (a `g`, a `path`, a `rect`, a `div`, a `button`). You can
+replace it; there is no `asChild`.
 
-**An element**: its props are merged with the part's.
+<Framework name="react">
+
+`render` replaces it. **An element**: its props are merged with the part's.
 
 ```tsx title="legend-section.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -47,10 +49,52 @@ export function CostItem() {
 The function form must spread `props`: they carry the ref, the ARIA, the `data-*` attributes, the
 handlers and the structural style. `props.ref` is a callback ref, so it fits any element.
 
+</Framework>
+
+<Framework name="vue">
+
+**`as`**: a tag or a component, which gets the part's attributes, listeners and yours.
+
+```vue title="legend-section.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Legend as="section" class="legend" />
+</template>
+```
+
+**The `#render` slot**: its scope is `{ props, state, children }`. Bind `props` on your element
+and render `children` (the part's own content) inside it.
+
+```vue title="legend-item.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.LegendItem series-id="cost">
+        <template #render="{ props, state }">
+            <button v-bind="props" :title="state.hidden ? 'Show cost' : 'Hide cost'">
+                Cost
+            </button>
+        </template>
+    </Chart.LegendItem>
+</template>
+```
+
+The slot must bind `props` (`v-bind="props"`): they carry the template ref, the ARIA, the `data-*`
+attributes, the listeners and the structural style.
+
+</Framework>
+
 Keep the element's kind when the part has geometry: a `Chart.Bar` writes `x`, `y`, `width` and
 `height`, which mean something on a `rect` and nothing on a `div`.
 
-## `ref` is a plain prop
+## A ref reaches the element
+
+<Framework name="react">
 
 React 19 style: `ref` is an ordinary prop, merged with the part's own ref (the plot's registers
 the element with the engine). Object refs, callback refs and inline functions all work, and a ref
@@ -74,11 +118,37 @@ export function Plot() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+A template ref on a part is the part's component; its `$el` is the element it renders (the plot's
+`svg`), registered with the engine by the part itself.
+
+```vue title="plot-ref.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { type ComponentPublicInstance, ref } from "vue";
+
+const plot = ref<ComponentPublicInstance | null>(null);
+const focusPlot = () => (plot.value?.$el as SVGSVGElement | undefined)?.focus();
+</script>
+
+<template>
+    <button type="button" @click="focusPlot">Go to the chart</button>
+    <Chart.Plot ref="plot" aria-label="Revenue per month" />
+</template>
+```
+
+</Framework>
+
 ## Props are forwarded, internal handlers run first
 
-Anything else you pass lands on the element: `id`, `aria-*`, `data-*`, `title`, event handlers.
-A plain prop of yours wins over the part's. An event handler is **composed** with the part's own
-for the same event: the internal one runs first, then yours.
+Anything else you pass lands on the element: `id`, `aria-*`, `data-*`, `title`, event handlers
+(listeners in Vue). A plain prop of yours wins over the part's. An event handler is **composed**
+with the part's own for the same event: the internal one runs first, then yours.
+
+<Framework name="react">
 
 ```tsx title="plot-handlers.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -95,12 +165,37 @@ export function Plot(props: { onKey: (key: string) => void }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="plot-handlers.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const emit = defineEmits<{ key: [key: string] }>();
+</script>
+
+<template>
+    <!-- the plot has already handled the key when this runs -->
+    <Chart.Plot
+        aria-label="Revenue per month"
+        data-testid="revenue"
+        @keydown="(event: KeyboardEvent) => emit('key', event.key)"
+    />
+</template>
+```
+
+</Framework>
+
 A few props are the part's own, because the part computes them: a bar's `x`, `y`, `width` and
 `height`, a point's `cx` and `cy`, a legend item's `aria-pressed`. The types leave them out.
 
-## `className` and `style`: a value or a function of the state
+## Class and style from the state
 
-Both take a value, or a function of the part's state that returns one.
+<Framework name="react">
+
+`className` and `style` take a value, or a function of the part's state that returns one.
 
 ```tsx title="bar-state.tsx"
 import { type BarRect, Chart } from "@fragiola/charts-react";
@@ -113,6 +208,35 @@ export const drawBar = (bar: BarRect) => (
     />
 );
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+`class` and `style` are plain values, merged under the part's structural style. A look that
+follows the state reads the state from the `#render` slot (or from a slot's scope):
+
+```vue title="bar-state.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Bars v-slot="{ bar }">
+        <Chart.Bar :bar="bar">
+            <template #render="{ props, state }">
+                <rect
+                    v-bind="props"
+                    :class="state.selected ? 'bar bar-selected' : 'bar'"
+                    :style="{ opacity: state.hovered ? 1 : 0.85 }"
+                />
+            </template>
+        </Chart.Bar>
+    </Chart.Bars>
+</template>
+```
+
+</Framework>
 
 Each part's state is on its reference page. The same values are on the element as `data-*`
 attributes, so a static class with attribute selectors is usually simpler:
@@ -152,7 +276,7 @@ absent. [State and part attributes](/docs/concepts/state-attributes) lists them.
 
 A part renders only its children. It sets no `aria-label` of its own and writes no word: no
 "Legend", no "Loading", no unit, no summary. Every name comes from you, as an `aria-label`, as
-children, or through `render`.
+children (a slot in Vue), or through `render` (`#render` in Vue).
 
 Two things a part may write are **data**, not text of the library's:
 
@@ -176,8 +300,8 @@ canvas element's own `color`.
 
 ## What a bare part may write
 
-The contract test renders every part with no class and no children, and fails on any attribute
-outside this list:
+The contract test of each adapter renders every part with no class and no children, and fails on
+any attribute outside this list:
 
 | Kind | Attributes |
 | --- | --- |

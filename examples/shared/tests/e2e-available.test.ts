@@ -15,12 +15,14 @@ import {
 describe("the e2e suite's framework", () => {
     it("comes from EXAMPLES_FRAMEWORK, and a missing or unknown one throws", () => {
         expect(frameworkOf("react")).toBe("react");
+        expect(frameworkOf("vue")).toBe("vue");
         expect(() => frameworkOf(undefined)).toThrow(/EXAMPLES_FRAMEWORK/);
-        expect(() => frameworkOf("svelte")).toThrow(/one of react/);
+        expect(() => frameworkOf("svelte")).toThrow(/one of react, vue/);
     });
 
     it("mounts the framework's embed under its own base", () => {
         expect(embedBase("react")).toBe("/charts/embed/react/");
+        expect(embedBase("vue")).toBe("/charts/embed/vue/");
     });
 });
 
@@ -46,8 +48,8 @@ describe("a spec's examples", () => {
 describe("a complete framework", () => {
     const available = ["basic-line"];
 
-    it("is React: it ships every example", () => {
-        expect(COMPLETE_FRAMEWORKS).toEqual(["react"]);
+    it("is React and Vue: each ships every example", () => {
+        expect(COMPLETE_FRAMEWORKS).toEqual(["react", "vue"]);
     });
 
     it("fails a spec whose example it lacks, instead of skipping it", () => {

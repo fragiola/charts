@@ -21,6 +21,8 @@ Every part here that renders an element takes the [common props](/docs/api/root#
 
 An axis' `g`, around its line and its ticks.
 
+<Framework name="react">
+
 ```tsx title="axes.tsx"
 import { Chart, type ChartAxisState, type Tick } from "@fragiola/charts-react";
 
@@ -66,6 +68,54 @@ export function Axes() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="axes.vue"
+<script setup lang="ts">
+import { Chart, type ChartAxisState } from "@fragiola/charts-vue";
+
+const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+const day = new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+});
+const number = new Intl.NumberFormat("en");
+
+// a time axis says which interval its ticks are on: pick the format from it
+const dayLabel = (value: number, axis: ChartAxisState) =>
+    (axis.interval?.unit === "month" ? month : day).format(value);
+</script>
+
+<template>
+    <Chart.Gridlines axis-id="output" line-class="gridline" />
+    <Chart.Axis axis-id="day">
+        <Chart.AxisLine class="axis-line" />
+        <Chart.AxisTicks v-slot="{ tick, axis }">
+            <Chart.AxisTick :tick="tick">
+                <Chart.AxisTickMark class="tick-mark" />
+                <Chart.AxisTickLabel class="tick-label">
+                    {{ dayLabel(tick.value, axis) }}
+                </Chart.AxisTickLabel>
+            </Chart.AxisTick>
+        </Chart.AxisTicks>
+    </Chart.Axis>
+    <Chart.Axis axis-id="output" edge="end">
+        <Chart.AxisTicks v-slot="{ tick }">
+            <Chart.AxisTick :tick="tick">
+                <Chart.AxisTickLabel class="tick-label">
+                    {{ number.format(tick.value) }}
+                </Chart.AxisTickLabel>
+            </Chart.AxisTick>
+        </Chart.AxisTicks>
+    </Chart.Axis>
+</template>
+```
+
+</Framework>
+
 ```css title="axes.css"
 .axis-line,
 .tick-mark {
@@ -97,9 +147,21 @@ These parts follow by themselves: a tick's `position` is its pixel either way.
 `Chart.AxisTicks` itself. The ticks have their labels when `Chart.Root` has a `format`; without
 one they are marks only.
 
+<Framework name="react">
+
 ```tsx
 <Chart.Axis axisId="x" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Axis axis-id="x" />
+```
+
+</Framework>
 
 An axis has no title of its own. Render yours as a child (an SVG `text`) or beside the chart.
 
@@ -112,7 +174,7 @@ a `g`.
 | --- | --- | --- | --- |
 | `axisId` | `T["axisId"]` | required | the axis of the document to draw |
 | `edge` | `"top" \| "bottom" \| "start" \| "end"` | `"bottom"` for an x axis, `"start"` for a y axis | the edge of the plot area it is drawn on (`AxisEdge`) |
-| `children` | `ReactNode` | a `Chart.AxisLine` and the default `Chart.AxisTicks` | the axis' parts: `Chart.AxisLine`, `Chart.AxisTicks`, your own title |
+| `children` | `ReactNode` (in Vue, the default slot) | a `Chart.AxisLine` and the default `Chart.AxisTicks` | the axis' parts: `Chart.AxisLine`, `Chart.AxisTicks`, your own title |
 
 ### State
 
@@ -135,9 +197,21 @@ axis' tick interval, and the axis as the engine drew it.
 The axis' `line` along its edge of the plot area, from one end of the plot to the other. Inside
 `Chart.Axis`. It has no stroke until you give one.
 
+<Framework name="react">
+
 ```tsx
 <Chart.AxisLine className="axis-line" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.AxisLine class="axis-line" />
+```
+
+</Framework>
 
 ### Props
 
@@ -159,14 +233,15 @@ a `line`, except `x1`, `x2`, `y1` and `y2`. It has no prop of its own.
 ## Chart.AxisTicks
 
 An axis' ticks, inside `Chart.Axis`. It renders no element of its own: a `Chart.AxisTick` per
-tick, yours (the children function) or the default one.
+tick, yours (the children function; the default slot in Vue) or the default one.
 
 **With a children function**, it calls the function once per tick with the tick and the axis'
 state. A `Tick` is `{ value, position }`: the value is an instant in milliseconds on a time axis,
 a number on a linear or a log axis, and the category's index on a band axis; the position is its
 pixel along the axis. Pass a stable function, declared at module level or with `useCallback`: a
 tick is then rendered again only when it or its axis changes, where an inline function calls
-every tick again on each render of the app.
+every tick again on each render of the app. In Vue the default slot gets `{ tick, axis }`, and
+each tick is a component of its own.
 
 **Without children**, every tick is a `Chart.AxisTick` holding a `Chart.AxisTickMark` and, when
 `format` is given, a `Chart.AxisTickLabel` with its value.
@@ -175,6 +250,8 @@ every tick again on each render of the app.
 per tick of `axis.ticks`, in order, each with its label as `lines`. The main entry formats nothing
 itself, so the formatter is yours or one of the `/format` entry: `formatAxisTicks` is one, and
 [`ChartAxisTickLabels`](/docs/api/format) is this part with the `Intl` formatter in place.
+
+<Framework name="react">
 
 ```tsx title="share-axis.tsx"
 import { Chart, type ChartTickFormatter } from "@fragiola/charts-react";
@@ -194,6 +271,30 @@ export function ShareAxis() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="share-axis.vue"
+<script setup lang="ts">
+import { Chart, type ChartTickFormatter } from "@fragiola/charts-vue";
+
+const percent = new Intl.NumberFormat("en", { style: "percent" });
+
+const percentTicks: ChartTickFormatter = (axis) =>
+    axis.ticks.map((tick) => ({ lines: [percent.format(tick.value)] }));
+</script>
+
+<template>
+    <Chart.Axis axis-id="share">
+        <Chart.AxisLine />
+        <Chart.AxisTicks :format="percentTicks" />
+    </Chart.Axis>
+</template>
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTicksProps<T>` are the part's own props: it renders no element, so it takes none of the
@@ -201,7 +302,7 @@ common props.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `(tick: Tick, axis: ChartAxisState<T>) => ReactNode` | the default tick | called per tick; return a `Chart.AxisTick` with your mark and text |
+| `children` | `(tick: Tick, axis: ChartAxisState<T>) => ReactNode`; in Vue the default slot, `{ tick, axis }` | the default tick | called per tick; return a `Chart.AxisTick` with your mark and text |
 | `format` | `ChartTickFormatter<T>` | none | the default ticks' labels. Not used with `children` |
 
 `ChartTickFormatter<T>` is
@@ -218,12 +319,14 @@ common props.
 ## Chart.AxisTick
 
 A `g` moved to the tick, on the axis' edge: its `transform` is the tick's position along the axis
-and the edge's pixel across it. Inside `Chart.Axis`, usually returned by the children function of
+and the edge's pixel across it. Inside `Chart.Axis`, usually returned by the children function (the slot) of
 `Chart.AxisTicks`.
 
 Draw the tick's mark and text from `0, 0` yourself (the axis' `data-edge` says which way is
 out), or use `Chart.AxisTickMark` and `Chart.AxisTickLabel`, which point away from the plot by
 themselves.
+
+<Framework name="react">
 
 ```tsx title="plain-tick.tsx"
 import { Chart, type Tick } from "@fragiola/charts-react";
@@ -241,6 +344,34 @@ export const plainTick = (tick: Tick) => (
 );
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="plain-ticks.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const number = new Intl.NumberFormat("en");
+</script>
+
+<template>
+    <!-- the ticks of a bottom axis, drawn with plain SVG -->
+    <Chart.Axis axis-id="x">
+        <Chart.AxisTicks v-slot="{ tick }">
+            <Chart.AxisTick :tick="tick">
+                <line :y2="5" class="tick-mark" />
+                <text :y="18" text-anchor="middle" class="tick-label">
+                    {{ number.format(tick.value) }}
+                </text>
+            </Chart.AxisTick>
+        </Chart.AxisTicks>
+    </Chart.Axis>
+</template>
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTickProps<T>` extends the [common props](/docs/api/root#common-props) and the
@@ -249,7 +380,7 @@ attributes of a `g`, except `transform`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `tick` | `Tick` | required | the tick, as `Chart.AxisTicks` gives it |
-| `children` | `ReactNode` | none | the tick's mark and label: `Chart.AxisTickMark`, `Chart.AxisTickLabel`, your own SVG |
+| `children` | `ReactNode` (in Vue, the default slot) | none | the tick's mark and label: `Chart.AxisTickMark`, `Chart.AxisTickLabel`, your own SVG |
 
 ### State
 
@@ -275,9 +406,21 @@ A tick's `line`, from the axis' edge away from the plot: down on a bottom axis, 
 towards the inline start on a start axis and the inline end on an end axis, mirrored in a
 right-to-left chart. Inside `Chart.AxisTick`. It has no stroke until you give one.
 
+<Framework name="react">
+
 ```tsx
 <Chart.AxisTickMark length={4} className="tick-mark" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.AxisTickMark :length="4" class="tick-mark" />
+```
+
+</Framework>
 
 ### Props
 
@@ -307,17 +450,33 @@ centred under a bottom axis and over a top one, ending at a start axis and start
 mirrored in a right-to-left chart. Inside `Chart.AxisTick`. It renders the `lines` or the children
 you give it, and no text of its own.
 
+<Framework name="react">
+
 ```tsx
 <Chart.AxisTickLabel offset={10} className="tick-label">
     {number.format(tick.value)}
 </Chart.AxisTickLabel>
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.AxisTickLabel :offset="10" class="tick-label">
+    {{ number.format(tick.value) }}
+</Chart.AxisTickLabel>
+```
+
+</Framework>
+
 **Lines.** `lines` is a label as lines, one under the other: what a `ChartTickFormatter` returns
 for a tick. A time axis formatted by `formatAxisTicks` has two where the coarser part changes (the
 hour, and the day under it). Several lines are rendered as `tspan` elements, kept beside the edge:
 they run down from a bottom axis, up to a top one, and around the tick's middle beside a start or
 an end one. One line is the text itself.
+
+<Framework name="react">
 
 ```tsx title="formatted-ticks.tsx"
 import { Chart, useChartAxis } from "@fragiola/charts-react";
@@ -358,6 +517,38 @@ export function TimeAxis() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="time-axis.vue"
+<script setup lang="ts">
+import { Chart, useChartAxis } from "@fragiola/charts-vue";
+import { formatAxisTicks } from "@fragiola/charts-vue/format";
+import { computed } from "vue";
+
+const options = { locale: "en" };
+
+const { state: axis } = useChartAxis("time");
+// one entry per tick of the axis, in order
+const labels = computed(() =>
+    axis.value.axis ? formatAxisTicks(axis.value.axis, options) : [],
+);
+</script>
+
+<template>
+    <!-- your own tick markup around the formatted lines -->
+    <Chart.Axis axis-id="time">
+        <Chart.AxisLine />
+        <Chart.AxisTick v-for="(tick, index) in axis.ticks" :key="tick.value" :tick="tick">
+            <Chart.AxisTickLabel :lines="labels[index]?.lines ?? []" class="tick-label" />
+        </Chart.AxisTick>
+    </Chart.Axis>
+</template>
+```
+
+</Framework>
+
 ### Props
 
 `ChartAxisTickLabelProps<T>` extends the [common props](/docs/api/root#common-props) and the
@@ -367,7 +558,7 @@ attributes of a `text`, except `x` and `y`.
 | --- | --- | --- | --- |
 | `offset` | `number` | `8` | its distance from the axis' edge, away from the plot, in pixels |
 | `lines` | `readonly string[]` | none | the label as lines, one under the other: a tick's formatted value |
-| `children` | `ReactNode` | none | your own label, instead of `lines` |
+| `children` | `ReactNode` (in Vue, the default slot) | none | your own label, instead of `lines` |
 
 ### State
 
@@ -392,12 +583,24 @@ A `g` with a `line` across the plot area at each tick of an axis: vertical lines
 horizontal ones for a y axis. It is not inside `Chart.Axis`: put it before the series, so the
 lines are under them, or in a [`Chart.Layer`](/docs/api/plot#chartlayer) under a canvas.
 
+<Framework name="react">
+
 ```tsx
 <Chart.Gridlines axisId="output" lineClassName="gridline" />
 ```
 
-The lines have no stroke until you give one, through `lineClassName` or a selector on
-`data-charts-part`.
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Gridlines axis-id="output" line-class="gridline" />
+```
+
+</Framework>
+
+The lines have no stroke until you give one, through `lineClassName` (`line-class` in Vue) or a
+selector on `data-charts-part`.
 
 ### Props
 
@@ -407,7 +610,7 @@ attributes of a `g`.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `axisId` | `T["axisId"]` | required | the axis whose ticks the lines follow |
-| `lineClassName` | `string \| ((state: ChartGridlineState<T>) => string \| undefined)` | none | each gridline's class name, or a function of its state |
+| `lineClassName` | `string \| ((state: ChartGridlineState<T>) => string \| undefined)` | none | each gridline's class name, or a function of its state. In Vue `line-class`, a plain value |
 
 ### State
 
@@ -420,6 +623,8 @@ The `g` has its axis' state, `ChartAxisState`: see
 | `tick` | `Tick` | the tick the line is at: its `value` and its `position` |
 | `axis` | `ChartAxisState<T>` | the state of its axis |
 
+<Framework name="react">
+
 ```tsx title="zero-line.tsx"
 import { Chart, type ChartGridlineState } from "@fragiola/charts-react";
 
@@ -431,6 +636,38 @@ export function Grid() {
     return <Chart.Gridlines axisId="output" lineClassName={lineClass} />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="zero-line.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <!-- a stronger line at zero: the lines drawn from the axis' state, in the #render slot -->
+    <Chart.Gridlines axis-id="output">
+        <template #render="{ props, state }">
+            <g v-bind="props">
+                <line
+                    v-for="tick in state.ticks"
+                    :key="tick.value"
+                    data-charts-part="gridline"
+                    :class="tick.value === 0 ? 'gridline gridline-zero' : 'gridline'"
+                    :x1="state.plot.x"
+                    :x2="state.plot.x + state.plot.width"
+                    :y1="tick.position"
+                    :y2="tick.position"
+                />
+            </g>
+        </template>
+    </Chart.Gridlines>
+</template>
+```
+
+</Framework>
 
 ### Data attributes
 

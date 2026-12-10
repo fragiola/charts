@@ -6,8 +6,8 @@ import {
     devices,
     type PlaywrightTestConfig,
 } from "@playwright/test";
-import { PORTS, reuseServer } from "../../../scripts/ports.ts";
-import { FRAMEWORKS, type Framework } from "../src/framework.ts";
+import { EXAMPLES_E2E_PORTS, reuseServer } from "../../../scripts/ports.ts";
+import type { Framework } from "../src/framework.ts";
 import { embedBase } from "./available.ts";
 import { screenshotsDir } from "./visual-examples.ts";
 
@@ -21,15 +21,13 @@ const CI = Boolean(process.env.CI);
  *
  * The app's `build` script builds the embed for `EMBED_BASE` into `EMBED_OUT_DIR`, against the
  * packages' `dist`: build them first (`pnpm build` at the root does). `EXAMPLES_E2E_PORT` moves
- * the server (by default `PORTS.examples` of scripts/ports.ts, then the next ones in `FRAMEWORKS`
- * order).
+ * the server (by default the framework's `EXAMPLES_E2E_PORTS` of scripts/ports.ts).
  */
 export function examplesE2eConfig(framework: Framework): PlaywrightTestConfig {
     // read by the specs (helpers.ts) in the runner and in every worker, which load this config too
     process.env.EXAMPLES_FRAMEWORK = framework;
     const port = Number(
-        process.env.EXAMPLES_E2E_PORT ??
-            PORTS.examples + FRAMEWORKS.indexOf(framework),
+        process.env.EXAMPLES_E2E_PORT ?? EXAMPLES_E2E_PORTS[framework],
     );
     const base = embedBase(framework);
     const serve = join(import.meta.dirname, "serve.ts");

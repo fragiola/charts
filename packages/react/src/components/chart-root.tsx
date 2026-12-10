@@ -11,16 +11,16 @@ import {
     type ChartHost,
     type ChartLayout,
     type ChartModel,
-    type ChartState,
+    type ChartSource,
     type ChartTypes,
     type CommandEvent,
+    chartDataTable,
+    chartRoot,
+    chartSource,
     createChartData,
-    createChartEngine,
-    createChartModel,
     createDataTable,
     type DataTable,
     type Direction,
-    dataExtentOf,
     type Insets,
     type NavigationOptions,
     type PointRef,
@@ -34,14 +34,12 @@ import * as React from "react";
 import {
     ChartContext,
     type ChartContextValue,
-    type ColumnNames,
     ColumnNamesContext,
     useModelValue,
 } from "../hooks/internal.ts";
 import { type ChartFormat, FormatContext } from "../hooks/use-chart-format.ts";
 import { useChartGesture } from "../hooks/use-chart-gesture.ts";
 import { attachChartRef, type ChartRef } from "../hooks/use-chart-ref.ts";
-import { type ChartSource, chartSource } from "../utils/chart-source.ts";
 import {
     dataAttributes,
     type HtmlPartProps,
@@ -285,103 +283,10 @@ export type ChartRootProps<T extends ChartTypes = ChartTypes> =
             keyof ChartRootOwnProps | "dir"
         >;
 
-const DEFAULT_INSETS: Insets = { top: 0, bottom: 0, start: 0, end: 0 };
-/** Room for the default axes of a chart made from rows. */
-const ROWS_INSETS: Insets = { top: 8, end: 16, bottom: 28, start: 48 };
 /** What stands for the document in the model's key while the chart is made from rows. */
 const FROM_ROWS = "\u0000rows";
 const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
 const EMPTY_DOCUMENT: ChartDocument = { version: 1, axes: [], series: [] };
-
-/** Applies a controlled viewport: zoom each differing axis, reset the ones it leaves out. */
-function applyViewport(model: ChartModel, viewport: Viewport) {
-    const current = model.get("viewport");
-    for (const [axisId, range] of Object.entries(viewport)) {
-        const now = current[axisId];
-        if (!now || now[0] !== range[0] || now[1] !== range[1]) {
-            model.run("viewport.zoom", { axisId, domain: range });
-        }
-    }
-    for (const axisId of Object.keys(current)) {
-        if (!(axisId in viewport)) model.run("viewport.reset", { axisId });
-    }
-}
-
-/** The ids of the hidden series of a state. */
-function hiddenOf(state: ChartState): string[] {
-    return state.series
-        .filter((entry) => entry.hidden)
-        .map((entry) => entry.id);
-}
-
-/** Applies controlled hidden series: hide the listed ones, show the others. */
-function applyHidden(model: ChartModel, hidden: readonly string[]) {
-    for (const entry of model.get("chart-state").series) {
-        const wanted = hidden.includes(entry.id);
-        if (wanted !== entry.hidden) {
-            model.run(wanted ? "series.hide" : "series.show", {
-                seriesId: entry.id,
-            });
-        }
-    }
-}
-
-/** Applies a controlled selection when it differs from the model's. */
-function applySelection(model: ChartModel, selection: readonly PointRef[]) {
-    const current = model.get("selection");
-    const same =
-        current.length === selection.length &&
-        current.every(
-            (point, i) =>
-                point.seriesId === selection[i]?.seriesId &&
-                point.index === selection[i]?.index,
-        );
-    if (!same) model.run("selection.set", { points: [...selection] });
-}
-
-/** Applies a controlled brush when it differs from the model's. */
-function applyBrush(model: ChartModel, brush: Brush | null) {
-    const current = model.get("brush");
-    if (!brush) {
-        if (current) model.run("brush.clear", {});
-        return;
-    }
-    const same =
-        current !== null &&
-        current.ranges.length === brush.ranges.length &&
-        current.ranges.every((entry, i) => {
-            const wanted = brush.ranges[i];
-            return (
-                wanted !== undefined &&
-                entry.axisId === wanted.axisId &&
-                entry.range[0] === Math.min(...wanted.range) &&
-                entry.range[1] === Math.max(...wanted.range)
-            );
-        });
-    if (!same) {
-        model.run("brush.set", {
-            ranges: brush.ranges.map((entry) => ({
-                axisId: entry.axisId,
-                range: [entry.range[0], entry.range[1]] as const,
-            })),
-        });
-    }
-}
-
-/** Applies a controlled focused point when it differs from the model's. */
-function applyFocusedPoint(model: ChartModel, point: PointRef | null) {
-    const current = model.get("focused-point");
-    if (!point) {
-        if (current) model.run("point.blur", {});
-        return;
-    }
-    if (current?.seriesId !== point.seriesId || current.index !== point.index) {
-        model.run("point.focus", {
-            seriesId: point.seriesId,
-            index: point.index,
-        });
-    }
-}
 
 /** What a model is made from, and what an engine is: a change of one makes a new one. */
 interface Held {
@@ -503,19 +408,14 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     if (!source && !givenData) ownData.current ??= createChartData();
     const data = (source?.data ?? givenData ?? ownData.current) as ChartData;
 
-    const room = fromRows ? ROWS_INSETS : DEFAULT_INSETS;
-    const top = insets?.top ?? room.top;
-    const bottom = insets?.bottom ?? room.bottom;
-    const start = insets?.start ?? room.start;
-    const end = insets?.end ?? room.end;
+    const { top, bottom, start, end } = chartRoot.insets(insets, fromRows);
     // a size in pixels is the size a server draws at
-    const firstSize =
-        initialSize ??
-        (typeof width === "number" && typeof height === "number"
-            ? { width, height }
-            : typeof width === "number" && aspect !== undefined && aspect > 0
-              ? { width, height: width / aspect }
-              : undefined);
+    const firstSize = chartRoot.initialSize({
+        initialSize,
+        width,
+        height,
+        aspect,
+    });
 
     // The model and the engine are held across renders and made again only for a change of
     // what they are made from. Making them has no effect outside them (an engine subscribes to
@@ -553,61 +453,39 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     ) {
         let model = previous?.context.model;
         if (!previous || !sameKey(previous.modelKey, modelKey)) {
-            if (givenModel) {
-                model = givenModel;
-            } else {
-                // an axis' full domain: the layout's when it has one, else the data's
-                const ofData = dataExtentOf(data);
-                const created = createChartModel(
+            model =
+                givenModel ??
+                chartRoot.createModel(
                     source?.document ?? input ?? EMPTY_DOCUMENT,
                     {
                         data,
-                        ...(navigation ? { navigation } : {}),
-                        extentOf: (axisId, state) =>
-                            layout?.extent?.(axisId, state, data) ??
-                            ofData(axisId, state),
+                        layout,
+                        navigation,
+                        defaults: {
+                            viewport: defaultViewport,
+                            hiddenSeries: defaultHiddenSeries,
+                            selection: defaultSelection,
+                            brush: defaultBrush,
+                        },
                     },
                 );
-                // the uncontrolled seeds, before anything listens
-                if (defaultViewport) applyViewport(created, defaultViewport);
-                if (defaultHiddenSeries)
-                    applyHidden(created, defaultHiddenSeries);
-                if (defaultSelection) applySelection(created, defaultSelection);
-                if (defaultBrush) applyBrush(created, defaultBrush);
-                model = created;
-            }
         }
-        const engine: ChartEngine = createChartEngine({
+        const engine: ChartEngine = chartRoot.createEngine({
             model: model as ChartModel,
             data,
             host,
             zoomAxisId,
-            ...(brushAxisIds ? { brushAxisIds } : {}),
-            ...(dragAction ? { dragAction } : {}),
-            ...(touchAction ? { touchAction } : {}),
-            ...(layout ? { layout } : {}),
-            ...(announceData !== undefined ? { announceData } : {}),
-            ...(keymap
-                ? { keymap: keymap as ChartEngineOptions["keymap"] }
-                : {}),
-        });
-        // no effect runs on a server: the first view has its insets, and a size when one is
-        // given, from here. An engine that replaces one starts at the size the last one had
-        engine.adapter.setLayout({
+            brushAxisIds,
+            dragAction,
+            touchAction,
+            layout,
+            announceData,
+            keymap: keymap as ChartEngineOptions["keymap"],
             insets: { top, bottom, start, end },
             direction,
+            initialSize: firstSize,
+            previous: previous?.context,
         });
-        const last = previous?.context.engine.get("view");
-        if (last && (last.width > 0 || last.height > 0)) {
-            engine.run("measure", { width: last.width, height: last.height });
-        } else if (firstSize) engine.run("measure", firstSize);
-        // and, over the same model, with the pointer where it was: a gesture option that
-        // changed is no reason for the tooltip to go (a new chart starts with no hover)
-        const hover =
-            previous?.context.model === model
-                ? previous?.context.engine.get("hover")
-                : null;
-        if (hover) engine.run("hover-at", { x: hover.x, y: hover.y });
         held.current = {
             context: { model: model as ChartModel, engine, data },
             modelKey,
@@ -637,24 +515,10 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     // the app's own names, for the parts that label a column with them (the data table): the
     // rows' fields, and the axis ids the document gave (not the ones the model made up)
     const givenDocument = givenModel ? undefined : (source?.document ?? input);
-    const names = React.useMemo((): ColumnNames | null => {
-        if (!givenDocument) return null;
-        const axes = new Set<string>();
-        for (const axis of givenDocument.axes ?? []) {
-            if (axis.id !== undefined) axes.add(axis.id);
-        }
-        if (!source) return { fields: null, axes };
-        const along = new Map<string, string>();
-        source.document.series.forEach((entry, index) => {
-            const spec = source.spec.series[index];
-            if (entry.id === undefined || !spec) return;
-            along.set(
-                entry.id,
-                entry.orientation === "horizontal" ? spec.y : spec.x,
-            );
-        });
-        return { fields: along, axes };
-    }, [source, givenDocument]);
+    const names = React.useMemo(
+        () => chartDataTable.names(givenDocument, source),
+        [source, givenDocument],
+    );
     const issues = source?.issues ?? NO_ISSUES;
     const reported = React.useRef(NO_ISSUES);
     const onIssuesRef = React.useRef(onIssues);
@@ -668,19 +532,19 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
 
     // controlled values (semi-controlled: a gesture commits first, the app's next value wins)
     React.useLayoutEffect(() => {
-        if (viewport) applyViewport(model, viewport);
+        chartRoot.apply(model, { viewport });
     }, [model, viewport]);
     React.useLayoutEffect(() => {
-        if (hiddenSeries) applyHidden(model, hiddenSeries);
+        chartRoot.apply(model, { hiddenSeries });
     }, [model, hiddenSeries]);
     React.useLayoutEffect(() => {
-        if (selection) applySelection(model, selection);
+        chartRoot.apply(model, { selection });
     }, [model, selection]);
     React.useLayoutEffect(() => {
-        if (brush !== undefined) applyBrush(model, brush);
+        chartRoot.apply(model, { brush });
     }, [model, brush]);
     React.useLayoutEffect(() => {
-        if (focusedPoint !== undefined) applyFocusedPoint(model, focusedPoint);
+        chartRoot.apply(model, { focusedPoint });
     }, [model, focusedPoint]);
 
     React.useLayoutEffect(
@@ -719,32 +583,22 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
                     onCommit,
                 } = callbacks.current;
                 onCommit?.(event);
-                if (event.before.viewport !== event.after.viewport) {
-                    onViewportChange?.(event.after.viewport, event);
+                const changes = chartRoot.changes(event, model);
+                if (changes.viewport)
+                    onViewportChange?.(changes.viewport, event);
+                if (changes.hiddenSeries) {
+                    onHiddenSeriesChange?.(changes.hiddenSeries, event);
                 }
-                if (event.before.series !== event.after.series) {
-                    const after = hiddenOf(event.after);
-                    if (hiddenOf(event.before).join() !== after.join()) {
-                        onHiddenSeriesChange?.(after, event);
-                    }
+                if (changes.selection) {
+                    onSelectionChange?.(changes.selection, event);
                 }
-                if (event.before.selection !== event.after.selection) {
-                    onSelectionChange?.(event.after.selection, event);
+                if (changes.brush !== undefined) {
+                    onBrushChange?.(changes.brush, event);
                 }
-                if (event.before.brush !== event.after.brush) {
-                    onBrushChange?.(event.after.brush, event);
+                if (changes.focusedPoint !== undefined) {
+                    onFocusedPointChange?.(changes.focusedPoint, event);
                 }
-                if (event.before.focusedPoint !== event.after.focusedPoint) {
-                    onFocusedPointChange?.(event.after.focusedPoint, event);
-                }
-                if (
-                    onFocusChange &&
-                    (event.before.focusedPoint !== event.after.focusedPoint ||
-                        event.before.focusedSeriesId !==
-                            event.after.focusedSeriesId)
-                ) {
-                    onFocusChange(model.get("focus"), event);
-                }
+                if (changes.focus) onFocusChange?.(changes.focus, event);
             }),
         [model],
     );

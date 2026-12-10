@@ -1,21 +1,17 @@
-// The few-lines path of `Chart.Root` (Issue #18): rows, columns or a table, and the series that
-// read them, become a document through the core's inference and a data store filled from the
-// same table. Nothing here is a second chart: the result is what an app would pass as `document`
+// What a root (`Chart.Root` in every adapter) draws from the app's rows: the document and the
+// store inferred from a table, held across renders and made again only for another content. From
+// packages/react/src/utils/chart-source.ts, moved here so every adapter shares the rule
+// (Epic #43): nothing here is a second chart, the result is what an app would pass as `document`
 // and `data`.
-import {
-    type AxisSpec,
-    type ChartData,
-    type ChartDocument,
-    type ChartModel,
-    type ChartSpec,
-    createChartData,
-    type DataTable,
-    fillChartData,
-    inferChart,
-    type SeriesSpec,
-    type ValidationIssue,
-    validateChartSpec,
-} from "@fragiola/charts";
+import { type ChartData, createChartData } from "../data/create-chart-data.ts";
+import type { DataTable } from "../data/create-data-table.ts";
+import type { ChartDocument } from "../model/chart-types.ts";
+import type { ChartModel } from "../model/create-chart-model.ts";
+import type { ValidationIssue } from "../schema/json-schema.ts";
+import type { AxisSpec, ChartSpec, SeriesSpec } from "./chart-spec.ts";
+import { fillChartData } from "./fill-chart-data.ts";
+import { inferChart } from "./infer-chart.ts";
+import { validateChartSpec } from "./validate-chart-spec.ts";
 
 /** What the root was given to infer a chart from. */
 export interface ChartSourceInput {
@@ -68,6 +64,7 @@ function sameTable(a: DataTable, b: DataTable): boolean {
     return true;
 }
 
+/** The few-lines path of a root: a source per input, and how a chart takes a new one. */
 export const chartSource = {
     /**
      * The source of an input, from the last one: the same object while the table holds the same
@@ -104,14 +101,14 @@ export const chartSource = {
                 ? last.issues
                 : found;
         const drawn = input.table.length > 0 && issues.length === 0;
-        const document = drawn ? inferChart(spec, input.table) : EMPTY;
-        const seriesJson = JSON.stringify(document.series);
+        const inferred = drawn ? inferChart(spec, input.table) : EMPTY;
+        const seriesJson = JSON.stringify(inferred.series);
         if (last && last.seriesJson === seriesJson) {
             return {
                 table: input.table,
                 spec,
                 specJson,
-                document,
+                document: inferred,
                 seriesJson,
                 data: last.data,
                 issues,
@@ -124,7 +121,7 @@ export const chartSource = {
             table: input.table,
             spec,
             specJson,
-            document,
+            document: inferred,
             seriesJson,
             data,
             issues,

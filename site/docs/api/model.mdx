@@ -11,8 +11,9 @@ in it: they live in the [data store](/docs/api/data-store), and what is painted 
 [engine](/docs/api/engine)'s view. Your app keeps the document, decides what a step of undo is
 and where a view is saved.
 
-The core API pages import from `@fragiola/charts`, the framework-free core. A React app imports
-the same names from `@fragiola/charts-react`, which re-exports the whole core.
+The core API pages import from `@fragiola/charts`, the framework-free core. An app imports the
+same names from its adapter, `@fragiola/charts-react` or `@fragiola/charts-vue`, which re-exports
+the whole core.
 
 ```ts title="model.ts"
 import {
@@ -203,8 +204,8 @@ The keys are typed: an unknown key or a wrong payload field does not compile, an
 `get` key with its `payload` and `value`), `ChartIsMap<T>` (every `is` key with its payload),
 and their keys `ChartGetKey` and `ChartIsKey`.
 
-In React, read through the hooks, so a component renders again when what it reads changes
-([Hooks](/docs/api/hooks)).
+In an app, read through the hooks (composables in Vue), so a component renders again when what it
+reads changes ([Hooks](/docs/api/hooks)).
 
 ## The state
 
@@ -245,7 +246,7 @@ selection, the focus and `focusReturn` with them
 
 ## Typed ids
 
-The model, its commands and the React parts are generic over one type, `ChartTypes`: the ids of
+The model, its commands and the adapters' parts are generic over one type, `ChartTypes`: the ids of
 the chart's series and axes, so a typo in a command, a key or a part's prop fails to compile
 ([Typed ids](/docs/concepts/typed-ids)).
 

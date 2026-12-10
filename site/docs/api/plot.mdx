@@ -15,6 +15,8 @@ Both take the [common props](/docs/api/root#common-props).
 The plot holds the SVG parts of the chart: the gridlines, the series, the axes, the crosshair,
 the brush and the focus indicator, stacked in document order.
 
+<Framework name="react">
+
 ```tsx title="plot.tsx"
 import { Chart, type ChartPlotState } from "@fragiola/charts-react";
 
@@ -40,6 +42,37 @@ export function Plot() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="plot.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Plot
+        aria-label="Daily output of the solar farm in 2025"
+        aria-roledescription="line chart"
+        class="plot"
+    >
+        <Chart.Gridlines axis-id="output" line-class="gridline" />
+        <Chart.Series>
+            <Chart.Line class="line" />
+        </Chart.Series>
+        <Chart.Axis axis-id="day" />
+        <Chart.Axis axis-id="output" />
+        <Chart.FocusIndicator :r="6" class="focus" />
+    </Chart.Plot>
+</template>
+```
+
+The plot's state is on its `data-*` attributes, which the CSS below reads; a class computed from
+it goes through the `#render` slot's `state` ([Vue](/docs/api/vue)).
+
+</Framework>
+
 ```css title="plot.css"
 .plot {
     outline: none;
@@ -53,7 +86,7 @@ export function Plot() {
 }
 ```
 
-**The one tab stop.** The plot has `tabIndex={0}` and `role="group"`. The series and the points
+**The one tab stop.** The plot has `tabIndex={0}` (`tabindex="0"`) and `role="group"`. The series and the points
 have no element to focus: the keyboard's focus among them is model state, at one of three levels
 (the chart, a series, a point), which `data-focus-level` says, `Chart.FocusIndicator` shows and
 `Chart.LiveRegion` says. Tab and Shift+Tab are never the chart's: they always leave it. Tab order
@@ -72,11 +105,11 @@ render after it (the legend's items, the data table).
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `ReactNode` | none | the SVG parts of the chart, and any SVG of your own |
+| `children` | `ReactNode` (in Vue, the default slot) | none | the SVG parts of the chart, and any SVG of your own |
 
 ### State
 
-`ChartPlotState`, passed to the plot's `render`, `className` and `style` functions.
+`ChartPlotState`, passed to the plot's `render`, `className` and `style` functions (in Vue, the `state` of its `#render` slot).
 
 | field | type | description |
 | --- | --- | --- |
@@ -172,6 +205,8 @@ The layers of a chart stack in document order. A chart whose marks are painted h
 `Chart.Layer`, then the canvas, then `Chart.Plot` on top, which takes the gestures and holds the
 axes, the crosshair, the brush and the selection over the marks.
 
+<Framework name="react">
+
 ```tsx title="layers.tsx"
 import { Chart } from "@fragiola/charts-react";
 import { ChartCanvas } from "@fragiola/charts-react/canvas";
@@ -198,6 +233,33 @@ export function Layers() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="layers.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { ChartCanvas } from "@fragiola/charts-vue/canvas";
+</script>
+
+<template>
+    <Chart.Layer>
+        <Chart.Gridlines axis-id="x" line-class="gridline" />
+        <Chart.Gridlines axis-id="y" line-class="gridline" />
+    </Chart.Layer>
+    <ChartCanvas class="marks" />
+    <Chart.Plot aria-label="Weight against height" aria-roledescription="scatter plot">
+        <Chart.Axis axis-id="x" />
+        <Chart.Axis axis-id="y" />
+        <Chart.SelectedPoints />
+        <Chart.FocusIndicator :r="6" />
+    </Chart.Plot>
+</template>
+```
+
+</Framework>
+
 See [Renderers and layers](/docs/concepts/renderers-and-layers) and the
 [painter components](/docs/api/painter-components#chartcanvas).
 
@@ -208,7 +270,7 @@ an `svg`.
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `children` | `ReactNode` | none | the SVG parts drawn under the canvas |
+| `children` | `ReactNode` (in Vue, the default slot) | none | the SVG parts drawn under the canvas |
 
 ### State
 

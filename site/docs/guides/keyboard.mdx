@@ -97,6 +97,8 @@ The same key does the same kind of move at every level:
 dispatches when it is one command. Write the help from it and the help cannot drift from the
 keys: a remapped chart lists its own keys, and a right-to-left one its mirrored arrows.
 
+<Framework name="react">
+
 ```tsx title="keys-help.tsx"
 import { type KeyAction, type KeymapEntry, useChart } from "@fragiola/charts-react";
 
@@ -170,11 +172,94 @@ export function KeysHelp() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```ts title="key-rows.ts"
+import type { KeyAction, KeymapEntry } from "@fragiola/charts-vue";
+
+// your words for each action
+const LABELS: Partial<Record<KeyAction, string>> = {
+    next: "Next series, or next point",
+    previous: "Previous series, or previous point",
+    "across-next": "Same day in the next series",
+    "across-previous": "Same day in the previous series",
+    first: "First series, or first point in view",
+    last: "Last series, or last point in view",
+    start: "First point of the series",
+    end: "Last point of the series",
+    "page-forward": "Jump forward",
+    "page-back": "Jump back",
+    select: "Open the series; on a point, select it",
+    "add-to-selection": "Open the series; on a point, add it to the selection",
+    out: "Clear the brush, or go back up",
+    "zoom-in": "Zoom in",
+    "zoom-out": "Zoom out",
+    "pan-forward": "Pan forward",
+    "pan-back": "Pan back",
+    help: "Read these keys aloud",
+};
+
+const KEY_NAMES: Record<string, string> = {
+    ArrowRight: "Right",
+    ArrowLeft: "Left",
+    ArrowDown: "Down",
+    ArrowUp: "Up",
+    " ": "Space",
+    PageDown: "Page Down",
+    PageUp: "Page Up",
+};
+
+const nameOf = (entry: KeymapEntry) =>
+    `${entry.ctrl ? "Ctrl+" : ""}${entry.shift ? "Shift+" : ""}${KEY_NAMES[entry.key] ?? entry.key}`;
+
+/** The keys of each action, in the keymap's order. */
+export function keyRows(keymap: readonly KeymapEntry[]) {
+    const rows = new Map<KeyAction, string[]>();
+    for (const entry of keymap) {
+        rows.set(entry.action, [...(rows.get(entry.action) ?? []), nameOf(entry)]);
+    }
+    return [...rows].flatMap(([action, keys]) => {
+        const label = LABELS[action];
+        return label === undefined ? [] : [{ action, keys, label }];
+    });
+}
+```
+
+```vue title="keys-help.vue"
+<script setup lang="ts">
+import { useChart } from "@fragiola/charts-vue";
+import { computed } from "vue";
+import { keyRows } from "./key-rows";
+
+// inside Chart.Root
+const chart = useChart();
+const rows = computed(() => keyRows(chart.engine.get("keymap")));
+</script>
+
+<template>
+    <details>
+        <summary>Keyboard</summary>
+        <dl>
+            <div v-for="row in rows" :key="row.action">
+                <dt><kbd v-for="key in row.keys" :key="key">{{ key }}</kbd></dt>
+                <dd>{{ row.label }}</dd>
+            </div>
+        </dl>
+    </details>
+</template>
+```
+
+</Framework>
+
 ### Remapping
 
 The `keymap` prop of `Chart.Root` (an option of `createChartEngine`) is a function of the default
 keymap and the reading direction. It returns the keymap to follow: drop entries, replace them,
 or add entries with the action `"command"` that name a command of their own.
+
+<Framework name="react">
 
 ```tsx title="remapped.tsx"
 import {
@@ -213,6 +298,50 @@ export function Remapped() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="remapped.vue"
+<script setup lang="ts">
+import {
+    Chart,
+    type ChartData,
+    type ChartDocument,
+    type Direction,
+    type KeymapEntry,
+} from "@fragiola/charts-vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+// a stable function: a new one makes a new engine
+function keymap(defaults: readonly KeymapEntry[], direction: Direction): readonly KeymapEntry[] {
+    const forward = direction === "rtl" ? "h" : "l";
+    const back = direction === "rtl" ? "l" : "h";
+    return [
+        // the first entry that matches a key press wins
+        { key: forward, action: "next", command: { command: "focus.next" } },
+        { key: back, action: "previous", command: { command: "focus.previous" } },
+        { key: "0", action: "command", command: { command: "viewport.reset", payload: {} } },
+        // every default key but the help key
+        ...defaults.filter((entry) => entry.action !== "help"),
+    ];
+}
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :keymap="keymap" class="chart">
+        <Chart.Plot aria-label="Daily mean temperature" aria-roledescription="line chart">
+            <Chart.Series />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 In an entry, `shift: true` is with Shift, `shift: false` without, and no `shift` is either;
 `ctrl: true` is with Ctrl or Command. An entry for Tab is never followed, and a result that is
@@ -292,7 +421,8 @@ if (model.get("focus").level !== "chart") throw new Error("still inside");
 
 `model.can` and `model.check` answer before a move, so a "next point" button of yours knows when
 to be disabled. On `Chart.Root`, `onFocusChange` is called with the focus on every commit that
-moves it, and `focusedPoint` with `onFocusedPointChange` controls the focused point.
+moves it, and `focusedPoint` with `onFocusedPointChange` controls the focused point (in Vue, the
+`focus-change` event and `v-model:focused-point`).
 
 ### Navigation options
 
@@ -302,6 +432,8 @@ Two options change how the moves behave. Both are off by default.
 | --- | --- | --- |
 | `wrap` | A move past the last sibling is refused | It goes around to the first, and `focus.across` past the last series to the first |
 | `remember` | `focus.in` goes to the first series, the first point in view | It goes back to the series and the point `focus.out` left |
+
+<Framework name="react">
 
 ```tsx title="navigation.tsx"
 import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
@@ -320,6 +452,32 @@ export const chart = (
     </Chart.Root>
 );
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="navigation.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+// a stable object
+const navigation = { wrap: true, remember: true };
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :navigation="navigation" class="chart">
+        <Chart.Plot aria-label="Daily mean temperature" aria-roledescription="line chart">
+            <Chart.Series />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 With a model of your own, they are `createChartModel(document, { data, navigation })`.
 
@@ -501,6 +659,8 @@ What is announced, and for whom:
 
 Two ways to put the sentences in the page, with the same formatter:
 
+<Framework name="react">
+
 ```tsx title="spoken-chart.tsx"
 import { Chart } from "@fragiola/charts-react";
 import { announce } from "./announce";
@@ -528,6 +688,39 @@ export const shown = (
 );
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="spoken-chart.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { announce } from "./announce";
+import { data, document } from "./focus";
+</script>
+
+<template>
+    <!-- the root renders a visually hidden live region itself -->
+    <Chart.Root :document="document" :data="data" :announce="announce" class="chart">
+        <Chart.Plot aria-label="Daily mean temperature, Lisbon and Porto, 2025" aria-roledescription="line chart">
+            <Chart.Series />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+    </Chart.Root>
+
+    <!-- or yours, where you want it: shown as a status line, or hidden with your own class -->
+    <Chart.Root :document="document" :data="data" class="chart">
+        <Chart.Plot aria-label="Daily mean temperature, Lisbon and Porto, 2025" aria-roledescription="line chart">
+            <Chart.Series />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+        <Chart.LiveRegion :format="announce" class="status-line" />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 `Chart.LiveRegion` is a `div` with `role="status"`, polite and atomic, that holds the text of the
 last announcement. It is always rendered, so a screen reader knows it before it speaks. A burst
 (a key held down) is throttled: the first sentence is said at once and the last when the burst
@@ -537,13 +730,16 @@ yours, not both.
 
 ## The summary
 
-A reader who cannot see the chart needs its gist before walking it. `useChartSummary()` gives the
-facts as data: every series with its `kind`, its `points` and its `x` and `y` extents, how many
-are `shown`, the `points` of the shown series together, their `kinds`, and each axis with its
-`scale` and `extent`. It follows the chart: hide a series in the legend and the counts change.
+A reader who cannot see the chart needs its gist before walking it. `useChartSummary()` (a hook
+in React, a composable in Vue) gives the facts as data: every series with its `kind`, its
+`points` and its `x` and `y` extents, how many are `shown`, the `points` of the shown series
+together, their `kinds`, and each axis with its `scale` and `extent`. It follows the chart: hide a
+series in the legend and the counts change.
 
 Write the paragraph from it, and point the plot's `aria-describedby` at it. Insight (what the
 data means) is a sentence only you can write: put it in the same description.
+
+<Framework name="react">
 
 ```tsx title="summary.tsx"
 import { Chart, useChartSummary } from "@fragiola/charts-react";
@@ -591,7 +787,69 @@ export function Temperatures() {
 }
 ```
 
-Outside React it is `engine.get("summary")`: the same object while the series, the axes and the
+</Framework>
+
+<Framework name="vue">
+
+```vue title="facts.vue"
+<script setup lang="ts">
+import { useChartSummary } from "@fragiola/charts-vue";
+import { computed } from "vue";
+
+// inside Chart.Root: the facts, from the chart's own data
+defineProps<{ id: string }>();
+
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+
+const summary = useChartSummary();
+const text = computed(() => {
+    const days = summary.value.axes.find((axis) => axis.axisId === "day")?.extent;
+    const range = summary.value.axes.find((axis) => axis.axisId === "temperature")?.extent;
+    const lines = `${summary.value.shown} ${summary.value.shown === 1 ? "line" : "lines"}`;
+    return `${lines}, ${number.format(summary.value.points)} readings${
+        days ? `, from ${day.format(days[0])} to ${day.format(days[1])}` : ""
+    }${range ? `, between ${number.format(range[0])} and ${number.format(range[1])} degrees` : ""}.`;
+});
+</script>
+
+<template>
+    <p :id="id">{{ text }}</p>
+</template>
+```
+
+```vue title="summary.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { useId } from "vue";
+import Facts from "./facts.vue";
+import { data, document } from "./focus";
+
+const insightId = useId();
+const factsId = useId();
+</script>
+
+<template>
+    <p :id="insightId">
+        Both cities are warmest in late July, and Lisbon stays about two degrees above Porto all year.
+    </p>
+    <Chart.Root :document="document" :data="data" class="chart">
+        <Facts :id="factsId" />
+        <Chart.Plot
+            aria-label="Daily mean temperature, Lisbon and Porto, 2025"
+            aria-roledescription="line chart"
+            :aria-describedby="`${insightId} ${factsId}`"
+        >
+            <Chart.Series />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+Outside a component it is `engine.get("summary")`: the same object while the series, the axes and the
 data are the same.
 
 ## The same on every renderer

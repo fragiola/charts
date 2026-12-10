@@ -14,6 +14,8 @@ A brush drag on the plot is the root's: `dragAction="brush"` on `Chart.Root` mak
 brush (Shift with a drag does the other action), and `brushAxisIds` names the axes it ranges
 over. See [zoom, pan and brush](/docs/guides/zoom-pan-brush).
 
+<Framework name="react">
+
 ```tsx title="brush.tsx"
 import {
     Chart,
@@ -65,6 +67,59 @@ export function ZoomToBrush() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="range-brush.vue"
+<script setup lang="ts">
+import { Chart, type ChartBrushHandleState } from "@fragiola/charts-vue";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+
+// the handle's value in words, for a screen reader
+const dayText = (state: ChartBrushHandleState) => day.format(state.value);
+</script>
+
+<template>
+    <!-- inside Chart.Plot, after the series: the region, then its two handles -->
+    <Chart.Brush class="brush" />
+    <Chart.BrushHandle
+        edge="start"
+        aria-label="Range start"
+        :value-text="dayText"
+        class="brush-handle"
+    />
+    <Chart.BrushHandle
+        edge="end"
+        aria-label="Range end"
+        :value-text="dayText"
+        class="brush-handle"
+    />
+</template>
+```
+
+```vue title="zoom-to-brush.vue"
+<script setup lang="ts">
+import { useChart } from "@fragiola/charts-vue";
+
+// inside Chart.Root: what the region is for is the app's
+const chart = useChart();
+
+const zoom = () => {
+    // refused while nothing is brushed; the brush stays, so clear it after
+    const zoomed = chart.model.run("viewport.fit", { to: "brush" });
+    if (zoomed.ok) chart.model.run("brush.clear", {});
+};
+</script>
+
+<template>
+    <button type="button" @click="zoom">Zoom to the range</button>
+</template>
+```
+
+</Framework>
+
 ```css title="brush.css"
 .brush {
     fill: highlight;
@@ -97,10 +152,23 @@ body's: it starts no pan and no new brush there, so a new brush is drawn outside
 wheel and a double click still reach the plot. With `focusable` the body is also a tab stop, a
 slider over the first range's lower end, which the keys move (see [Keyboard](#keyboard-on-the-body)).
 
+<Framework name="react">
+
 ```tsx
 <Chart.Brush className="brush" />
 <Chart.Brush focusable aria-label="Selected period" valueText={periodText} className="brush" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Brush class="brush" />
+<Chart.Brush focusable aria-label="Selected period" :value-text="periodText" class="brush" />
+```
+
+</Framework>
 
 ### Props
 
@@ -110,7 +178,7 @@ attributes of an SVG `rect`, less `x`, `y`, `width` and `height`, which the part
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `focusable` | `boolean` | `false` | the body is a tab stop too: a `role="slider"` whose value is the first drawn range's lower end, moved by the keys. Name it (`aria-label`) |
-| `valueText` | `(state: ChartBrushState<T>) => string` | none | with `focusable`, your words for the body's value (`aria-valuetext`: the period as a sentence). Pass a stable function |
+| `valueText` | `(state: ChartBrushState<T>) => string` | none | with `focusable`, your words for the body's value (`aria-valuetext`: the period as a sentence). Pass a stable function (`:value-text` in Vue) |
 
 ### State
 
@@ -169,10 +237,23 @@ plot. The handle takes the pointer whatever its paint (`pointer-events="all"`),
 so a transparent handle is still a target; its thickness is `size`, and its cursor and look are
 your CSS.
 
+<Framework name="react">
+
 ```tsx
 <Chart.BrushHandle edge="start" aria-label="Range start" />
 <Chart.BrushHandle edge="end" axisId="output" size={12} aria-label="Highest value" />
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.BrushHandle edge="start" aria-label="Range start" />
+<Chart.BrushHandle edge="end" axis-id="output" :size="12" aria-label="Highest value" />
+```
+
+</Framework>
 
 ### Props
 
@@ -184,7 +265,7 @@ attributes of an SVG `rect`, less `x`, `y`, `width` and `height`.
 | `edge` | `"start" \| "end"` | required | the end of the range it moves: `start` is the range's lower value, wherever the axis draws it |
 | `axisId` | `T["axisId"]` | the first drawn range's axis | the axis whose range it moves: name it for a rectangle's four handles |
 | `size` | `number` | `8` | its thickness along the axis, in pixels, centred on the range's end. Across the axis it spans the region |
-| `valueText` | `(state: ChartBrushHandleState<T>) => string` | none | your words for the handle's value (`aria-valuetext`: a formatted date, a category's name). Pass a stable function. Without it a screen reader reads `aria-valuenow`, the raw number |
+| `valueText` | `(state: ChartBrushHandleState<T>) => string` | none | your words for the handle's value (`aria-valuetext`: a formatted date, a category's name). Pass a stable function (`:value-text` in Vue). Without it a screen reader reads `aria-valuenow`, the raw number |
 
 ### State
 

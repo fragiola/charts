@@ -16,6 +16,8 @@ and every word stay yours.
 `dir` is a prop of `Chart.Root`, `"ltr"` by default. The root takes it from the prop alone, so
 pass the direction of your page or of your locale:
 
+<Framework name="react">
+
 ```tsx title="visits.tsx"
 import { Chart, type Direction } from "@fragiola/charts-react";
 import { chartFormat } from "@fragiola/charts-react/format";
@@ -51,10 +53,49 @@ export function Visits(props: { dir: Direction }) {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="visits.vue"
+<script setup lang="ts">
+import { Chart, type Direction } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+defineProps<{ dir: Direction }>();
+
+const rows = [
+    { month: "يناير", visits: 4210 },
+    { month: "فبراير", visits: 3180 },
+    { month: "مارس", visits: 3740 },
+    { month: "أبريل", visits: 4960 },
+];
+const series = [{ kind: "bar", x: "month", y: "visits" }] as const;
+const format = chartFormat({ locale: "ar" });
+</script>
+
+<template>
+    <Chart.Root :rows="rows" :series="series" :format="format" :dir="dir" :aspect="2">
+        <Chart.Plot aria-label="الزيارات لكل شهر">
+            <Chart.Gridlines axis-id="y" />
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 The root also writes `dir` on its `div`, so the HTML inside it (the legend, the tooltip's text,
 your own controls) lays out in that direction.
 
 When the direction is the document's, read it once where your app knows it:
+
+<Framework name="react">
 
 ```tsx title="page-direction.tsx"
 import type { Direction } from "@fragiola/charts-react";
@@ -71,6 +112,26 @@ export function usePageDirection(): Direction {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts title="page-direction.ts"
+import type { Direction } from "@fragiola/charts-vue";
+import { onMounted, type Ref, ref } from "vue";
+
+/** The direction of the page, as its root element says it ("ltr" on the server). */
+export function usePageDirection(): Ref<Direction> {
+    const direction = ref<Direction>("ltr");
+    onMounted(() => {
+        direction.value = document.documentElement.dir === "rtl" ? "rtl" : "ltr";
+    });
+    return direction;
+}
+```
+
+</Framework>
 
 ## What mirrors
 
@@ -110,6 +171,8 @@ text: `side="right"` opens to the right in both directions, and flips to the lef
 does not fit on the right. To open towards the end of the reading order, choose the side from the
 direction:
 
+<Framework name="react">
+
 ```tsx title="tooltip-side.tsx"
 import { Chart, type Direction } from "@fragiola/charts-react";
 
@@ -117,6 +180,24 @@ export function Tooltip(props: { dir: Direction }) {
     return <Chart.Tooltip side={props.dir === "rtl" ? "left" : "right"} />;
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="tooltip-side.vue"
+<script setup lang="ts">
+import { Chart, type Direction } from "@fragiola/charts-vue";
+
+defineProps<{ dir: Direction }>();
+</script>
+
+<template>
+    <Chart.Tooltip :side="dir === 'rtl' ? 'left' : 'right'" />
+</template>
+```
+
+</Framework>
 
 **The plot's rectangle.** `plot.x` in a part's state is in pixels from the left of the root, in
 both directions, as every pixel the view gives is.
@@ -168,11 +249,13 @@ direction, so one function can serve both.
   `margin-inline-start`, `padding-inline`), and the legend, the tooltip's content and your
   controls need no rule per direction.
 - **Values.** Tick labels and tooltip values are written by `Intl` in the locale you give
-  `chartFormat`, or by your own children functions. The numerals, the calendar and the month
+  `chartFormat`, or by your own tick and tooltip content (children functions in React, slots in
+  Vue). The numerals, the calendar and the month
   names are that locale's.
 - **Custom ticks.** A tick's children are placed in a `g` at the tick. `Chart.AxisTickMark` and
-  `Chart.AxisTickLabel` mirror themselves; for SVG of your own, the tick function's second
-  argument is the axis' state, with its `direction` and its `edge`.
+  `Chart.AxisTickLabel` mirror themselves; for SVG of your own, the axis' state (the tick
+  function's second argument in React, `axis` in the `Chart.AxisTicks` slot's scope in Vue) has
+  its `direction` and its `edge`.
 
 <Cards>
 <Card title="Keyboard" href="/docs/guides/keyboard" description="Every key, the three focus levels and remapping." />

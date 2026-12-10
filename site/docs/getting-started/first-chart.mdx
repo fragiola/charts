@@ -16,6 +16,8 @@ a time axis, a number a linear axis; the two axes are named `"x"` and `"y"`.
 
 <Example id="basic-line" />
 
+<Framework name="react">
+
 ```tsx title="revenue.tsx"
 import { Chart } from "@fragiola/charts-react";
 import { chartFormat } from "@fragiola/charts-react/format";
@@ -51,10 +53,51 @@ export function Revenue() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="revenue.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+const sales = [
+    { month: "Jan", revenue: 42 },
+    { month: "Feb", revenue: 48 },
+    { month: "Mar", revenue: 45 },
+    { month: "Apr", revenue: 57 },
+    { month: "May", revenue: 63 },
+    { month: "Jun", revenue: 61 },
+];
+const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+const format = chartFormat({ locale: "en" });
+</script>
+
+<template>
+    <Chart.Root :rows="sales" :series="series" :format="format" :aspect="2">
+        <Chart.Plot
+            aria-label="Revenue per month in 2025"
+            aria-roledescription="line chart"
+        >
+            <Chart.Gridlines axis-id="y" />
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.Crosshair />
+            <Chart.FocusIndicator :r="6" />
+        </Chart.Plot>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 Three things in it are yours, and stay yours on every path:
 
 - **The size.** The root fills its container's width, and **you give it a size**: a chart has no
-  height of its own. `aspect={2}` makes it half as tall as it is wide; `height`, or a height in
+  height of its own. An `aspect` of 2 makes it half as tall as it is wide; `height`, or a height in
   your CSS, does the same job. [Sizing the chart](/docs/getting-started/sizing) has every case.
 - **The words.** `format` is what the default axes and the default tooltip write values with:
   `chartFormat` formats them with `Intl` in the locale you name. Without a `format` the parts
@@ -64,8 +107,8 @@ Three things in it are yours, and stay yours on every path:
   its `aria-roledescription` are your text, in your language.
   [Accessible names](/docs/getting-started/accessible-names) lists the other parts that need one.
 
-Keep `sales`, `series` and `format` at module level, or in state, so that a render does not make
-new ones. Rows are followed: other values for the same series update the chart in place and keep
+Keep `sales`, `series` and `format` at module level or in state (in Vue, in `<script setup>`),
+so that a render does not make new ones. Rows are followed: other values for the same series update the chart in place and keep
 its zoom and selection; other series start a new chart.
 
 With this much, the chart already zooms on the wheel, pans on a drag, resets on a double click
@@ -74,8 +117,8 @@ and answers the keyboard.
 ## Style the parts
 
 Every element carries `data-charts-part`, and a series' elements carry `data-series-index` (its
-place in the document, from 1) and `data-series-id`. Select them from your stylesheet, or pass a
-`className` to any part.
+place in the document, from 1) and `data-series-id`. Select them from your stylesheet, or give
+any part a class (`className` in React, `class` in Vue).
 
 ```css title="revenue.css"
 [data-charts-part="line"] {
@@ -101,9 +144,11 @@ place in the document, from 1) and `data-series-id`. Select them from your style
 
 ## Replace one part at a time
 
-A part with no children draws its default structure. Give it children and it draws yours instead;
-the parts around it do not change. Here the value axis writes its ticks as currency and the tooltip
+A part with no children draws its default structure. Give it children (in Vue, its slot) and it
+draws yours instead; the parts around it do not change. Here the value axis writes its ticks as currency and the tooltip
 writes a sentence, while the x axis, the gridlines and the line stay the defaults.
+
+<Framework name="react">
 
 ```tsx title="revenue-composed.tsx"
 import { Chart, type HoverTarget, type Tick } from "@fragiola/charts-react";
@@ -167,6 +212,68 @@ A point of a series made from rows keeps its row's index, so `target.index` read
 Every part that repeats takes a function as its child: **define those functions outside the
 component**, as `revenueTick` is.
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="revenue-composed.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+interface Sale {
+    month: string;
+    revenue: number;
+}
+
+const sales: readonly Sale[] = [
+    { month: "Jan", revenue: 42 },
+    { month: "Feb", revenue: 48 },
+    { month: "Mar", revenue: 45 },
+];
+const series = [{ kind: "line", x: "month", y: "revenue" }] as const;
+const format = chartFormat({ locale: "en" });
+const dollars = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+</script>
+
+<template>
+    <Chart.Root :rows="sales" :series="series" :format="format" :aspect="2">
+        <Chart.Plot
+            aria-label="Revenue per month in 2025"
+            aria-roledescription="line chart"
+        >
+            <Chart.Gridlines axis-id="y" />
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y">
+                <!-- the slot is called once per tick -->
+                <Chart.AxisTicks v-slot="{ tick }">
+                    <Chart.AxisTick :tick="tick">
+                        <Chart.AxisTickLabel>{{ dollars.format(tick.value) }}</Chart.AxisTickLabel>
+                    </Chart.AxisTick>
+                </Chart.AxisTicks>
+            </Chart.Axis>
+            <Chart.Crosshair />
+            <Chart.FocusIndicator :r="6" />
+        </Chart.Plot>
+        <Chart.Tooltip :offset="12" v-slot="{ target }">
+            <span>{{ sales[target.index]?.month }}: {{ dollars.format(target.y) }}</span>
+        </Chart.Tooltip>
+    </Chart.Root>
+</template>
+```
+
+A point of a series made from rows keeps its row's index, so `target.index` reads the row back.
+Every part that repeats takes a scoped slot, called once per tick, series or point in a component
+of its own: a slot that reads only its scope and reactive state is stable, so a hover or a zoom
+renders only what changed.
+
+</Framework>
+
 The same series list draws the other kinds. Change `kind`, add a `stack`, or name a second value
 axis with `yAxisId`:
 
@@ -200,7 +307,7 @@ The document is plain JSON, with `version: 1`. An axis has an id, a dimension an
 axes.
 
 ```ts title="chart.ts"
-import type { ChartDocument } from "@fragiola/charts-react";
+import type { ChartDocument } from "@fragiola/charts";
 
 export const document: ChartDocument = {
     version: 1,
@@ -215,7 +322,9 @@ export const document: ChartDocument = {
 };
 ```
 
-`nice` widens the axis to round tick values. A time axis reads its `x` values as milliseconds
+The document and the data store are the core's (`@fragiola/charts`); in an app the same names
+come from the adapter, `@fragiola/charts-react` or `@fragiola/charts-vue`. `nice` widens the axis
+to round tick values. A time axis reads its `x` values as milliseconds
 since the epoch, in the `timeZone` you name.
 
 ## The data
@@ -224,7 +333,7 @@ Values are not part of the document. They go in a data store, as two `Float64Arr
 length per series, keyed by the series id. A `NaN` in `y` is a gap.
 
 ```ts title="data.ts"
-import { createChartData } from "@fragiola/charts-react";
+import { createChartData } from "@fragiola/charts";
 
 const DAY = 86_400_000;
 const start = Date.UTC(2025, 0, 1);
@@ -253,6 +362,8 @@ streams.
 it. `Chart.AxisTicks` calls its child once per tick; `Chart.AxisTick` moves a `g` to the tick, on
 the axis' edge of the plot, `Chart.AxisTickMark` draws its mark and `Chart.AxisTickLabel` places
 its text beside the edge. The tick gives a number: the label is yours, formatted with `Intl`.
+
+<Framework name="react">
 
 ```tsx title="ticks.tsx"
 import { Chart, type ChartAxisState, type Tick } from "@fragiola/charts-react";
@@ -286,10 +397,34 @@ export const outputTick = (tick: Tick) => (
 );
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Axis axis-id="day">
+    <Chart.AxisTicks v-slot="{ tick, axis }">
+        <Chart.AxisTick :tick="tick">
+            <Chart.AxisTickMark class="tick-mark" />
+            <Chart.AxisTickLabel class="tick">
+                {{ (axis.interval?.unit === "month" ? month : dayOfMonth).format(tick.value) }}
+            </Chart.AxisTickLabel>
+        </Chart.AxisTick>
+    </Chart.AxisTicks>
+</Chart.Axis>
+```
+
+The formats are module values (`formats.ts`, below): a time axis says which interval its ticks are
+on, and the slot picks the format from it.
+
+</Framework>
+
 `Chart.Tooltip` is a `div` placed on the point under the pointer, and its content is a function of
-that point. `Chart.Legend` calls its child once per series of the document, and
+that point (its slot's scope in Vue). `Chart.Legend` calls its child once per series of the document, and
 `Chart.LegendItem` is a toggle `button`: a click hides or shows the series, and it carries
 `aria-pressed` and, while the series is hidden, `data-hidden`.
+
+<Framework name="react">
 
 ```tsx title="labels.tsx"
 import {
@@ -317,6 +452,25 @@ export const legendItem = (series: SeriesDescriptor) => (
 );
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.Tooltip :offset="12" class="tooltip" v-slot="{ target }">
+    <strong>{{ names[target.seriesId] }}</strong>
+    <span>{{ date.format(target.x) }}</span>
+    <span>{{ number.format(target.y) }} MWh</span>
+</Chart.Tooltip>
+<Chart.Legend aria-label="Series" class="legend" v-slot="{ series }">
+    <Chart.LegendItem :series-id="series.id" class="legend-item">
+        {{ names[series.id] }}
+    </Chart.LegendItem>
+</Chart.Legend>
+```
+
+</Framework>
+
 ## The whole chart
 
 `Chart.Root` is a `div` that creates the model and the engine and gives them to its parts. It is
@@ -324,9 +478,11 @@ the positioning context for the tooltip. `Chart.Plot` is the `svg` over it, whic
 pointer and the keyboard. `insets` is the room your axis labels take around the plot area: the
 rows path has defaults for it, a document has none.
 
-`Chart.Series` calls its child once per visible series, inside a `g` that carries
+`Chart.Series` calls its child (its slot in Vue) once per visible series, inside a `g` that carries
 `data-series-id` and `data-series-index`. `Chart.Line` renders that series' `path`. It is never
 filled (`fill="none"`, an attribute your CSS can override) and has no stroke of its own.
+
+<Framework name="react">
 
 ```tsx title="output-chart.tsx"
 import { Chart, type ChartSeriesState } from "@fragiola/charts-react";
@@ -380,6 +536,87 @@ export function OutputChart() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```ts title="formats.ts"
+export const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+export const dayOfMonth = new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+});
+export const number = new Intl.NumberFormat("en");
+export const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+export const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+```
+
+```vue title="output-chart.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { document } from "./chart";
+import "./chart.css";
+import { data } from "./data";
+import { date, dayOfMonth, month, names, number } from "./formats";
+
+// the room your axis labels take around the plot area, in pixels
+const insets = { top: 16, bottom: 32, start: 48, end: 16 };
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :insets="insets" class="chart">
+        <Chart.Plot
+            aria-label="Daily output of the solar and wind farms in 2025"
+            aria-roledescription="line chart"
+        >
+            <Chart.Gridlines axis-id="output" line-class="gridline" />
+            <Chart.Series v-slot="{ series }">
+                <Chart.Line :class="['line', `series-${series.seriesId}`]" />
+            </Chart.Series>
+            <Chart.Axis axis-id="day">
+                <Chart.AxisLine class="axis-line" />
+                <Chart.AxisTicks v-slot="{ tick, axis }">
+                    <Chart.AxisTick :tick="tick">
+                        <Chart.AxisTickMark class="tick-mark" />
+                        <Chart.AxisTickLabel class="tick">
+                            {{ (axis.interval?.unit === "month" ? month : dayOfMonth).format(tick.value) }}
+                        </Chart.AxisTickLabel>
+                    </Chart.AxisTick>
+                </Chart.AxisTicks>
+            </Chart.Axis>
+            <Chart.Axis axis-id="output">
+                <Chart.AxisTicks v-slot="{ tick }">
+                    <Chart.AxisTick :tick="tick">
+                        <Chart.AxisTickLabel class="tick">{{ number.format(tick.value) }}</Chart.AxisTickLabel>
+                    </Chart.AxisTick>
+                </Chart.AxisTicks>
+            </Chart.Axis>
+            <Chart.Crosshair>
+                <Chart.CrosshairLine class="crosshair" />
+                <Chart.CrosshairMarker class="marker" />
+            </Chart.Crosshair>
+            <Chart.FocusIndicator :r="6" class="focus" />
+        </Chart.Plot>
+        <Chart.Tooltip :offset="12" class="tooltip" v-slot="{ target }">
+            <strong>{{ names[target.seriesId] }}</strong>
+            <span>{{ date.format(target.x) }}</span>
+            <span>{{ number.format(target.y) }} MWh</span>
+        </Chart.Tooltip>
+        <Chart.Legend aria-label="Series" class="legend" v-slot="{ series }">
+            <Chart.LegendItem :series-id="series.id" class="legend-item">
+                {{ names[series.id] }}
+            </Chart.LegendItem>
+        </Chart.Legend>
+    </Chart.Root>
+</template>
+```
+
+The series' class is on its line here (`series-solar`): a class that follows a part's state is
+given in the slot that has the state, or in the part's `#render` slot.
+
+</Framework>
+
 ```css title="chart.css"
 .chart {
     height: 320px;
@@ -396,7 +633,8 @@ export function OutputChart() {
 }
 ```
 
-Keep `document` and `data` outside the component, or in state. The root follows both: another data
+Keep `document` and `data` outside the component, or in state (in Vue, in `<script setup>`). The
+root follows both: another data
 store, or a document with other content, starts a new chart (its viewport and selection reset). A
 new object with the same content changes nothing.
 

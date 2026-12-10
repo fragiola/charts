@@ -65,6 +65,11 @@ export {
 export { dataExtentOf } from "./data/data-extent-of.ts";
 export { type ColumnInput, floatColumn } from "./data/float-column.ts";
 export type { SeriesData } from "./data/series-data.ts";
+export {
+    type ChartSource,
+    type ChartSourceInput,
+    chartSource,
+} from "./defaults/chart-source.ts";
 export type {
     AxisSpec,
     ChartSpec,
@@ -111,6 +116,14 @@ export {
     type IdleBudget,
     type Size,
 } from "./engine/chart-host.ts";
+export {
+    type ChartRootChanges,
+    type ChartRootControlled,
+    type ChartRootEngineOptions,
+    type ChartRootModelOptions,
+    type ChartRootSizing,
+    chartRoot,
+} from "./engine/chart-root.ts";
 export type {
     AxisScale,
     AxisView,
@@ -131,12 +144,37 @@ export { pointPixels } from "./engine/point-pixels.ts";
 export type { TouchAction } from "./engine/structural-style.ts";
 export { areaPath } from "./geometry/area-path.ts";
 export {
+    type AxisEdge,
+    axisEdgePosition,
+    axisOutward,
+} from "./geometry/axis-edge.ts";
+export {
     type BandLayout,
     type BarRect,
     type BarRectsOptions,
     type BarSeries,
     barRects,
 } from "./geometry/bar-rects.ts";
+export {
+    type BrushHandlePlace,
+    brushHandlePlace,
+} from "./geometry/brush-handle-place.ts";
+export { type BrushSlider, brushSlider } from "./geometry/brush-slider.ts";
+export {
+    brushView,
+    type ChartBrushRange,
+    type ChartBrushView,
+    sameBrushView,
+} from "./geometry/brush-view.ts";
+export {
+    type CrosshairLine,
+    crosshairLine,
+} from "./geometry/crosshair-line.ts";
+export {
+    type ChartPointDatum,
+    drawnPoints,
+    selectedPoints,
+} from "./geometry/drawn-points.ts";
 export { type Direction, inlineRange } from "./geometry/inline-range.ts";
 export { linePath } from "./geometry/line-path.ts";
 export {
@@ -156,6 +194,16 @@ export {
     tracePointShape,
 } from "./geometry/point-shape.ts";
 export { type PixelMap, projectPoints } from "./geometry/project-points.ts";
+export {
+    type TickLabelOptions,
+    type TickLabelPlace,
+    tickLabelPlace,
+} from "./geometry/tick-label-place.ts";
+export {
+    type PointValues,
+    pointValues,
+    tooltipAnchor,
+} from "./geometry/tooltip-anchor.ts";
 export {
     type BufferIndex,
     type BufferIndexOptions,
@@ -222,6 +270,7 @@ export {
     type MarkShapeWriter,
     marksToBuffers,
 } from "./marks/create-mark-buffers-builder.ts";
+export { layoutStep } from "./marks/layout-step.ts";
 export type { LayoutView } from "./marks/layout-view.ts";
 export type {
     Guide,
@@ -357,6 +406,17 @@ export {
     type StackOrder,
     stackSeries,
 } from "./stack/stack-series.ts";
+export {
+    type ChartDataTableCell,
+    type ChartDataTableRow,
+    type ChartTableColumn,
+    type ChartTableHeader,
+    type ChartTableJoin,
+    type ChartTableJoiner,
+    type ChartTableNames,
+    type ChartTableSort,
+    chartDataTable,
+} from "./table/chart-data-table.ts";
 export {
     appendJoin,
     joinSeries,

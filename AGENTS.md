@@ -2,8 +2,8 @@
 
 **Headless, accessible and fast** charts. A framework-free core computes everything but pixels
 (scales, ticks, downsampled series, geometry, hit-testing, keyboard targets, interaction state);
-painters draw its view in SVG, on a canvas, in WebGL or in a worker; a React adapter gives
-unstyled `Chart.*` parts. It ships behaviour, accessibility and composable primitives. It ships
+painters draw its view in SVG, on a canvas, in WebGL or in a worker; the React and Vue adapters
+give the same unstyled `Chart.*` parts. It ships behaviour, accessibility and composable primitives. It ships
 **no CSS, no colours, no icons, no rendered tooltip or legend look and no text**: every word a
 user reads or hears is the app's.
 
@@ -19,10 +19,11 @@ and Flow (`../flow`: a viewport as a transform, pan and zoom gestures).
 | --- | --- | --- | --- |
 | `packages/core` | `@fragiola/charts` | scales, ticks, time zones, downsampling, transforms, geometry, hit-testing, the data store, the model (model API) and its JSON Schemas, the engine (measure, gestures, keyboard, view, the `ChartLayout` a family plugs in), the render pipeline (mark buffers, the viewport as a `ViewTransform`, one buffer index, marks on demand); the opt-in painters at `/canvas`, `/webgl` and `/worker` | nothing at runtime |
 | `packages/react` | `@fragiola/charts-react` | the `Chart.*` primitives over the core's view (with the keyboard parts: focus indicator, live region, data table), the part hooks, and the whole core re-exported; the painter components at `/canvas`, `/webgl`, `/worker` | the core; peers `react`, `react-dom` (^19) |
+| `packages/vue` | `@fragiola/charts-vue` | the same `Chart.*` primitives and painter components in the Vue idiom (`as` and the `#render` slot, scoped slots, `v-model`, events), the composables (the hooks' names), and the whole core re-exported | the core; peer `vue` (^3.5) |
 | `fixtures/datasets` | `charts-datasets` (private) | seeded synthetic data: random walks, clustered scatter (300 k to 10 M points), small categorical sets | none |
 | `apps/playground` | private | the dev app (`pnpm dev`): scenarios at `/<scenario>`, and its Playwright suite (`e2e/`: behaviour, contract, alignment, accessibility) | the packages, the datasets |
 | `apps/perf` | private, local only | the same scenarios in ECharts, ECharts GL, uPlot, lightweight-charts and Recharts, and the performance harness (presented frames read from a Chromium trace); never in CI | the baseline libraries, as its devDependencies only |
-| `examples/shared`, `examples/react`, `site` | private | the examples (metadata in six levels, five themes, embed protocol, shared Playwright specs and the golden screenshots, which are made and compared only in CI's Playwright image), the React embed app, and the pages exported for fragiola.com | |
+| `examples/shared`, `examples/react`, `examples/vue`, `site` | private | the examples (metadata in six levels, five themes, embed protocol, shared Playwright specs and the golden screenshots, one set per framework, made and compared only in CI's Playwright image), the React and Vue embed apps (the same 33 examples, one `styles.ts` and `_kit` for both), and the pages exported for fragiola.com (every adapter's code in its `<Framework>`) | |
 
 ## Non-negotiable rules
 
@@ -30,9 +31,9 @@ Decided in the POC's planning and in Epic #5. Changing one is a decision for the
 an implementation detail. The decisions behind them are in [`docs/decisions.md`](docs/decisions.md)
 (1–111 from the POC, then this repository's).
 
-1. **Names.** Packages `@fragiola/charts` (core) and `@fragiola/charts-react`; repo
-   `fragiola/charts`; fragiola.com slug `/charts`; www `devUrl` `http://localhost:5201`. React
-   namespace `Chart`; core creators `createChartModel`, `createChartData`, `createChartEngine`.
+1. **Names.** Packages `@fragiola/charts` (core), `@fragiola/charts-react` and
+   `@fragiola/charts-vue`; repo `fragiola/charts`; fragiola.com slug `/charts`; www `devUrl`
+   `http://localhost:5201`. Every adapter's namespace `Chart`; core creators `createChartModel`, `createChartData`, `createChartEngine`.
    Every element a part renders carries `data-charts-part`; series parts carry `data-series-id`
    and `data-series-index`, point parts `data-index`, axis parts `data-axis-id`. Tokens for
    painted parts are `--charts-*`.
@@ -51,10 +52,14 @@ an implementation detail. The decisions behind them are in [`docs/decisions.md`]
 
    The core also writes no CSS class name and no text: that is held by the contract tests of
    rule 4 (the adapter's unit contract and the playground's contract e2e), not by the guard.
-4. **The headless primitive contract** (`../guidelines/components/primitives.md`):
-   - one namespace (`Chart.*`) and part hooks (`{ state, props }`);
-   - `render`, never `asChild`; `ref` as a prop; forwarded props, internal handlers first;
-   - `className` and `style` as a value or a function of the state; inline style structural only;
+4. **The headless primitive contract** (`../guidelines/components/primitives.md`), the same in
+   every adapter, each in its framework's idiom (React defines the behaviour; Vue's forms are in
+   `site/docs/api/vue.mdx`):
+   - one namespace (`Chart.*`) and part hooks (`{ state, props }`; composables in Vue);
+   - `render`, never `asChild` (in Vue, `as` and the `#render` slot); `ref` as a prop; forwarded
+     props, internal handlers first;
+   - `className` and `style` as a value or a function of the state (in Vue, plain `class` and
+     `style`, the state on `data-*` and in the slots); inline style structural only;
    - state only through `data-*` and ARIA, booleans present or absent;
    - **no text and no accessible names of its own.** A value formatted by `Intl` with the app's
      locale and time zone (a tick's number or date) is data, not library text; words, names,
@@ -165,6 +170,7 @@ the root of a package's `src/`.
   | --- | --- |
   | `core` | one per domain: `scale/`, `tick/`, `time-zone/`, `downsample/`, `curve/`, `stack/`, `table/`, `transform/`, `geometry/`, `hit/`, `data/`, `defaults/`, `format/`, `model/`, `commands/`, `schema/`, `engine/`, `keyboard/`, `navigation/`, `density/`, `coord/`, `marks/`, `canvas/`, `webgl/`, `worker/` |
   | `react` | `components/`, `hooks/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; the namespace in `parts.ts` |
+  | `vue` | `components/`, `composables/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; the namespace in `parts.ts` |
 
 - **One public function, component or hook per file**, with its types beside it. Functions used
   only together may share a file.
@@ -176,8 +182,10 @@ the root of a package's `src/`.
 
 pnpm (`packageManager` pinned), Node >= 24, TypeScript 7 (strict, `noUncheckedIndexedAccess`,
 `verbatimModuleSyntax`), tsdown for the packages, Vite 8 for the apps, Vitest 5 (core in node,
-react in jsdom), Playwright (Chromium) with `@axe-core/playwright`, Biome, React 19, Tailwind 4
-(apps and examples only). **Pin dependencies to exact versions published at least 7 days before
+react and vue in jsdom), Playwright (Chromium) with `@axe-core/playwright`, Biome, React 19, Vue
+3.5 (single-file components in the examples and the docs, render functions in the package),
+Tailwind 4 (apps and examples only). `packages/vue` and `examples/vue` pin TypeScript 6.0.3:
+`vue-tsc` (their typecheck, and the docs' Vue code) does not run on TypeScript 7 yet. **Pin dependencies to exact versions published at least 7 days before
 install** (`npm view <pkg> time`). In the repository the packages resolve to their sources
 through the `@fragiola/source` export condition; the published `exports` are
 `publishConfig.exports`, dist only.
@@ -194,9 +202,10 @@ caches go under `~/.cache`. The machine is shared: stop only your own processes,
 | `pnpm test` | Vitest: the repository's own tests and every workspace's |
 | `pnpm build` | the packages (tsdown) and the apps, then `scripts/check-dts.ts` |
 | `pnpm check:package` | pack, check `exports`, `publint`, `attw --profile esm-only`, smoke-install the tarballs in a scratch app |
-| `pnpm e2e` | Playwright against production builds of the playground and the examples app |
+| `pnpm e2e` | Playwright against production builds of the playground and of each examples app (React, Vue) |
+| `pnpm --filter examples-<framework> visual` | the golden screenshots of that framework, compared (or written, `--update-snapshots`) in CI's Playwright image through Docker, never on the host |
 | `pnpm dev` | the playground |
-| `pnpm site:export --base <path> --out <dir>` / `site:dev` | the pages and embeds for fragiola.com (dev port 5201) |
+| `pnpm site:export --base <path> --out <dir>` / `site:dev` | the pages and every framework's embed for fragiola.com (dev port 5201) |
 | `pnpm changeset` / `release:version` | Changesets; the packages are one `fixed` group |
 | `pnpm size`, `pnpm bench` | reports, never gates (they rewrite JSON under `docs/reports/data`: commit it only with a report) |
 | `pnpm perf`, `pnpm perf:profile` | the performance harness and V8 profiles → `docs/reports/data/`; local only, reports. `pnpm perf <scenario>` narrows a run (no `--`: it would run everything); a narrowed run writes `<scenario>.partial.json`, untracked |
@@ -237,3 +246,6 @@ page.
 - Code, docs, issues, pull requests and commit messages in English.
 - Every PR that changes what a package ships carries a changeset.
 - A scenario added to the playground is added to its manifest in the same change.
+- The adapters stay at parity: a part, prop or example added to one is added to every adapter in
+  the same change (`examples/vue/tests/examples.test.ts` requires React's examples, the docs'
+  snippet test a Vue block wherever a page shows React's).

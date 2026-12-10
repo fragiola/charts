@@ -3,21 +3,23 @@
 // The frameworks an examples app can be written in. Each one is an app of its own,
 // `examples/<framework>` (package `examples-<framework>`), built for `<base>/embed/<framework>/`;
 // what they share (the metadata, the themes, the embed protocol, the manifest, the e2e specs) is
-// this package. `site/project.json`'s `frameworks` says which ones the site export ships. Charts
-// has one adapter, React: another framework adds its name and its three entries here.
+// this package. `site/project.json`'s `frameworks` says which ones the site export ships. Another
+// framework adds its name and its three entries here.
 
-export const FRAMEWORKS = ["react"] as const;
+export const FRAMEWORKS = ["react", "vue"] as const;
 
 export type Framework = (typeof FRAMEWORKS)[number];
 
 /** The file an example's folder is found by, and the code panel opens first. */
 export const ENTRY_FILES: Record<Framework, string> = {
     react: "index.tsx",
+    vue: "index.vue",
 };
 
 /** The adapter package an example of that framework installs (it brings the core). */
 export const ADAPTER_PACKAGES: Record<Framework, string> = {
     react: "@fragiola/charts-react",
+    vue: "@fragiola/charts-vue",
 };
 
 /**
@@ -26,6 +28,7 @@ export const ADAPTER_PACKAGES: Record<Framework, string> = {
  */
 export const ICON_PACKAGES: Record<Framework, string> = {
     react: "lucide-react",
+    vue: "@lucide/vue",
 };
 
 export function isFramework(value: unknown): value is Framework {

@@ -1,6 +1,6 @@
 ---
 title: Painters
-description: The core painters behind the React painter components. Canvas, WebGL and worker painters over an engine, their hosts, tokens and lower-level pieces.
+description: The core painters behind the React and Vue painter components. Canvas, WebGL and worker painters over an engine, their hosts, tokens and lower-level pieces.
 ---
 
 A painter draws the engine's view on a canvas. It is framework-free: it subscribes to the engine
@@ -14,10 +14,10 @@ loads one:
 | `@fragiola/charts/webgl` | `createWebglPainter`, `createMarksWebglPainter` |
 | `@fragiola/charts/worker` | `createWorkerPainter` on the page, `serveWorkerPainter` in the app's worker script |
 
-In React you use the components, which create and destroy these painters for you:
+In React or Vue you use the components, which create and destroy these painters for you:
 [Painter components](/docs/api/painter-components). This page is for an adapter, or an app
-without React. The React entries (`@fragiola/charts-react/canvas`, `/webgl`, `/worker`) re-export
-everything here, so a React app imports the same names from them.
+without one. The adapters' entries (`@fragiola/charts-react/canvas`, `@fragiola/charts-vue/canvas`,
+`/webgl`, `/worker`) re-export everything here, so an app imports the same names from them.
 
 What a painter gives is the marks: lines, areas, bars and points, at the pixels the engine
 computed, so they land where the SVG parts would draw them. What stays in the DOM is everything
@@ -162,7 +162,7 @@ frame is being painted a chunk at a time) and `blending`. It is a report, never 
 draws the crosshair on a canvas of its own, over a painted chart: a pointer move then changes one small
 canvas and no DOM node. It draws the lines through the hovered point (through the pointer, with
 no point under it) and a ring on the hovered point, on every `"hover"` and `"view"` change, and
-clears only what it drew last. The React component is
+clears only what it drew last. The component is
 [ChartCrosshairCanvas](/docs/api/painter-components#chartcrosshaircanvas).
 
 | option | type | description |
@@ -209,7 +209,7 @@ from the view's mark buffers, batched per look. A cartesian chart's series are t
 painter's.
 The look is the app's `style` function, one `MarkStyle` per mark. A viewport step repaints from
 the buffers under the step's transform: every mark when the step can draw them all, else a stable
-sample, and the exact frame blends in at rest (at once under `prefers-reduced-motion`). The React
+sample, and the exact frame blends in at rest (at once under `prefers-reduced-motion`). The
 component is [ChartMarksCanvas](/docs/api/painter-components#chartmarkscanvas).
 
 | option | type | description |
@@ -324,7 +324,7 @@ line is a capsule per segment with round joins and ends, an area is a strip to i
 line, a bar is a rectangle snapped to device pixels. It reads the same tokens as the canvas
 painter. A line's (and an area's edge) `dash` is drawn as the canvas draws it: measured along the
 line in CSS pixels and started again after a gap. A lost context is restored, uploaded again and
-repainted. The React component is [ChartWebgl](/docs/api/painter-components#chartwebgl).
+repainted. The component is [ChartWebgl](/docs/api/painter-components#chartwebgl).
 
 ```ts title="webgl-painter.ts"
 import type { ChartData, ChartEngine, ChartModel } from "@fragiola/charts";
@@ -403,7 +403,7 @@ The hovered, focused and selected marks stay in the SVG overlay. A `MarksWebglPa
 `MarksWebglPainterAction`) and `destroy()`; `MarksWebglPaintStats` counts
 `paints`, `paintMs`, `tessellations` and `tessellateMs`, `uploads` and `pending`, the last
 paint's `batches` and `drawCalls`, `uniformSteps` (frames that only set the transform),
-`contextLosses` and `supported`. The React component is
+`contextLosses` and `supported`. The component is
 [ChartMarksWebgl](/docs/api/painter-components#chartmarkswebgl).
 
 ## The worker painter
@@ -415,7 +415,7 @@ columns on a `SharedArrayBuffer`: as they are, with no copy), then one small fra
 view change. One frame is in flight at a time and a newer view replaces a waiting one. It draws
 no bars: a bar series is listed in `painter.get("unsupported")` for another renderer. Where the
 page has no `OffscreenCanvas`, or `worker` returns `undefined`, the canvas painter paints on the
-main thread with the same look, and `get("paint-stats").mode` says `"main-thread"`. The React
+main thread with the same look, and `get("paint-stats").mode` says `"main-thread"`. The
 component is [ChartWorkerCanvas](/docs/api/painter-components#chartworkercanvas).
 
 The library never starts a worker: the app's bundler builds the worker script, and the app's

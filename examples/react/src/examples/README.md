@@ -1,7 +1,9 @@
 # Examples
 
 Each folder is one example of the site's gallery (`fragiola.com/charts/examples/<folder>`),
-rendered alone by this app at `index.html?id=<folder>`.
+rendered alone by this app at `index.html?id=<folder>`. `examples/vue` has the same examples as
+single-file components (`<slug>/index.vue`), with this app's `styles.ts`, sibling `.ts` modules
+and `_kit/` copied unchanged but for the package name (`examples/vue/tests/examples.test.ts`).
 
 ```
 src/examples/
@@ -52,7 +54,8 @@ in sidebar order; the site export contract calls a category a `level`).
 ## Adding an example
 
 1. Create `src/examples/<slug>/index.tsx` and `styles.ts`, and its metadata in
-   `examples/shared/src/meta/<slug>.ts` (see `meta-types.ts`).
+   `examples/shared/src/meta/<slug>.ts` (see `meta-types.ts`); then the same example in
+   `examples/vue/src/examples/<slug>/` (`index.vue`, the same `styles.ts`).
 2. `pnpm --filter examples-react dev` serves the embed with hot reload
    (`http://localhost:5313/?id=<slug>&theme=<theme>`; it regenerates the loaders). `pnpm site:dev`
    serves it the way fragiola.com asks for it (`http://localhost:5201/charts/embed/react/`).
@@ -61,8 +64,8 @@ in sidebar order; the site export contract calls a category a `level`).
    `data-charts-part`, the state attributes (`data-series-id`, `data-selected`, …), roles,
    accessible names, text and test ids, so every framework's embed runs it unchanged.
    A `basics` or `styling` example also joins the visual layer (see "Golden screenshots").
-4. A framework of `COMPLETE_FRAMEWORKS` (`examples/shared/e2e/available.ts`: React) that lacks it
-   fails its spec.
+4. A framework of `COMPLETE_FRAMEWORKS` (`examples/shared/e2e/available.ts`: React and Vue) that
+   lacks it fails its spec.
 
 ## Anatomy of an example
 
@@ -120,17 +123,18 @@ image the `E2E` jobs use (its tag is the pinned `@playwright/test` version), wit
 ```sh
 pnpm --filter examples-react visual                      # compares
 pnpm --filter examples-react visual --update-snapshots   # writes the images
+pnpm --filter examples-vue visual --update-snapshots     # the same for Vue's
 ```
 
 The image has no pnpm, so the script (`examples/shared/scripts/visual.ts`) builds the packages and
 the embed on the host, serves it there (`examples/shared/e2e/serve.ts`, on `EXAMPLES_E2E_PORT` or
-5312), runs `playwright test visual` in the image with `VISUAL=1` and `E2E_REUSE_SERVER=1` (the
+5312 for React, 5314 for Vue), runs `playwright test visual` in the image with `VISUAL=1` and `E2E_REUSE_SERVER=1` (the
 container's Playwright reuses the host's server; every other run starts its own and never reuses a
 server it finds on its port, which may be another worktree's), and stops the server when the run
 ends.
 
-In CI nothing is needed: the `E2E (examples react)` job runs in that image with `CI` set, so the
-visual tests run with the rest.
+In CI nothing is needed: the `E2E (examples react)` and `E2E (examples vue)` jobs run in that
+image with `CI` set, so the visual tests run with the rest.
 
 Review the changed images before committing them: a picture that changed without a reason is the
 regression this layer is for. In CI a failed comparison is in the job's

@@ -1,9 +1,9 @@
-import type {
-    AxisView,
-    ChartTypes,
-    Hover,
-    HoverTarget,
-    PlotRect,
+import {
+    type ChartTypes,
+    crosshairLine,
+    type Hover,
+    type HoverTarget,
+    type PlotRect,
 } from "@fragiola/charts";
 import * as React from "react";
 import { useEngineValue, useSeriesOf } from "../hooks/internal.ts";
@@ -159,37 +159,6 @@ export type ChartCrosshairLineProps<T extends ChartTypes = ChartTypes> =
         snap?: boolean;
     };
 
-/** Where a crosshair line is: its pixel and its value on the axis. */
-function lineAt(
-    hover: Hover,
-    dimension: "x" | "y",
-    axis: AxisView | undefined,
-    snap: boolean,
-): { position: number; value: number | undefined } {
-    const pointer = dimension === "x" ? hover.x : hover.y;
-    const target =
-        snap && hover.target
-            ? dimension === "x"
-                ? hover.target.px
-                : hover.target.py
-            : undefined;
-    const position = target ?? pointer;
-    if (!axis) return { position, value: undefined };
-    if (axis.scale.kind === "band") {
-        const index = Math.floor(axis.scale.invert(pointer));
-        // on a band axis the place is a band: the line stands on its middle
-        return {
-            position:
-                target ??
-                (snap
-                    ? axis.scale.position(index) + axis.scale.bandwidth / 2
-                    : pointer),
-            value: index,
-        };
-    }
-    return { position, value: axis.scale.invert(position) };
-}
-
 /**
  * `Chart.CrosshairLine`: a `line` across the plot at the hover: through the point under the
  * pointer, or at the pointer. With an `axisId` it is that axis' line (`data-axis-id`), and its
@@ -210,21 +179,13 @@ export function ChartCrosshairLine<T extends ChartTypes = ChartTypes>(
     );
     const { hover, plot } = crosshair;
     const dimension = axis?.dimension ?? given;
-    const { position, value } = lineAt(hover, dimension, axis, snap);
-    const line =
-        dimension === "x"
-            ? {
-                  x1: position,
-                  x2: position,
-                  y1: plot.y,
-                  y2: plot.y + plot.height,
-              }
-            : {
-                  x1: plot.x,
-                  x2: plot.x + plot.width,
-                  y1: position,
-                  y2: position,
-              };
+    const { position, value, x1, x2, y1, y2 } = crosshairLine(
+        hover,
+        plot,
+        dimension,
+        axis,
+        snap,
+    );
     return useRenderElement("line", rest, {
         state: { ...crosshair, axisId, dimension, position, value },
         props: {
@@ -233,7 +194,10 @@ export function ChartCrosshairLine<T extends ChartTypes = ChartTypes>(
                 "axis-id": axisId,
                 dimension,
             }),
-            ...line,
+            x1,
+            x2,
+            y1,
+            y2,
         },
     });
 }

@@ -28,4 +28,10 @@ describe("the loader generator", () => {
         expect(source).toContain('import("../examples/live-feed")');
         expect(source).toContain('layout: "flow"');
     });
+
+    it("imports a Vue example by its single-file component (index.vue)", () => {
+        const source = loadersSource("vue", [entry]);
+        expect(source).toContain('import type { Component } from "vue";');
+        expect(source).toContain('import("../examples/live-feed/index.vue")');
+    });
 });

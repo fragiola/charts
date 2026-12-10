@@ -1,12 +1,19 @@
 // The code blocks of the pages, as files a test can compile and run (site/tests/snippets.test.ts).
 //
 // A fenced block takes a language and an optional `title="…"` (the contract allows nothing else),
-// so the title is what says a block is a whole file:
+// so the title is what says a block is a whole file. A page shows each adapter's code inside
+// `<Framework name="react">` / `<Framework name="vue">`; a block outside any `<Framework>` is
+// every framework's (the core, the CSS, the JSON).
 //
-// - a `ts` or `tsx` block **with a title** (`title="chart.tsx"`) is a module. It is written to
-//   `site/.snippets/run-<pid>/<page>/<title>` and type-checked against the packages' sources, so it must be
-//   complete: its imports, and nothing the page does not show. It may import the packages, React
-//   and the other titled blocks of its page (`./chart`), nothing else. Titles are unique on a page.
+// - a `ts` or `tsx` block **with a title** (`title="chart.tsx"`) outside the Vue framework is a
+//   React module (a core module, outside any framework). It is written to
+//   `site/.snippets/run-<pid>/react/<page>/<title>` and type-checked against the packages'
+//   sources, so it must be complete: its imports, and nothing the page does not show. It may
+//   import the packages, React and the other titled blocks of its page (`./chart`), nothing else.
+// - a `vue` block titled `<name>.vue`, and a titled `ts` block inside `<Framework name="vue">`, is
+//   a Vue module: written to `…/vue/<page>/<title>` with the page's titled blocks outside any
+//   framework, and type-checked by `vue-tsc` (an unknown component in a template is an error).
+// - titles are unique on a page, per framework.
 // - a titled `.ts` module that imports only `@fragiola/charts` (and its `/format` entry, and
 //   sibling modules that do the same) and has no `declare` statement also **runs** in the test,
 //   in Node, against the real model: it must not throw.
@@ -24,6 +31,9 @@ export const SNIPPETS_DIR = join(
     `run-${process.pid}`,
 );
 
+/** The frameworks a page shows code for, each in its own `<Framework name="…">`. */
+export type SnippetFramework = "react" | "vue";
+
 /** A fenced code block of a page. */
 export interface Snippet {
     /** the page it is on (`guides/testing`) */
@@ -33,15 +43,28 @@ export interface Snippet {
     lang: string;
     title: string | undefined;
     code: string;
+    /** the `<Framework>` it is in; none: every framework's */
+    framework: SnippetFramework | undefined;
 }
 
 /** Every fenced block of a page, dedented (a block inside `<Tab>` is indented with it). */
 export function snippetsOf(page: string, source: string): Snippet[] {
     const snippets: Snippet[] = [];
     const lines = source.split("\n");
+    let framework: SnippetFramework | undefined;
     for (let index = 0; index < lines.length; index++) {
+        const text = lines[index] ?? "";
+        const tag = /^\s*<Framework\s+name="(\w+)"\s*>/.exec(text);
+        if (tag) {
+            framework = tag[1] as SnippetFramework;
+            continue;
+        }
+        if (/^\s*<\/Framework>/.test(text)) {
+            framework = undefined;
+            continue;
+        }
         const open = /^(\s*)(`{3,})([\w+-]+)(?:\s+title="([^"]*)")?\s*$/.exec(
-            lines[index] ?? "",
+            text,
         );
         if (!open) continue;
         const [, indent = "", fence = "", lang = "", title] = open;
@@ -60,33 +83,63 @@ export function snippetsOf(page: string, source: string): Snippet[] {
             lang,
             title,
             code: `${body.join("\n")}\n`,
+            framework,
         });
         index = end;
     }
     return snippets;
 }
 
-/** The blocks that are whole TypeScript modules: a `ts` or `tsx` block with a file title. */
+/** The blocks that are whole TypeScript modules for React or the core: a titled `ts` / `tsx`. */
 export function isModule(snippet: Snippet): boolean {
     return (
+        snippet.framework !== "vue" &&
         (snippet.lang === "ts" || snippet.lang === "tsx") &&
         snippet.title !== undefined &&
         /^[\w.-]+\.tsx?$/.test(snippet.title)
     );
 }
 
-/** The files a page's titled blocks make: modules, and the CSS and JSON they may import. */
-export function isFile(snippet: Snippet): boolean {
+/** The blocks that are whole Vue modules: a titled `vue` block, a titled `ts` one in Vue's. */
+export function isVueModule(snippet: Snippet): boolean {
+    if (snippet.title === undefined) return false;
+    if (snippet.lang === "vue") return /^[\w.-]+\.vue$/.test(snippet.title);
     return (
-        isModule(snippet) ||
-        (snippet.title !== undefined &&
-            /^[\w.-]+\.(css|json)$/.test(snippet.title))
+        snippet.framework === "vue" &&
+        snippet.lang === "ts" &&
+        /^[\w.-]+\.ts$/.test(snippet.title)
     );
 }
 
-/** Where a titled block is written. */
-export function fileOf(snippet: Snippet): string {
-    return join(SNIPPETS_DIR, snippet.page, snippet.title ?? "");
+/** A titled CSS or JSON block: a file a module may import. */
+const isAsset = (snippet: Snippet) =>
+    snippet.title !== undefined && /^[\w.-]+\.(css|json)$/.test(snippet.title);
+
+/** The files of a framework's project: its modules, the shared modules, and the assets. */
+export function filesOf(
+    framework: SnippetFramework,
+    snippets: readonly Snippet[],
+): Snippet[] {
+    return snippets.filter((snippet) => {
+        if (snippet.framework !== undefined && snippet.framework !== framework)
+            return false;
+        if (isAsset(snippet)) return true;
+        if (framework === "vue") {
+            return (
+                isVueModule(snippet) ||
+                (snippet.framework === undefined && isModule(snippet))
+            );
+        }
+        return isModule(snippet);
+    });
+}
+
+/** Where a titled block is written, in a framework's project. */
+export function fileOf(
+    snippet: Snippet,
+    framework: SnippetFramework = snippet.framework ?? "react",
+): string {
+    return join(SNIPPETS_DIR, framework, snippet.page, snippet.title ?? "");
 }
 
 /** The module specifiers a block imports (`import … from "x"`, `import "x"`, `import("x")`). */
@@ -121,8 +174,9 @@ export function isRunnable(snippet: Snippet, siblings: Snippet[]): boolean {
             if (!specifier.startsWith("./")) return false;
             const sibling = siblings.find(
                 (other) =>
-                    other.title === `${specifier.slice(2)}.ts` ||
-                    other.title === specifier.slice(2),
+                    isModule(other) &&
+                    (other.title === `${specifier.slice(2)}.ts` ||
+                        other.title === specifier.slice(2)),
             );
             return sibling !== undefined && runs(sibling);
         });
@@ -135,36 +189,57 @@ export function removeSnippets(): void {
     rmSync(SNIPPETS_DIR, { recursive: true, force: true });
 }
 
-/** Writes every titled block of the pages under `site/.snippets`, with the tsconfig that checks them. */
+const json = (value: unknown) => `${JSON.stringify(value, null, 4)}\n`;
+
+/** The compiler options both projects share: a page shows a value without using it. */
+const LOOSE = {
+    noUnusedLocals: false,
+    noUnusedParameters: false,
+    noUncheckedSideEffectImports: false,
+    resolveJsonModule: true,
+};
+
+/**
+ * Writes every titled block of the pages under `site/.snippets`, one project per framework
+ * (`react/`, checked by `tsc`; `vue/`, checked by `vue-tsc`), each with its tsconfig.
+ */
 export function writeSnippets(pages: Map<string, string>): Snippet[] {
     rmSync(SNIPPETS_DIR, { recursive: true, force: true });
-    const files = [...pages]
-        .flatMap(([page, source]) => snippetsOf(page, source))
-        .filter(isFile);
-    for (const snippet of files) {
-        const file = fileOf(snippet);
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, snippet.code);
-    }
-    mkdirSync(SNIPPETS_DIR, { recursive: true });
-    writeFileSync(
-        join(SNIPPETS_DIR, "tsconfig.json"),
-        `${JSON.stringify(
-            {
-                extends: "../../../tsconfig.base.json",
-                compilerOptions: {
-                    types: ["node"],
-                    // a page shows a value without using it, and imports its own CSS
-                    noUnusedLocals: false,
-                    noUnusedParameters: false,
-                    noUncheckedSideEffectImports: false,
-                    resolveJsonModule: true,
-                },
-                include: ["**/*.ts", "**/*.tsx"],
-            },
-            null,
-            4,
-        )}\n`,
+    const all = [...pages].flatMap(([page, source]) =>
+        snippetsOf(page, source),
     );
-    return files;
+    const written: Snippet[] = [];
+    for (const framework of ["react", "vue"] as const) {
+        for (const snippet of filesOf(framework, all)) {
+            const file = fileOf(snippet, framework);
+            mkdirSync(dirname(file), { recursive: true });
+            writeFileSync(file, snippet.code);
+            if (!written.includes(snippet)) written.push(snippet);
+        }
+    }
+    mkdirSync(join(SNIPPETS_DIR, "react"), { recursive: true });
+    writeFileSync(
+        join(SNIPPETS_DIR, "react", "tsconfig.json"),
+        json({
+            extends: "../../../../tsconfig.base.json",
+            compilerOptions: { types: ["node"], ...LOOSE },
+            include: ["**/*.ts", "**/*.tsx"],
+        }),
+    );
+    mkdirSync(join(SNIPPETS_DIR, "vue"), { recursive: true });
+    writeFileSync(
+        join(SNIPPETS_DIR, "vue", "tsconfig.json"),
+        json({
+            extends: "../../../../tsconfig.base.json",
+            compilerOptions: {
+                jsx: "preserve",
+                types: ["node"],
+                ...LOOSE,
+            },
+            include: ["**/*.ts", "**/*.vue"],
+            // a part used in a template but not imported is an error
+            vueCompilerOptions: { checkUnknownComponents: true },
+        }),
+    );
+    return written;
 }

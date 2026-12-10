@@ -1,4 +1,5 @@
 import {
+    type ChartPointDatum,
     type ChartTypes,
     type PointShape,
     pointShapePath,
@@ -14,16 +15,6 @@ import {
     type SvgPartProps,
     useRenderElement,
 } from "../utils/use-render.ts";
-
-/** A drawn point: its series, its index in the series' data, its values and its pixels. */
-export interface ChartPointDatum<T extends ChartTypes = ChartTypes> {
-    readonly seriesId: T["seriesId"];
-    readonly index: number;
-    readonly x: number;
-    readonly y: number;
-    readonly px: number;
-    readonly py: number;
-}
 
 /** A point's state. */
 export interface ChartPointState<T extends ChartTypes = ChartTypes> {

@@ -13,7 +13,9 @@ the values as numbers. The words, the formats and the look are yours.
 
 ## The default tooltip
 
-`Chart.Tooltip` with no children draws a structure and no word of its own:
+`Chart.Tooltip` with no children (no slot in Vue) draws a structure and no word of its own:
+
+<Framework name="react">
 
 ```tsx title="default-tooltip.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -41,6 +43,39 @@ export function Sales() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="sales.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+declare const sales: readonly { month: Date; Online: number; Stores: number }[];
+
+const series = [
+    { kind: "line", x: "month", y: "Online" },
+    { kind: "line", x: "month", y: "Stores" },
+] as const;
+const format = chartFormat({ locale: "en" });
+</script>
+
+<template>
+    <Chart.Root :rows="sales" :series="series" :format="format" time-zone="UTC" :aspect="2">
+        <Chart.Plot aria-label="Sales per month, online and in stores" aria-roledescription="line chart">
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.Crosshair scope="axis" />
+        </Chart.Plot>
+        <Chart.Tooltip scope="axis" class="tooltip" />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 Inside the tooltip's `div` (`data-charts-part="tooltip"`):
 
@@ -131,12 +166,31 @@ CSS `translate` of yours is needed. Three props say where:
   axis the series are laid on, and the pointer across it, so the tooltip follows the pointer up
   and down beside the crosshair line.
 
+<Framework name="react">
+
 ```tsx title="placed.tsx"
 import { Chart } from "@fragiola/charts-react";
 
 // above the point, its left edge on it, 12 pixels away
 export const tooltip = <Chart.Tooltip side="top" align="start" offset={12} className="tooltip" />;
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="placed.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <!-- above the point, its left edge on it, 12 pixels away -->
+    <Chart.Tooltip side="top" align="start" :offset="12" class="tooltip" />
+</template>
+```
+
+</Framework>
 
 The tooltip takes no pointer events, and it is a child of `Chart.Root`, after the plot: the root
 is its positioning context.
@@ -145,9 +199,11 @@ is its positioning context.
 
 <Example id="custom-tooltip" />
 
-A function as the child replaces the default structure. It gets the target (the point under the
-pointer) and the tooltip's state, whose `points` are the points of the scope. Define it outside
-the component:
+A function as the child (the default slot in Vue) replaces the default structure. It gets the
+target (the point under the pointer) and the tooltip's state, whose `points` are the points of
+the scope. In React, define it outside the component:
+
+<Framework name="react">
 
 ```tsx title="own-content.tsx"
 import {
@@ -182,15 +238,50 @@ export const tooltip = (
 );
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="own-content.vue"
+<script setup lang="ts">
+import { Chart, type HoverTarget } from "@fragiola/charts-vue";
+
+const names: Record<string, string> = { online: "Online shop", stores: "Stores" };
+const month = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
+const money = new Intl.NumberFormat("en", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const total = (points: readonly HoverTarget[]) => points.reduce((sum, point) => sum + point.y, 0);
+</script>
+
+<template>
+    <!-- the slot's scope is the tooltip's state: the target and the points of the scope -->
+    <Chart.Tooltip scope="axis" class="tooltip" v-slot="{ target, points }">
+        <strong>{{ month.format(target.x) }}</strong>
+        <span
+            v-for="point in points"
+            :key="point.seriesId"
+            :data-current="point.seriesId === target.seriesId ? '' : undefined"
+        >
+            {{ names[point.seriesId] }}: {{ money.format(point.y) }}
+        </span>
+        <span>Total: {{ money.format(total(points)) }}</span>
+    </Chart.Tooltip>
+</template>
+```
+
+</Framework>
+
 The tooltip measures itself after each render, and again on its own `ResizeObserver` when its
 content changes size with no render of the tooltip (your component's state, an image, a web
 font that loads), so content of any size is placed right.
 
 ### A readout outside the plot
 
-The same data is two hooks, for a legend that shows values, a header above the chart or a status
-line. `useChartHover()` is the pointer and its target, or `null`. `useChartHoverPoints()` is
-every visible series' point at that place, empty while nothing is hovered.
+The same data is two hooks (composables in Vue), for a legend that shows values, a header above
+the chart or a status line. `useChartHover()` is the pointer and its target, or `null`.
+`useChartHoverPoints()` is every visible series' point at that place, empty while nothing is
+hovered.
+
+<Framework name="react">
 
 ```tsx title="readout.tsx"
 import { useChartHover, useChartHoverPoints } from "@fragiola/charts-react";
@@ -217,12 +308,42 @@ export function Readout() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="readout.vue"
+<script setup lang="ts">
+import { useChartHover, useChartHoverPoints } from "@fragiola/charts-vue";
+
+const day = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+const number = new Intl.NumberFormat("en");
+
+// inside Chart.Root, anywhere
+const hover = useChartHover();
+const points = useChartHoverPoints();
+</script>
+
+<template>
+    <p v-if="!hover?.target" class="readout">Move over the chart to read a day.</p>
+    <p v-else class="readout">
+        {{ day.format(hover.target.x) }}
+        <span v-for="point in points" :key="point.seriesId">
+            {{ point.seriesId }} {{ number.format(point.y) }}
+        </span>
+    </p>
+</template>
+```
+
+</Framework>
+
 Only the components that call these hooks render when the pointer moves.
 
 ## The crosshair
 
 `Chart.Crosshair` is a `g` inside the plot, rendered while the pointer is over it. It carries
-`data-scope`, and `data-targeted` while a point is under the pointer. With no children it draws a
+`data-scope`, and `data-targeted` while a point is under the pointer. With no children (no slot)
+it draws a
 vertical `Chart.CrosshairLine` and a `Chart.CrosshairMarker` on each point of its scope. It takes
 no pointer events.
 
@@ -246,7 +367,10 @@ holds the axis' `value` at the line, in the axis' units. Without one, `dimension
 it goes (`"x"`, vertical, by default).
 
 `snap` (on by default) puts the line through the point under the pointer, and through the middle
-of the band on a band axis. `snap={false}` follows the pointer.
+of the band on a band axis. Turned off (`snap={false}`, `:snap="false"` in Vue), it follows the
+pointer.
+
+<Framework name="react">
 
 ```tsx title="two-lines.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -268,6 +392,31 @@ export const ruler = (
 );
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="two-lines.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <!-- inside Chart.Plot: a line on each axis, both through the hovered point -->
+    <Chart.Crosshair>
+        <Chart.CrosshairLine axis-id="weight" class="crosshair" />
+        <Chart.CrosshairLine axis-id="height" class="crosshair" />
+        <Chart.CrosshairMarker r="5" class="marker" />
+    </Chart.Crosshair>
+    <!-- a ruler that follows the pointer, whatever is under it -->
+    <Chart.Crosshair>
+        <Chart.CrosshairLine axis-id="weight" :snap="false" class="crosshair" />
+    </Chart.Crosshair>
+</template>
+```
+
+</Framework>
+
 ### Markers
 
 `Chart.CrosshairMarker` is a `circle` on a hovered point, with `data-series-id`,
@@ -275,8 +424,10 @@ export const ruler = (
 as a prop or in CSS. With no `point` it marks the point under the pointer and renders nothing
 when there is none.
 
-For a marker per series, give the crosshair a function: it gets the state, whose `points` follow
-the scope.
+For a marker per series, give the crosshair a function (its default slot in Vue): it gets the
+state, whose `points` follow the scope.
+
+<Framework name="react">
 
 ```tsx title="markers.tsx"
 import { Chart, type ChartCrosshairState } from "@fragiola/charts-react";
@@ -293,15 +444,42 @@ const marks = (state: ChartCrosshairState) => (
 export const crosshair = <Chart.Crosshair scope="axis">{marks}</Chart.Crosshair>;
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="markers.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Crosshair scope="axis" v-slot="{ points }">
+        <Chart.CrosshairLine class="crosshair" />
+        <Chart.CrosshairMarker
+            v-for="point in points"
+            :key="point.seriesId"
+            :point="point"
+            r="5"
+            class="marker"
+        />
+    </Chart.Crosshair>
+</template>
+```
+
+</Framework>
+
 Colour each marker by `data-series-index`, as the series themselves.
 
 ## A painted crosshair
 
-`ChartCrosshairCanvas`, from `@fragiola/charts-react/canvas`, draws the crosshair on a `canvas`
-over the whole root, straight from the engine's hover: a pointer move renders no React component
-and changes no DOM. Use it when the marks are painted too (`ChartCanvas`, `ChartWebgl`) and the
+`ChartCrosshairCanvas`, from the `/canvas` entry of the adapter (`@fragiola/charts-react/canvas`,
+`@fragiola/charts-vue/canvas`), draws the crosshair on a `canvas` over the whole root, straight
+from the engine's hover: a pointer move renders no component and changes no DOM. Use it when the marks are painted too (`ChartCanvas`, `ChartWebgl`) and the
 chart holds enough points that the hover should cost as little as it can. `Chart.Crosshair` is
 the SVG one, styled by CSS.
+
+<Framework name="react">
 
 ```tsx title="painted.tsx"
 import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-react";
@@ -323,6 +501,33 @@ export function Cloud() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="cloud.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument } from "@fragiola/charts-vue";
+import { ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-vue/canvas";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" class="chart">
+        <ChartCanvas />
+        <Chart.Plot aria-label="Height by weight, twenty thousand people" aria-roledescription="scatter plot">
+            <Chart.FocusIndicator :r="6" class="focus" />
+        </Chart.Plot>
+        <ChartCrosshairCanvas lines="both" class="painted-crosshair" />
+        <Chart.Tooltip class="tooltip" />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 `lines` is `"x"` (the vertical line, the default), `"y"`, `"both"` or `"none"`, and `marker`
 (on by default) draws a ring on the hovered point. A canvas has no CSS for what it paints, so the

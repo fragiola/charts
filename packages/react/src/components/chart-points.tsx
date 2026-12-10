@@ -1,8 +1,14 @@
-import type { ChartTypes, PointShape, SeriesView } from "@fragiola/charts";
+import {
+    type ChartPointDatum,
+    type ChartTypes,
+    drawnPoints,
+    type PointShape,
+    type SeriesView,
+} from "@fragiola/charts";
 import * as React from "react";
 import { useChartContext, useSeriesView } from "../hooks/internal.ts";
 import { MemoCall } from "../utils/memo-call.tsx";
-import { ChartPoint, type ChartPointDatum } from "./chart-point.tsx";
+import { ChartPoint } from "./chart-point.tsx";
 
 export interface ChartPointsProps<T extends ChartTypes = ChartTypes> {
     /** the series (default: the enclosing `Chart.Series` call's) */
@@ -47,27 +53,10 @@ export function ChartPoints<T extends ChartTypes = ChartTypes>(
     const render = (props.children ?? shaped) as (
         point: ChartPointDatum,
     ) => React.ReactNode;
-    const points = React.useMemo(() => {
-        const stored = data.get(view.seriesId);
-        if (!stored || view.downsampled || view.length > max) return [];
-        const list: ChartPointDatum[] = [];
-        for (let i = 0; i < view.length; i++) {
-            const index = view.start + i;
-            const px = view.points[i * 2] as number;
-            const py = view.points[i * 2 + 1] as number;
-            // a missing value (NaN) has no place: no point is drawn for it
-            if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
-            list.push({
-                seriesId: view.seriesId,
-                index,
-                x: stored.x[index] as number,
-                y: stored.y[index] as number,
-                px,
-                py,
-            });
-        }
-        return list;
-    }, [data, view, max]);
+    const points = React.useMemo(
+        () => drawnPoints(view, data, max),
+        [data, view, max],
+    );
     return (
         <>
             {points.map((point) => (

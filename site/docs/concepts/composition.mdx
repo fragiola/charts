@@ -1,12 +1,12 @@
 ---
 title: Composition
-description: One namespace of parts. A part with no children draws its default structure, and children replace it one part at a time, down to every tick and bar.
+description: One namespace of parts. A part with no children draws its default structure; children (a slot in Vue) replace it one part at a time, down to every bar.
 ---
 
 Every part is under one name: `Chart.Root`, `Chart.Plot`, `Chart.Series`, `Chart.Axis`,
 `Chart.Tooltip` and the rest. There is no second, "simple" component with its own props: a chart
 in five lines and a chart where you render every tick are **the same parts**, with or without
-children.
+children (in Vue, with or without a slot).
 
 The library gives the structure and the geometry. What a part holds, how it looks and every word
 in it are yours to replace, one part at a time.
@@ -17,6 +17,8 @@ in it are yours to replace, one part at a time.
 
 Leave a part empty and it renders the bare elements of its kind: structure only, with no class,
 no colour and no word of the library's.
+
+<Framework name="react">
 
 ```tsx title="revenue.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -55,6 +57,49 @@ export function Revenue() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="revenue.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+const sales = [
+    { month: "Jan", revenue: 120, cost: 80 },
+    { month: "Feb", revenue: 132, cost: 84 },
+    { month: "Mar", revenue: 128, cost: 91 },
+    { month: "Apr", revenue: 151, cost: 95 },
+];
+const series = [
+    { kind: "line", x: "month", y: "revenue" },
+    { kind: "line", x: "month", y: "cost" },
+] as const;
+const format = chartFormat({ locale: "en" });
+</script>
+
+<template>
+    <Chart.Root :rows="sales" :series="series" :format="format" :aspect="2">
+        <Chart.Plot
+            aria-label="Revenue and cost per month"
+            aria-roledescription="line chart"
+        >
+            <Chart.Gridlines axis-id="y" />
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.Crosshair />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+        <Chart.Tooltip />
+        <Chart.Legend aria-label="Series" />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 | Part with no children | Draws |
 | --- | --- |
 | `Chart.Series` | Per visible series, the part of its kind: a `Chart.Line`; a `Chart.Area` under its `Chart.Line`; `Chart.Bars`; `Chart.Points` |
@@ -70,7 +115,7 @@ Two rules keep the defaults free of the library's own text:
 
 - **A label is the series' id**, which is your own string. A chart from rows names each series
   after the field it measures (`revenue`), so the default legend reads your field names. When an
-  id is not a name to show, give the legend and the tooltip children.
+  id is not a name to show, give the legend and the tooltip children (a slot in Vue).
 - **A value appears only when the root has a `format`**: `chartFormat({ locale })` from the
   `/format` entry writes numbers and dates with `Intl`. Without it, the default axis draws marks
   with no labels and the default tooltip lists the series with no values.
@@ -80,9 +125,12 @@ Style the default structure from outside, by `data-charts-part` and `data-series
 
 ## Children replace one part at a time
 
-Give a part children and they replace what it would have drawn, **for that part only**. The rest
+Give a part children (in Vue, fill its slot) and they replace what it would have drawn, **for that
+part only**. The rest
 of the chart stays as it was. Here the y axis gets its own ticks, with a unit, and nothing else
 changes:
+
+<Framework name="react">
 
 ```tsx title="revenue-axis.tsx"
 import { Chart, type Tick } from "@fragiola/charts-react";
@@ -110,16 +158,48 @@ export function RevenueAxis() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="revenue-axis.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const dollars = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+});
+</script>
+
+<template>
+    <Chart.Axis axis-id="y">
+        <Chart.AxisTicks v-slot="{ tick }">
+            <Chart.AxisTick :tick="tick">
+                <Chart.AxisTickLabel class="tick">
+                    {{ dollars.format(tick.value * 1000) }}
+                </Chart.AxisTickLabel>
+            </Chart.AxisTick>
+        </Chart.AxisTicks>
+    </Chart.Axis>
+</template>
+```
+
+</Framework>
+
 This axis has ticks and no line, because its children say so: `Chart.Axis` renders what you put
 in it, and a `Chart.AxisLine` is one more child.
 
 You can go as deep as the picture needs. A tick is a `g` moved to its place, so any SVG inside
-`Chart.AxisTick` is placed with it; a series' function may return your own `path` built from
-`series.points`.
+`Chart.AxisTick` is placed with it; a series' function (or slot) may draw your own `path` built
+from `series.points`.
 
-## Children functions
+## Parts that repeat
 
-A part that repeats takes a **function** as its child and calls it once per entity:
+A part that repeats calls your content once per entity: in React a **function** as its child, in
+Vue its default **scoped slot**, whose scope names the entity (`{ series }`, `{ bar }`,
+`{ point }`, `{ tick, axis }`):
 
 | Part | Called per | With |
 | --- | --- | --- |
@@ -131,6 +211,8 @@ A part that repeats takes a **function** as its child and calls it once per enti
 | `Chart.Legend` | series of the document, shown or hidden | the series' descriptor |
 | `Chart.Tooltip` | hovered point | the point and the tooltip's state |
 | `Chart.Crosshair` | hover | the crosshair's state, with its points |
+
+<Framework name="react">
 
 ```tsx title="bars.tsx"
 import { type BarRect, Chart } from "@fragiola/charts-react";
@@ -145,14 +227,37 @@ export function Bars() {
 }
 ```
 
-`Chart.Line`, `Chart.Area`, `Chart.Bars` and `Chart.Points` take the series of the `Chart.Series`
-call they are in, so `drawBars` needs no argument.
+</Framework>
 
-## Why the functions must be stable
+<Framework name="vue">
+
+```vue title="bars.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+</script>
+
+<template>
+    <Chart.Series item-class="series">
+        <Chart.Bars v-slot="{ bar }">
+            <Chart.Bar :bar="bar" :class="bar.value < 0 ? 'bar loss' : 'bar'" />
+        </Chart.Bars>
+    </Chart.Series>
+</template>
+```
+
+</Framework>
+
+`Chart.Line`, `Chart.Area`, `Chart.Bars` and `Chart.Points` take the series of the `Chart.Series`
+call they are in, so `Chart.Bars` needs no series of yours.
+
+## Why the content must be stable
 
 The engine keeps an entity that did not change **the same object**: a zoom on x gives new ticks
 for the x axis and the very same ones for y; a hover changes no series at all. A part compares
-its function and each entity by identity, and calls the function again only for what changed.
+its function (in Vue, its slot) and each entity by identity, and calls it again only for what
+changed.
+
+<Framework name="react">
 
 An inline arrow is a new function on every render of your component, so every series, tick, bar
 and point is called again each time. Declare the function **at module level**, as on this page,
@@ -184,8 +289,42 @@ export function Legend() {
 }
 ```
 
-A part never hides a change from you: when the function is another one, it is called again, so
-what it closes over is never stale.
+</Framework>
+
+<Framework name="vue">
+
+In Vue a template's slot is stable: Vue calls it again for an entity that changed, or when the
+reactive state it reads changes (`highlighted` below), and for nothing else. Keep what it reads in
+refs and computeds, not in values made afresh on each render:
+
+```vue title="highlight.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { ref } from "vue";
+
+const names: Record<string, string> = { revenue: "Revenue", cost: "Cost" };
+// the items render again when `highlighted` changes, and only then
+const highlighted = ref<string | null>(null);
+</script>
+
+<template>
+    <Chart.Legend aria-label="Series" v-slot="{ series: { id } }">
+        <Chart.LegendItem
+            :series-id="id"
+            :class="id === highlighted ? 'item highlighted' : 'item'"
+            @pointerenter="highlighted = id"
+            @pointerleave="highlighted = null"
+        >
+            {{ names[id] }}
+        </Chart.LegendItem>
+    </Chart.Legend>
+</template>
+```
+
+</Framework>
+
+A part never hides a change from you: when the function is another one (or the slot reads state
+that changed), it is called again, so what it reads is never stale.
 
 ## Rows or a document: the same parts
 
@@ -197,7 +336,7 @@ what it closes over is never stale.
   series, and own the values.
 
 Both end in the same document, drawn by the same parts. The rows path is not a wrapper to grow
-out of: every part above takes children on either path, and a chart that started from rows can
+out of: every part above takes children (a slot in Vue) on either path, and a chart that started from rows can
 have every part replaced without touching its root. Move to a document when you want what it
 declares: ids of your own, a data store you stream into, a model you keep outside the root.
 
@@ -237,6 +376,6 @@ Tab order follows the markup as well: the plot is one tab stop, then the brush h
 (and the brush's body, when it is `focusable`), then a legend written after the plot.
 
 <Cards>
-<Card title="The primitive contract" href="/docs/concepts/primitive-contract" description="What every part accepts: render, ref, className and style from the state, forwarded props." />
+<Card title="The primitive contract" href="/docs/concepts/primitive-contract" description="What every part accepts: its element replaced, a ref, a class and a style, forwarded props." />
 <Card title="State and part attributes" href="/docs/concepts/state-attributes" description="The data attributes each part carries, to select and style it." />
 </Cards>

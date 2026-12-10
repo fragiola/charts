@@ -1,10 +1,4 @@
-import {
-    type Guide,
-    isBufferView,
-    type LayoutView,
-    relativeTransform,
-    sameLayoutSpace,
-} from "@fragiola/charts";
+import { type Guide, type LayoutView, layoutStep } from "@fragiola/charts";
 import * as React from "react";
 import { useChartGesture } from "../hooks/use-chart-gesture.ts";
 import { useChartLayout } from "../hooks/use-chart-layout.ts";
@@ -39,15 +33,11 @@ export function ChartGuides(props: ChartGuidesProps): React.ReactElement {
     // stay, and one transform on the layer follows the viewport; they are drawn again at rest
     const rest$ = React.useRef<LayoutView | undefined>(undefined);
     const atRest = rest$.current;
-    const step =
-        (gesture.zooming || gesture.panning || gesture.pressing) &&
-        current !== undefined &&
-        isBufferView(current) &&
-        atRest !== undefined &&
-        isBufferView(atRest) &&
-        sameLayoutSpace(atRest, current)
-            ? relativeTransform(atRest.transform, current.transform)
-            : undefined;
+    const step = layoutStep(
+        atRest,
+        current,
+        gesture.zooming || gesture.panning || gesture.pressing,
+    );
     if (!step) rest$.current = current;
     const layout = step ? atRest : current;
     const guides = React.useMemo(

@@ -19,6 +19,8 @@ in each band: grouped is the default.
 
 <Example id="grouped-bars" />
 
+<Framework name="react">
+
 ```tsx title="grouped.tsx"
 import { Chart } from "@fragiola/charts-react";
 import { chartFormat } from "@fragiola/charts-react/format";
@@ -55,6 +57,49 @@ export function Grouped() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="grouped.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+const sales = [
+    { quarter: "Q1", Core: 120, Cloud: 64, Support: 38 },
+    { quarter: "Q2", Core: 132, Cloud: 81, Support: 41 },
+    { quarter: "Q3", Core: 128, Cloud: 97, Support: 47 },
+    { quarter: "Q4", Core: 151, Cloud: 118, Support: 52 },
+];
+const series = [
+    { kind: "bar", x: "quarter", y: "Core" },
+    { kind: "bar", x: "quarter", y: "Cloud" },
+    { kind: "bar", x: "quarter", y: "Support" },
+] as const;
+const format = chartFormat({ locale: "en" });
+</script>
+
+<template>
+    <Chart.Root :rows="sales" :series="series" :format="format" :aspect="2">
+        <Chart.Plot
+            aria-label="Revenue per quarter for the Core, Cloud and Support lines"
+            aria-roledescription="bar chart"
+        >
+            <Chart.Gridlines axis-id="y" />
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+            <Chart.FocusIndicator />
+        </Chart.Plot>
+        <Chart.Tooltip scope="axis" />
+        <Chart.Legend aria-label="Product lines" />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 `scope="axis"` on the tooltip lists every bar of the band under the pointer, not only the nearest
 one.
@@ -136,6 +181,8 @@ With rows, `stack: true` on a series is the stack named `"stack"`, and a string 
 
 <Example id="stacked-bars" />
 
+<Framework name="react">
+
 ```tsx title="stacked.tsx"
 import { Chart } from "@fragiola/charts-react";
 
@@ -161,6 +208,37 @@ export function Stacked() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="stacked.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const sales = [
+    { quarter: "Q1", Core: 120, Cloud: 64, Support: 38 },
+    { quarter: "Q2", Core: 132, Cloud: 81, Support: 41 },
+];
+const series = [
+    { kind: "bar", x: "quarter", y: "Core", stack: true },
+    { kind: "bar", x: "quarter", y: "Cloud", stack: true },
+    { kind: "bar", x: "quarter", y: "Support", stack: true },
+] as const;
+</script>
+
+<template>
+    <Chart.Root :rows="sales" :series="series" :aspect="2">
+        <Chart.Plot aria-label="Revenue per quarter, the three lines stacked">
+            <Chart.Series />
+        </Chart.Plot>
+        <Chart.Legend reversed aria-label="Product lines" />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 `reversed` on the legend lists the last series first, so a column legend reads like the stack,
 whose last series is on top. A stacked bar carries `data-stacked`, and its legend item
 `data-stack` with the stack's name.
@@ -185,6 +263,8 @@ A bar series is horizontal when its **y** axis is the band axis and its x axis i
 orientation is inferred. With rows, put the category field on `y`.
 
 <Example id="horizontal-bars" />
+
+<Framework name="react">
 
 ```tsx title="horizontal.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -221,6 +301,41 @@ export function Horizontal() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="horizontal.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+import { chartFormat } from "@fragiola/charts-vue/format";
+
+const visits = [
+    { country: "Brazil", visits: 4210 },
+    { country: "Portugal", visits: 3180 },
+    { country: "Germany", visits: 2740 },
+];
+const series = [{ kind: "bar", x: "visits", y: "country" }] as const;
+const format = chartFormat({ locale: "en" });
+// the country names are longer than a number: more room at the start
+const insets = { start: 72 };
+</script>
+
+<template>
+    <Chart.Root :rows="visits" :series="series" :format="format" :insets="insets" :height="240">
+        <Chart.Plot aria-label="Visits by country" aria-roledescription="bar chart">
+            <Chart.Gridlines axis-id="x" />
+            <Chart.Series />
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+        </Chart.Plot>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 In a document, a horizontal bar's values are its `x`, one per category, and its `y` the category
 indexes. `orientation: "horizontal"` or `"vertical"` on the series says it outright when the axes
 do not. Grouping and stacking work the same along the other dimension, and a bar carries
@@ -252,6 +367,8 @@ every size and zoom.
 In a document they are fields of the axis. With rows, the `axes` prop sets them over what was
 inferred, by axis id:
 
+<Framework name="react">
+
 ```tsx title="band-options.tsx"
 import { Chart } from "@fragiola/charts-react";
 
@@ -276,6 +393,37 @@ export function Spaced() {
     );
 }
 ```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="band-options.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const sales = [
+    { quarter: "Q1", Core: 120, Cloud: 64 },
+    { quarter: "Q2", Core: 132, Cloud: 81 },
+];
+const series = [
+    { kind: "bar", x: "quarter", y: "Core" },
+    { kind: "bar", x: "quarter", y: "Cloud" },
+] as const;
+// wider groups, and air between the two bars of a group
+const axes = { x: { bandPadding: 0.3, barGap: 0.1 } };
+</script>
+
+<template>
+    <Chart.Root :rows="sales" :series="series" :axes="axes" :aspect="2">
+        <Chart.Plot aria-label="Revenue per quarter">
+            <Chart.Series />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
 
 A band axis zooms and pans like any other, through the same gestures and the same viewport
 commands; the closest zoom is one band.
@@ -320,8 +468,8 @@ const [bottom] = stackSeries(columns, { offset: "expand" });
 if (bottom?.y1[0] !== 0.75) throw new Error("a share of the total");
 ```
 
-With rows, set it on the inferred value axis: `axes={{ y: { stackOffset: "expand" } }}` (keep the
-object outside the component, as above). With a document it is a field of the axis, and
+With rows, set it on the inferred value axis through the `axes` prop,
+`{ y: { stackOffset: "expand" } }` (a stable object, as above). With a document it is a field of the axis, and
 `axis.set` changes it on a live chart.
 
 ## Areas and stacked areas
@@ -337,6 +485,8 @@ A stacked area fills down to the layer below it. Lines and areas with the same s
 together; bars pile among themselves.
 
 <Example id="stacked-area" />
+
+<Framework name="react">
 
 ```tsx title="stacked-area.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -373,6 +523,43 @@ export function Users() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="stacked-area.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const rows = [
+    { week: new Date(Date.UTC(2025, 0, 6)), Free: 1200, Team: 430, Business: 120 },
+    { week: new Date(Date.UTC(2025, 0, 13)), Free: 1260, Team: 455, Business: 131 },
+    { week: new Date(Date.UTC(2025, 0, 20)), Free: 1310, Team: 490, Business: 150 },
+];
+const series = [
+    { kind: "area", x: "week", y: "Free", stack: true },
+    { kind: "area", x: "week", y: "Team", stack: true },
+    { kind: "area", x: "week", y: "Business", stack: true },
+] as const;
+</script>
+
+<template>
+    <Chart.Root :rows="rows" :series="series" time-zone="UTC" :aspect="2">
+        <Chart.Plot aria-label="Active users per week by plan, stacked">
+            <Chart.Series>
+                <Chart.Area class="area" />
+                <Chart.Line class="edge" />
+            </Chart.Series>
+            <Chart.Crosshair scope="axis" />
+        </Chart.Plot>
+        <Chart.Tooltip scope="axis" />
+        <Chart.Legend reversed aria-label="Plans" />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 `scope="axis"` on the crosshair puts a marker on every layer at the pointer's x.
 
 ## Curves and gaps
@@ -386,6 +573,8 @@ How a line or an area joins its points is the series' `curve`:
 | `"step-after"` | Steps that change level at the next point: each value holds until then |
 | `"step-middle"` | Steps that change level halfway between two points |
 | `"monotone"` | A smooth curve that never leaves the range of the two points it joins: no overshoot |
+
+<Framework name="react">
 
 ```tsx title="curves.tsx"
 import { Chart } from "@fragiola/charts-react";
@@ -415,6 +604,40 @@ export function Levels() {
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="curves.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const readings = [
+    { hour: 0, level: 3.2, setpoint: 3 },
+    { hour: 1, level: 3.9, setpoint: 3 },
+    { hour: 2, level: Number.NaN, setpoint: 4 },
+    { hour: 3, level: 4.4, setpoint: 4 },
+    { hour: 4, level: 4.1, setpoint: 4 },
+];
+const series = [
+    // smooth, and drawn across the missing reading
+    { kind: "area", x: "hour", y: "level", curve: "monotone", connectGaps: true },
+    // a value that holds until it changes
+    { kind: "line", x: "hour", y: "setpoint", curve: "step-after" },
+] as const;
+</script>
+
+<template>
+    <Chart.Root :rows="readings" :series="series" :aspect="2">
+        <Chart.Plot aria-label="Tank level against its setpoint, per hour">
+            <Chart.Series />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 A `NaN` in a series' `y` is a **gap**: the line breaks there and resumes at the next value.
 `connectGaps: true` runs the line over its missing values instead.
 
@@ -430,6 +653,8 @@ keyboard, Enter selects the focused bar and Space adds it. The selection is mode
 own part of it as attributes: `data-selected`, and `data-hovered` under the pointer.
 
 <Example id="selectable-bars" />
+
+<Framework name="react">
 
 ```tsx title="selectable.tsx"
 import {
@@ -470,6 +695,45 @@ export function Revenue(props: { onPick: (points: readonly PointRef[]) => void }
 }
 ```
 
+</Framework>
+
+<Framework name="vue">
+
+```vue title="selectable.vue"
+<script setup lang="ts">
+import { Chart, type ChartData, type ChartDocument, type PointRef } from "@fragiola/charts-vue";
+import { ref } from "vue";
+
+declare const document: ChartDocument;
+declare const data: ChartData;
+
+const emit = defineEmits<{ pick: [points: readonly PointRef[]] }>();
+const selection = ref<readonly PointRef[]>([]);
+</script>
+
+<template>
+    <Chart.Root
+        :document="document"
+        :data="data"
+        v-model:selection="selection"
+        class="chart"
+        @update:selection="(points) => emit('pick', points)"
+    >
+        <Chart.Plot aria-label="Revenue by month and product line">
+            <Chart.Series item-class="series">
+                <!-- no handler on the bar: hover and selection are its data attributes -->
+                <Chart.Bars v-slot="{ bar }">
+                    <Chart.Bar :bar="bar" class="bar" />
+                </Chart.Bars>
+            </Chart.Series>
+            <Chart.FocusIndicator class="focus" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
 ```css title="selectable.css"
 .bar { fill: currentColor; fill-opacity: 0.85; }
 .bar[data-hovered] { fill-opacity: 1; }
@@ -479,8 +743,9 @@ export function Revenue(props: { onPick: (points: readonly PointRef[]) => void }
 .chart:has(.bar[data-selected]) .series:not([data-selected]) { opacity: 0.4; }
 ```
 
-The selection is controlled here (`selection` with `onSelectionChange`); leave both out and the
-root keeps it, or seed it with `defaultSelection`. Commands change it from anywhere:
+The selection is controlled here (`selection` with `onSelectionChange`, `v-model:selection` in
+Vue); leave both out and the root keeps it, or seed it with `defaultSelection`
+(`default-selection`). Commands change it from anywhere:
 `"selection.set"`, `"selection.add"`, `"selection.remove"`, `"selection.toggle"` and
 `"selection.clear"`.
 

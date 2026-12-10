@@ -1,10 +1,13 @@
-import type { Brush, ChartTypes, PlotRect } from "@fragiola/charts";
+import {
+    type Brush,
+    brushSlider,
+    type ChartBrushView,
+    type ChartTypes,
+    type PlotRect,
+} from "@fragiola/charts";
 import * as React from "react";
 import { useChartContext, useEngineValue } from "../hooks/internal.ts";
-import {
-    type ChartBrushView,
-    useChartBrush,
-} from "../hooks/use-chart-brush.ts";
+import { useChartBrush } from "../hooks/use-chart-brush.ts";
 import {
     dataAttributes,
     type SvgPartProps,
@@ -109,32 +112,7 @@ function BrushElement(
         [engine],
     );
     const state: ChartBrushState = { brush: view.brush, view, plot, brushing };
-    const slider =
-        focusable && first
-            ? (() => {
-                  const [start, end] = first.range;
-                  const low = extent ? Math.min(extent[0], extent[1]) : start;
-                  const high = extent ? Math.max(extent[0], extent[1]) : end;
-                  // the lower end where the range, as wide as it is, touches the extent's end
-                  const last =
-                      log && start > 0 && end > 0
-                          ? high * (start / end)
-                          : high - (end - start);
-                  return {
-                      role: "slider",
-                      tabIndex: 0,
-                      "aria-orientation":
-                          first.dimension === "x" ? "horizontal" : "vertical",
-                      // the lower end's value: from the extent's start to as far as the range fits
-                      "aria-valuenow": start,
-                      "aria-valuemin": Math.min(low, start),
-                      "aria-valuemax": Math.max(last, start),
-                      ...(valueText
-                          ? { "aria-valuetext": valueText(state) }
-                          : {}),
-                  } as const;
-              })()
-            : {};
+    const slider = focusable && first ? brushSlider(first, extent, log) : null;
     return useRenderElement("rect", rest, {
         state,
         ref: attach,
@@ -144,7 +122,19 @@ function BrushElement(
                 "axis-id": axisId,
                 brushing,
             }),
-            ...slider,
+            ...(slider
+                ? {
+                      role: "slider",
+                      tabIndex: 0,
+                      "aria-orientation": slider.orientation,
+                      "aria-valuenow": slider.now,
+                      "aria-valuemin": slider.min,
+                      "aria-valuemax": slider.max,
+                      ...(valueText
+                          ? { "aria-valuetext": valueText(state) }
+                          : {}),
+                  }
+                : {}),
             x: view.x,
             y: view.y,
             width: view.width,

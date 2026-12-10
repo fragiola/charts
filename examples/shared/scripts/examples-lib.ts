@@ -32,7 +32,7 @@ export interface ExamplesApp {
     src: string;
     /** `src/examples`: one folder per example, plus the `_` ones (the kit) */
     examplesDir: string;
-    /** the file an example's folder is found by (`index.tsx`) */
+    /** the file an example's folder is found by (`index.tsx`, `index.vue`) */
     entry: string;
 }
 
@@ -156,6 +156,7 @@ function resolveRelative(from: string, specifier: string): string | undefined {
     const base = resolve(dirname(from), specifier);
     const candidates = [
         base,
+        `${base}.vue`,
         `${base}.tsx`,
         `${base}.ts`,
         join(base, "index.tsx"),

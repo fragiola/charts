@@ -86,10 +86,15 @@ describe("the package check", () => {
         ).toHaveLength(1);
     });
 
-    it("lists React as the only adapter, and refuses a package that is neither", () => {
-        expect(ADAPTERS.map((adapter) => adapter.dir)).toEqual(["react"]);
-        expect(unlistedPackages(["core", "react"])).toEqual([]);
-        expect(unlistedPackages(["core", "react", "vue"])).toEqual(["vue"]);
+    it("lists the React and Vue adapters, and refuses a package that is neither", () => {
+        expect(ADAPTERS.map((adapter) => adapter.dir)).toEqual([
+            "react",
+            "vue",
+        ]);
+        expect(unlistedPackages(["core", "react", "vue"])).toEqual([]);
+        expect(unlistedPackages(["core", "react", "svelte"])).toEqual([
+            "svelte",
+        ]);
     });
 
     it("wants an adapter to pin the core at its exact version", () => {
@@ -120,6 +125,11 @@ describe("the package check", () => {
         expect(builtWorkerProblems([worker("")])).toHaveLength(1);
         expect(
             builtWorkerProblems([worker(`${serving}import"react";`)]),
+        ).toHaveLength(1);
+        // a Vue app's worker: no Vue in it
+        expect(builtWorkerProblems([worker(serving)], "vue")).toEqual([]);
+        expect(
+            builtWorkerProblems([worker(`${serving}import"vue";`)], "vue"),
         ).toHaveLength(1);
     });
 

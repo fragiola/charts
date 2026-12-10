@@ -1,4 +1,4 @@
-import type { ChartTypes } from "@fragiola/charts";
+import { type ChartTypes, tickLabelPlace } from "@fragiola/charts";
 import type * as React from "react";
 import {
     dataAttributes,
@@ -9,7 +9,6 @@ import {
     type ChartAxisTickState,
     useAxisTickContext,
 } from "./chart-axis-tick.tsx";
-import { outward } from "./chart-axis-tick-mark.tsx";
 
 export type ChartAxisTickLabelProps<T extends ChartTypes = ChartTypes> =
     SvgPartProps<ChartAxisTickState<T>, SVGTextElement, "x" | "y"> & {
@@ -23,9 +22,6 @@ export type ChartAxisTickLabelProps<T extends ChartTypes = ChartTypes> =
         /** the app's own label, instead of `lines` */
         children?: React.ReactNode;
     };
-
-/** the distance between two lines of a label, in the label's own font size */
-const LINE = 1.2;
 
 /**
  * `Chart.AxisTickLabel`: a tick's `text`, placed beside the axis' edge away from the plot and
@@ -46,16 +42,13 @@ export function ChartAxisTickLabel<T extends ChartTypes = ChartTypes>(
     } = props as unknown as ChartAxisTickLabelProps;
     const state = useAxisTickContext("AxisTickLabel");
     const { axis } = state;
-    const [x, y] = outward(axis.edge, axis.direction);
-    const count = lines?.length ?? 1;
-    // where the first line starts so the lines stay beside the edge: under a bottom axis they
-    // run down from it, over a top one up to it, beside a start or an end one around its middle
-    const first =
-        axis.edge === "top"
-            ? -(count - 1) * LINE
-            : axis.edge === "bottom"
-              ? 0
-              : (-(count - 1) * LINE) / 2;
+    const place = tickLabelPlace({
+        dimension: axis.dimension,
+        edge: axis.edge,
+        direction: axis.direction,
+        offset,
+        lines: lines?.length ?? 1,
+    });
     const content =
         children ??
         (lines && lines.length > 1
@@ -64,8 +57,8 @@ export function ChartAxisTickLabel<T extends ChartTypes = ChartTypes>(
                       // biome-ignore lint/suspicious/noArrayIndexKey: a label's lines have no identity but their order
                       key={index}
                       data-charts-part="axis-tick-label-line"
-                      x={x * offset}
-                      dy={`${index === 0 ? first : LINE}em`}
+                      x={place.x}
+                      dy={`${index === 0 ? place.firstLine : place.lineHeight}em`}
                   >
                       {line}
                   </tspan>
@@ -79,22 +72,10 @@ export function ChartAxisTickLabel<T extends ChartTypes = ChartTypes>(
                 "axis-id": axis.axisId,
                 dimension: axis.dimension,
             }),
-            x: x * offset,
-            y: y * offset,
-            // towards the plot's side of the text: a start axis' labels end at the axis in
-            // either direction (`end` is the far side from where the text starts)
-            textAnchor:
-                axis.dimension === "x"
-                    ? "middle"
-                    : axis.edge === "start"
-                      ? "end"
-                      : "start",
-            dominantBaseline:
-                axis.edge === "bottom"
-                    ? "hanging"
-                    : axis.edge === "top"
-                      ? "auto"
-                      : "middle",
+            x: place.x,
+            y: place.y,
+            textAnchor: place.textAnchor,
+            dominantBaseline: place.dominantBaseline,
             children: content,
         },
     });
