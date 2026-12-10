@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/charts-svelte",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "description": "Composable, headless Svelte 5 primitives and runes for @fragiola/charts: accessible line, area, bar and scatter charts you assemble and style yourself, in SVG, canvas or WebGL.",
     "keywords": [
         "svelte",
