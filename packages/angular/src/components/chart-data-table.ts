@@ -343,6 +343,8 @@ export class ChartDataTable<T extends ChartTypes = ChartTypes>
                 a.height === b.height &&
                 a.offset === b.offset,
         });
+        let stopMeasuring: (() => void) | undefined;
+        onDestroy(() => stopMeasuring?.());
         afterNextRender(() => {
             let offset = 0;
             const measure = () =>
@@ -376,10 +378,10 @@ export class ChartDataTable<T extends ChartTypes = ChartTypes>
             resize?.observe(element);
             const table = element.querySelector("table");
             if (table) resize?.observe(table);
-            onDestroy(() => {
+            stopMeasuring = () => {
                 element.removeEventListener("scroll", measure);
                 resize?.disconnect();
-            });
+            };
         });
 
         // the header: the app's, or inside a chart the default one, named with the app's own

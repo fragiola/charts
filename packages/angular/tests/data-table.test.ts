@@ -554,6 +554,10 @@ describe("[chartDataTable]: virtualised rows", () => {
         expect(
             spacers.map((spacer) => spacer.getAttribute("aria-hidden")),
         ).toEqual(["true", "true"]);
+        // destroyed, it stops listening
+        const remove = vi.spyOn(scroller, "removeEventListener");
+        fixture.destroy();
+        expect(remove).toHaveBeenCalledWith("scroll", expect.any(Function));
     });
 
     it("leaves no blank strip under a header that scrolls away, with no overscan", async () => {
