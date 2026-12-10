@@ -15,8 +15,8 @@ export function tooltipAnchor(
     series: SeriesView | undefined,
 ): { readonly x: number; readonly y: number } {
     if (scope === "point") return { x: target.px, y: target.py };
-    const horizontal =
-        series?.kind === "bar" && series.orientation === "horizontal";
+    // a horizontal bar or rule is laid along y
+    const horizontal = series?.orientation === "horizontal";
     return horizontal
         ? { x: hover.x, y: target.py }
         : { x: target.px, y: hover.y };
@@ -33,7 +33,10 @@ export interface PointFieldValue<T extends ChartTypes = ChartTypes> {
 
 /** A point's values as its series reads them, each with its axis. */
 export interface PointValues<T extends ChartTypes = ChartTypes> {
-    /** the axis the series is laid along (a horizontal bar's: its y axis), and the place on it */
+    /**
+     * the axis the series is laid along (a horizontal bar's or rule's: its y axis), and the place
+     * on it
+     */
     readonly alongAxisId: T["axisId"] | undefined;
     /** a bar's place is its category's band: its index */
     readonly along: number;
@@ -41,7 +44,7 @@ export interface PointValues<T extends ChartTypes = ChartTypes> {
     readonly valueAxisId: T["axisId"] | undefined;
     readonly value: number;
     /**
-     * the point's other values its series draws, in order: a ranged bar's or area's `base`
+     * the point's other values its series draws, in order: a ranged bar's, area's or rule's `base`
      * (where it starts on the value axis; left out in a stack, which places it); empty for the
      * others
      */
@@ -58,17 +61,23 @@ export function pointValues<T extends ChartTypes = ChartTypes>(
     point: HoverTarget<T>,
     series: SeriesView<T> | undefined,
 ): PointValues<T> {
-    const horizontal =
-        series?.kind === "bar" && series.orientation === "horizontal";
+    const horizontal = series?.orientation === "horizontal";
     const valueAxisId = horizontal ? series?.xAxisId : series?.yAxisId;
     const base = point.fields?.[BASE_FIELD];
     const ranged =
         base !== undefined &&
-        (series?.kind === "bar" || series?.kind === "area") &&
+        (series?.kind === "bar" ||
+            series?.kind === "area" ||
+            series?.kind === "rule") &&
         series.stack === undefined;
     return {
         alongAxisId: horizontal ? series?.yAxisId : series?.xAxisId,
-        along: series?.kind === "bar" ? point.index : point.x,
+        along:
+            series?.kind === "bar"
+                ? point.index
+                : horizontal
+                  ? point.y
+                  : point.x,
         valueAxisId,
         value: horizontal ? point.x : point.y,
         fields: ranged

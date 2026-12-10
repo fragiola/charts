@@ -7,7 +7,7 @@
 // Layers are made once per stored columns, offset and order, and kept by data store: the view
 // and the axes' extents read the same ones, and a zoom or a pan reads none again.
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
-import { barOrientation } from "../model/bar-orientation.ts";
+import { barOrientation, seriesOrientation } from "../model/bar-orientation.ts";
 import type {
     AxisDescriptor,
     ChartState,
@@ -62,13 +62,12 @@ export function stackNameOf(
         : undefined;
 }
 
-/** The axis a series' values are measured on: x for a horizontal bar, else y. */
+/** The axis a series' values are measured on: x for a horizontal bar or rule, else y. */
 export function valueAxisIdOf(
     series: SeriesDescriptor,
     axes: readonly AxisDescriptor[],
 ): string {
-    return series.kind === "bar" &&
-        barOrientation(series, axes) === "horizontal"
+    return seriesOrientation(series, axes) === "horizontal"
         ? series.xAxisId
         : series.yAxisId;
 }

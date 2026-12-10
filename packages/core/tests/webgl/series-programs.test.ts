@@ -195,6 +195,24 @@ describe("the WebGL painter's programs", () => {
         expect(gl.uniform("u_baseMode")).toEqual([1]);
     });
 
+    it("draws a rule's stems with the line program (three slots a rule), and says when its caps or heads are asked for", () => {
+        const base = new Float64Array([0, 1, 1, 2]);
+        const { gl, painter } = setup([{ id: "r", kind: "rule" }], { base });
+        expect(painter.get("unsupported")).toEqual([]);
+        // the base end, the value end and a break, per rule: one upload
+        expect(gl.named("bufferData").map(slots)).toEqual([12]);
+        expect(gl.named("drawArraysInstanced").length).toBeGreaterThan(0);
+        for (const token of ["cap", "point-size", "base-point-size"]) {
+            const ends = setup([{ id: "r", kind: "rule" }], {
+                base,
+                tokens: { [`--charts-${token}`]: "6" },
+            });
+            expect(ends.painter.get("unsupported")).toEqual([
+                { seriesId: "r", reason: "rule-ends", drawn: true },
+            ]);
+        }
+    });
+
     it("draws floating bars from their bases, and lists nothing", () => {
         const { engine, gl, painter } = setup([{ id: "r", kind: "bar" }], {
             band: true,

@@ -87,9 +87,9 @@ function columnExtent(
  *
  * - a band axis: its categories, `[0, count]`;
  * - a value axis: its stacks count by their layers (the sums, or 0 to 1 when expanded), and its
- *   bars and areas reach zero (what they are measured from), while lines and scatters keep the
- *   data's own ends; a ranged bar or area (`fields.base`) spans its bases and its values, from
- *   the lowest of both to the highest, and does not reach zero;
+ *   bars, areas and rules reach zero (what they are measured from), while lines and scatters keep
+ *   the data's own ends; a ranged bar, area or rule (`fields.base`) spans its bases and its
+ *   values, from the lowest of both to the highest, and does not reach zero;
  * - a log axis: only the values above zero count (a zero or a negative value has no place on
  *   it), and bars and areas do not reach zero;
  * - data with one value (flat, all-zero, a single point) gets a domain around it
@@ -133,7 +133,9 @@ export function dataExtentOf(
             );
             if (
                 !measured ||
-                (series.kind !== "bar" && series.kind !== "area")
+                (series.kind !== "bar" &&
+                    series.kind !== "area" &&
+                    series.kind !== "rule")
             ) {
                 continue;
             }

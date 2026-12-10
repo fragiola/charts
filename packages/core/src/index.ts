@@ -206,6 +206,11 @@ export {
 } from "./geometry/point-shape.ts";
 export { type PixelMap, projectPoints } from "./geometry/project-points.ts";
 export {
+    type ChartRuleDatum,
+    rulePath,
+    ruleSegments,
+} from "./geometry/rule-segments.ts";
+export {
     type TickLabelOptions,
     type TickLabelPlace,
     tickLabelPlace,

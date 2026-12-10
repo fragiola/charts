@@ -155,3 +155,59 @@ export function seriesOrder(stored: StoredSeries): SeriesOrder {
     orders.set(stored, order);
     return order;
 }
+
+/** By stored series: its columns swapped, so a y order is an x order. */
+const swappedSeries = new WeakMap<StoredSeries, StoredSeries>();
+/** By a stored series' lineage: its swapped series' own lineage (its permutation grows with it). */
+const swappedLineages = new WeakMap<object, object>();
+
+/**
+ * The order a series' points are laid along: its x order, or for a series that stands on a y
+ * axis (a horizontal rule, its categories on y) its y order. Built once per stored series.
+ */
+export function alongOrder(
+    stored: StoredSeries,
+    horizontal: boolean,
+): SeriesOrder {
+    if (!horizontal) return seriesOrder(stored);
+    let swapped = swappedSeries.get(stored);
+    if (!swapped) {
+        let lineage = swappedLineages.get(stored.lineage);
+        if (!lineage) {
+            lineage = {};
+            swappedLineages.set(stored.lineage, lineage);
+        }
+        swapped = {
+            ...stored,
+            x: stored.y,
+            y: stored.x,
+            sorted: false,
+            lineage,
+        };
+        swappedSeries.set(stored, swapped);
+    }
+    return seriesOrder(swapped);
+}
+
+/**
+ * The index of the point whose place is nearest `value` in an order (`placeAt`: a point's place;
+ * `has`: it can be chosen, so a gap is passed over); -1 when none can be.
+ */
+export function nearestInOrder(
+    order: SeriesOrder,
+    placeAt: (index: number) => number,
+    has: (index: number) => boolean,
+    value: number,
+): number {
+    const rank = order.rankAtX(value);
+    let left = rank - 1;
+    while (left >= 0 && !has(order.indexAt(left))) left--;
+    let right = rank;
+    while (right < order.length && !has(order.indexAt(right))) right++;
+    if (left < 0 && right >= order.length) return -1;
+    if (left < 0) return order.indexAt(right);
+    if (right >= order.length) return order.indexAt(left);
+    const a = order.indexAt(left);
+    const b = order.indexAt(right);
+    return Math.abs(placeAt(a) - value) <= Math.abs(placeAt(b) - value) ? a : b;
+}

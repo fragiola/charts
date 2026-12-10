@@ -40,7 +40,7 @@ export interface ChartPlan {
     readonly axes: PlannedAxis[];
 }
 
-const KINDS = new Set(["line", "area", "bar", "scatter"]);
+const KINDS = new Set(["line", "area", "bar", "scatter", "rule"]);
 const SCALE_OF = { number: "linear", time: "time", category: "band" } as const;
 
 /** The first row at which a column is not ascending (or has no value), if any. */
@@ -145,10 +145,14 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                         path: `${path}/base`,
                         message: `names no field ("${entry.base}")`,
                     });
-                } else if (entry.kind !== "bar" && entry.kind !== "area") {
+                } else if (
+                    entry.kind !== "bar" &&
+                    entry.kind !== "area" &&
+                    entry.kind !== "rule"
+                ) {
                     issues.push({
                         path: `${path}/base`,
-                        message: "is read by bars and areas only",
+                        message: "is read by bars, areas and rules only",
                     });
                 }
             }
@@ -171,6 +175,24 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                         path: `${path}/${horizontal ? "y" : "x"}`,
                         message:
                             "a bar series takes one row per category, each with its category",
+                    });
+                }
+            } else if (entry.kind === "rule") {
+                // a rule stands on its category or its x, and measures the other field: sideways
+                // from a category on y (as a bar); its rows come in any order
+                if (x.type === "category" && y.type === "category") {
+                    issues.push({
+                        path,
+                        message:
+                            "a rule series measures one value field (numbers or dates)",
+                    });
+                    return;
+                }
+                horizontal = y.type === "category";
+                if (entry.stack !== undefined && entry.stack !== false) {
+                    issues.push({
+                        path: `${path}/stack`,
+                        message: "is not taken by a rule series",
                     });
                 }
             } else {
@@ -239,7 +261,8 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
             }
             const stack =
                 entry.stack === true ? "stack" : entry.stack || undefined;
-            if (stack !== undefined && entry.kind !== "scatter") {
+            const piles = entry.kind !== "scatter" && entry.kind !== "rule";
+            if (stack !== undefined && piles) {
                 value.stacked = true;
             }
             series.push({
@@ -251,7 +274,7 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                 xAxisId: xAxis.id,
                 yAxisId: yAxis.id,
                 horizontal,
-                stack: entry.kind === "scatter" ? undefined : stack,
+                stack: piles ? stack : undefined,
             });
         },
     );

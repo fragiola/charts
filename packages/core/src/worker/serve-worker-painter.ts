@@ -41,7 +41,7 @@ interface Values {
     points: Float32Array;
 }
 
-/** Draws one line or area as the canvas painter's token mode does. */
+/** Draws one line, area or rule series as the canvas painter's token mode does. */
 function paintPath(
     context: CanvasDrawingContext,
     path: WorkerPath,
@@ -60,11 +60,12 @@ function paintPath(
             bars: [],
             baseline: typeof base === "number" ? base : 0,
             base,
-            // the part of the view a line or an area is traced by
+            // the part of the view a line, an area or a rule is traced by
             series: {
                 downsampled: path.downsampled,
                 curve: path.curve,
                 connectGaps: path.connectGaps,
+                orientation: path.orientation ?? "vertical",
             } as SeriesView,
         },
         {
@@ -73,10 +74,13 @@ function paintPath(
                 lineWidth: path.lineWidth,
                 areaOpacity: path.areaOpacity,
                 pointSize: 0,
-                pointShape: "square",
+                pointShape: path.pointShape ?? "square",
                 dash: path.dash,
                 barOpacity: 1,
                 barRadius: 0,
+                cap: path.cap ?? 0,
+                valuePointSize: path.valuePointSize ?? 0,
+                basePointSize: path.basePointSize ?? 0,
             },
             // the page folds the selection's fade into the opacity
             chartTokens: { series: {}, unselectedOpacity: path.opacity },

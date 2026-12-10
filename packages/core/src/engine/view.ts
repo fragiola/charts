@@ -10,6 +10,7 @@ import {
     scaleTransform,
     type ViewTransform,
 } from "../coord/view-transform.ts";
+import { createPathData } from "../curve/create-path-data.ts";
 import type { Curve } from "../curve/curve.ts";
 import type { AreaBase } from "../curve/trace-area.ts";
 import { baseColumnOf } from "../data/base-column.ts";
@@ -27,13 +28,18 @@ import { type BarRect, barRects } from "../geometry/bar-rects.ts";
 import { type Direction, inlineRange } from "../geometry/inline-range.ts";
 import { linePath } from "../geometry/line-path.ts";
 import { projectPoints } from "../geometry/project-points.ts";
+import { projectRules, traceRules } from "../geometry/rule-segments.ts";
 import type { ChartLayout, LayoutInput } from "../marks/chart-layout.ts";
 import {
     type BufferView,
     createBufferView,
 } from "../marks/create-buffer-view.ts";
 import type { MarkBuffers } from "../marks/mark-buffers.ts";
-import { barBuffers, seriesBuffers } from "../marks/series-buffers.ts";
+import {
+    barBuffers,
+    ruleBuffers,
+    seriesBuffers,
+} from "../marks/series-buffers.ts";
 import {
     type BarOrientation,
     barOrientation,
@@ -82,7 +88,7 @@ const TICK_SPACING = { x: 80, y: 40 } as const;
 const EMPTY_BARS: readonly BarRect[] = Object.freeze([]);
 const EMPTY_POINTS = new Float32Array();
 /** The kinds the cartesian view draws itself; a layout draws the others. */
-const SERIES_VIEW_KINDS = new Set(["line", "area", "scatter", "bar"]);
+const SERIES_VIEW_KINDS = new Set(["line", "area", "scatter", "bar", "rule"]);
 const FALLBACK_DOMAIN: Range = [0, 1];
 /** A band axis' outer padding when its descriptor names none. */
 const BAND_PADDING_OUTER = 0.1;
@@ -410,8 +416,13 @@ function buildSeries(
     bars: BarLayout,
     /** the series' layer, when it is in a stack */
     stack: StackedColumn | undefined,
-    /** a ranged area's lower edge, per data index (`fields.base`) */
-    baseColumn: Float64Array | undefined,
+    /**
+     * where its marks start on the value axis: a ranged area's lower edge per data index
+     * (`fields.base`); a rule's base, per index or one value for all
+     */
+    baseColumn: Float64Array | number | undefined,
+    /** which way its marks stand (a bar's, a rule's; the others: vertical) */
+    orientation: BarOrientation,
     /** runs a lazy part (projection, downsampling) when it is first read, counting its time */
     timed: <T>(work: () => T) => T,
     /** the series' buffers, counted as a layout run when new */
@@ -427,7 +438,7 @@ function buildSeries(
         yAxisId: descriptor.yAxisId,
         curve,
         connectGaps,
-        orientation: bars.orientation,
+        orientation,
         ...(stack ? { stack } : {}),
     };
     // no points of its own: a bar series' rectangles, placed in its axes' space once and mapped
@@ -481,6 +492,18 @@ function buildSeries(
     if (!stored || descriptor.kind === "bar") {
         return flat();
     }
+    // a point on a band axis is in the middle of its band (its value is the category's index)
+    const transform: ViewTransform = pointTransform(xAxis.scale, yAxis.scale);
+    if (descriptor.kind === "rule") {
+        return ruleView(
+            base,
+            stored,
+            baseColumn ?? 0,
+            transform,
+            timed,
+            buffersOf,
+        );
+    }
     const yScale = yAxis.scale;
     const stacked =
         stack && descriptor.kind !== "scatter"
@@ -488,7 +511,9 @@ function buildSeries(
             : undefined;
     const source: SeriesData = stacked?.upper ?? stored;
     const ranged =
-        descriptor.kind === "area" && !stacked && baseColumn !== undefined;
+        descriptor.kind === "area" &&
+        !stacked &&
+        baseColumn instanceof Float64Array;
     const lower =
         descriptor.kind === "area"
             ? (stacked?.lower ??
@@ -501,8 +526,6 @@ function buildSeries(
             ...(lower ? { base: lower.y } : {}),
         }),
     );
-    // a point on a band axis is in the middle of its band (its value is the category's index)
-    const transform: ViewTransform = pointTransform(xAxis.scale, yScale);
     if (descriptor.kind === "scatter") {
         // projected on first read: a renderer that previews a zoom by transforming its last frame,
         // and the hover (which queries the data through the scales), never pay for it
@@ -662,6 +685,93 @@ function buildSeries(
             get: () => compute()[key],
         });
     }
+    return Object.freeze(view) as SeriesView;
+}
+
+/**
+ * A rule series' view (Issue #58): `points` its value ends and `base` its base ends in pixels
+ * (one per data point, `NaN` where it draws no segment), `path` the segments, projected on first
+ * read; its buffers are the segments in data space (`ruleBuffers`), made once per stored series.
+ */
+function ruleView(
+    own: Omit<
+        SeriesView,
+        | "points"
+        | "length"
+        | "start"
+        | "downsampled"
+        | "path"
+        | "line"
+        | "baseLine"
+        | "base"
+        | "baseLength"
+        | "bars"
+        | "buffers"
+        | "transform"
+    >,
+    stored: StoredSeries,
+    baseColumn: Float64Array | number,
+    transform: ViewTransform,
+    timed: <T>(work: () => T) => T,
+    buffersOf: (made: () => MarkBuffers) => MarkBuffers,
+): SeriesView {
+    const horizontal = own.orientation === "horizontal";
+    const buffers = buffersOf(() =>
+        ruleBuffers(own.seriesId, stored, horizontal, baseColumn),
+    );
+    let ends: { points: Float32Array; base: Float32Array } | undefined;
+    let path: string | undefined;
+    const project = () => {
+        ends ??= timed(() =>
+            projectRules(
+                stored,
+                baseColumn,
+                horizontal,
+                transform.x,
+                transform.y,
+            ),
+        );
+        return ends;
+    };
+    const view = {
+        ...own,
+        length: stored.length,
+        start: 0,
+        downsampled: false,
+        line: "",
+        baseLine: "",
+        baseLength: stored.length,
+        bars: EMPTY_BARS,
+        buffers,
+        transform,
+    };
+    Object.defineProperty(view, "points", {
+        enumerable: true,
+        get: () => project().points,
+    });
+    Object.defineProperty(view, "base", {
+        enumerable: true,
+        get: () => project().base,
+    });
+    Object.defineProperty(view, "path", {
+        enumerable: true,
+        get: () => {
+            path ??= timed(() => {
+                const { points, base } = project();
+                const data = createPathData();
+                traceRules(
+                    data,
+                    points,
+                    base,
+                    stored.length,
+                    0,
+                    own.orientation,
+                );
+                return data.toString();
+            });
+            return path;
+        },
+    });
     return Object.freeze(view) as SeriesView;
 }
 
@@ -869,6 +979,23 @@ export function createViewComputer(
             barCache = { key: barKey, bars };
         }
 
+        /**
+         * Where a rule with no `fields.base` starts: its value axis' zero (a log axis: the lowest
+         * value of its whole domain, as its bars; a band axis: the first band's outer edge).
+         */
+        const ruleZero = (descriptor: SeriesDescriptor): number => {
+            const valueId =
+                barOrientation(descriptor, chart.axes) === "horizontal"
+                    ? descriptor.xAxisId
+                    : descriptor.yAxisId;
+            const scale = chart.axes.find((axis) => axis.id === valueId)?.scale;
+            return scale === "log"
+                ? logBase(valueId)
+                : scale === "band"
+                  ? -0.5
+                  : 0;
+        };
+
         let recomputed = 0;
         const nextSeries = new Map<string, SeriesEntry>();
         const series: SeriesView[] = [];
@@ -913,9 +1040,20 @@ export function createViewComputer(
                             plot,
                             bars,
                             stack,
-                            descriptor.kind === "area"
-                                ? baseColumnOf(descriptor, stored, chart.axes)
-                                : undefined,
+                            descriptor.kind === "rule"
+                                ? (baseColumnOf(
+                                      descriptor,
+                                      stored,
+                                      chart.axes,
+                                  ) ?? ruleZero(descriptor))
+                                : descriptor.kind === "area"
+                                  ? baseColumnOf(descriptor, stored, chart.axes)
+                                  : undefined,
+                            descriptor.kind === "bar"
+                                ? bars.orientation
+                                : descriptor.kind === "rule"
+                                  ? barOrientation(descriptor, chart.axes)
+                                  : "vertical",
                             timed,
                             buffersOf,
                         ),

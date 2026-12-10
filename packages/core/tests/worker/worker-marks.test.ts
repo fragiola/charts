@@ -23,6 +23,9 @@ const STYLE = {
     "--charts-line-width": "2",
     "--charts-area-opacity": "0.5",
     "--charts-point-size": "1",
+    // a rule's caps and base heads (no other kind reads them)
+    "--charts-cap": "4",
+    "--charts-base-point-size": "3",
 };
 
 type Listener = (event: { readonly data?: unknown }) => void;
@@ -211,6 +214,38 @@ describe("the worker painter's lines and areas", () => {
         });
         const expected = drawing(page);
         expect(expected.length).toBeGreaterThan(100);
+        expect(drawing(surface)).toEqual(expected);
+    });
+
+    it("draws rules as the canvas painter does: stems, caps and heads at both ends", () => {
+        const series: Partial<Series>[] = [{ kind: "rule" }];
+        const { surface, painter, pipe } = inWorker(series, { ranged: true });
+        expect(painter.get("unsupported")).toEqual([]);
+        const frame = pipe.sent.find((entry) => entry.message.type === "frame");
+        if (frame?.message.type !== "frame") throw new Error("no frame");
+        expect(frame.message.frame.paths[0]).toMatchObject({
+            kind: "rule",
+            orientation: "vertical",
+            cap: 4,
+            valuePointSize: 1,
+            basePointSize: 3,
+        });
+        const direct = chart(series, { ranged: true });
+        const page = fakeCanvas({ pixels: true });
+        createCanvasPainter({
+            engine: direct.engine,
+            model: direct.model,
+            canvas: page.canvas,
+            host: host(),
+        });
+        const expected = drawing(page);
+        // 40 stems with two caps each, then 40 heads at each end (after the plot's clip)
+        expect(expected.filter(([name]) => name === "moveTo")).toHaveLength(
+            40 * 3,
+        );
+        expect(expected.filter(([name]) => name === "rect")).toHaveLength(
+            1 + 80,
+        );
         expect(drawing(surface)).toEqual(expected);
     });
 

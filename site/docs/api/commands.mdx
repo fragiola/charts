@@ -186,21 +186,21 @@ model.dispatch({"command":"axis.remove","payload":{"axisId":"unused"}});
 
 ### `series.add`
 
-Add a series: its `kind` ("line", "area", "scatter" or "bar") and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series' values are not part of the command: the app puts them in its data store under the series id.
+Add a series: its `kind` ("line", "area", "scatter", "bar" or "rule": a segment per point, from its base to its value) and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series' values are not part of the command: the app puts them in its data store under the series id.
 
 **Payload**
 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | no |  |
-| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
+| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "rule" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
 | `xAxisId` | `string` | no | required for a cartesian kind |
 | `yAxisId` | `string` | no | required for a cartesian kind |
 | `hidden` | `boolean` | no |  |
-| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes |
+| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
-| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not |
 | `index` | `integer` | no | where the series goes among the series, from 0 (default: last) |
 
 **Result**
@@ -208,14 +208,14 @@ Add a series: its `kind` ("line", "area", "scatter" or "bar") and the x and y ax
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | yes |  |
-| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
+| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "rule" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
 | `xAxisId` | `string` | yes |  |
 | `yAxisId` | `string` | yes |  |
 | `hidden` | `boolean` | yes |  |
-| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes |
+| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
-| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not |
 
 ```ts
 model.run("series.add", {"id":"feels-like","kind":"line","xAxisId":"time","yAxisId":"degrees","curve":"monotone"});
@@ -231,27 +231,27 @@ Change a series: its kind (a line into bars), the axes it is drawn on, or its op
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `seriesId` | `string` | yes |  |
-| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "layout"` | no | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
+| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "rule" \| "layout"` | no | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
 | `xAxisId` | `string` | no |  |
 | `yAxisId` | `string` | no |  |
-| `stack` | `string \| null` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes; null removes it (back to the default) |
+| `stack` | `string \| null` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none); null removes it (back to the default) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone" \| null` | no | how a line or an area joins its points (default "linear"); null removes it (back to the default) |
 | `connectGaps` | `boolean \| null` | no | a line or an area runs over its missing values instead of breaking (default false); null removes it (back to the default) |
-| `orientation` | `"vertical" \| "horizontal" \| null` | no | which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not; null removes it (back to the default) |
+| `orientation` | `"vertical" \| "horizontal" \| null` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not; null removes it (back to the default) |
 
 **Result**
 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `id` | `string` | yes |  |
-| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
+| `kind` | `"line" \| "area" \| "scatter" \| "bar" \| "rule" \| "layout"` | yes | the marks the series draws; "layout" is a series the engine's own layout places, without axes |
 | `xAxisId` | `string` | yes |  |
 | `yAxisId` | `string` | yes |  |
 | `hidden` | `boolean` | yes |  |
-| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes |
+| `stack` | `string` | no | the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none) |
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
-| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not |
 
 ```ts
 model.run("series.set", {"seriesId":"temperature","kind":"area","curve":"monotone"});

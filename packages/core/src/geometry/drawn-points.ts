@@ -18,20 +18,28 @@ export interface ChartPointDatum<T extends ChartTypes = ChartTypes> {
 /**
  * A series' drawn points, one each: none while the series is downsampled (more points than
  * pixels) or draws more than `max` points (a mark per point would be the DOM the downsampling
- * avoids: a canvas' job). A missing value (`NaN`) has no place and draws no point.
+ * avoids: a canvas' job). A missing value (`NaN`) has no place and draws no point. `end`:
+ * `"value"` (default) the points where their values are; `"base"` where each mark starts (a
+ * rule's base end: a dumbbell's other head; a ranged area's lower edge), the same points (`x`
+ * and `y` are their values), none for a series whose marks have no base of their own.
  */
 export function drawnPoints<T extends ChartTypes = ChartTypes>(
     view: SeriesView<T>,
     data: ChartData<T>,
     max: number,
+    end: "value" | "base" = "value",
 ): ChartPointDatum<T>[] {
     const stored = data.get(view.seriesId);
     if (!stored || view.downsampled || view.length > max) return [];
+    const base = end === "base";
+    // a mark's base end, drawn point for point (a stacked or ranged area's lower edge, a rule's)
+    if (base && view.baseLength !== view.length) return [];
+    const pixels = base ? view.base : view.points;
     const list: ChartPointDatum<T>[] = [];
     for (let i = 0; i < view.length; i++) {
         const index = view.start + i;
-        const px = view.points[i * 2] as number;
-        const py = view.points[i * 2 + 1] as number;
+        const px = pixels[i * 2] as number;
+        const py = pixels[i * 2 + 1] as number;
         if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
         list.push({
             seriesId: view.seriesId,

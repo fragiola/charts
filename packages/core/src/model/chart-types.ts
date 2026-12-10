@@ -20,8 +20,12 @@ export interface ChartTypes {
     readonly axisId: string;
 }
 
-/** The marks of a series drawn on two cartesian axes (it names both). */
-export type CartesianSeriesKind = "line" | "area" | "scatter" | "bar";
+/**
+ * The marks of a series drawn on two cartesian axes (it names both). A `"rule"` draws one segment
+ * per point, from its `base` (its store's `fields.base`, else the value axis' zero) to its value:
+ * a lollipop, a dumbbell, an error bar.
+ */
+export type CartesianSeriesKind = "line" | "area" | "scatter" | "bar" | "rule";
 
 /**
  * The marks a series draws. A `"layout"` series is placed by the engine's own `ChartLayout`
@@ -43,7 +47,7 @@ export interface SeriesDescriptor<T extends ChartTypes = ChartTypes> {
     readonly yAxisId: T["axisId"];
     readonly hidden: boolean;
     /**
-     * the stack a line, area or bar series piles in: the series with the same name on the same
+     * the stack a line, area or bar series piles in (a rule takes none): the series with the same name on the same
      * two axes (lines and areas together, bars among themselves), aligned by index; its offset
      * and order are its value axis'
      */
@@ -53,8 +57,9 @@ export interface SeriesDescriptor<T extends ChartTypes = ChartTypes> {
     /** a line or an area runs over its missing values (`NaN`) instead of breaking (default false) */
     readonly connectGaps?: boolean;
     /**
-     * which way a bar grows; default: `"horizontal"` when its y axis is a band axis and its x
-     * axis is not, else `"vertical"`. A horizontal bar's values are its `x`, one per category
+     * which way a bar grows (a rule stands); default: `"horizontal"` when its y axis is a band
+     * axis and its x axis is not, else `"vertical"`. A horizontal bar's (a rule's) values are its
+     * `x`, one per category
      */
     readonly orientation?: BarOrientation;
 }

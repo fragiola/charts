@@ -4,7 +4,7 @@
 // packages/react's data table (Epic #43), so the adapters render and wire only.
 import type { ChartData, DataChange } from "../data/create-chart-data.ts";
 import type { ChartSource } from "../defaults/chart-source.ts";
-import { barOrientation } from "../model/bar-orientation.ts";
+import { seriesOrientation } from "../model/bar-orientation.ts";
 import type {
     AxisDescriptor,
     ChartDocument,
@@ -37,7 +37,8 @@ export interface ChartDataTableCell<T extends ChartTypes = ChartTypes> {
     /** the index of the series' point on this row; undefined: it has none at this x */
     readonly index: number | undefined;
     /**
-     * the point's value: its `y`, or its `x` for a horizontal bar (whose categories are on y), or
+     * the point's value: its `y`, or its `x` for a horizontal bar or rule (whose categories are
+     * on y), or
      * its `field`'s; `NaN` when there is no point
      */
     readonly value: number;
@@ -48,8 +49,8 @@ export interface ChartDataTableRow<T extends ChartTypes = ChartTypes> {
     /** the row's place in the table as it is sorted, from 0 */
     readonly row: number;
     /**
-     * the value the series are joined on: their `x`, or their `y` for horizontal bars (bars: their
-     * category's index)
+     * the value the series are joined on: their `x`, or their `y` for horizontal bars and rules
+     * (bars: their category's index)
      */
     readonly key: number;
     /** a cell per series, in the table's column order */
@@ -69,7 +70,7 @@ export interface ChartTableColumn<T extends ChartTypes = ChartTypes> {
     readonly seriesIndex: number | undefined;
     /** a bar: joined on its points' indexes (its categories) */
     readonly byIndex: boolean;
-    /** a horizontal bar's values are its `x` */
+    /** a horizontal bar's (a horizontal rule's) values are its `x`, joined on its `y` */
     readonly values: "x" | "y";
     /** the axes its join values and its values are on, when the chart is known */
     readonly alongAxisId: T["axisId"] | undefined;
@@ -166,10 +167,10 @@ export const chartDataTable = {
             const descriptor =
                 place === undefined || place < 0 ? undefined : series?.[place];
             const bar = descriptor?.kind === "bar";
+            // a horizontal bar or rule stands on its categories on y
             const horizontal =
-                bar &&
                 descriptor !== undefined &&
-                barOrientation(
+                seriesOrientation(
                     descriptor as SeriesDescriptor,
                     (axes ?? []) as readonly AxisDescriptor[],
                 ) === "horizontal";
@@ -409,7 +410,11 @@ export const chartDataTable = {
                         lineages.push(own?.lineage);
                         tableColumns.push(
                             own
-                                ? storedColumn(own, source.byIndex)
+                                ? storedColumn(
+                                      own,
+                                      source.byIndex,
+                                      source.values === "x",
+                                  )
                                 : { length: 0 },
                         );
                     }

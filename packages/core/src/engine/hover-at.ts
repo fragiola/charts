@@ -1,7 +1,9 @@
 // Hit-testing the view at a pixel: the hover target, whatever renders the marks. Lines and areas
 // answer by x (binary search in the series' data at the pointer's value, then the series whose
 // point is nearest the pointer vertically, a stacked one at its layer's end); scatter by a grid over its data values, built once per
-// stored series and queried through the scales, so a zoom never rebuilds it; bars by containment.
+// stored series and queried through the scales, so a zoom never rebuilds it; bars by containment;
+// rules by their place along their axis (x, or y for a horizontal rule), then the series whose
+// segment is nearest the pointer across it.
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
 import { pointFields } from "../data/point-fields.ts";
 import {
@@ -10,8 +12,14 @@ import {
     type ScatterIndex,
 } from "../hit/create-scatter-index.ts";
 import { nearestByX } from "../hit/nearest-by-x.ts";
+import { alongOrder, nearestInOrder } from "../navigation/series-order.ts";
 import { pointScale } from "../scale/point-scale.ts";
-import type { ChartView, Hover, HoverTarget } from "./engine-types.ts";
+import type {
+    ChartView,
+    Hover,
+    HoverTarget,
+    SeriesView,
+} from "./engine-types.ts";
 
 /** How near a scatter point must be, in pixels. */
 const SCATTER_RADIUS = 24;
@@ -203,6 +211,14 @@ export function hoverAt(
             }
             continue;
         }
+        if (series.kind === "rule") {
+            const hit = nearestRule(series, stored, xScale, yScale, x, y);
+            if (hit && hit.distance < bestDistance) {
+                bestDistance = hit.distance;
+                best = hit.target;
+            }
+            continue;
+        }
         const index = nearestByX(stored.x, xScale.invert(x), stored.y);
         if (index < 0) continue;
         const valueX = stored.x[index] as number;
@@ -224,6 +240,57 @@ export function hoverAt(
         }
     }
     return { x, y, target: best && withFields(best, data.get(best.seriesId)) };
+}
+
+/**
+ * A rule series' point nearest the pointer along its axis (its x; a horizontal rule's y), and
+ * how far its segment is across (0 when the pointer is within its span).
+ */
+function nearestRule(
+    series: SeriesView,
+    stored: StoredSeries,
+    xScale: IndexScale,
+    yScale: IndexScale,
+    x: number,
+    y: number,
+): { readonly target: HoverTarget; readonly distance: number } | undefined {
+    const horizontal = series.orientation === "horizontal";
+    const { points, base } = series;
+    const along = horizontal ? stored.y : stored.x;
+    const index = nearestInOrder(
+        alongOrder(stored, horizontal),
+        (i) => along[i] as number,
+        (i) =>
+            Number.isFinite(
+                (points[i * 2] as number) +
+                    (points[i * 2 + 1] as number) +
+                    (base[i * 2] as number) +
+                    (base[i * 2 + 1] as number),
+            ),
+        (horizontal ? yScale : xScale).invert(horizontal ? y : x),
+    );
+    if (index < 0) return undefined;
+    const px = points[index * 2] as number;
+    const py = points[index * 2 + 1] as number;
+    const end = horizontal
+        ? (base[index * 2] as number)
+        : (base[index * 2 + 1] as number);
+    const value = horizontal ? px : py;
+    const pointer = horizontal ? x : y;
+    const low = Math.min(value, end);
+    const high = Math.max(value, end);
+    return {
+        target: {
+            seriesId: series.seriesId,
+            index,
+            x: stored.x[index] as number,
+            y: stored.y[index] as number,
+            px,
+            py,
+        },
+        distance:
+            pointer < low ? low - pointer : pointer > high ? pointer - high : 0,
+    };
 }
 
 /** A target with its series' other values at its index (`fields`), when it has any. */

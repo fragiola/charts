@@ -40,7 +40,8 @@ import {
     type DeviceSize,
 } from "../geometry/backing-store.ts";
 import type { BarRect } from "../geometry/bar-rects.ts";
-import { tracePointShape } from "../geometry/point-shape.ts";
+import { type PointShape, tracePointShape } from "../geometry/point-shape.ts";
+import { traceRules } from "../geometry/rule-segments.ts";
 import type { SeriesKind } from "../model/chart-types.ts";
 import type { ChartModel } from "../model/create-chart-model.ts";
 import { type AxisLine, axisLine } from "./axis-line.ts";
@@ -91,11 +92,14 @@ export interface PaintMark {
      * token mode draws from `series.buffers` and never reads them)
      */
     readonly bars: readonly BarRect[];
-    /** the y of the value axis' zero (clamped to its domain): an area's base when it is flat */
+    /**
+     * the y of the value axis' zero (clamped to its domain): an area's base when it is flat
+     */
     readonly baseline: number;
     /**
-     * an area's lower edge: `baseline`, or a stacked area's own points (the top of the layer
-     * below); what `traceArea` closes the area on
+     * an area's lower edge: `baseline`, or a stacked or ranged area's own points (the top of
+     * the layer below, its `base`); what `traceArea` closes the area on. A rule's base ends, one
+     * per point
      */
     readonly base: AreaBase;
     /** the series as the engine computed it */
@@ -525,6 +529,33 @@ function restampInk(
     if (!opaque) context.fill();
 }
 
+/** Fills a point of `size` CSS pixels (none at 0) in `shape` at each of `length` points. */
+function fillPoints(
+    context: CanvasRenderingContext2D,
+    points: ArrayLike<number>,
+    length: number,
+    size: number,
+    shape: PointShape,
+): void {
+    if (!(size > 0)) return;
+    const half = size / 2;
+    context.beginPath();
+    for (let i = 0; i < length; i++) {
+        const x = points[i * 2] as number;
+        const y = points[i * 2 + 1] as number;
+        if (!Number.isFinite(x + y)) continue;
+        if (shape === "circle") {
+            context.moveTo(x + half, y);
+            context.arc(x, y, half, 0, Math.PI * 2);
+        } else if (shape === "square") {
+            context.rect(x - half, y - half, size, size);
+        } else {
+            tracePointShape(context, shape, x, y, size);
+        }
+    }
+    context.fill();
+}
+
 /** Token mode: draws a mark with its series' tokens. */
 export function paintMark(
     context: CanvasRenderingContext2D,
@@ -578,43 +609,42 @@ export function paintMark(
             );
             return;
         }
-        case "scatter": {
-            const size = tokens.pointSize;
-            const half = size / 2;
-            const { points, length } = mark;
+        case "scatter":
+            fillPoints(
+                context,
+                mark.points,
+                mark.length,
+                tokens.pointSize,
+                tokens.pointShape,
+            );
+            return;
+        case "rule": {
+            // the stems (and their caps), then a head at each end that has a size
+            if (typeof mark.base === "number") return;
             context.beginPath();
-            if (tokens.pointShape === "circle") {
-                for (let i = 0; i < length; i++) {
-                    const x = points[i * 2] as number;
-                    const y = points[i * 2 + 1] as number;
-                    context.moveTo(x + half, y);
-                    context.arc(x, y, half, 0, Math.PI * 2);
-                }
-                context.fill();
-                return;
-            }
-            if (tokens.pointShape !== "square") {
-                for (let i = 0; i < length; i++) {
-                    tracePointShape(
-                        context,
-                        tokens.pointShape,
-                        points[i * 2] as number,
-                        points[i * 2 + 1] as number,
-                        size,
-                    );
-                }
-                context.fill();
-                return;
-            }
-            for (let i = 0; i < length; i++) {
-                context.rect(
-                    (points[i * 2] as number) - half,
-                    (points[i * 2 + 1] as number) - half,
-                    size,
-                    size,
-                );
-            }
-            context.fill();
+            traceRules(
+                context,
+                mark.points,
+                mark.base.points,
+                mark.length,
+                tokens.cap,
+                mark.series.orientation ?? "vertical",
+            );
+            context.stroke();
+            fillPoints(
+                context,
+                mark.points,
+                mark.length,
+                tokens.valuePointSize,
+                tokens.pointShape,
+            );
+            fillPoints(
+                context,
+                mark.base.points,
+                mark.base.length,
+                tokens.basePointSize,
+                tokens.pointShape,
+            );
             return;
         }
         case "bar":

@@ -147,11 +147,11 @@ const unknownAction = (action: string): CommandResult<null> => ({
 });
 
 /** The kinds the worker draws. */
-const DRAWN: readonly SeriesKind[] = ["scatter", "line", "area"];
+const DRAWN: readonly SeriesKind[] = ["scatter", "line", "area", "rule"];
 
 const kindsOf = (options: WorkerPainterOptions): readonly SeriesKind[] =>
     options.kind === undefined
-        ? ["scatter", "line", "area", "bar"]
+        ? ["scatter", "line", "area", "bar", "rule"]
         : typeof options.kind === "string"
           ? [options.kind]
           : options.kind;
@@ -572,7 +572,10 @@ export function createWorkerPainter(
                 if (entry.length === 0) continue;
                 paths.push({
                     seriesId: entry.seriesId,
-                    kind: entry.kind === "area" ? "area" : "line",
+                    kind:
+                        entry.kind === "area" || entry.kind === "rule"
+                            ? entry.kind
+                            : "line",
                     // copies of the view's points (a few per pixel column): the worker's now
                     points: entry.points.slice(0, entry.length * 2),
                     length: entry.length,
@@ -594,6 +597,15 @@ export function createWorkerPainter(
                     lineWidth: own.lineWidth,
                     dash: own.dash,
                     areaOpacity: own.areaOpacity,
+                    ...(entry.kind === "rule"
+                        ? {
+                              orientation: entry.orientation,
+                              cap: own.cap,
+                              valuePointSize: own.valuePointSize,
+                              basePointSize: own.basePointSize,
+                              pointShape: own.pointShape,
+                          }
+                        : {}),
                 });
                 continue;
             }

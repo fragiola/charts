@@ -94,10 +94,12 @@ export interface WebglPainterOptions {
  *   the driver draws (`ALIASED_POINT_SIZE_RANGE`).
  * - `"dash"`: a line or an area whose `dash` token lists more lengths than the programs take
  *   (`MAX_DASH`, an odd list counting twice): the series is drawn (`drawn` true), solid.
+ * - `"rule-ends"`: a rule series whose `cap`, `point-size` or `base-point-size` token is set:
+ *   its stems are drawn (`drawn` true), its caps and heads are not.
  */
 export interface WebglUnsupported {
     readonly seriesId: string;
-    readonly reason: "color" | "point-size" | "dash";
+    readonly reason: "color" | "point-size" | "dash" | "rule-ends";
     /** whether the series is drawn all the same, without the part named */
     readonly drawn: boolean;
 }
@@ -1201,7 +1203,9 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 stride > 1 ? Math.floor(segments / stride) : segments * subs,
             );
         }
-        const pattern = dashPattern(own.dash);
+        // (a rule's stems take no dash, as on the canvas)
+        const pattern =
+            series.kind === "rule" ? undefined : dashPattern(own.dash);
         if (pattern) {
             return drawDashed(
                 context,
@@ -1380,6 +1384,24 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                     next.push({
                         seriesId: entry.seriesId,
                         reason: "dash",
+                        drawn: true,
+                    });
+                }
+                continue;
+            }
+            if (entry.kind === "rule") {
+                // the stems are drawn by the line program; caps and heads have none: said only
+                // when the tokens ask for them
+                const own = current.series[entry.seriesId];
+                if (
+                    own &&
+                    (own.cap > 0 ||
+                        own.valuePointSize > 0 ||
+                        own.basePointSize > 0)
+                ) {
+                    next.push({
+                        seriesId: entry.seriesId,
+                        reason: "rule-ends",
                         drawn: true,
                     });
                 }

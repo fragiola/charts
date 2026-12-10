@@ -137,7 +137,7 @@ function missingAxis(
 export const seriesAdd = defineCommand({
     name: "series.add",
     description:
-        'Add a series: its `kind` ("line", "area", "scatter" or "bar") and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series\' values are not part of the command: the app puts them in its data store under the series id.',
+        'Add a series: its `kind` ("line", "area", "scatter", "bar" or "rule": a segment per point, from its base to its value) and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series\' values are not part of the command: the app puts them in its data store under the series id.',
     payloadSchema: {
         ...seriesSchema,
         properties: {

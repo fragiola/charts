@@ -30,10 +30,12 @@ type DocumentSeries = Mutable<ChartDocument["series"][number]>;
  * - **domains** from the values (`extent`; left to the data store with `extents: "data"`): on a
  *   value axis a bar and an area are measured from zero and a stack starts at zero whatever the
  *   kinds of its series, while a line and a scatter outside a stack keep the data's own ends,
- *   and a bar or an area with a `base` field spans its bases and its values; a log axis has no zero, so nothing reaches it there; a single value or no value gets a
+ *   a rule reaches zero too, and a bar, an area or a rule with a `base` field spans its bases
+ *   and its values; a log axis has no zero, so nothing reaches it there; a single value or no value gets a
  *   domain around it;
  * - **`nice`** on every linear axis something is measured on (not on the axis a line runs along);
- * - a bar's **orientation** from where its category field is, a stack's offset and order;
+ * - a bar's or a rule's **orientation** from where its category field is, a stack's offset and
+ *   order;
  * - series **ids** from the field each measures.
  *
  * Ticks are not in the document: their density follows the plot's pixels (an axis' `tickCount`
@@ -75,7 +77,7 @@ export function inferChart(spec: ChartSpec, table: DataTable): ChartDocument {
             ...(entry.spec.connectGaps !== undefined
                 ? { connectGaps: entry.spec.connectGaps }
                 : {}),
-            ...(entry.spec.kind === "bar"
+            ...(entry.spec.kind === "bar" || entry.spec.kind === "rule"
                 ? { orientation: entry.horizontal ? "horizontal" : "vertical" }
                 : {}),
         }),

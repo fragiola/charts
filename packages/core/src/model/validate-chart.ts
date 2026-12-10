@@ -157,7 +157,13 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
                 });
             }
         }
-        if (
+        if (entry.stack !== undefined && entry.kind === "rule") {
+            // a rule is placed by its own values and its base, never by a stack
+            issues.push({
+                path: `/series/${index}/stack`,
+                message: "is not taken by a rule series",
+            });
+        } else if (
             entry.stack !== undefined &&
             (axes.get(entry.xAxisId ?? "")?.scale === "log" ||
                 axes.get(entry.yAxisId ?? "")?.scale === "log")

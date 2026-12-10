@@ -3,7 +3,7 @@
 import type { CartesianSeriesKind, SeriesKind } from "./chart-types.ts";
 
 export const CARTESIAN_SERIES_KINDS: readonly CartesianSeriesKind[] =
-    Object.freeze(["line", "area", "scatter", "bar"]);
+    Object.freeze(["line", "area", "scatter", "bar", "rule"]);
 
 const CARTESIAN = new Set<string>(CARTESIAN_SERIES_KINDS);
 

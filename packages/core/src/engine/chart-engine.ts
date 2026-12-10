@@ -33,7 +33,7 @@ import type {
 } from "../marks/chart-layout.ts";
 import { isBufferView } from "../marks/create-buffer-view.ts";
 import type { Mark } from "../marks/mark.ts";
-import { barOrientation } from "../model/bar-orientation.ts";
+import { seriesOrientation } from "../model/bar-orientation.ts";
 import type { ChartState, ChartTypes, PointRef } from "../model/chart-types.ts";
 import type { ChartModel, RunOptions } from "../model/create-chart-model.ts";
 import { bandMiddle } from "../scale/band-middle.ts";
@@ -1155,12 +1155,13 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             size: number,
         ): readonly [number, number] => {
             const axis = current.axisBy[axisId];
-            // a band axis, a stack or bars: the values are not where the marks end
+            // a band axis, a stack, bars or rules: the values are not where the marks end
             const plain =
                 axis !== undefined &&
                 axis.scale.kind !== "band" &&
                 series.kind !== "bar" &&
                 series.kind !== "area" &&
+                series.kind !== "rule" &&
                 series.stack === undefined;
             if (!axis || !extent || !plain) return [from, from + size];
             const a = axisPixel(axis, extent[0]);
@@ -1211,17 +1212,15 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
 
     /**
      * How the arrows walk the points: down or up the screen when every shown series is a
-     * horizontal bar (its categories on a y band axis, top-down unless reversed), else inline.
+     * horizontal bar or rule (its categories on a y band axis, top-down unless reversed), else
+     * inline.
      */
     const keyWalk = (): KeyWalk => {
         const { series, axes } = model.get("chart-state");
         let walk: KeyWalk | undefined;
         for (const entry of series) {
             if (entry.hidden) continue;
-            if (
-                entry.kind !== "bar" ||
-                barOrientation(entry, axes) !== "horizontal"
-            ) {
+            if (seriesOrientation(entry, axes) !== "horizontal") {
                 return "inline";
             }
             const reversed =

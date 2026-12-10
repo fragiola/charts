@@ -173,7 +173,7 @@ export const axisDescriptorSchema = {
 } as const;
 
 export const seriesKindSchema = {
-    enum: ["line", "area", "scatter", "bar", "layout"],
+    enum: ["line", "area", "scatter", "bar", "rule", "layout"],
     description:
         'the marks the series draws; "layout" is a series the engine\'s own layout places, without axes',
 } as const;
@@ -183,7 +183,7 @@ export const seriesOptionSchemas = {
     stack: {
         type: "string",
         description:
-            "the stack a line, area or bar series piles in, with the series of the same name on the same axes",
+            "the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none)",
     },
     curve: {
         enum: [
@@ -204,7 +204,7 @@ export const seriesOptionSchemas = {
     orientation: {
         enum: ["vertical", "horizontal"],
         description:
-            'which way a bar grows; default: "horizontal" when its y axis is a band axis and its x axis is not',
+            'which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not',
     },
 } as const;
 

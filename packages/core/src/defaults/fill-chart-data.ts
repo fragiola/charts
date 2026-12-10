@@ -27,8 +27,13 @@ export function fillChartData(
                     ? { fields: { [BASE_FIELD]: series.base.values } }
                     : {}),
             },
-            // a scatter's x is in any order, and a horizontal bar's x is its values
-            { sorted: series.spec.kind !== "scatter" && !series.horizontal },
+            // a scatter's and a rule's x is in any order, and a horizontal bar's x is its values
+            {
+                sorted:
+                    series.spec.kind !== "scatter" &&
+                    series.spec.kind !== "rule" &&
+                    !series.horizontal,
+            },
         );
         if (!result.ok) return result;
     }

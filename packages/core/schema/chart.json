@@ -149,6 +149,7 @@
                             "area",
                             "scatter",
                             "bar",
+                            "rule",
                             "layout"
                         ],
                         "description": "the marks the series draws; \"layout\" is a series the engine's own layout places, without axes"
@@ -168,7 +169,7 @@
                     },
                     "stack": {
                         "type": "string",
-                        "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes"
+                        "description": "the stack a line, area or bar series piles in, with the series of the same name on the same axes (a rule takes none)"
                     },
                     "curve": {
                         "enum": [
@@ -189,7 +190,7 @@
                             "vertical",
                             "horizontal"
                         ],
-                        "description": "which way a bar grows; default: \"horizontal\" when its y axis is a band axis and its x axis is not"
+                        "description": "which way a bar grows (a rule stands); default: \"horizontal\" when its y axis is a band axis and its x axis is not"
                     }
                 },
                 "required": [

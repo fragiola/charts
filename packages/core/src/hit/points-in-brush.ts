@@ -29,8 +29,8 @@ export interface PointsInBrushOptions {
  * its place is inside every such range; a missing value is never inside. A point's place is
  * where it is drawn: a stacked series' value is where its layer ends (not its own value), and
  * on a band axis a point is at its band's middle (a bar in the band of its index, a line's, an
- * area's or a scatter's point in its category's); a floating bar (`fields.base`) is inside when
- * its span from its base to its value meets the range on its value axis.
+ * area's or a scatter's point in its category's); a floating bar or a rule with a `fields.base`
+ * is inside when its span from its base to its value meets the range on its value axis.
  */
 export function pointsInBrush<T extends ChartTypes = ChartTypes>(
     state: ChartState<T>,
@@ -74,10 +74,11 @@ export function pointsInBrush<T extends ChartTypes = ChartTypes>(
         // a missing value is never inside, whatever its layer holds (a bar's: its value's)
         const checkX = !byIndex || valueOnX;
         const checkY = !byIndex || !valueOnX;
-        // a floating bar is inside when its span from its base meets the range
-        const base = byIndex
-            ? baseColumnOf(series, stored, state.axes)
-            : undefined;
+        // a floating bar or a rule is inside when its span from its base meets the range
+        const base =
+            byIndex || series.kind === "rule"
+                ? baseColumnOf(series, stored, state.axes)
+                : undefined;
         for (let index = from; index < stored.length; index++) {
             if (
                 (checkX && Number.isNaN(stored.x[index] as number)) ||
