@@ -5,26 +5,48 @@ import type { AxisDescriptor } from "../model/chart-types.ts";
 export type SpecSeriesKind = "line" | "area" | "bar" | "scatter" | "rule";
 
 /**
- * A series of a spec: its kind and the fields of the table it reads (two, or three with `base` or
- * `size`).
+ * The fields of a row type, as a spec names them: its string keys; any `string` for a row type
+ * that names none (`object`, a record of `string`).
  */
-export interface SeriesSpec {
+export type FieldOf<Row> = string extends keyof Row
+    ? string
+    : [Extract<keyof Row, string>] extends [never]
+      ? string
+      : Extract<keyof Row, string>;
+
+/**
+ * A row of `rows` drawn by series that read the fields `F`: the row itself when it has them, else
+ * a type naming the missing ones, so a series field no row has fails to compile where the rows are
+ * given. Series typed with any `string` (`SeriesSpec[]`) check nothing.
+ */
+export type RowWithFields<Row, F extends string> = string extends F
+    ? Row
+    : [F] extends [FieldOf<Row>]
+      ? Row
+      : Row & { readonly [K in Exclude<F, FieldOf<Row>>]: unknown };
+
+/**
+ * A series of a spec: its kind and the fields of the table it reads (two, or three with `base` or
+ * `size`). `F` is the fields the table has: `SeriesSpec<FieldOf<Row>>` (or `defineSeries<Row>()`)
+ * makes a field the rows do not have a compile error; default: any string.
+ */
+export interface SeriesSpec<F extends string = string> {
     readonly kind: SpecSeriesKind;
     /** the field of its x values */
-    readonly x: string;
+    readonly x: F;
     /** the field of its y values */
-    readonly y: string;
+    readonly y: F;
     /**
      * a bar's, an area's or a rule's second value field: where each mark starts on its value
      * axis (its store's `fields.base`; a range area's lower edge, a floating bar's start, a
      * rule's other end), a number or a date as the field it measures; ignored in a stack
      */
-    readonly base?: string;
+    readonly base?: F;
     /**
      * a scatter's size field, numbers (its store's `fields.size`): a bubble chart, each point's
      * area proportional to its size (`sizeRange`)
      */
-    readonly size?: string;
+    readonly size?: F;
     /**
      * default: the field it measures (`y`, or `x` for a horizontal bar, rule, line or area),
      * numbered when taken
@@ -63,8 +85,8 @@ export type AxisSpec = Partial<Omit<AxisDescriptor, "id" | "dimension">>;
  * (scales, axes, domains, categories, orientation, stacking defaults) is inferred from the
  * table by `inferChart`, which writes it all in a normal document.
  */
-export interface ChartSpec {
-    readonly series: readonly SeriesSpec[];
+export interface ChartSpec<F extends string = string> {
+    readonly series: readonly SeriesSpec<F>[];
     /** the chart's time zone (an IANA name or `"UTC"`); default: the host's zone */
     readonly timeZone?: string;
     /** set over what is inferred for the first x axis (`"x"`) */

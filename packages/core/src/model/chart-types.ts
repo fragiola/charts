@@ -305,25 +305,40 @@ export interface ChartState<T extends ChartTypes = ChartTypes> {
     readonly annotations?: readonly Annotation<T>[];
 }
 
-/** An axis as a document writes it: its id may be left to the model. */
+/**
+ * The `id` of an entry a document writes: optional while the registry's ids are any `string`
+ * (the model names the entry), required when the registry names them (a literal union), since a
+ * name the model makes up could not be one of them. Types only: the JSON Schemas leave it
+ * optional, and a document without it loads as before.
+ */
+export type JsonIdField<Id extends string> = string extends Id
+    ? { readonly id?: Id }
+    : { readonly id: Id };
+
+/**
+ * An axis as a document writes it: its id may be left to the model, unless the registry names
+ * the axis ids (`JsonIdField`).
+ */
 export type AxisJson<T extends ChartTypes = ChartTypes> = Omit<
     AxisDescriptor<T>,
     "id"
-> & {
-    readonly id?: T["axisId"];
-};
+> &
+    JsonIdField<T["axisId"]>;
 
-/** A series as a document writes it: its id and its hidden flag may be left out. */
+/**
+ * A series as a document writes it: its hidden flag may be left out, and its id too unless the
+ * registry names the series ids (`JsonIdField`).
+ */
 export type SeriesJson<T extends ChartTypes = ChartTypes> = Omit<
     SeriesDescriptor<T>,
     "id" | "hidden" | "xAxisId" | "yAxisId"
-> & {
-    readonly id?: T["seriesId"];
-    readonly hidden?: boolean;
-    /** required for a cartesian kind; a `"layout"` series names none */
-    readonly xAxisId?: T["axisId"];
-    readonly yAxisId?: T["axisId"];
-};
+> &
+    JsonIdField<T["seriesId"]> & {
+        readonly hidden?: boolean;
+        /** required for a cartesian kind; a `"layout"` series names none */
+        readonly xAxisId?: T["axisId"];
+        readonly yAxisId?: T["axisId"];
+    };
 
 /** The document a model loads (`version: 1`); every field but the axes and series is optional. */
 export interface ChartDocument<T extends ChartTypes = ChartTypes> {

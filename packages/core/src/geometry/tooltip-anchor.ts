@@ -30,12 +30,18 @@ export function tooltipAnchor(
 }
 
 /**
+ * The fields `pointValues` shows beside a point's value: a range's `base`, a bubble's `size`, a
+ * ranked series' `value` (`data-field` on a tooltip's value; `Chart.TooltipValue`'s `field`).
+ */
+export type PointValueField = "base" | "size" | "value";
+
+/**
  * One more value of a point that its series draws or was made from (a range's `base`, a
  * bubble's `size`, a ranked series' `value`), with its axis.
  */
 export interface PointFieldValue<T extends ChartTypes = ChartTypes> {
     /** the store field it is (`data-field` on the tooltip's value) */
-    readonly field: string;
+    readonly field: PointValueField;
     /**
      * the axis it is on (a range's `base`: the series' value axis), whose format writes it; a
      * bubble's `size` and a ranked series' `value` have no axis of their own and are written by

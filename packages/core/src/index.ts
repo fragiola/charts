@@ -81,9 +81,12 @@ export {
 export type {
     AxisSpec,
     ChartSpec,
+    FieldOf,
+    RowWithFields,
     SeriesSpec,
     SpecSeriesKind,
 } from "./defaults/chart-spec.ts";
+export { defineSeries } from "./defaults/define-series.ts";
 export { fillChartData } from "./defaults/fill-chart-data.ts";
 export { inferChart } from "./defaults/infer-chart.ts";
 export { validateChartSpec } from "./defaults/validate-chart-spec.ts";
@@ -230,6 +233,7 @@ export {
 } from "./geometry/tick-label-place.ts";
 export {
     type PointFieldValue,
+    type PointValueField,
     type PointValues,
     pointValues,
     tooltipAnchor,
@@ -360,6 +364,7 @@ export type {
     ChartTypes,
     FocusLevel,
     FocusReturn,
+    JsonIdField,
     LineAnnotation,
     PointAnnotation,
     PointRef,
