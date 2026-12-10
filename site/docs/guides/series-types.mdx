@@ -1,6 +1,6 @@
 ---
 title: Series types
-description: Range areas, floating bars and waterfalls from fields.base; lollipops, dumbbells and error bars; bubbles; streamgraphs, bump and slope charts.
+description: Every cartesian type, built, a recipe or not yet. Ranges, rules, bubbles, streams, ranks, horizontal lines and areas, sparklines.
 ---
 
 A bar or an area is measured from zero. Give it a **second value field** and it is measured from
@@ -11,7 +11,44 @@ renderer: what changes is the data. A `"rule"` series draws the same span as a t
 mark of its own: a **lollipop**'s stem, a **dumbbell**'s bar, an **error bar**. A scatter with a
 size field draws each point's area from it: a **bubble** chart. Stacked areas on a baseline that
 moves are a **streamgraph**; ranks drawn as lines are a **bump** chart, and two categories joined
-by lines a **slope** chart.
+by lines a **slope** chart. A line or an area can run along y (a **vertical profile**, a
+**horizontal area**), and a chart with no axis in a table's cell is a **sparkline**.
+
+## Every cartesian type
+
+The cartesian family is four kinds of series (`"line"`, `"area"`, `"bar"`, `"scatter"`) and one
+mark of its own (`"rule"`), on time, linear, log and band axes. Every type below is one of them
+with an option, a field or a transform (**built**), a composition of the parts the app writes
+(**recipe**), or **not yet**, with what it waits for.
+
+| type | how | where |
+| --- | --- | --- |
+| line, spline, step line | built: `"line"`, its `curve` (`"monotone"`, `"step-before"`, `"step-after"`, `"step-middle"`) | [Bars, areas and stacking](/docs/guides/bars-and-stacking#curves-and-gaps) |
+| area, stacked area, 100 % area | built: `"area"`, `stack`, `stackOffset: "expand"` | [Bars, areas and stacking](/docs/guides/bars-and-stacking#areas-and-stacked-areas) |
+| range area, error band | built: an area with `fields.base` | [Range area](#range-area) |
+| streamgraph | built: `stackOffset: "silhouette"` or `"wiggle"`, `stackOrder: "inside-out"` | [Streamgraph](#streamgraph) |
+| bump | built: `rankColumns`, lines on a reversed rank axis | [Bump](#bump) |
+| slope | recipe: lines over a band axis of two categories | [Slope](#slope) |
+| bar, column (grouped, stacked, 100 %, horizontal) | built: `"bar"`, `barMode`, `stackOffset`, `orientation` | [Bars, areas and stacking](/docs/guides/bars-and-stacking) |
+| floating bar, column range | built: a bar with `fields.base` | [Floating bars](#floating-bars-and-column-ranges) |
+| x-range, timeline | recipe: floating bars on a band y axis and a time value axis (the `range-bars` example) | [Floating bars](#floating-bars-and-column-ranges) |
+| waterfall | built: `waterfallColumns`, floating bars | [Waterfall](#waterfall) |
+| lollipop, dumbbell | built: `"rule"`, with `fields.base` for a dumbbell | [Lollipops and dumbbells](#lollipops-and-dumbbells) |
+| error bars | built: `"rule"` from `base` to the value, with caps | [Error bars](#error-bars-and-error-bands) |
+| scatter | built: `"scatter"`, to millions of points on `/canvas`, `/webgl` or `/worker` | [Large data](/docs/guides/large-data) |
+| bubble | built: a scatter with `fields.size` | [Bubble](#bubble) |
+| horizontal line, horizontal area, vertical profile | built: a line or an area with `orientation: "horizontal"` | [Horizontal lines and areas](#horizontal-lines-and-areas) |
+| sparkline | recipe: a chart with no axis part and zero `insets` | [Sparkline](#sparkline) |
+| combination, dual axes | built: series of several kinds, a second value axis by `yAxisId` | the [bars and a line on two axes](/examples/mixed-axes) example |
+| strip plot, dot plot | recipe: a scatter over a band axis, one category per row | [Bubble](#bubble) for the scatter's options |
+| pareto | recipe: bars sorted by value, and a line of their running share on a second value axis | as the [two axes](/examples/mixed-axes) example |
+| bullet | recipe once guides are a part: bars, a target rule and bands behind them (bands and target lines come with the annotations of a later Epic) | — |
+| effect scatter (an animated ripple) | not yet: it needs animation, which the library does not have | — |
+| horizon graph | not yet: bands of an area folded over each other, a design of its own | — |
+| variwide, marimekko | not yet: bars whose width is a value, a band scale of its own | — |
+| pictorial bar (isotype) | not yet: symbols repeated and clipped to a bar | — |
+| beeswarm | not yet: points placed apart by a collision layout | — |
+| Gantt with dependencies | not yet: the links between tasks (the tasks alone are an x-range) | — |
 
 ## The convention: `fields.base`
 
@@ -692,6 +729,8 @@ on **x**: a vertical profile (a temperature by depth, an atmospheric sounding), 
 sideways. It is never inferred: a line on a band y axis stays a vertical line until its series says
 so.
 
+<Example id="horizontal-area" />
+
 ```ts
 const series = [
     {
@@ -741,3 +780,176 @@ if (data.get("profile")?.sortedY !== true) throw new Error("sorted along y");
 const wrong = data.set("profile", { x: [24, 18], y: [50, 0] }, { sorted: "y" });
 if (wrong.ok) throw new Error("a y that descends should be refused");
 ```
+
+## Sparkline
+
+A sparkline is a small chart in the flow of text or in a table's cell: a recipe, not a kind. It
+is a whole chart with **no axis part**, no gridline and **zero `insets`**, so the line reaches
+the edges of its root, and the root is the size the cell gives it. Name each plot by its row
+(`aria-label`), and describe it with the row's own numbers through `aria-describedby`: the
+library has no words, so the summary a reader hears is a cell the app writes. The plot stays a
+tab stop whose arrows walk the points; the hover and the tooltip work as on any chart, and a
+`Chart.Tooltip` is yours to add.
+
+<Example id="sparkline" />
+
+<Framework name="react">
+
+```tsx title="sparkline.tsx"
+import { Chart } from "@fragiola/charts-react";
+
+const days = [
+    { day: 1, value: 18.2 },
+    { day: 2, value: 19.6 },
+    { day: 3, value: 21.1 },
+    { day: 4, value: 20.4 },
+];
+const series = [{ kind: "line", x: "day", y: "value" }] as const;
+const insets = { top: 0, bottom: 0, start: 0, end: 0 };
+
+export function LisbonRow() {
+    return (
+        <tr>
+            <th scope="row">Lisbon</th>
+            <td>
+                <Chart.Root rows={days} series={series} insets={insets} className="h-8 w-40">
+                    <Chart.Plot
+                        aria-label="Lisbon, daily highs"
+                        aria-describedby="lisbon-summary"
+                        aria-roledescription="sparkline"
+                    >
+                        <Chart.Series />
+                    </Chart.Plot>
+                </Chart.Root>
+            </td>
+            <td id="lisbon-summary">18.2 to 21.1, last 20.4</td>
+        </tr>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="sparkline.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const days = [
+    { day: 1, value: 18.2 },
+    { day: 2, value: 19.6 },
+    { day: 3, value: 21.1 },
+    { day: 4, value: 20.4 },
+];
+const series = [{ kind: "line", x: "day", y: "value" }] as const;
+const insets = { top: 0, bottom: 0, start: 0, end: 0 };
+</script>
+
+<template>
+    <tr>
+        <th scope="row">Lisbon</th>
+        <td>
+            <Chart.Root :rows="days" :series="series" :insets="insets" class="h-8 w-40">
+                <Chart.Plot
+                    aria-label="Lisbon, daily highs"
+                    aria-describedby="lisbon-summary"
+                    aria-roledescription="sparkline"
+                >
+                    <Chart.Series />
+                </Chart.Plot>
+            </Chart.Root>
+        </td>
+        <td id="lisbon-summary">18.2 to 21.1, last 20.4</td>
+    </tr>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="sparkline.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+const days = [
+    { day: 1, value: 18.2 },
+    { day: 2, value: 19.6 },
+    { day: 3, value: 21.1 },
+    { day: 4, value: 20.4 },
+];
+const series = [{ kind: "line", x: "day", y: "value" }] as const;
+
+@Component({
+    selector: "tr[appLisbonRow]",
+    imports: [CHART],
+    template: `
+        <th scope="row">Lisbon</th>
+        <td>
+            <div chartRoot [rows]="days" [series]="series" [insets]="insets" class="h-8 w-40">
+                <svg
+                    chartPlot
+                    aria-label="Lisbon, daily highs"
+                    aria-describedby="lisbon-summary"
+                    aria-roledescription="sparkline"
+                >
+                    <svg:g chartSeries />
+                </svg>
+            </div>
+        </td>
+        <td id="lisbon-summary">18.2 to 21.1, last 20.4</td>
+    `,
+})
+export class LisbonRow {
+    readonly days = days;
+    readonly series = series;
+    readonly insets = { top: 0, bottom: 0, start: 0, end: 0 };
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="sparkline.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const days = [
+        { day: 1, value: 18.2 },
+        { day: 2, value: 19.6 },
+        { day: 3, value: 21.1 },
+        { day: 4, value: 20.4 },
+    ];
+    const series = [{ kind: "line", x: "day", y: "value" }] as const;
+    const insets = { top: 0, bottom: 0, start: 0, end: 0 };
+</script>
+
+<tr>
+    <th scope="row">Lisbon</th>
+    <td>
+        <Chart.Root rows={days} {series} {insets} class="h-8 w-40">
+            <Chart.Plot
+                aria-label="Lisbon, daily highs"
+                aria-describedby="lisbon-summary"
+                aria-roledescription="sparkline"
+            >
+                <Chart.Series />
+            </Chart.Plot>
+        </Chart.Root>
+    </td>
+    <td id="lisbon-summary">18.2 to 21.1, last 20.4</td>
+</tr>
+```
+
+</Framework>
+
+- **No axis part, no inset.** Leave every `Chart.Axis` and `Chart.Gridlines` out and pass
+  `insets` of zero: the default insets leave room for axes the sparkline does not have. The
+  scales are still there: the line fills the root's height between its lowest and highest value.
+- **Many in a page.** Each is its own chart, with its own engine and store: a table of a few
+  hundred rows is a few hundred small views. For thousands of rows, render only the rows on
+  screen.
+- **Any series.** An area, bars (a win-loss sparkline: bars of +1 and -1 on a band axis) or points
+  work the same way.
