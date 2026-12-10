@@ -163,6 +163,21 @@ describe("a vertical rule", () => {
         expect(run.xs.length).toBe(9);
     });
 
+    it("makes its segments' buffers only when a painter reads them: an append drawn in SVG lays out nothing", () => {
+        const { series, engine, data } = chart(RULES(), {
+            r: { x: column(0, 1, 2), y: column(1, 2, 3) },
+        });
+        const runs = engine.get("view-stats").layoutRuns;
+        expect(data.append("r", { x: [3], y: [4] }).ok).toBe(true);
+        expect(series("r").path).toContain("M");
+        expect(engine.get("view-stats").layoutRuns).toBe(runs);
+        // read, they are made once
+        const { buffers } = series("r");
+        expect(engine.get("view-stats").layoutRuns).toBe(runs + 1);
+        expect(series("r").buffers).toBe(buffers);
+        expect(engine.get("view-stats").layoutRuns).toBe(runs + 1);
+    });
+
     it("spans its base to its value with fields.base (error bars), not reaching zero", () => {
         const { series, engine, model, data } = chart(RULES(), {
             r: {

@@ -704,7 +704,8 @@ function buildSeries(
 /**
  * A rule series' view (Issue #58): `points` its value ends and `base` its base ends in pixels
  * (one per data point, `NaN` where it draws no segment), `path` the segments, projected on first
- * read; its buffers are the segments in data space (`ruleBuffers`), made once per stored series.
+ * read; its buffers are the segments in data space (`ruleBuffers`), made on first read, once per
+ * stored series.
  */
 function ruleView(
     own: Omit<
@@ -729,9 +730,9 @@ function ruleView(
     buffersOf: (made: () => MarkBuffers) => MarkBuffers,
 ): SeriesView {
     const horizontal = own.orientation === "horizontal";
-    const buffers = buffersOf(() =>
-        ruleBuffers(own.seriesId, stored, horizontal, baseColumn),
-    );
+    // made on first read: a painter that draws from the projected ends (SVG, canvas) never pays
+    // for a series' segments in data space, nor does an append nobody draws them for
+    let buffers: MarkBuffers | undefined;
     let ends: { points: Float32Array; base: Float32Array } | undefined;
     let path: string | undefined;
     const project = () => {
@@ -755,9 +756,17 @@ function ruleView(
         baseLine: "",
         baseLength: stored.length,
         bars: EMPTY_BARS,
-        buffers,
         transform,
     };
+    Object.defineProperty(view, "buffers", {
+        enumerable: true,
+        get: () => {
+            buffers ??= buffersOf(() =>
+                ruleBuffers(own.seriesId, stored, horizontal, baseColumn),
+            );
+            return buffers;
+        },
+    });
     Object.defineProperty(view, "points", {
         enumerable: true,
         get: () => project().points,
