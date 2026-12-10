@@ -38,6 +38,18 @@ export type {
     ChartCrosshairMarkerState,
 } from "./components/chart-crosshair-marker.svelte";
 export type {
+    ChartDataTableProps,
+    ChartDataTableState,
+} from "./components/chart-data-table.svelte";
+export type {
+    ChartDataTableHeaderProps,
+    ChartDataTableHeaderState,
+} from "./components/chart-data-table-header.svelte";
+export type {
+    ChartDataTableSortProps,
+    ChartDataTableSortState,
+} from "./components/chart-data-table-sort.svelte";
+export type {
     ChartEmptyProps,
     ChartEmptyState,
 } from "./components/chart-empty.svelte";

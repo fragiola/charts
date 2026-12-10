@@ -40,6 +40,8 @@ export const wrong: [
     Props<"Gridlines">,
     Props<"Root">,
     Props<"Root">,
+    Props<"DataTable">,
+    Props<"DataTableHeader">,
 ] = [
     // @ts-expect-error not a series of the registry
     { seriesId: "revenu" },
@@ -53,6 +55,10 @@ export const wrong: [
     { hiddenSeries: ["profit"] },
     // @ts-expect-error a callback is all lowercase, Svelte's way
     { onViewportChange: () => {} },
+    // @ts-expect-error not a series of the registry
+    { rowHeight: 20, seriesIds: ["profit"] },
+    // @ts-expect-error not a series of the registry
+    { seriesId: "profit" },
 ];
 
 export function runes() {

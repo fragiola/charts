@@ -5,8 +5,11 @@
     `@ts-expect-error`: what must not compile is in errors.ts.
 -->
 <script lang="ts">
+    import { type CanvasPainter, ChartCanvas } from "../../src/canvas.js";
+    import { ChartAxisTickLabels, chartFormat } from "../../src/format.js";
     import {
         type ChartDocument,
+        type ChartTableSort,
         type ChartState,
         type ChartTypes,
         type CommandEvent,
@@ -46,6 +49,9 @@
     void flag;
     let hidden: readonly ("revenue" | "cost")[] = $state([]);
     let selection: readonly PointRef<Types>[] = $state([]);
+    let sort: ChartTableSort<Types> | undefined = $state();
+    let painter: CanvasPainter | null = $state(null);
+    const format = chartFormat({ locale: "en" });
 
     function onSelection(
         next: readonly PointRef<Types>[],
@@ -67,7 +73,9 @@
     bind:selection
     onselectionchange={onSelection}
     onissues={(issues) => void issues.length}
+    {format}
 >
+    <ChartCanvas kind="scatter" bind:painter />
     <Chart.Plot aria-label="Revenue">
         <Chart.Gridlines axisId="amount" />
         <Chart.Series>
@@ -86,6 +94,9 @@
                 </Chart.Points>
             {/snippet}
         </Chart.Series>
+        <Chart.Axis axisId="amount">
+            <ChartAxisTickLabels locale="en" notation="compact" />
+        </Chart.Axis>
         <Chart.Axis axisId="time">
             <Chart.AxisLine />
             <Chart.AxisTicks>
@@ -124,7 +135,29 @@
     </Chart.Legend>
     <Chart.Empty>No data</Chart.Empty>
     <Chart.LiveRegion format={(announcement) => announcement.kind} />
+    <Chart.DataTable
+        rowHeight={24}
+        seriesIds={["revenue"]}
+        bind:sort
+        onsortchange={(next) => {
+            const id: "revenue" | "cost" | undefined = next.seriesId;
+            void id;
+        }}
+    >
+        {#snippet header()}
+            <Chart.DataTableHeader>
+                <Chart.DataTableSort>Time</Chart.DataTableSort>
+            </Chart.DataTableHeader>
+            <Chart.DataTableHeader seriesId="revenue">Revenue</Chart.DataTableHeader>
+        {/snippet}
+        {#snippet children(row)}
+            {@const id: "revenue" | "cost" | undefined = row.cells[0]?.seriesId}
+            <th scope="row">{row.key}</th>
+            <td>{id}</td>
+        {/snippet}
+    </Chart.DataTable>
 </Chart.Root>
+<p>{sort?.direction} {painter ? "painted" : ""}</p>
 <button type="button" disabled={!zoomed.current} onclick={() => chart.current?.model.run("viewport.reset", {})}>
     Reset
 </button>

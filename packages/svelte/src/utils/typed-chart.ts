@@ -18,6 +18,9 @@ import type { ChartBrushHandleProps } from "../components/chart-brush-handle.sve
 import type { ChartCrosshairProps } from "../components/chart-crosshair.svelte";
 import type { ChartCrosshairLineProps } from "../components/chart-crosshair-line.svelte";
 import type { ChartCrosshairMarkerProps } from "../components/chart-crosshair-marker.svelte";
+import type { ChartDataTableProps } from "../components/chart-data-table.svelte";
+import type { ChartDataTableHeaderProps } from "../components/chart-data-table-header.svelte";
+import type { ChartDataTableSortProps } from "../components/chart-data-table-sort.svelte";
 import type { ChartEmptyProps } from "../components/chart-empty.svelte";
 import type { ChartFocusIndicatorProps } from "../components/chart-focus-indicator.svelte";
 import type { ChartGridlinesProps } from "../components/chart-gridlines.svelte";
@@ -72,6 +75,21 @@ export interface TypedChart<T extends ChartTypes> {
     >;
     CrosshairMarker: Component<
         ChartCrosshairMarkerProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    DataTable: Component<
+        ChartDataTableProps<T>,
+        Record<string, never>,
+        "sort" | "ref"
+    >;
+    DataTableHeader: Component<
+        ChartDataTableHeaderProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    DataTableSort: Component<
+        ChartDataTableSortProps<T>,
         Record<string, never>,
         "ref"
     >;

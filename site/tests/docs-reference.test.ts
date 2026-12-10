@@ -148,8 +148,6 @@ const SVELTE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
     (entry) => exportedNames(read(join(SVELTE_SRC, `${entry}.ts`))),
 );
 const SVELTE_PARTS = new Set(exportedNames(read(join(SVELTE_SRC, "parts.ts"))));
-/** The React parts the Svelte package does not have yet: the data table's (#49). */
-const SVELTE_LATER = new Set(["DataTable", "DataTableHeader", "DataTableSort"]);
 /**
  * The Angular package's own exports: every entry's, the core's names aside, and the `ɵ` names its
  * opt-in entries build on (no app's API).
@@ -633,14 +631,12 @@ describe("the reference's coverage: the Svelte package", () => {
         ).toEqual([]);
     });
 
-    it("renders every part of the SVG layer of the React package, each named on the Svelte page", () => {
+    it("renders every part of the React package, each named on the Svelte page", () => {
         const page = pageOf("svelte");
         expect(SVELTE_PARTS.size).toBeGreaterThan(30);
-        expect(
-            [...PARTS].filter(
-                (name) => !SVELTE_PARTS.has(name) && !SVELTE_LATER.has(name),
-            ),
-        ).toEqual([]);
+        expect([...PARTS].filter((name) => !SVELTE_PARTS.has(name))).toEqual(
+            [],
+        );
         expect([...SVELTE_PARTS].filter((name) => !PARTS.has(name))).toEqual(
             [],
         );

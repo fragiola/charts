@@ -40,8 +40,7 @@ pnpm add @fragiola/charts-svelte svelte
 ```
 
 Every page of this reference describes a part's props, state and attributes; this page says how
-each one is written in Svelte. What is not listed here is the same in both adapters. The data
-table is not in this package yet.
+each one is written in Svelte. What is not listed here is the same in both adapters.
 
 ## The contract in Svelte
 
@@ -99,6 +98,9 @@ A prop given as `undefined` is not given, as in React: `role={undefined}` leaves
 | `Chart.BrushHandle` | a `rect` | none |
 | `Chart.Empty` | a `div`, while empty | the app's content |
 | `Chart.LiveRegion` | a `div` | none |
+| `Chart.DataTable` | a scrolling `div` holding a `table` | `(row)`, per rendered row: its cells; the `header` snippet: the header row's cells; `caption`: a string or a snippet |
+| `Chart.DataTableHeader` | a `th` | the column's name |
+| `Chart.DataTableSort` | a `button` | its name |
 
 A collection part renders its snippet once per entity, in a component of its own: an entity the
 core keeps (the same series view, tick or mark) is not rendered again, so a hover or a zoom
@@ -143,6 +145,37 @@ leaves the value to the model. The `default*` props (`defaultViewport`, `default
 `defaultSelection`, `defaultBrush`) seed a model the root creates, as in React. A controlled value
 is applied before the root's first render and whenever it changes; the same value in a new object
 runs no command, and mounting calls no callback.
+
+## The data table
+
+`Chart.DataTable` is React's, with Svelte's forms: `bind:sort` (or `sort` with `onsortchange`,
+called with the sort a `Chart.DataTableSort` asks for), `defaultSort` read when the table mounts,
+`header={null}` for no header row, and `caption` as a string or a snippet. A press is written back
+to `sort` only when the app gave it; given without `bind:`, the table shows the press until the app
+passes another value (Svelte's rule for a prop a component writes). Mounting with a sort writes and
+calls nothing, and a press is rendered before the next task, in a chart and beside one.
+
+```svelte
+<script lang="ts">
+    import { Chart, type ChartTableSort } from "@fragiola/charts-svelte";
+
+    let sort: ChartTableSort | undefined = $state({ direction: "descending" });
+</script>
+
+<Chart.Root {rows} {series} {format}>
+    <Chart.Plot aria-label="Revenue per month" />
+    <Chart.DataTable rowHeight={28} caption="Revenue per month" class="h-64" bind:sort>
+        {#snippet header()}
+            <Chart.DataTableHeader>
+                <Chart.DataTableSort>Month</Chart.DataTableSort>
+            </Chart.DataTableHeader>
+            <Chart.DataTableHeader seriesId="revenue">
+                <Chart.DataTableSort>Revenue</Chart.DataTableSort>
+            </Chart.DataTableHeader>
+        {/snippet}
+    </Chart.DataTable>
+</Chart.Root>
+```
 
 ## Runes
 

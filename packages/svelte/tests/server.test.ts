@@ -1,8 +1,9 @@
 // @vitest-environment node
 // Server rendering in Svelte (packages/vue's tests/server.test.ts): with no DOM at all, a chart
 // given a size renders its structure and nothing throws; without a size it renders its parts with
-// nothing drawn, for the client to measure. An effect never runs on a server, so a model rendered
-// there keeps no subscription.
+// nothing drawn, for the client to measure; the painter parts render their canvases and the data
+// table its rows. An effect never runs on a server, so a model rendered there keeps no
+// subscription.
 import { render } from "svelte/server";
 import { describe, expect, it, vi } from "vitest";
 import { createChartModel, dataExtentOf } from "../src/index.js";
@@ -68,10 +69,26 @@ describe("server rendering", () => {
             },
         };
         const { body } = render(ServerChart, {
-            props: { initialSize: SIZE, model, data: counted },
+            props: { initialSize: SIZE, model, data: counted, painted: true },
         });
         expect(body).toContain('data-charts-part="line"');
         expect(live).toBe(0);
         expect(dataLive).toBe(0);
+    });
+
+    it("renders the painter parts' canvases and the data table, which a server cannot paint", () => {
+        const warn = vi.spyOn(console, "warn");
+        const { body } = render(ServerChart, {
+            props: { initialSize: SIZE, painted: true },
+        });
+        expect([...body.matchAll(/<canvas/g)]).toHaveLength(3);
+        expect(body).toContain('data-charts-part="crosshair-canvas"');
+        // no view measured: the overscan's rows, with the real count
+        expect(body).toContain('aria-rowcount="1001"');
+        expect(
+            [...body.matchAll(/data-charts-part="data-table-row"/g)].length,
+        ).toBeGreaterThan(0);
+        expect(warn).not.toHaveBeenCalled();
+        warn.mockRestore();
     });
 });
