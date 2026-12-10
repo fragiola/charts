@@ -15,12 +15,17 @@ export const PORTS = {
     examplesVue: 5314,
     /** examples/vue: `pnpm --filter examples-vue dev` on its own */
     examplesVueDev: 5315,
+    /** examples/angular: the production build `pnpm e2e` serves */
+    examplesAngular: 5316,
+    /** examples/angular: `pnpm --filter examples-angular dev` on its own */
+    examplesAngularDev: 5317,
 } as const;
 
 /** Each examples app's e2e port, by framework (examples/shared/e2e/config.ts, scripts/visual.ts). */
 export const EXAMPLES_E2E_PORTS: Readonly<Record<string, number>> = {
     react: PORTS.examples,
     vue: PORTS.examplesVue,
+    angular: PORTS.examplesAngular,
 };
 
 /**

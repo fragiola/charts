@@ -66,8 +66,12 @@ describe("the metadata", () => {
 describe("the metadata and the framework apps", () => {
     const apps = existingApps();
 
-    it("finds the React and the Vue apps", () => {
-        expect(apps.map((app) => app.framework)).toEqual(["react", "vue"]);
+    it("finds the React, the Vue and the Angular apps", () => {
+        expect(apps.map((app) => app.framework)).toEqual([
+            "react",
+            "vue",
+            "angular",
+        ]);
     });
 
     it("has a file for every example folder of every app", () => {
