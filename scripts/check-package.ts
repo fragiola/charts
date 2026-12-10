@@ -13,7 +13,8 @@
 //   that installs the adapter's tarball only (the core tarball comes as its dependency),
 //   typechecks, builds and loads its dev server (`reactSmoke`: a Vite + React app, its pins the
 //   React package's own devDependencies; `vueSmoke`: a Vite + Vue app of render functions, its
-//   pins the Vue package's). Each app draws a chart from every entry (`/canvas`, `/webgl`,
+//   pins the Vue package's; `angularSmoke`: a Vite + Angular app checked by ngc, its pins the
+//   Angular package's). Each app draws a chart from every entry (`/canvas`, `/webgl`,
 //   `/worker`, with labels from `/format`) and starts its own worker script, which serves the
 //   worker painter: the build must emit that worker as a chunk of its own, with no framework in
 //   it. The core's
@@ -767,14 +768,17 @@ async function vueSmoke(
 // The Angular package only, the core's names included: an Angular app installs that one only. One
 // standalone component with the parts on its own elements, from Flow's Angular smoke (fragiola/flow,
 // scripts/check-package.ts), same author and licence: a typed model, a line chart in SVG with its
-// axes, crosshair, tooltip, legend and keyboard parts, \`[(hiddenSeries)]\`, a chart ref and a
-// selector outside the root, an injection function, bootstrapped zoneless, checked by ngc (strict
-// templates). The opt-in entries (\`/canvas\`, \`/webgl\`, \`/worker\`, \`/format\`) join it with
-// the Angular package's own (#45).
+// axes, crosshair, tooltip, legend, keyboard parts and data table, \`[(hiddenSeries)]\`, a chart
+// ref and a selector outside the root, an injection function; the same data on a canvas (with its
+// crosshair), with WebGL and in a worker, from the three opt-in painter entries, with tick labels
+// and the root's format from the format entry. The worker is the app's own script
+// (src/paint-worker.ts), started the way a bundler understands. Bootstrapped zoneless, checked by
+// ngc (strict templates).
 const ANGULAR_SMOKE_MAIN = `import {
     Component,
     provideZonelessChangeDetection,
     signal,
+    viewChild,
 } from "@angular/core";
 import { bootstrapApplication } from "@angular/platform-browser";
 import {
@@ -788,6 +792,10 @@ import {
     injectChartRef,
     injectChartSelector,
 } from "@fragiola/charts-angular";
+import { ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-angular/canvas";
+import { ChartAxisTickLabels, chartFormat, formatNumberTicks } from "@fragiola/charts-angular/format";
+import { ChartWebgl } from "@fragiola/charts-angular/webgl";
+import { ChartWorkerCanvas } from "@fragiola/charts-angular/worker";
 
 interface Types extends ChartTypes {
     seriesId: "a" | "b";
@@ -822,32 +830,33 @@ const zoomed = (state: ChartState<Types>) => Object.keys(state.viewport).length 
 
 @Component({
     selector: "app-root",
-    imports: [CHART, Readout],
+    imports: [CHART, Readout, ChartCanvas, ChartCrosshairCanvas, ChartAxisTickLabels, ChartWebgl, ChartWorkerCanvas],
     template: \`
         <button type="button" [disabled]="!isZoomed()" (click)="chart.current?.model?.run('viewport.reset', {})">Reset</button>
-        <div chartRoot [model]="model" [data]="data" [chartRef]="chart" [insets]="{ start: 40, bottom: 24 }"
+        <button type="button" (click)="canvas()?.painter()?.run('refresh-tokens')">Refresh</button>
+        <div chartRoot [model]="model" [data]="data" [format]="format" [chartRef]="chart" [insets]="{ start: 40, bottom: 24 }"
             [(hiddenSeries)]="hidden" style="height: 240px">
+            <canvas chartCanvas kind="scatter"></canvas>
             <svg chartPlot aria-label="Two series">
                 <svg:g chartGridlines axisId="y" />
                 <svg:g chartSeries>
                     <ng-template chartSeriesTemplate let-series>
                         @if (series.kind === "line") {
                             <svg:path chartLine class="line" />
-                        } @else {
-                            <svg:circle *chartPoints="let point" [chartPoint]="point" />
                         }
                     </ng-template>
                 </svg:g>
                 <svg:g chartAxis axisId="x">
                     <svg:line chartAxisLine />
                     <svg:g *chartAxisTicks="let tick" [chartAxisTick]="tick">
-                        <svg:text chartAxisTickLabel>{{ tick.value }}</svg:text>
+                        <svg:text chartAxisTickLabel>{{ label(tick.value) }}</svg:text>
                     </svg:g>
                 </svg:g>
-                <svg:g chartAxis axisId="y" />
+                <svg:g chartAxis axisId="y"><svg:g chartAxisTickLabels locale="en" /></svg:g>
                 <svg:g chartCrosshair />
                 <svg:circle chartFocusIndicator />
             </svg>
+            <canvas chartCrosshairCanvas lines="both"></canvas>
             <div chartTooltip #tooltip="chartTooltip">{{ tooltip.state()?.target?.index }}</div>
             <ul chartLegend>
                 <li *chartLegendTemplate="let series">
@@ -855,22 +864,46 @@ const zoomed = (state: ChartState<Types>) => Object.keys(state.viewport).length 
                 </li>
             </ul>
             <div chartLiveRegion [format]="say"></div>
+            <div chartDataTable [rowHeight]="24" caption="Two series" style="height: 120px"></div>
             <app-readout />
+        </div>
+        <div chartRoot [document]="document" [data]="data" style="height: 240px">
+            <canvas chartWebgl></canvas>
+            <svg chartPlot aria-label="WebGL"></svg>
+        </div>
+        <div chartRoot [document]="document" [data]="data" style="height: 240px">
+            <canvas *chartWorkerCanvas="startWorker"></canvas>
+            <svg chartPlot aria-label="Worker"></svg>
         </div>
     \`,
 })
 class App {
     readonly model = createChartModel<Types>(DOCUMENT);
+    readonly document = DOCUMENT;
     readonly data = data;
+    readonly format = chartFormat({ locale: "en" });
     readonly chart = injectChartRef<Types>();
     readonly isZoomed = injectChartSelector(zoomed, { chart: this.chart });
     readonly hidden = signal<readonly Types["seriesId"][]>([]);
+    readonly canvas = viewChild(ChartCanvas);
     readonly say = (announcement: { kind: string }) => announcement.kind;
+    readonly label = (value: number) => formatNumberTicks([value])[0];
+    readonly startWorker = () =>
+        new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
 }
 
 bootstrapApplication(App, {
     providers: [provideZonelessChangeDetection()],
 }).catch((error: unknown) => console.error(error));
+`;
+
+// The app's worker script: the worker side of the worker painter, from the one package the app
+// installs. In a build it is a chunk of its own, with no Angular in it.
+const ANGULAR_SMOKE_WORKER = `import { serveWorkerPainter } from "@fragiola/charts-angular/worker";
+
+serveWorkerPainter(self, {
+    now: () => performance.now(),
+});
 `;
 
 /**
@@ -964,12 +997,13 @@ function writeAngularSmokeApp(
     );
     mkdirSync(join(dir, "src"));
     writeFileSync(join(dir, "src/main.ts"), ANGULAR_SMOKE_MAIN);
+    writeFileSync(join(dir, "src/paint-worker.ts"), ANGULAR_SMOKE_WORKER);
 }
 
 /**
  * The Angular smoke test: the scratch Vite + Angular app installs the Angular tarball, typechecks
- * (ngc, strict templates), builds and loads its dev server; the core's schema files are read from
- * the adapter's install.
+ * (ngc, strict templates), builds (its worker a chunk of its own) and loads its dev server; the
+ * core's schema files are read from the adapter's install.
  */
 async function angularSmoke(
     app: string,
@@ -979,6 +1013,7 @@ async function angularSmoke(
     run("pnpm", ["install", "--no-frozen-lockfile"], app);
     run("pnpm", ["exec", "ngc", "-p", "tsconfig.json", "--noEmit"], app);
     run("pnpm", ["exec", "vite", "build"], app);
+    checkBuiltWorker(app, "angular");
     const fromAdapter = createRequire(
         realpathSync(
             join(app, "node_modules/@fragiola/charts-angular/package.json"),
