@@ -111,8 +111,15 @@ of their own.
 | `Chart.CrosshairMarker` | `[chartCrosshairMarker]`, a `circle` | none |
 | `Chart.FocusIndicator` | `[chartFocusIndicator]`, a `circle` (the point) or a `rect` (the series) | none |
 | `Chart.Tooltip` | `[chartTooltip]`, a `div`, while hovering | your content, reading `#tooltip="chartTooltip"`; without it, a row per point (the series' id), with the title and the values when the root has a `format` |
+| `Chart.TooltipTitle` | `[chartTooltipTitle]`, a `div` | your title; without it, the place as the root's `format` writes it |
+| `Chart.TooltipItem` | `[chartTooltipItem]="point"`, a `div` or a `tr` | its marker, label and values; without them, the default ones |
+| `Chart.TooltipMarker` | `[chartTooltipMarker]`, a `span` | your swatch |
+| `Chart.TooltipLabel` | `[chartTooltipLabel]`, a `span` or a `th` | the series' name; without it, its id |
+| `Chart.TooltipValue` | `[chartTooltipValue]` (`field`), a `span` or a `td` | your text; without it, the value as the root's `format` writes it |
 | `Chart.Legend` | `[chartLegend]`, a `div` or a list | `*chartLegendTemplate="let series"`, per series; without it, a toggle per series |
 | `Chart.LegendItem` | `[chartLegendItem]="series.id"`, a `button` | your label |
+| `Chart.LegendMarker` | `[chartLegendMarker]`, a `span` | your swatch |
+| `Chart.LegendLabel` | `[chartLegendLabel]`, a `span` | the series' name; without it, its id |
 | `Chart.Brush` | `[chartBrush]`, a `rect` | none |
 | `Chart.BrushHandle` | `[chartBrushHandle]`, a `rect` | none |
 | `Chart.Empty` | `[chartEmpty]`, a `div`, while empty | your content |
@@ -303,7 +310,7 @@ the Angular package's own:
 | `ChartSeriesTemplate`, `ChartSelectedPointsTemplate`, `ChartMarksTemplate`, `ChartGuidesTemplate`, `ChartAnnotationsTemplate`, `ChartLegendTemplate`, `ChartDataTableRowTemplate` | the item templates' directives, whose context guards type `let-…` |
 | `ChartDataTableHeaderTemplate`, `ChartDataTableCaptionTemplate` | the data table's header row and caption, as your markup |
 | `ChartSeriesContext`, `ChartBarsContext`, `ChartRulesContext`, `ChartPointsContext`, `ChartAxisTicksContext`, `ChartMarksContext`, `ChartGuidesContext`, `ChartAnnotationsContext`, `ChartLegendContext`, `ChartDataTableRowContext` | the item templates' contexts |
-| `ChartSeriesLayerState`, `ChartGridlineState`, `ChartGuidesState`, `ChartAnnotationsState`, `ChartAnnotationState`, `ChartMarksState`, `ChartLegendState`, `ChartSelectedPointsState`, `ChartLayerState`, `ChartLiveRegionState`, `ChartPlotState`, `ChartRootState`, `ChartTooltipState`, `ChartEmptyState`, `ChartMarkState`, `ChartGuideState`, `ChartPointState`, `ChartBrushHandleState`, `ChartCrosshairState`, `ChartCrosshairLineState`, `ChartCrosshairMarkerState`, `ChartFocusIndicatorState`, `ChartAxisTickState`, `ChartAxisState`, `ChartSeriesState`, `ChartLegendItemState` | the parts' and the injection functions' states, the `state` signals' values |
+| `ChartSeriesLayerState`, `ChartGridlineState`, `ChartGuidesState`, `ChartAnnotationsState`, `ChartAnnotationState`, `ChartMarksState`, `ChartLegendState`, `ChartSelectedPointsState`, `ChartLayerState`, `ChartLiveRegionState`, `ChartPlotState`, `ChartRootState`, `ChartTooltipState`, `ChartEmptyState`, `ChartMarkState`, `ChartGuideState`, `ChartPointState`, `ChartBrushHandleState`, `ChartCrosshairState`, `ChartCrosshairLineState`, `ChartCrosshairMarkerState`, `ChartFocusIndicatorState`, `ChartAxisTickState`, `ChartAxisState`, `ChartSeriesState`, `ChartLegendItemState`, `ChartTooltipItemState`, `ChartTooltipValueState` | the parts' and the injection functions' states, the `state` signals' values |
 | `ChartTickFormatter`, `ChartTickFormatOptions` | the labels of `*chartAxisTicks="let tick; format: formatter"` |
 | `ChartChangeDetails` | a `…ChangeDetails` output's payload |
 | `ChartContextValue` | the chart: the model, the engine and the data |
@@ -321,7 +328,9 @@ The directives themselves are exported by their class names: `ChartRoot`, `Chart
 `ChartAnnotations`, `ChartAnnotation`,
 `ChartAxis`, `ChartAxisLine`, `ChartAxisTicks`, `ChartAxisTick`, `ChartAxisTickMark`,
 `ChartAxisTickLabel`, `ChartGridlines`, `ChartCrosshair`, `ChartCrosshairLine`,
-`ChartCrosshairMarker`, `ChartFocusIndicator`, `ChartTooltip`, `ChartLegend`, `ChartLegendItem`,
+`ChartCrosshairMarker`, `ChartFocusIndicator`, `ChartTooltip`, `ChartTooltipTitle`,
+`ChartTooltipItem`, `ChartTooltipMarker`, `ChartTooltipLabel`, `ChartTooltipValue`, `ChartLegend`,
+`ChartLegendItem`, `ChartLegendMarker`, `ChartLegendLabel`,
 `ChartBrush`, `ChartBrushHandle`, `ChartEmpty`, `ChartLiveRegion`, `ChartDataTable`,
 `ChartDataTableHeader`, `ChartDataTableSort`.
 

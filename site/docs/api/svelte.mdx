@@ -96,8 +96,15 @@ A prop given as `undefined` is not given, as in React: `role={undefined}` leaves
 | `Chart.CrosshairMarker` | a `circle` | none |
 | `Chart.FocusIndicator` | a `circle` or a `rect` | none |
 | `Chart.Tooltip` | a `div`, while hovering | `(target, state)`: the hover target, then `{ target, points, side, ... }` |
+| `Chart.TooltipTitle` | a `div` | the app's title, instead of the formatted place |
+| `Chart.TooltipItem` | a `div` | its marker, label and values |
+| `Chart.TooltipMarker` | a `span` | the app's swatch |
+| `Chart.TooltipLabel` | a `span` | the series' name, instead of its id |
+| `Chart.TooltipValue` | a `span` | the app's text, instead of the formatted value |
 | `Chart.Legend` | a `div` | `(series)`, per series |
 | `Chart.LegendItem` | a `button` | the app's label |
+| `Chart.LegendMarker` | a `span` | the app's swatch |
+| `Chart.LegendLabel` | a `span` | the series' name, instead of its id |
 | `Chart.Brush` | a `rect` | none |
 | `Chart.BrushHandle` | a `rect` | none |
 | `Chart.Empty` | a `div`, while empty | the app's content |

@@ -184,26 +184,27 @@ function inferChart(spec: ChartSpec, table: DataTable): ChartDocument;
 each) and the table they read. It throws a `ChartValidationError` for a spec the table cannot
 draw; `validateChartSpec` returns the issues instead.
 
-`ChartSpec`:
+`ChartSpec<F>` (`F`, the fields the table has: any `string` by default):
 
 | field | type | description |
 | --- | --- | --- |
-| `series` | `readonly SeriesSpec[]` | the series, in drawing order |
+| `series` | `readonly SeriesSpec<F>[]` | the series, in drawing order |
 | `timeZone` | `string` | the chart's time zone (an IANA name or `"UTC"`); default: the host's zone |
 | `x` | `AxisSpec` | set over what is inferred for the first x axis (`"x"`) |
 | `y` | `AxisSpec` | set over what is inferred for the first y axis (`"y"`) |
 | `axes` | `{ [axisId: string]: AxisSpec }` | set over what is inferred for any axis, by its id (over `x` and `y` for those two) |
 | `extents` | `"fixed" \| "data"` | `"fixed"` (default) writes each value axis' `extent` from the table's values; `"data"` leaves it out, so the axis follows the data store as it changes (a stream) |
 
-`SeriesSpec`:
+`SeriesSpec<F>`, whose fields are typed as `F` (any `string` by default; `FieldOf<Row>` makes them
+the rows' fields, [below](#defineseries)):
 
 | field | type | description |
 | --- | --- | --- |
 | `kind` | `SpecSeriesKind` | `"line"`, `"area"`, `"bar"` or `"scatter"` |
-| `x` | `string` | the field of its x values |
-| `y` | `string` | the field of its y values |
-| `base` | `string` | a bar's or an area's second value field: where each mark starts on its value axis (its store's `fields.base`; a range area's lower edge, a floating bar's start), numbers or dates as the field it measures. Ignored in a stack ([Series types](/docs/guides/series-types)) |
-| `size` | `string` | a scatter's size field, numbers (its store's `fields.size`): a bubble chart, each point's area proportional to its size ([Series types](/docs/guides/series-types#bubble)) |
+| `x` | `F` | the field of its x values |
+| `y` | `F` | the field of its y values |
+| `base` | `F` | a bar's or an area's second value field: where each mark starts on its value axis (its store's `fields.base`; a range area's lower edge, a floating bar's start), numbers or dates as the field it measures. Ignored in a stack ([Series types](/docs/guides/series-types)) |
+| `size` | `F` | a scatter's size field, numbers (its store's `fields.size`): a bubble chart, each point's area proportional to its size ([Series types](/docs/guides/series-types#bubble)) |
 | `id` | `string` | the series' id. Default: the field it measures (`y`, or `x` for a horizontal bar, rule, line or area), numbered when taken (`visits`, `visits-2`) |
 | `stack` | `string \| boolean` | piles with the series of the same stack; `true` is the stack named `"stack"`. A scatter does not stack |
 | `curve` | `Curve` | how a line or an area joins its points |
@@ -219,6 +220,104 @@ and `dimension` (`Partial<Omit<AxisDescriptor, "id" | "dimension">>`), so `nice`
 `tickCount`, `bandPadding`, `stackOffset` and the others on
 [Chart JSON](/docs/api/json-document#axes). `SpecSeriesKind` is the four cartesian kinds; a
 `"layout"` series is written in a document by hand.
+
+## `defineSeries`
+
+```ts
+function defineSeries<Row extends object>(): <const S extends readonly SeriesSpec<FieldOf<Row>>[]>(
+    series: S,
+) => S;
+```
+
+`defineSeries<Row>()` checks a list of series against the type of the rows it reads, kept apart
+from them (in a module of its own, beside the registry): a field the rows do not have (`x`, `y`,
+`base`, `size`) is a compile error, and the list keeps its literal fields, so a registry can read
+its series ids from it. At run time it returns the list it is given. The two calls give the row
+type and still infer the list's own.
+
+<Framework name="react">
+
+```ts title="sales-series.ts"
+import { defineSeries } from "@fragiola/charts-react";
+
+interface Sale {
+    readonly quarter: string;
+    readonly low: number;
+    readonly high: number;
+}
+
+export const SERIES = defineSeries<Sale>()([
+    { kind: "bar", x: "quarter", y: "high", base: "low" },
+    // { kind: "bar", x: "quarter", y: "hight" }, // a compile error: no such field
+]);
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```ts title="sales-series.ts"
+import { defineSeries } from "@fragiola/charts-vue";
+
+interface Sale {
+    readonly quarter: string;
+    readonly low: number;
+    readonly high: number;
+}
+
+export const SERIES = defineSeries<Sale>()([
+    { kind: "bar", x: "quarter", y: "high", base: "low" },
+    // { kind: "bar", x: "quarter", y: "hight" }, // a compile error: no such field
+]);
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="sales-series.ts"
+import { defineSeries } from "@fragiola/charts-angular";
+
+interface Sale {
+    readonly quarter: string;
+    readonly low: number;
+    readonly high: number;
+}
+
+export const SERIES = defineSeries<Sale>()([
+    { kind: "bar", x: "quarter", y: "high", base: "low" },
+    // { kind: "bar", x: "quarter", y: "hight" }, // a compile error: no such field
+]);
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```ts title="sales-series.ts"
+import { defineSeries } from "@fragiola/charts-svelte";
+
+interface Sale {
+    readonly quarter: string;
+    readonly low: number;
+    readonly high: number;
+}
+
+export const SERIES = defineSeries<Sale>()([
+    { kind: "bar", x: "quarter", y: "high", base: "low" },
+    // { kind: "bar", x: "quarter", y: "hight" }, // a compile error: no such field
+]);
+```
+
+</Framework>
+
+`FieldOf<Row>` is the fields of a row type as a spec names them: its string keys, or any `string`
+for a type that names none (`object`, a record of strings). `RowWithFields<Row, F>` is a row of
+rows drawn by series that read the fields `F`: the row itself when it has them, else a type naming
+the missing ones. React's `Chart.Root` is generic over its rows with it: given `rows` and series
+whose fields are literals (an inline array, or `defineSeries`), a field no row has fails to compile
+on `rows`. Series typed with any `string` (`SeriesSpec[]`) check nothing, as before: such a field is
+found when the chart is inferred ([`validateChartSpec`](#validatechartspec), `onIssues`).
 
 ### The inference rules
 

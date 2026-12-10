@@ -497,7 +497,14 @@ Three places take any string, by design:
   it validates at run time instead.
 - **A spec's field names.** With `rows` and `series`, the fields a series reads
   (`x: "month"`) are checked against the rows when the chart is built, and reported through
-  `onIssues`.
+  `onIssues`. They are not ids, and not in the registry: they are typed by the rows instead, with
+  `defineSeries<Row>()` (and on React's `Chart.Root`, from `rows` itself; see
+  [Tables and inference](/docs/api/tables-and-inference#defineseries)).
+
+A registry that names its ids also makes the `id` of each series and axis a document writes
+required: the model would name one left out `series-<n>`, which is not in the union. Without a
+registry the ids are any `string`, and `id` stays optional (`JsonIdField`,
+[Chart JSON](/docs/api/json-document#series)).
 
 The registry describes the chart you wrote. When a user or an assistant adds a series at run time
 (`series.add`), its id is outside the union: type that chart with the default, `string`.
@@ -506,17 +513,24 @@ The registry describes the chart you wrote. When a user or an assistant adds a s
 
 A chart made from rows has ids as well: a series is named after the field it measures (its `y`; a
 horizontal bar's `x`) unless its spec gives an `id`, and the axes are `x` and `y` (then `x-2`,
-`y-2`, … or the ids the spec names). Read the registry from the spec, so nothing is written twice:
+`y-2`, … or the ids the spec names). Read the registry from the spec, so nothing is written twice,
+and write the spec with `defineSeries<Row>()`, so its fields are checked against the rows' type:
 
 <Framework name="react">
 
 ```ts title="rows-types.ts"
-import { type SeriesSpec, typedChart } from "@fragiola/charts-react";
+import { defineSeries, typedChart } from "@fragiola/charts-react";
 
-export const SERIES = [
+interface Sale {
+    readonly quarter: string;
+    readonly online: number;
+    readonly stores: number;
+}
+
+export const SERIES = defineSeries<Sale>()([
     { kind: "bar", x: "quarter", y: "online" },
-    { kind: "bar", x: "quarter", y: "stores" },
-] as const satisfies readonly SeriesSpec[];
+    { kind: "bar", x: "quarter", y: "stores" }, // "store" would not compile
+]);
 
 export type Types = {
     seriesId: (typeof SERIES)[number]["y"]; // "online" | "stores"
@@ -531,12 +545,18 @@ export const Chart = typedChart<Types>();
 <Framework name="vue">
 
 ```ts title="rows-types.ts"
-import { type SeriesSpec, typedChart } from "@fragiola/charts-vue";
+import { defineSeries, typedChart } from "@fragiola/charts-vue";
 
-export const SERIES = [
+interface Sale {
+    readonly quarter: string;
+    readonly online: number;
+    readonly stores: number;
+}
+
+export const SERIES = defineSeries<Sale>()([
     { kind: "bar", x: "quarter", y: "online" },
-    { kind: "bar", x: "quarter", y: "stores" },
-] as const satisfies readonly SeriesSpec[];
+    { kind: "bar", x: "quarter", y: "stores" }, // "store" would not compile
+]);
 
 export type Types = {
     seriesId: (typeof SERIES)[number]["y"]; // "online" | "stores"
@@ -551,12 +571,18 @@ export const Chart = typedChart<Types>();
 <Framework name="angular">
 
 ```ts title="rows-types.ts"
-import type { SeriesSpec } from "@fragiola/charts-angular";
+import { defineSeries } from "@fragiola/charts-angular";
 
-export const SERIES = [
+interface Sale {
+    readonly quarter: string;
+    readonly online: number;
+    readonly stores: number;
+}
+
+export const SERIES = defineSeries<Sale>()([
     { kind: "bar", x: "quarter", y: "online" },
-    { kind: "bar", x: "quarter", y: "stores" },
-] as const satisfies readonly SeriesSpec[];
+    { kind: "bar", x: "quarter", y: "stores" }, // "store" would not compile
+]);
 
 export type Types = {
     seriesId: (typeof SERIES)[number]["y"]; // "online" | "stores"
@@ -572,12 +598,18 @@ export type Types = {
 <Framework name="svelte">
 
 ```ts title="rows-types.ts"
-import { type SeriesSpec, typedChart } from "@fragiola/charts-svelte";
+import { defineSeries, typedChart } from "@fragiola/charts-svelte";
 
-export const SERIES = [
+interface Sale {
+    readonly quarter: string;
+    readonly online: number;
+    readonly stores: number;
+}
+
+export const SERIES = defineSeries<Sale>()([
     { kind: "bar", x: "quarter", y: "online" },
-    { kind: "bar", x: "quarter", y: "stores" },
-] as const satisfies readonly SeriesSpec[];
+    { kind: "bar", x: "quarter", y: "stores" }, // "store" would not compile
+]);
 
 export type Types = {
     seriesId: (typeof SERIES)[number]["y"]; // "online" | "stores"

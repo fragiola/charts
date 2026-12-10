@@ -66,7 +66,8 @@ No other key is accepted, at any depth. `T` is the id registry
 ## Axes
 
 `AxisJson<T>` is an axis as a document writes it; `AxisDescriptor<T>` is the same axis in the
-state, where `id` is always present. `dimension` and `scale` are required.
+state, where `id` is always present. `dimension` and `scale` are required, and so is `id` by the
+types when the registry names the axis ids (below).
 
 | field | type | default | description |
 | --- | --- | --- | --- |
@@ -103,6 +104,12 @@ axis is used, so a round trip writes nothing new. `axis.set` changes any field b
 `SeriesJson<T>` is a series as a document writes it; `SeriesDescriptor<T>` is the same series in
 the state, where `id`, `hidden`, `xAxisId` and `yAxisId` are always present. Only `kind` is
 required by the schema; a cartesian kind also needs its two axes.
+
+An id the model generates (`series-<n>`, `axis-<n>`) cannot be one of a registry's literal ids, so
+the types require `id` when the registry names them (`seriesId: "revenue" | "cost"`), and leave it
+optional while the ids are any `string`: `JsonIdField<Id>` is that field, `{ id?: Id }` or
+`{ id: Id }`. It is a rule of the types only: the schemas keep `id` optional, and a document
+without one loads as before ([Typed ids](/docs/concepts/typed-ids)).
 
 | field | type | default | description |
 | --- | --- | --- | --- |

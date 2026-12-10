@@ -98,8 +98,15 @@ a bare attribute as `true`.
 | `Chart.CrosshairMarker` | a `circle` | none |
 | `Chart.FocusIndicator` | a `circle` or a `rect` | none |
 | `Chart.Tooltip` | a `div`, while hovering | its state (`{ target, points, side, ... }`) |
+| `Chart.TooltipTitle` | a `div` | its state: the app's title, instead of the formatted place |
+| `Chart.TooltipItem` | a `div` (`as="tr"`, ...) | its state (`{ point, values, ... }`): its marker, label and values |
+| `Chart.TooltipMarker` | a `span` | its state: the app's swatch |
+| `Chart.TooltipLabel` | a `span` | its state: the series' name, instead of its id |
+| `Chart.TooltipValue` | a `span` | its state (`{ value, field, axisId, ... }`): the app's text, instead of the formatted value |
 | `Chart.Legend` | a `div` | `{ series }`, per series |
 | `Chart.LegendItem` | a `button` | its state: the app's label |
+| `Chart.LegendMarker` | a `span` | its state: the app's swatch |
+| `Chart.LegendLabel` | a `span` | its state: the series' name, instead of its id |
 | `Chart.Brush` | a `rect` | none |
 | `Chart.BrushHandle` | a `rect` | none |
 | `Chart.Empty` | a `div`, while empty | its state (`{ plot }`) |
@@ -246,10 +253,12 @@ Each part's slots are a type of their own, named after it: `ChartAnnotationSlots
 `ChartBrushHandleSlots`, `ChartCrosshairSlots`, `ChartCrosshairLineSlots`,
 `ChartCrosshairMarkerSlots`, `ChartEmptySlots`, `ChartFocusIndicatorSlots`, `ChartGridlinesSlots`,
 `ChartGuideSlots`, `ChartGuidesSlots`, `ChartLayerSlots`, `ChartLegendSlots`,
-`ChartLegendItemSlots`, `ChartLineSlots`, `ChartLiveRegionSlots`, `ChartMarkSlots`,
+`ChartLegendItemSlots`, `ChartLegendMarkerSlots`, `ChartLegendLabelSlots`, `ChartLineSlots`, `ChartLiveRegionSlots`, `ChartMarkSlots`,
 `ChartMarksSlots`, `ChartPlotSlots`, `ChartPointSlots`, `ChartPointsSlots`, `ChartRuleSlots`,
 `ChartRulesSlots`,
-`ChartSelectedPointsSlots`, `ChartSeriesSlots`, `ChartTooltipSlots`, `ChartDataTableSlots`,
+`ChartSelectedPointsSlots`, `ChartSeriesSlots`, `ChartTooltipSlots`, `ChartTooltipTitleSlots`,
+`ChartTooltipItemSlots`, `ChartTooltipMarkerSlots`, `ChartTooltipLabelSlots`,
+`ChartTooltipValueSlots`, `ChartDataTableSlots`,
 `ChartDataTableHeaderSlots`, `ChartDataTableSortSlots`; and the painter parts': `ChartCanvasSlots`,
 `ChartCrosshairCanvasSlots`, `ChartMarksCanvasSlots`, `ChartWebglSlots`, `ChartMarksWebglSlots`,
 `ChartWorkerCanvasSlots`.

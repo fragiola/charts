@@ -384,7 +384,10 @@ The root has **no height of its own**: give it one in CSS, or with `aspect` or `
 `Chart.Root` is generic over the chart's ids, as `ChartRootProps<T>`: with a typed document, the
 callbacks and the controlled values are typed by its series and axis ids (in Vue, through
 `typedChart<T>()`; in Angular, inferred from its `document` or `model`; in Svelte, through
-`typedChart<T>()`). See [Typed ids](/docs/concepts/typed-ids).
+`typedChart<T>()`). See [Typed ids](/docs/concepts/typed-ids). In React it is also generic over
+its rows, as `ChartRootProps<T, Row, F>`: `Row` is inferred from `rows` and `F` from the fields
+`series` names, and a field no row has fails to compile on `rows` (series typed with any `string`
+check nothing; [`defineSeries`](/docs/api/tables-and-inference#defineseries)).
 
 The props below are named as in React. In Vue a template writes them in kebab-case
 (`zoom-axis-id`, `default-viewport`), a callback is an event (`onIssues` is `@issues`,
@@ -414,10 +417,10 @@ The chart, from rows:
 
 | prop | type | default | description |
 | --- | --- | --- | --- |
-| `rows` | `readonly object[]` | none | the app's records, one object per row, drawn by `series`. Each property is a field, typed by its first value: a `Date` is a time, a string a category, a number a number. A `document` or a `model` wins over it |
+| `rows` | `readonly Row[]` (in React; `readonly object[]` in the others) | none | the app's records, one object per row, drawn by `series`. Each property is a field, typed by its first value: a `Date` is a time, a string a category, a number a number. A `document` or a `model` wins over it |
 | `columns` | `{ [field: string]: ArrayLike<Cell> }` | none | as `rows`, by field: one array per field. A `Float64Array` is kept without a copy |
 | `table` | `DataTable` | none | as `rows`, typed by the app: a table of `createDataTable`, whose `types` read ISO dates as times and whose `fields` compute a column. It wins over `rows` and `columns` |
-| `series` | `readonly SeriesSpec[]` | none | the series of the rows: a kind and the two fields each reads (`{ kind: "line", x: "month", y: "revenue" }`), with its `stack`, `curve`, `id` or `yAxisId` (a second value axis) when it has one. Compared by content: an inline array is fine |
+| `series` | `readonly SeriesSpec<F>[]` | none | the series of the rows: a kind and the two fields each reads (`{ kind: "line", x: "month", y: "revenue" }`), with its `stack`, `curve`, `id` or `yAxisId` (a second value axis) when it has one. Compared by content: an inline array is fine |
 | `axes` | `{ [axisId: string]: AxisSpec }` | none | set over what is inferred for an axis, by its id (`{ y: { tickCount: 4 } }`). The inferred ids are `"x"` and `"y"` |
 | `timeZone` | `string` | the host's | the time zone of a chart inferred from rows: an IANA name or `"UTC"`. A chart rendered on a server gives one, and its `format` a `locale`, so that the ticks and the written values are the same when the page hydrates |
 | `extents` | `"fixed" \| "data"` | `"fixed"` | `"fixed"` writes each value axis' extent from the rows; `"data"` leaves it to the data store, for rows that grow |
