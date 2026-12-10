@@ -1,14 +1,15 @@
-// The pages' code is compiled and run, never trusted: every titled `ts` / `tsx` / `vue` block is
-// written out as the file its title names and type-checked against the packages' sources (React's
-// and the core's by `tsc`, Vue's by `vue-tsc`, Angular's by `ngc` with strict templates), every
-// titled core module runs in Node against the real model, and the React and Vue components render
-// once on the server; Angular's are compiled only (the package does not render on a server). An
+// The pages' code is compiled and run, never trusted: every titled `ts` / `tsx` / `vue` / `svelte`
+// block is written out as the file its title names and type-checked against the packages' sources
+// (React's and the core's by `tsc`, Vue's by `vue-tsc`, Angular's by `ngc` with strict templates,
+// Svelte's by `svelte-check`), every titled core module runs in Node against the real model, and
+// the React, Vue and Svelte components render once on the server; Angular's are compiled only (the
+// package does not render on a server). An
 // untitled block, an Angular `html` template among them, is a fragment (site/snippets.ts has the
 // rules). The AI and automation guide is held to the strictest one: all of its TypeScript runs.
 
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readPages } from "../contract.ts";
@@ -19,6 +20,7 @@ import {
     isAngularModule,
     isModule,
     isRunnable,
+    isSvelteModule,
     isVueModule,
     ONE_ADAPTER_PAGES,
     removeSnippets,
@@ -85,9 +87,21 @@ const ANGULAR_PACKAGES = new Set([
     "@angular/platform-browser",
 ]);
 
+/** What a Svelte module may import: the core, the Svelte package, Svelte, and its page's files. */
+const SVELTE_PACKAGES = new Set([
+    ...CORE,
+    "@fragiola/charts-svelte",
+    "@fragiola/charts-svelte/canvas",
+    "@fragiola/charts-svelte/webgl",
+    "@fragiola/charts-svelte/worker",
+    "@fragiola/charts-svelte/format",
+    "svelte",
+    "svelte/server",
+]);
+
 /** The adapters: a block that imports one is that framework's code. */
 const ADAPTER =
-    /^@fragiola\/charts-(react|vue|angular)(\/|$)|^(react|react-dom|vue|@angular\/[a-z-]+)(\/|$)/;
+    /^@fragiola\/charts-(react|vue|angular|svelte)(\/|$)|^(react|react-dom|vue|svelte|@angular\/[a-z-]+)(\/|$)/;
 
 /** What a module may import: the packages, React, and the files of its own page. */
 const PACKAGES = new Set([
@@ -110,14 +124,30 @@ const PACKAGES = new Set([
 const TSC = join(SITE, "node_modules/.bin/tsc");
 const VUE_TSC = join(SITE, "../packages/vue/node_modules/.bin/vue-tsc");
 const NGC = join(SITE, "../packages/angular/node_modules/.bin/ngc");
+const SVELTE_CHECK = join(
+    SITE,
+    "../packages/svelte/node_modules/.bin/svelte-check",
+);
 
 /** A framework's project's type errors, each naming its page and its title ("" when none). */
 function typeErrors(compiler: string, framework: SnippetFramework): string {
     const project = join(SNIPPETS_DIR, framework);
     // a narrowed run (SNIPPET_PAGES) may have no file for this framework
     if (filesOf(framework, all).length === 0) return "";
+    const args =
+        compiler === SVELTE_CHECK
+            ? [
+                  "--workspace",
+                  project,
+                  "--tsconfig",
+                  join(project, "tsconfig.json"),
+                  "--fail-on-warnings",
+                  "--output",
+                  "human",
+              ]
+            : ["-p", join(project, "tsconfig.json")];
     try {
-        execFileSync(compiler, ["-p", join(project, "tsconfig.json")], {
+        execFileSync(compiler, args, {
             cwd: project,
             encoding: "utf-8",
             stdio: "pipe",
@@ -155,10 +185,11 @@ describe("the pages' code blocks", () => {
     });
 
     it.skipIf(only.length > 0)(
-        "show Vue and Angular wherever they show React",
+        "show Vue, Angular and Svelte wherever they show React",
         () => {
             expect(all.filter(isVueModule).length).toBeGreaterThan(60);
             expect(all.filter(isAngularModule).length).toBeGreaterThan(60);
+            expect(all.filter(isSvelteModule).length).toBeGreaterThan(60);
             for (const [page, snippets] of byPage) {
                 const count = (framework: SnippetFramework) =>
                     snippets.filter(
@@ -172,6 +203,10 @@ describe("the pages' code blocks", () => {
                 expect(
                     count("angular"),
                     `${page}.mdx: React code and no Angular code`,
+                ).toBeGreaterThan(0);
+                expect(
+                    count("svelte"),
+                    `${page}.mdx: React code and no Svelte code`,
                 ).toBeGreaterThan(0);
             }
         },
@@ -241,6 +276,7 @@ describe("the pages' code blocks", () => {
         check("react", all.filter(isModule), PACKAGES);
         check("vue", all.filter(isVueModule), VUE_PACKAGES);
         check("angular", all.filter(isAngularModule), ANGULAR_PACKAGES);
+        check("svelte", all.filter(isSvelteModule), SVELTE_PACKAGES);
     });
 
     it("type-check against the packages' sources (React's and the core's with tsc)", () => {
@@ -253,6 +289,10 @@ describe("the pages' code blocks", () => {
 
     it("compile against the packages' sources (Angular's with ngc, strict templates)", () => {
         expect(typeErrors(NGC, "angular")).toBe("");
+    }, 300_000);
+
+    it("type-check against the packages' sources (Svelte's with svelte-check)", () => {
+        expect(typeErrors(SVELTE_CHECK, "svelte")).toBe("");
     }, 300_000);
 
     it("parse as JSON where they say json, and validate where they are a chart document", async () => {
@@ -457,6 +497,95 @@ describe("the Vue modules that render", () => {
                         throw error;
                     };
                     html = await renderToString(app);
+                    break;
+                } catch (thrown) {
+                    const outside =
+                        /must be inside <Chart\.|must be inside the|inside <Chart\.Root>/.test(
+                            String(thrown),
+                        );
+                    if (!outside || index === tries.length - 1) throw thrown;
+                }
+            }
+            expect(html, where(snippet)).not.toBe("");
+        });
+    }
+});
+
+/**
+ * The Svelte harness: a module alone, or inside a chart (in its plot, a crosshair or a series),
+ * since a part of a chart throws outside its parents. Written next to the pages' modules.
+ */
+const SVELTE_HARNESS = `<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import type { Component } from "svelte";
+
+    let { component: Inner, wrap }: { component: Component; wrap: string } = $props();
+    const rows = [
+        { x: 1, y: 2 },
+        { x: 2, y: 3 },
+    ];
+    const series = [{ kind: "line", x: "x", y: "y" }] as const;
+</script>
+
+{#if wrap === "alone"}
+    <Inner />
+{:else}
+    <Chart.Root {rows} {series} width={400} height={200}>
+        <Chart.Plot>
+            {#if wrap === "chart"}
+                <Inner />
+            {:else if wrap === "crosshair"}
+                <Chart.Crosshair>
+                    {#snippet children()}<Inner />{/snippet}
+                </Chart.Crosshair>
+            {:else}
+                <Chart.Series>
+                    {#snippet children()}<Inner />{/snippet}
+                </Chart.Series>
+            {/if}
+        </Chart.Plot>
+    </Chart.Root>
+{/if}
+`;
+
+// A Svelte module is compiled above; this renders it once, on the server (`svelte/server`'s
+// `render`, no DOM needed): each component that takes no props (no `$props`), alone, or inside a
+// chart when it is a part of one (it throws outside a root). A module with a `declare` (the page's
+// data, shown elsewhere) is compiled only.
+describe("the Svelte modules that render", () => {
+    const modules = all.filter(
+        (snippet) =>
+            isSvelteModule(snippet) &&
+            snippet.lang === "svelte" &&
+            !/\bdeclare\s/.test(snippet.code) &&
+            !/\$props\(/.test(snippet.code),
+    );
+    const harness = join(SNIPPETS_DIR, "svelte-render", "in-chart.svelte");
+    beforeAll(() => {
+        mkdirSync(dirname(harness), { recursive: true });
+        writeFileSync(harness, SVELTE_HARNESS);
+    });
+
+    it.skipIf(only.length > 0)("are found", () => {
+        expect(modules.length).toBeGreaterThan(40);
+    });
+
+    for (const snippet of modules) {
+        it(`${where(snippet)} renders`, async () => {
+            const { render } = await import("svelte/server");
+            const { default: Harness } = (await import(
+                pathToFileURL(harness).href
+            )) as { default: import("svelte").Component<never> };
+            const { default: component } = (await import(
+                pathToFileURL(fileOf(snippet, "svelte")).href
+            )) as { default: import("svelte").Component };
+            let html = "";
+            const tries = ["alone", "chart", "crosshair", "series"];
+            for (const [index, wrap] of tries.entries()) {
+                try {
+                    html = render(Harness, {
+                        props: { component, wrap } as never,
+                    }).body;
                     break;
                 } catch (thrown) {
                     const outside =

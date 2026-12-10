@@ -19,8 +19,12 @@
 //   directives, an unknown element or binding is an error). Angular modules are compiled, not
 //   rendered: the Angular package does not render on a server (decision 201). An `html` block
 //   (a template shown on its own) is a fragment, like any untitled block.
-// - a page about one adapter (`api/vue`, `api/angular`) shows that adapter's code outside any
-//   `<Framework>`: its blocks are that framework's.
+// - a `svelte` block titled `<name>.svelte`, and a titled `ts` block inside
+//   `<Framework name="svelte">`, is a Svelte module: written to `…/svelte/<page>/<title>` with the
+//   page's titled blocks outside any framework, and type-checked by `svelte-check` (a warning is
+//   an error too).
+// - a page about one adapter (`api/vue`, `api/angular`, `api/svelte`) shows that adapter's code
+//   outside any `<Framework>`: its blocks are that framework's.
 // - titles are unique on a page, per framework.
 // - a titled `.ts` module that imports only `@fragiola/charts` (and its `/format` entry, and
 //   sibling modules that do the same) and has no `declare` statement also **runs** in the test,
@@ -40,19 +44,21 @@ export const SNIPPETS_DIR = join(
 );
 
 /** The frameworks a page shows code for, each in its own `<Framework name="…">`. */
-export type SnippetFramework = "react" | "vue" | "angular";
+export type SnippetFramework = "react" | "vue" | "angular" | "svelte";
 
 /** Every framework, in the order the projects are written. */
 export const SNIPPET_FRAMEWORKS: readonly SnippetFramework[] = [
     "react",
     "vue",
     "angular",
+    "svelte",
 ];
 
 /** The pages about one adapter: their blocks are that adapter's, with no `<Framework>`. */
 export const ONE_ADAPTER_PAGES: Readonly<Record<string, SnippetFramework>> = {
     "api/vue": "vue",
     "api/angular": "angular",
+    "api/svelte": "svelte",
 };
 
 /** A fenced code block of a page. */
@@ -143,6 +149,19 @@ export function isAngularModule(snippet: Snippet): boolean {
     );
 }
 
+/** The blocks that are whole Svelte modules: a titled `svelte` block, a titled `ts` one in Svelte's. */
+export function isSvelteModule(snippet: Snippet): boolean {
+    if (snippet.title === undefined) return false;
+    if (snippet.lang === "svelte") {
+        return /^[\w.-]+\.svelte$/.test(snippet.title);
+    }
+    return (
+        snippet.framework === "svelte" &&
+        snippet.lang === "ts" &&
+        /^[\w.-]+\.ts$/.test(snippet.title)
+    );
+}
+
 /** A titled CSS or JSON block: a file a module may import. */
 const isAsset = (snippet: Snippet) =>
     snippet.title !== undefined && /^[\w.-]+\.(css|json)$/.test(snippet.title);
@@ -161,6 +180,7 @@ export function filesOf(
         if (framework === "angular") {
             return isAngularModule(snippet) || shared;
         }
+        if (framework === "svelte") return isSvelteModule(snippet) || shared;
         return isModule(snippet);
     });
 }
@@ -232,8 +252,8 @@ const LOOSE = {
 
 /**
  * Writes every titled block of the pages under `site/.snippets`, one project per framework
- * (`react/`, checked by `tsc`; `vue/`, checked by `vue-tsc`; `angular/`, compiled by `ngc`), each
- * with its tsconfig.
+ * (`react/`, checked by `tsc`; `vue/`, checked by `vue-tsc`; `angular/`, compiled by `ngc`;
+ * `svelte/`, checked by `svelte-check`), each with its tsconfig.
  */
 export function writeSnippets(pages: Map<string, string>): Snippet[] {
     rmSync(SNIPPETS_DIR, { recursive: true, force: true });
@@ -295,6 +315,21 @@ export function writeSnippets(pages: Map<string, string>): Snippet[] {
             },
             // the adapter from its sources (the source condition), compiled with the pages
             include: ["**/*.ts", "../../../../packages/angular/src/**/*.ts"],
+        }),
+    );
+    mkdirSync(join(SNIPPETS_DIR, "svelte"), { recursive: true });
+    writeFileSync(
+        join(SNIPPETS_DIR, "svelte", "tsconfig.json"),
+        json({
+            extends: "../../../../tsconfig.base.json",
+            // a component without `lang="ts"` is JavaScript, checked too
+            compilerOptions: {
+                types: ["node", "svelte"],
+                allowJs: true,
+                checkJs: true,
+                ...LOOSE,
+            },
+            include: ["**/*.ts", "**/*.svelte"],
         }),
     );
     return written;

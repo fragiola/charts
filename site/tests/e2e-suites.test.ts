@@ -14,7 +14,7 @@ import {
 
 // the examples apps the repository has: React's, Vue's and Angular's (an adapter added later brings
 // its own)
-const EXAMPLES = ["react", "vue", "angular"];
+const EXAMPLES = ["react", "vue", "angular", "svelte"];
 const ALL = { playground: true, examples: EXAMPLES };
 const NONE = { playground: false, examples: [] };
 
@@ -95,6 +95,22 @@ describe("the E2E suites a change runs", () => {
         ).toEqual({ playground: false, examples: ["vue", "angular"] });
     });
 
+    it("runs only Svelte's examples for Svelte", () => {
+        expect(needOf("packages/svelte/src/index.ts")).toEqual({
+            playground: false,
+            framework: "svelte",
+        });
+        expect(
+            e2eSuites(
+                [
+                    "packages/svelte/src/components/chart-root.svelte",
+                    "examples/svelte/src/examples/basic-line/index.svelte",
+                ],
+                EXAMPLES,
+            ),
+        ).toEqual({ playground: false, examples: ["svelte"] });
+    });
+
     it("runs every suite for an unknown path, or anything else that is not known to be safe", () => {
         for (const path of [
             "packages/core/src/scales/linear.ts",
@@ -108,7 +124,6 @@ describe("the E2E suites a change runs", () => {
             ".github/workflows/ci.yml",
             "scripts/e2e-suites.ts",
             "site/export.ts",
-            "packages/svelte/src/index.ts",
             "some/new/folder/file.txt",
         ]) {
             expect(needOf(path), path).toBe("all");
@@ -125,7 +140,12 @@ describe("the E2E suites a change runs", () => {
 
     it("finds the examples apps with a Playwright config, and none in a missing folder", () => {
         // examples/shared has no config: every app runs its specs
-        expect(examplesFrameworks()).toEqual(["angular", "react", "vue"]);
+        expect(examplesFrameworks()).toEqual([
+            "angular",
+            "react",
+            "svelte",
+            "vue",
+        ]);
         expect(examplesFrameworks(join(tmpdir(), "no-such-examples"))).toEqual(
             [],
         );

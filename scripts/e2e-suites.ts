@@ -20,10 +20,16 @@ const root = join(import.meta.dirname, "..");
 
 /**
  * The frameworks whose package (`packages/<framework>`) and examples app (`examples/<framework>`)
- * run only their own suites. The playground is a React app, so React's run it too; Vue's and
- * Angular's run only their examples suite, and an adapter added later joins the list the same way.
+ * run only their own suites. The playground is a React app, so React's run it too; Vue's,
+ * Angular's and Svelte's run only their examples suite, and an adapter added later joins the list
+ * the same way.
  */
-export const FRAMEWORKS: readonly string[] = ["react", "vue", "angular"];
+export const FRAMEWORKS: readonly string[] = [
+    "react",
+    "vue",
+    "angular",
+    "svelte",
+];
 
 /** The suites to run: the playground's, and the examples apps' by framework. */
 export interface E2eSuites {
@@ -45,8 +51,9 @@ function isDocs(path: string): boolean {
 
 /**
  * What one changed path needs. React's package and its examples run the playground and examples
- * react; Vue's run examples vue, Angular's examples angular. Everything else (the core, the datasets, examples/shared, the playground, the perf
- * harness, the lockfile, the root configs, .github, scripts, site) runs every suite.
+ * react; Vue's run examples vue, Angular's examples angular, Svelte's examples svelte. Everything
+ * else (the core, the datasets, examples/shared, the playground, the perf harness, the lockfile,
+ * the root configs, .github, scripts, site) runs every suite.
  */
 export function needOf(path: string): Need {
     if (isDocs(path)) {
@@ -88,7 +95,8 @@ export function e2eSuites(
 
 /**
  * The frameworks with an examples app: every examples/<framework> with a playwright.config.ts
- * (examples/react, examples/vue, examples/angular; examples/shared has none: every app runs its specs).
+ * (examples/react, examples/vue, examples/angular, examples/svelte; examples/shared has none:
+ * every app runs its specs).
  */
 export function examplesFrameworks(dir = join(root, "examples")): string[] {
     if (!existsSync(dir)) {
