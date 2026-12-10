@@ -21,6 +21,7 @@ import type {
     WorkerPainted,
     WorkerPath,
     WorkerPort,
+    WorkerSnapshot,
 } from "./worker-protocol.ts";
 
 export interface ServeWorkerPainterOptions {
@@ -191,6 +192,35 @@ export function serveWorkerPainter(
         };
     };
 
+    /** answers a `snapshot` message: the canvas as the frames before it left it */
+    const snapshot = (id: number) => {
+        const fail = (error: unknown) =>
+            scope.postMessage({
+                type: "snapshot",
+                id,
+                error: String(error),
+            } satisfies WorkerSnapshot);
+        if (!canvas || !scope.createImageBitmap) {
+            fail("the worker cannot copy its canvas");
+            return;
+        }
+        // copied now (createImageBitmap reads its source when called), sent when ready
+        scope
+            .createImageBitmap(canvas as unknown as OffscreenCanvas)
+            .then(
+                (bitmap) =>
+                    scope.postMessage(
+                        {
+                            type: "snapshot",
+                            id,
+                            bitmap,
+                        } satisfies WorkerSnapshot,
+                        { transfer: [bitmap] },
+                    ),
+                fail,
+            );
+    };
+
     const onMessage = (event: { readonly data?: unknown }) => {
         const message = event.data as ToWorker;
         switch (message.type) {
@@ -238,6 +268,9 @@ export function serveWorkerPainter(
             }
             case "drop":
                 values.delete(message.seriesId);
+                return;
+            case "snapshot":
+                snapshot(message.id);
                 return;
             case "frame":
                 // always answer, or the page waits for this frame for good

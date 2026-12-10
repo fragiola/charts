@@ -42,6 +42,9 @@ export function webglHostOf(canvas: WebglCanvas): WebglHost {
             : {}),
         readStyle: page.readStyle,
         ...(page.colorScheme ? { colorScheme: page.colorScheme } : {}),
+        ...(page.createImageBitmap
+            ? { createImageBitmap: page.createImageBitmap }
+            : {}),
         context: (target) =>
             (target as unknown as HTMLCanvasElement).getContext("webgl2", {
                 antialias: true,

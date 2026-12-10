@@ -433,3 +433,69 @@ describe("the worker painter", () => {
         }
     });
 });
+
+describe("the worker painter's snapshot", () => {
+    it("asks the worker, which answers from its canvas after the frames before it", async () => {
+        const chart = scatterChart(100);
+        const pipe = channel();
+        const surface = fakeCanvas({ pixels: true });
+        const bitmap = { width: 1, height: 1 } as ImageBitmap;
+        const copied: unknown[] = [];
+        serveWorkerPainter({
+            ...pipe.worker,
+            createImageBitmap: (source) => {
+                copied.push(source);
+                return Promise.resolve(bitmap);
+            },
+        });
+        const page = Object.assign(fakeCanvas().canvas, {
+            transferControlToOffscreen: () => surface.canvas,
+        }) as WorkerCanvas;
+        const painter = createWorkerPainter({
+            engine: chart.engine,
+            model: chart.model,
+            data: chart.data,
+            canvas: page,
+            host: workerHost(),
+            worker: () => pipe.page,
+        });
+        const answer = painter.snapshot();
+        const types = pipe.sent.map((message) => message.type);
+        // after the canvas, the values and the first frame
+        expect(types.at(-1)).toBe("snapshot");
+        expect(types.indexOf("frame")).toBeLessThan(types.indexOf("snapshot"));
+        pipe.flush();
+        await Promise.resolve();
+        pipe.flush();
+        await expect(answer).resolves.toBe(bitmap);
+        expect(copied).toEqual([surface.canvas]);
+    });
+
+    it("posts the snapshot after a frame waiting its turn", () => {
+        const worker = inWorker(100);
+        worker.model.run("series.hide", { seriesId: "a" });
+        worker.pipe.flush();
+        // a frame in flight, and a newer one waiting
+        worker.model.run("series.show", { seriesId: "a" });
+        worker.model.run("series.hide", { seriesId: "b" });
+        const before = worker.pipe.sent.length;
+        void worker.painter.snapshot().catch(() => {});
+        expect(worker.pipe.sent.slice(before).map((m) => m.type)).not.toContain(
+            "snapshot",
+        );
+        worker.pipe.flush();
+        const types = worker.pipe.sent.slice(before).map((m) => m.type);
+        expect(types.indexOf("frame")).toBeGreaterThanOrEqual(0);
+        expect(types.indexOf("frame")).toBeLessThan(types.indexOf("snapshot"));
+    });
+
+    it("rejects when the worker cannot copy its canvas, and when it is destroyed", async () => {
+        const worker = inWorker(100);
+        const failed = worker.painter.snapshot();
+        worker.pipe.flush();
+        await expect(failed).rejects.toThrow(/cannot copy/);
+        const dropped = worker.painter.snapshot();
+        worker.painter.destroy();
+        await expect(dropped).rejects.toThrow(/destroyed/);
+    });
+});

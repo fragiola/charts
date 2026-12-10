@@ -49,6 +49,7 @@ import {
     type CanvasHost,
     canvasHostOf,
     type OffPageCanvas,
+    snapshotOf,
 } from "./canvas-host.ts";
 import {
     createStepCache,
@@ -260,6 +261,11 @@ export interface CanvasPainter {
             ? [action: A, payload?: undefined]
             : [action: A, payload: PainterActionMap[A]]
     ): CommandResult<null>;
+    /**
+     * The canvas' picture as it is now, a change not drawn yet drawn first (for
+     * `@fragiola/charts/export`); rejects when the host has no `createImageBitmap`.
+     */
+    snapshot(): Promise<ImageBitmap>;
     /** stops listening and leaves the canvas as it is */
     destroy(): void;
 }
@@ -1994,6 +2000,10 @@ export function createCanvasPainter(
                     };
             }
         }) as CanvasPainter["run"],
+        snapshot: () => {
+            paintIfChanged();
+            return snapshotOf(host, canvas);
+        },
         destroy: () => {
             stopEngine();
             stopRatio();

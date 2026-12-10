@@ -12,6 +12,7 @@
 // picking stays in the core's index, so accessibility never depends on the renderer. The context
 // comes through the host, and a lost context is restored, uploaded again and repainted.
 
+import { snapshotOf } from "../canvas/canvas-host.ts";
 import type { Rgba } from "../canvas/raster-points.ts";
 import {
     type ChartTokens,
@@ -161,6 +162,11 @@ export type WebglPainterAction = keyof WebglPainterActionMap;
 export interface WebglPainter {
     get<K extends keyof WebglPainterGetMap>(key: K): WebglPainterGetMap[K];
     run(action: WebglPainterAction): CommandResult<null>;
+    /**
+     * The canvas' picture as it is now, a change not drawn yet drawn first (for
+     * `@fragiola/charts/export`); rejects when the host has no `createImageBitmap`.
+     */
+    snapshot(): Promise<ImageBitmap>;
     /** stops listening and frees the GPU buffers */
     destroy(): void;
 }
@@ -1643,6 +1649,13 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                         },
                     };
             }
+        },
+        // the drawing buffer is not preserved (no `preserveDrawingBuffer`): drawn again and read
+        // in this task, before the browser composites and clears it
+        snapshot: () => {
+            force += 1;
+            paintIfChanged();
+            return snapshotOf(host, canvas);
         },
         destroy: () => {
             stopEngine();

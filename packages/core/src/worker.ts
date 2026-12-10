@@ -25,4 +25,5 @@ export type {
     WorkerPainted,
     WorkerPath,
     WorkerPort,
+    WorkerSnapshot,
 } from "./worker/worker-protocol.ts";

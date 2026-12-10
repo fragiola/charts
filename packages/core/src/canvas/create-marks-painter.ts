@@ -29,6 +29,7 @@ import {
     type CanvasHost,
     canvasHostOf,
     type OffPageCanvas,
+    snapshotOf,
 } from "./canvas-host.ts";
 import type { PainterCanvas } from "./create-canvas-painter.ts";
 import {
@@ -122,6 +123,11 @@ export interface MarksPainter {
             ? [action: A, payload?: undefined]
             : [action: A, payload: MarksPainterActionMap[A]]
     ): CommandResult<null>;
+    /**
+     * The canvas' picture as it is now, a change not drawn yet drawn first (for
+     * `@fragiola/charts/export`); rejects when the host has no `createImageBitmap`.
+     */
+    snapshot(): Promise<ImageBitmap>;
     destroy(): void;
 }
 
@@ -578,6 +584,10 @@ export function createMarksPainter(options: MarksPainterOptions): MarksPainter {
             paintOverlay();
             return { ok: true, value: null };
         }) as MarksPainter["run"],
+        snapshot() {
+            paint(false);
+            return snapshotOf(host, canvas);
+        },
         destroy() {
             stopEngine();
             stopRatio();
