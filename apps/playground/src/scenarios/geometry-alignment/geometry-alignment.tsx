@@ -3,7 +3,7 @@
 // ink falls, pixel by pixel, at rest and zoomed. One case per page (`?case=`), every v1 mark:
 // straight lines (with a gap), every curve and `connectGaps`, a time axis zoomed to seconds, a
 // log axis, lines, an area and points over categories (a band axis), stacked areas (with a gap), 100 %
-// areas on a monotone curve, bars grouped, stacked with negatives, 100 %, and horizontal grouped
+// areas on a monotone curve, a streamgraph (wiggle, inside-out), ranks as lines (a bump chart), bars grouped, stacked with negatives, 100 %, and horizontal grouped
 // and stacked, and scatter points square and round; a range area and floating bars; rules
 // standing and sideways; bubbles (a scatter's sizes); and lines, areas, a log axis, categories and bars on reversed axes. In the stacked cases the middle series is
 // drawn nearly white in both layers, so both of its edges count in the comparison.
@@ -16,6 +16,7 @@ import {
     type ChartRuleDatum,
     type ChartSeriesState,
     createChartData,
+    rankColumns,
     type SeriesView,
 } from "@fragiola/charts-react";
 import { ChartCanvas } from "@fragiola/charts-react/canvas";
@@ -478,6 +479,49 @@ function rules(horizontal: boolean): Case {
     };
 }
 
+/**
+ * A bump chart (Issue #60): four series ranked at each index (`rankColumns`), drawn as monotone
+ * lines on a reversed rank axis, 1 at the top; or `only` one of them.
+ */
+function bump(only: string | null): Case {
+    const data = createChartData();
+    const x = indices(12);
+    const ids = IDS.slice(0, 4);
+    const ranked = rankColumns(
+        ids.map((_, index) => wave(12, index * 1.3, 10, 40)),
+    );
+    ids.forEach((id, index) => {
+        const { y, fields } = ranked[index] as (typeof ranked)[number];
+        data.set(id, { x, y, fields });
+    });
+    return {
+        title: "Ranks as monotone lines on a reversed axis (a bump chart)",
+        data,
+        document: {
+            version: 1,
+            axes: [
+                { id: "x", dimension: "x", scale: "linear" },
+                {
+                    id: "y",
+                    dimension: "y",
+                    scale: "linear",
+                    reversed: true,
+                    extent: [0.5, 4.5],
+                },
+            ],
+            series: ids
+                .map((id) => ({
+                    id,
+                    kind: "line" as const,
+                    xAxisId: "x",
+                    yAxisId: "y",
+                    curve: "monotone" as const,
+                }))
+                .filter((series) => only === null || series.id === only),
+        },
+    };
+}
+
 /** A case with every axis run against its usual direction (`reversed`, Issue #34). */
 function reversed(title: string, of: Case): Case {
     return {
@@ -504,6 +548,13 @@ const CASES: Record<string, (only: string | null) => Case> = {
     "band-mixed": () =>
         bandPoints("Bars and a line on one band axis", ["bar", "line"]),
     "stacked-areas": () => areas("Stacked areas, with a gap", {}, {}),
+    "stream-areas": () =>
+        areas(
+            "A streamgraph: wiggle, inside-out, on a monotone curve, with a gap",
+            { stackOffset: "wiggle", stackOrder: "inside-out" },
+            { curve: "monotone" },
+        ),
+    "bump-lines": bump,
     "range-area": () => ranges("area"),
     "range-bars": () => ranges("bar"),
     rules: () => rules(false),
@@ -613,6 +664,7 @@ const CANVAS_SHAPE: Record<string, string> = {
 const PILED = new Set([
     "stacked-areas",
     "expand-areas",
+    "stream-areas",
     "stacked-bars",
     "expand-bars",
     "horizontal-stacked-bars",

@@ -77,6 +77,11 @@ export const CASES: readonly GeometryCase[] = [
     { id: "rules-horizontal", part: "rule", across: "rows" },
     // bubbles (Issue #59): a radius per point, on the canvas; WebGL and the worker list them
     { id: "bubbles", part: "point", unsupported: "size" },
+    // streamgraphs and bump charts (Issue #60): areas on a moving baseline, the largest in the
+    // middle; ranks as monotone lines on a reversed axis, together and one alone for its centre
+    { id: "stream-areas", part: "area" },
+    { id: "bump-lines", part: "line", centres: false },
+    { id: "bump-lines", only: "two", part: "line" },
 ];
 
 /** The painter of the red layer: the canvas', WebGL's, or the worker's. */
