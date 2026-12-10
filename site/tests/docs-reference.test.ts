@@ -120,11 +120,17 @@ const ENTRIES: Record<string, Set<string>> = {
             ]),
         ]),
     ),
-    // the main entry only: the opt-in entries are the data table's Issue's (#49)
-    "@fragiola/charts-svelte": new Set([
-        ...exportedNames(read(join(SVELTE_SRC, "index.ts"))),
-        ...CORE,
-    ]),
+    ...Object.fromEntries(
+        ["index", "canvas", "webgl", "worker", "format"].map((entry) => [
+            entry === "index"
+                ? "@fragiola/charts-svelte"
+                : `@fragiola/charts-svelte/${entry}`,
+            new Set([
+                ...exportedNames(read(join(SVELTE_SRC, `${entry}.ts`))),
+                ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
+            ]),
+        ]),
+    ),
 };
 const REACT = new Set(
     Object.entries(ENTRIES)
@@ -137,8 +143,10 @@ const VUE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
     (entry) => exportedNames(read(join(VUE_SRC, `${entry}.ts`))),
 );
 const VUE_PARTS = new Set(exportedNames(read(join(VUE_SRC, "parts.ts"))));
-/** The Svelte package's own exports, the core's names aside. */
-const SVELTE_OWN = exportedNames(read(join(SVELTE_SRC, "index.ts")));
+/** The Svelte package's own exports: every entry's, the core's names aside. */
+const SVELTE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
+    (entry) => exportedNames(read(join(SVELTE_SRC, `${entry}.ts`))),
+);
 const SVELTE_PARTS = new Set(exportedNames(read(join(SVELTE_SRC, "parts.ts"))));
 /** The React parts the Svelte package does not have yet: the data table's (#49). */
 const SVELTE_LATER = new Set(["DataTable", "DataTableHeader", "DataTableSort"]);
@@ -641,6 +649,20 @@ describe("the reference's coverage: the Svelte package", () => {
                 (name) => !page.includes(`\`Chart.${name}\``),
             ),
         ).toEqual([]);
+    });
+
+    it("has every component and function of the React package's opt-in entries, in the same entry", () => {
+        for (const entry of ["canvas", "webgl", "worker", "format"] as const) {
+            const svelte = ENTRIES[`@fragiola/charts-svelte/${entry}`];
+            const react = reactExports(entry).filter((name) =>
+                /^(?:Chart[A-Z]\w*|chartFormat)$/.test(name),
+            );
+            expect(react.length, entry).toBeGreaterThan(0);
+            expect(
+                react.filter((name) => !svelte?.has(name)),
+                entry,
+            ).toEqual([]);
+        }
     });
 
     it("gives every React hook its rune, each named on the Svelte page", () => {

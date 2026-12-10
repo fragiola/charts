@@ -40,8 +40,8 @@ pnpm add @fragiola/charts-svelte svelte
 ```
 
 Every page of this reference describes a part's props, state and attributes; this page says how
-each one is written in Svelte. What is not listed here is the same in both adapters. The canvas,
-WebGL, worker and format entries and the data table are not in this package yet.
+each one is written in Svelte. What is not listed here is the same in both adapters. The data
+table is not in this package yet.
 
 ## The contract in Svelte
 
@@ -223,3 +223,57 @@ The props and state types are the React package's names (`ChartLineProps`, `Char
 | `ChartRef` | a chart ref of `useChartRef` |
 | `ChartContextValue` | the model, the engine and the data |
 | `ChartFormat` | the root's `format`: `ChartTickFormatter` and `ChartTickFormatOptions` for the ticks |
+
+## The renderer and format entries
+
+The opt-in entries are the React package's, with the same parts and props: `ChartCanvas`,
+`ChartCrosshairCanvas` and `ChartMarksCanvas` from `@fragiola/charts-svelte/canvas`, `ChartWebgl`
+and `ChartMarksWebgl` from `/webgl`, `ChartWorkerCanvas` from `/worker`, each re-exporting its core
+entry; `chartFormat` and `ChartAxisTickLabels` from `/format`, with the core's `Intl` formats. The
+main entry imports none of them.
+
+A painter part hands its painter to `bind:painter` (React's `painterRef`): the painter while the
+part is mounted, `null` once it is not. A new `paint` or `markStyle` function repaints; another
+engine (another document, model or data on the root) makes another painter, and
+`ChartWorkerCanvas` renders another canvas for another worker. Each part takes the `render`
+snippet, `class`, `style` and `bind:ref` as every part does.
+
+```svelte
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+    import { type CanvasPainter, ChartCanvas } from "@fragiola/charts-svelte/canvas";
+    import { chartFormat } from "@fragiola/charts-svelte/format";
+    import { ChartWorkerCanvas } from "@fragiola/charts-svelte/worker";
+
+    let { document, data } = $props();
+    const format = chartFormat({ locale: "pt-BR" });
+    let painter: CanvasPainter | null = $state(null);
+    const startWorker = () =>
+        new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
+</script>
+
+<Chart.Root {document} {data} {format}>
+    <ChartCanvas class="series-colours" bind:painter />
+    <Chart.Plot aria-label="Prices" />
+</Chart.Root>
+<Chart.Root {document} {data}>
+    <ChartWorkerCanvas worker={startWorker} />
+    <Chart.Plot aria-label="Prices, painted in a worker" />
+</Chart.Root>
+<button type="button" onclick={() => painter?.run("refresh-tokens")}>Theme changed</button>
+```
+
+The worker script is the app's own, as in React: `serveWorkerPainter(self)` from
+`@fragiola/charts-svelte/worker`. That entry also holds `ChartWorkerCanvas`, a `.svelte` file, and
+Vite bundles a worker without the app's plugins: give the worker the Svelte plugin too. The package
+has no side effects, so the component is left out and the worker's chunk carries no Svelte.
+
+```ts
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+    plugins: [svelte()],
+    worker: { plugins: () => [svelte()] },
+});
+```

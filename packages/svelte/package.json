@@ -35,6 +35,30 @@
             "svelte": "./dist/index.js",
             "default": "./dist/index.js"
         },
+        "./canvas": {
+            "@fragiola/source": "./src/canvas.ts",
+            "types": "./dist/canvas.d.ts",
+            "svelte": "./dist/canvas.js",
+            "default": "./dist/canvas.js"
+        },
+        "./webgl": {
+            "@fragiola/source": "./src/webgl.ts",
+            "types": "./dist/webgl.d.ts",
+            "svelte": "./dist/webgl.js",
+            "default": "./dist/webgl.js"
+        },
+        "./worker": {
+            "@fragiola/source": "./src/worker.ts",
+            "types": "./dist/worker.d.ts",
+            "svelte": "./dist/worker.js",
+            "default": "./dist/worker.js"
+        },
+        "./format": {
+            "@fragiola/source": "./src/format.ts",
+            "types": "./dist/format.d.ts",
+            "svelte": "./dist/format.js",
+            "default": "./dist/format.js"
+        },
         "./package.json": "./package.json"
     },
     "files": [
@@ -50,6 +74,26 @@
                 "types": "./dist/index.d.ts",
                 "svelte": "./dist/index.js",
                 "default": "./dist/index.js"
+            },
+            "./canvas": {
+                "types": "./dist/canvas.d.ts",
+                "svelte": "./dist/canvas.js",
+                "default": "./dist/canvas.js"
+            },
+            "./webgl": {
+                "types": "./dist/webgl.d.ts",
+                "svelte": "./dist/webgl.js",
+                "default": "./dist/webgl.js"
+            },
+            "./worker": {
+                "types": "./dist/worker.d.ts",
+                "svelte": "./dist/worker.js",
+                "default": "./dist/worker.js"
+            },
+            "./format": {
+                "types": "./dist/format.d.ts",
+                "svelte": "./dist/format.js",
+                "default": "./dist/format.js"
             },
             "./package.json": "./package.json"
         }
