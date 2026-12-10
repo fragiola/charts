@@ -18,7 +18,7 @@ import {
 } from "@angular/core";
 import {
     type AxisDescriptor,
-    type AxisView,
+    axisValueText,
     type ChartData,
     type ChartDataTableRow,
     type ChartTableColumn,
@@ -425,16 +425,14 @@ export class ChartDataTable<T extends ChartTypes = ChartTypes>
                   (chart) => chart.engine.get("view").axisBy,
               )
             : undefined;
-        const write = (axisId: string | undefined, value: number): string => {
-            const format = internal?.chartFormat();
-            if (!format || axisId === undefined) return "";
-            const axis: AxisView | undefined = axisBy?.()[axisId];
-            if (!axis) return "";
-            const categories = axes()?.find(
-                (entry) => entry.id === axisId,
-            )?.categories;
-            return format.value(axis, value, categories ? { categories } : {});
-        };
+        const write = (axisId: string | undefined, value: number): string =>
+            axisValueText(
+                internal?.chartFormat(),
+                axisBy?.(),
+                axes(),
+                axisId,
+                value,
+            );
         this.rows = computed(() => {
             const sources = columns();
             const current = joined();

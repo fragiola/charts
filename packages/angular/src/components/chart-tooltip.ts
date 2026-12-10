@@ -7,7 +7,7 @@ import {
     signal,
 } from "@angular/core";
 import {
-    type AxisView,
+    axisValueText,
     type ChartTypes,
     type Hover,
     type HoverTarget,
@@ -175,15 +175,7 @@ export class ChartTooltip<T extends ChartTypes = ChartTypes> {
             axisId: string | undefined,
             value: number,
             by: ChartFormat,
-        ): string => {
-            const axis: AxisView | undefined =
-                axisId === undefined ? undefined : view().axisBy[axisId];
-            if (!axis) return "";
-            const categories = axes().find(
-                (entry) => entry.id === axisId,
-            )?.categories;
-            return by.value(axis, value, categories ? { categories } : {});
-        };
+        ): string => axisValueText(by, view().axisBy, axes(), axisId, value);
         const seriesView = (point: HoverTarget) =>
             view().series.find((entry) => entry.seriesId === point.seriesId);
         this.title = computed(() => {

@@ -1,6 +1,6 @@
 import {
     type AxisDescriptor,
-    type AxisView,
+    axisValueText,
     type ChartData,
     type ChartDataTableRow,
     type ChartTableColumn,
@@ -289,16 +289,14 @@ export const ChartDataTable: ChartComponent<
                   Object.is,
               )
             : undefined;
-        const write = (axisId: string | undefined, value: number): string => {
-            const format = internal?.format();
-            if (!format || axisId === undefined) return "";
-            const axis: AxisView | undefined = axisBy?.value[axisId];
-            if (!axis) return "";
-            const categories = axes.value?.find(
-                (entry) => entry.id === axisId,
-            )?.categories;
-            return format.value(axis, value, categories ? { categories } : {});
-        };
+        const write = (axisId: string | undefined, value: number): string =>
+            axisValueText(
+                internal?.format(),
+                axisBy?.value,
+                axes.value,
+                axisId,
+                value,
+            );
         const defaultCells = (row: ChartDataTableRow): VNode[] => {
             const sources = columns.value;
             return [

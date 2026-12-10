@@ -100,6 +100,11 @@ export {
 export { visibleRange } from "./downsample/visible-range.ts";
 export { axisPixel } from "./engine/axis-pixel.ts";
 export {
+    type AxisValueTextFormat,
+    type AxisValueTextOptions,
+    axisValueText,
+} from "./engine/axis-value-text.ts";
+export {
     type BrushHandle,
     type ChartEngine,
     type ChartEngineOptions,

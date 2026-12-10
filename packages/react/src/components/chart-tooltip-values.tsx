@@ -1,4 +1,4 @@
-import { type AxisView, type HoverTarget, pointValues } from "@fragiola/charts";
+import { axisValueText, type HoverTarget, pointValues } from "@fragiola/charts";
 import type * as React from "react";
 import { useEngineValue, useModelValue } from "../hooks/internal.ts";
 import { type ChartFormat, useChartFormat } from "../hooks/use-chart-format.ts";
@@ -20,15 +20,7 @@ export function ChartTooltipValues(props: {
         axisId: string | undefined,
         value: number,
         by: ChartFormat,
-    ): string => {
-        const axis: AxisView | undefined =
-            axisId === undefined ? undefined : view.axisBy[axisId];
-        if (!axis) return "";
-        const categories = axes.find(
-            (entry) => entry.id === axisId,
-        )?.categories;
-        return by.value(axis, value, categories ? { categories } : {});
-    };
+    ): string => axisValueText(by, view.axisBy, axes, axisId, value);
     const seriesOf = (point: HoverTarget) =>
         view.series.find((entry) => entry.seriesId === point.seriesId);
     const place = pointValues(target, seriesOf(target));

@@ -513,6 +513,7 @@ changed is set by a command, so the zoom, the hidden series and the selection st
 | `selectedPoints(selection, view, data)` | the selected points' `ChartPointDatum` list, wherever their series is drawn |
 | `tooltipAnchor(scope, hover, target, series)` | the point a tooltip is placed beside |
 | `pointValues(point, series)` | a point's `PointValues` (`alongAxisId`, `along`, `valueAxisId`, `value`): its place along its series' axis and its measured value |
+| `axisValueText(format, axisBy, axes, axisId, value)` | one value of an axis as the app's formatter (`AxisValueTextFormat`: an adapter's `ChartFormat`) writes it, with the axis' categories when it has them (`AxisValueTextOptions`): a default tooltip value or data table cell; empty without a format, an axis id or a drawn axis |
 | `layoutStep(atRest, current, moving, pixelRuns)` | the one transform a marks or guides layer follows during a gesture, or undefined when it is drawn again |
 
 **The data table.** `chartDataTable` is what [`Chart.DataTable`](/docs/api/data-table) does in every

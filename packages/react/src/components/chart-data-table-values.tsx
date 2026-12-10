@@ -1,7 +1,7 @@
-import type {
-    AxisView,
-    ChartDataTableRow,
-    ChartTableColumn,
+import {
+    axisValueText,
+    type ChartDataTableRow,
+    type ChartTableColumn,
 } from "@fragiola/charts";
 import * as React from "react";
 import type { ChartContextValue } from "../hooks/internal.ts";
@@ -40,15 +40,7 @@ export function ChartDataTableValues(props: {
         axisId: string | undefined,
         value: number,
         by: ChartFormat | undefined,
-    ): string => {
-        const axis: AxisView | undefined =
-            axisId === undefined ? undefined : axisBy?.[axisId];
-        if (!axis || !by) return "";
-        const categories = descriptors?.find(
-            (entry) => entry.id === axisId,
-        )?.categories;
-        return by.value(axis, value, categories ? { categories } : {});
-    };
+    ): string => axisValueText(by, axisBy, descriptors, axisId, value);
     return (
         <>
             <th scope="row" data-charts-part="data-table-row-header">
