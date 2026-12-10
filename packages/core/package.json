@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/charts",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Headless, accessible charts for large data: scales, ticks, downsampling, hit-testing and a typed model with a command bus for the interaction state, with opt-in canvas, WebGL and worker painters. Line, area, bar and scatter; a million points per series.",
     "keywords": [
         "charts",

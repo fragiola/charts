@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/charts-vue",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Composable, headless Vue primitives and composables for @fragiola/charts: accessible line, area, bar and scatter charts you assemble and style yourself, in SVG, canvas or WebGL.",
     "keywords": [
         "vue",
