@@ -86,7 +86,7 @@ function listed(list: string, side: "taken" | "given"): string[] {
 
 /**
  * The names an entry's declaration file makes public: its exported declarations, its export
- * lists, and the members of a namespace it exports (`export * as Chart`: `Chart.Area` is
+ * lists (a declaration exported under an alias by both names), and the members of a namespace it exports (`export * as Chart`: `Chart.Area` is
  * `ChartArea`).
  */
 export function publicNames(entry: string): string[] {
@@ -111,7 +111,11 @@ export function publicNames(entry: string): string[] {
     )) {
         for (const name of listed(list, "given")) names.add(name);
         for (const name of listed(list, "taken")) {
-            for (const member of namespaces.get(name) ?? []) names.add(member);
+            const members = namespaces.get(name);
+            // a declaration exported under another name (`bindAttributes as ɵbindAttributes`)
+            // is public too; a namespace by its members
+            if (!members) names.add(name);
+            for (const member of members ?? []) names.add(member);
         }
     }
     return [...names];
