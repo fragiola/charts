@@ -4,11 +4,13 @@ The Angular adapter of [Fragiola Charts](https://fragiola.com/charts): composabl
 primitives as directives on your own elements (`[chartRoot]`, `[chartPlot]`, `[chartSeries]`,
 `[chartLine]`, `[chartArea]`, `*chartBars`, `*chartPoints`, `[chartAxis]`, `*chartAxisTicks`,
 `[chartGridlines]`, `[chartTooltip]`, `[chartCrosshair]`, `[chartBrush]`, `[chartBrushHandle]`,
-`[chartLegend]`, `[chartEmpty]`, `[chartFocusIndicator]`, `[chartLiveRegion]`, ...) and injection
+`[chartLegend]`, `[chartEmpty]`, `[chartFocusIndicator]`, `[chartLiveRegion]`, `[chartDataTable]`,
+...) and injection
 functions (`injectChart`, `injectChartRef`, `injectChartSelector`, `injectChartSeries`,
 `injectChartAxis`, `injectChartHover`, `injectChartLegendItem`, `injectChartSummary`, ...) over
-`@fragiola/charts`, which it re-exports whole. The parts render SVG with the same contract as the
-React package: the same elements, `data-*` attributes, state, keyboard and ARIA. Written for
+`@fragiola/charts`, which it re-exports whole. The parts render SVG (or paint on a canvas, with
+WebGL or in a worker, from the opt-in `/canvas`, `/webgl` and `/worker` entries; `/format` writes
+values with `Intl`) with the same contract as the React package: the same elements, `data-*` attributes, state, keyboard and ARIA. Written for
 Angular 22 without zone.js: signals, `OnPush`, standalone. It ships no CSS, no text and no
 accessible names of its own: every mark is yours to style, through `class`, `style` and `data-*`.
 

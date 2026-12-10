@@ -6,6 +6,14 @@ export { ChartAxis } from "./components/chart-axis.ts";
 export { ChartAxisTickLabel } from "./components/chart-axis-tick-label.ts";
 export { ChartCrosshair } from "./components/chart-crosshair.ts";
 export {
+    ChartDataTable,
+    ChartDataTableCaptionTemplate,
+    ChartDataTableHeaderTemplate,
+    type ChartDataTableRowContext,
+    ChartDataTableRowTemplate,
+    type ChartDataTableState,
+} from "./components/chart-data-table.ts";
+export {
     type ChartGridlineState,
     ChartGridlines,
 } from "./components/chart-gridlines.ts";
@@ -78,6 +86,14 @@ export {
     ChartCrosshairMarker,
     type ChartCrosshairMarkerState,
 } from "./directives/chart-crosshair-marker.ts";
+export {
+    ChartDataTableHeader,
+    type ChartDataTableHeaderState,
+} from "./directives/chart-data-table-header.ts";
+export {
+    ChartDataTableSort,
+    type ChartDataTableSortState,
+} from "./directives/chart-data-table-sort.ts";
 export { ChartEmpty, type ChartEmptyState } from "./directives/chart-empty.ts";
 export {
     ChartFocusIndicator,
@@ -130,5 +146,21 @@ export { injectChartSummary } from "./inject/inject-chart-summary.ts";
 export { injectChartView } from "./inject/inject-chart-view.ts";
 export type { ChartContextValue } from "./inject/internal.ts";
 export { CHART } from "./parts.ts";
-export type { AttributeRecord } from "./utils/bind-attributes.ts";
+// What the adapter's own opt-in entries (`/canvas`, `/webgl`, `/worker`, `/format`) build on: an
+// entry imports another only through its public API (Flow's precedent). Not an app's API: the `ɵ`
+// says so, as Angular's own.
+export {
+    type AttributeRecord,
+    bindAttributes as ɵbindAttributes,
+} from "./utils/bind-attributes.ts";
+export {
+    bindStructuralStyle as ɵbindStructuralStyle,
+    type StructuralStyle as ɵStructuralStyle,
+} from "./utils/bind-structural-style.ts";
+export { injectHost as ɵinjectHost } from "./utils/host.ts";
+export {
+    bindPainterPart as ɵbindPainterPart,
+    PAINTED_LAYER as ɵPAINTED_LAYER,
+    type PainterPartOptions as ɵPainterPartOptions,
+} from "./utils/painter-part.ts";
 export type { ValueOrSignal } from "./utils/value-or-signal.ts";

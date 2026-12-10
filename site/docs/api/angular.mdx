@@ -1,9 +1,10 @@
 ---
 title: Angular
-description: "@fragiola/charts-angular: the React package's parts and lower layer, the Angular way: directives on your elements, signals, outputs and injection functions."
+description: "@fragiola/charts-angular: the React package's parts and entries, the Angular way: directives on your elements, signals, outputs and injection functions."
 ---
 
-`@fragiola/charts-angular` renders every part of the SVG layer with the same contract as
+`@fragiola/charts-angular` renders every part (the SVG layer, the keyboard parts and the data table)
+and every opt-in entry (`/canvas`, `/webgl`, `/worker`, `/format`) with the same contract as
 `@fragiola/charts-react`: the same parts, the same elements, the same `data-*` attributes, the same
 state, keyboard and ARIA. The rules (what the root makes, where a tick label goes, what a brush
 handle's slider ends are) live in the core and every adapter calls them
@@ -112,6 +113,9 @@ of their own.
 | `Chart.BrushHandle` | `[chartBrushHandle]`, a `rect` | none |
 | `Chart.Empty` | `[chartEmpty]`, a `div`, while empty | your content |
 | `Chart.LiveRegion` | `[chartLiveRegion]`, a `div` | none |
+| `Chart.DataTable` | `[chartDataTable]`, the scrolling `div` (it renders the `table` in it) | `<ng-template chartDataTableRowTemplate let-row>`, per rendered row: its cells; `chartDataTableHeaderTemplate`: the header row's cells; `chartDataTableCaptionTemplate`: the caption |
+| `Chart.DataTableHeader` | `[chartDataTableHeader]`, a `th` | the column's name |
+| `Chart.DataTableSort` | `[chartDataTableSort]`, a `button` | its name |
 
 A part shown only at times (the crosshair, the tooltip, the empty state, a brush handle, the focus
 indicator) takes your element out of the document while it is hidden, and puts it back in its
@@ -162,6 +166,27 @@ has a state of `null` meanwhile.
 | `issues` | the rows' issues | the issues change (an empty list when they are gone) |
 
 `ChartChangeDetails` is the type of a `…ChangeDetails` output: an output carries one value.
+
+`[chartDataTable]` takes its sort the same way: `[(sort)]`, or `[sort]` with `(sortChange)`, and
+`defaultSort` for its first one. Its `header` is a `chartDataTableHeaderTemplate`; with none inside
+`[chartRoot]` it draws the default sortable headers, and `headerRow="false"` is no header row
+(React's `header={null}`). Its `caption` is the `caption` input or a
+`chartDataTableCaptionTemplate`. Its state is its `state` signal (`#table="chartDataTable"`).
+
+```html
+<div chartDataTable [(sort)]="sort" [rowHeight]="28" caption="Revenue per month" class="table">
+    <ng-template chartDataTableHeaderTemplate>
+        <th chartDataTableHeader><button chartDataTableSort>Month</button></th>
+        <th chartDataTableHeader seriesId="revenue"><button chartDataTableSort>Revenue</button></th>
+    </ng-template>
+    <ng-template chartDataTableRowTemplate let-row>
+        <th scope="row">{{ months[row.key] }}</th>
+        @for (cell of row.cells; track cell.seriesId) {
+            <td>{{ cell.value }}</td>
+        }
+    </ng-template>
+</div>
+```
 
 The `default…` inputs (`defaultViewport`, `defaultHiddenSeries`, `defaultSelection`,
 `defaultBrush`) seed a model the root creates, as in React. The controlled values the root starts
@@ -251,8 +276,9 @@ the Angular package's own:
 | name | what it is |
 | --- | --- |
 | `CHART` | every part and item template, for a component's `imports` |
-| `ChartSeriesTemplate`, `ChartSelectedPointsTemplate`, `ChartMarksTemplate`, `ChartGuidesTemplate`, `ChartLegendTemplate` | the item templates' directives, whose context guards type `let-…` |
-| `ChartSeriesContext`, `ChartBarsContext`, `ChartPointsContext`, `ChartAxisTicksContext`, `ChartMarksContext`, `ChartGuidesContext`, `ChartLegendContext` | the item templates' contexts |
+| `ChartSeriesTemplate`, `ChartSelectedPointsTemplate`, `ChartMarksTemplate`, `ChartGuidesTemplate`, `ChartLegendTemplate`, `ChartDataTableRowTemplate` | the item templates' directives, whose context guards type `let-…` |
+| `ChartDataTableHeaderTemplate`, `ChartDataTableCaptionTemplate` | the data table's header row and caption, as your markup |
+| `ChartSeriesContext`, `ChartBarsContext`, `ChartPointsContext`, `ChartAxisTicksContext`, `ChartMarksContext`, `ChartGuidesContext`, `ChartLegendContext`, `ChartDataTableRowContext` | the item templates' contexts |
 | `ChartSeriesLayerState`, `ChartGridlineState`, `ChartGuidesState`, `ChartMarksState`, `ChartLegendState`, `ChartSelectedPointsState`, `ChartLayerState`, `ChartLiveRegionState`, `ChartPlotState`, `ChartRootState`, `ChartTooltipState`, `ChartEmptyState`, `ChartMarkState`, `ChartGuideState`, `ChartPointState`, `ChartBrushHandleState`, `ChartCrosshairState`, `ChartCrosshairLineState`, `ChartCrosshairMarkerState`, `ChartFocusIndicatorState`, `ChartAxisTickState`, `ChartAxisState`, `ChartSeriesState`, `ChartLegendItemState` | the parts' and the injection functions' states, the `state` signals' values |
 | `ChartTickFormatter`, `ChartTickFormatOptions` | the labels of `*chartAxisTicks="let tick; format: formatter"` |
 | `ChartChangeDetails` | a `…ChangeDetails` output's payload |
@@ -271,4 +297,62 @@ The directives themselves are exported by their class names: `ChartRoot`, `Chart
 `ChartAxis`, `ChartAxisLine`, `ChartAxisTicks`, `ChartAxisTick`, `ChartAxisTickMark`,
 `ChartAxisTickLabel`, `ChartGridlines`, `ChartCrosshair`, `ChartCrosshairLine`,
 `ChartCrosshairMarker`, `ChartFocusIndicator`, `ChartTooltip`, `ChartLegend`, `ChartLegendItem`,
-`ChartBrush`, `ChartBrushHandle`, `ChartEmpty`, `ChartLiveRegion`.
+`ChartBrush`, `ChartBrushHandle`, `ChartEmpty`, `ChartLiveRegion`, `ChartDataTable`,
+`ChartDataTableHeader`, `ChartDataTableSort`.
+
+The names that start with `ɵ` (`ɵbindPainterPart`, ...) are what the package's own opt-in entries
+build on, as Angular's own `ɵ` names: no app's API, and they change without notice.
+
+## The renderer and format entries
+
+The opt-in entries are the React package's, with the same parts and inputs: `ChartCanvas`
+(`[chartCanvas]`), `ChartCrosshairCanvas` (`[chartCrosshairCanvas]`) and `ChartMarksCanvas`
+(`[chartMarksCanvas]`) from `@fragiola/charts-angular/canvas`, `ChartWebgl` (`[chartWebgl]`) and
+`ChartMarksWebgl` (`[chartMarksWebgl]`) from `/webgl`, `ChartWorkerCanvas` from `/worker`, each
+re-exporting its core entry; `chartFormat` and `ChartAxisTickLabels` from `/format`, with the
+core's `Intl` formats. The main entry imports none of them. Add the directives you use to your
+component's `imports`.
+
+| React | Angular |
+| --- | --- |
+| `<ChartCanvas />`, `<ChartWebgl />`, ... | the directive on your own `canvas`, before `<svg chartPlot>`: `<canvas chartCanvas class="series-colours"></canvas>` |
+| `painterRef` | the directive's `painter` signal: the painter, `null` before it is made and after it is destroyed (`#canvas="chartCanvas"`, `canvas.painter()?.run("refresh-tokens")`, or `viewChild(ChartCanvas)`) |
+| `<ChartWorkerCanvas worker={startWorker} />` | `<canvas *chartWorkerCanvas="startWorker; kind: 'scatter'; host: host"></canvas>`: structural, since a canvas is handed to a worker once; another engine renders your canvas again for another worker |
+| `<ChartAxisTickLabels locale="pt-BR" />` | `<svg:g chartAxisTickLabels locale="pt-BR" />` inside `[chartAxis]`: your `g` (`data-charts-part="axis-tick-labels"`) holds the ticks |
+
+A new `paint` or `markStyle` function repaints; another engine (another document, model or data
+on the root) makes another painter. The painter's state is the gesture under way (`state`), as in
+React.
+
+```ts
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+import { ChartCanvas } from "@fragiola/charts-angular/canvas";
+import { ChartAxisTickLabels, chartFormat } from "@fragiola/charts-angular/format";
+import { ChartWorkerCanvas } from "@fragiola/charts-angular/worker";
+
+@Component({
+    selector: "app-prices",
+    imports: [CHART, ChartCanvas, ChartAxisTickLabels, ChartWorkerCanvas],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [format]="format">
+            <canvas chartCanvas class="series-colours" #canvas="chartCanvas"></canvas>
+            <svg chartPlot aria-label="Prices">
+                <svg:g chartAxis axisId="y"><svg:g chartAxisTickLabels locale="pt-BR" /></svg:g>
+            </svg>
+        </div>
+        <div chartRoot [document]="document" [data]="data">
+            <canvas *chartWorkerCanvas="startWorker"></canvas>
+            <svg chartPlot aria-label="Prices, painted in a worker"></svg>
+        </div>
+    `,
+})
+export class Prices {
+    readonly format = chartFormat({ locale: "pt-BR" });
+    readonly startWorker = () =>
+        new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" });
+}
+```
+
+The worker script is the app's own, as in React: `serveWorkerPainter(self)` from
+`@fragiola/charts-angular/worker`.

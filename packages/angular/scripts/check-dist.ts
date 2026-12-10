@@ -17,12 +17,19 @@ export function importsOf(source: string): string[] {
     ].map(([, specifier]) => specifier ?? "");
 }
 
-const ALLOWED =
-    /^(@angular\/core|@fragiola\/charts|@fragiola\/charts-angular)$/;
+/** The opt-in entries: ng-packagr's secondary entries, each the core's subpath mirrored. */
+export const ENTRIES = ["canvas", "webgl", "worker", "format"];
+
+const ALLOWED = new RegExp(
+    `^(@angular/core|@fragiola/charts(/(${ENTRIES.join("|")}))?|@fragiola/charts-angular)$`,
+);
 
 function main() {
     for (const file of ["package.json", ".npmignore", "README.md", "LICENSE"]) {
         rmSync(join(dist, file), { force: true });
+    }
+    for (const folder of ENTRIES) {
+        rmSync(join(dist, folder), { recursive: true, force: true });
     }
     const folder = join(dist, "fesm2022");
     for (const name of readdirSync(folder).filter((file) =>

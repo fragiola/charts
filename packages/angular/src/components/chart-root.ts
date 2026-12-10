@@ -28,8 +28,10 @@ import {
     type ChartLayout,
     type ChartModel,
     type ChartSource,
+    type ChartTableNames,
     type ChartTypes,
     type CommandEvent,
+    chartDataTable,
     chartRoot,
     chartSource,
     createChartData,
@@ -296,6 +298,8 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
     /** @internal */
     readonly chartFormat: Signal<ChartFormat | undefined>;
     /** @internal */
+    readonly names: Signal<ChartTableNames | null>;
+    /** @internal */
     protected readonly announcer = computed(
         () => this.announce() as AnnounceFormatter | undefined,
     );
@@ -466,6 +470,16 @@ export class ChartRoot<T extends ChartTypes = ChartTypes> implements OnInit {
         this.chart = current as unknown as Signal<ChartContextValue<T>>;
         this.chartFormat = computed(
             () => props.format() as ChartFormat | undefined,
+        );
+        // the app's own names, for the parts that label a column with them (the data table): the
+        // rows' fields, and the axis ids the document gave (not the ones the model made up)
+        this.names = computed(() =>
+            chartDataTable.names(
+                props.model()
+                    ? undefined
+                    : (source()?.document ?? props.document()),
+                source(),
+            ),
         );
 
         // one subscription per root: a counter per kind of change, which the parts' reads follow

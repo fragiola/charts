@@ -108,11 +108,17 @@ const ENTRIES: Record<string, Set<string>> = {
             ]),
         ]),
     ),
-    // the SVG layer and the lower layer; the opt-in entries come with #45
-    "@fragiola/charts-angular": new Set([
-        ...exportedNames(read(join(ANGULAR_SRC, "index.ts"))),
-        ...CORE,
-    ]),
+    ...Object.fromEntries(
+        ["index", "canvas", "webgl", "worker", "format"].map((entry) => [
+            entry === "index"
+                ? "@fragiola/charts-angular"
+                : `@fragiola/charts-angular/${entry}`,
+            new Set([
+                ...exportedNames(read(join(ANGULAR_SRC, `${entry}.ts`))),
+                ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
+            ]),
+        ]),
+    ),
 };
 const REACT = new Set(
     Object.entries(ENTRIES)
@@ -125,8 +131,13 @@ const VUE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
     (entry) => exportedNames(read(join(VUE_SRC, `${entry}.ts`))),
 );
 const VUE_PARTS = new Set(exportedNames(read(join(VUE_SRC, "parts.ts"))));
-/** The Angular package's own exports, the core's names aside. */
-const ANGULAR_OWN = exportedNames(read(join(ANGULAR_SRC, "index.ts")));
+/**
+ * The Angular package's own exports: every entry's, the core's names aside, and the `ɵ` names its
+ * opt-in entries build on (no app's API).
+ */
+const ANGULAR_OWN = ["index", "canvas", "webgl", "worker", "format"]
+    .flatMap((entry) => exportedNames(read(join(ANGULAR_SRC, `${entry}.ts`))))
+    .filter((name) => !name.startsWith("ɵ"));
 /**
  * The parts of the Angular package (`CHART`), by React's names: `ChartAxisTicks` is
  * `Chart.AxisTicks`; an item template's directive (`ChartSeriesTemplate`) is the part's children
@@ -541,9 +552,9 @@ describe("the reference's coverage: the Angular package", () => {
     it("renders every part of the React package, each named on the Angular page with its directive", () => {
         const page = pageOf("angular");
         expect(ANGULAR_PARTS.size).toBeGreaterThan(30);
-        // the data table comes with #45
-        const svg = [...PARTS].filter((name) => !name.startsWith("DataTable"));
-        expect(svg.filter((name) => !ANGULAR_PARTS.has(name))).toEqual([]);
+        expect([...PARTS].filter((name) => !ANGULAR_PARTS.has(name))).toEqual(
+            [],
+        );
         expect([...ANGULAR_PARTS].filter((name) => !PARTS.has(name))).toEqual(
             [],
         );
@@ -558,6 +569,23 @@ describe("the reference's coverage: the Angular package", () => {
                     ),
             ),
         ).toEqual([]);
+    });
+
+    it("has every component and function of the React package's opt-in entries, in the same entry", () => {
+        for (const entry of ["canvas", "webgl", "worker", "format"] as const) {
+            const angular = ENTRIES[`@fragiola/charts-angular/${entry}`];
+            // a part's props are its directive's inputs: no type of their own in Angular
+            const react = reactExports(entry).filter(
+                (name) =>
+                    /^(?:Chart[A-Z]\w*|chartFormat)$/.test(name) &&
+                    !name.endsWith("Props"),
+            );
+            expect(react.length, entry).toBeGreaterThan(0);
+            expect(
+                react.filter((name) => !angular?.has(name)),
+                entry,
+            ).toEqual([]);
+        }
     });
 
     it("gives every React hook its injection function, each named on the Angular page", () => {

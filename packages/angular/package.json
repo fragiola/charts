@@ -1,7 +1,7 @@
 {
     "name": "@fragiola/charts-angular",
     "version": "0.0.0",
-    "description": "Composable, headless Angular directives and injection functions for @fragiola/charts: accessible line, area, bar and scatter charts you assemble and style yourself, in SVG.",
+    "description": "Composable, headless Angular directives and injection functions for @fragiola/charts: accessible line, area, bar and scatter charts you assemble and style yourself, in SVG, canvas or WebGL.",
     "keywords": [
         "angular",
         "charts",
@@ -34,6 +34,30 @@
             "import": "./dist/fesm2022/fragiola-charts-angular.mjs",
             "default": "./dist/fesm2022/fragiola-charts-angular.mjs"
         },
+        "./canvas": {
+            "@fragiola/source": "./src/canvas.ts",
+            "types": "./dist/types/fragiola-charts-angular-canvas.d.ts",
+            "import": "./dist/fesm2022/fragiola-charts-angular-canvas.mjs",
+            "default": "./dist/fesm2022/fragiola-charts-angular-canvas.mjs"
+        },
+        "./webgl": {
+            "@fragiola/source": "./src/webgl.ts",
+            "types": "./dist/types/fragiola-charts-angular-webgl.d.ts",
+            "import": "./dist/fesm2022/fragiola-charts-angular-webgl.mjs",
+            "default": "./dist/fesm2022/fragiola-charts-angular-webgl.mjs"
+        },
+        "./worker": {
+            "@fragiola/source": "./src/worker.ts",
+            "types": "./dist/types/fragiola-charts-angular-worker.d.ts",
+            "import": "./dist/fesm2022/fragiola-charts-angular-worker.mjs",
+            "default": "./dist/fesm2022/fragiola-charts-angular-worker.mjs"
+        },
+        "./format": {
+            "@fragiola/source": "./src/format.ts",
+            "types": "./dist/types/fragiola-charts-angular-format.d.ts",
+            "import": "./dist/fesm2022/fragiola-charts-angular-format.mjs",
+            "default": "./dist/fesm2022/fragiola-charts-angular-format.mjs"
+        },
         "./package.json": "./package.json"
     },
     "files": [
@@ -48,6 +72,26 @@
                 "types": "./dist/types/fragiola-charts-angular.d.ts",
                 "import": "./dist/fesm2022/fragiola-charts-angular.mjs",
                 "default": "./dist/fesm2022/fragiola-charts-angular.mjs"
+            },
+            "./canvas": {
+                "types": "./dist/types/fragiola-charts-angular-canvas.d.ts",
+                "import": "./dist/fesm2022/fragiola-charts-angular-canvas.mjs",
+                "default": "./dist/fesm2022/fragiola-charts-angular-canvas.mjs"
+            },
+            "./webgl": {
+                "types": "./dist/types/fragiola-charts-angular-webgl.d.ts",
+                "import": "./dist/fesm2022/fragiola-charts-angular-webgl.mjs",
+                "default": "./dist/fesm2022/fragiola-charts-angular-webgl.mjs"
+            },
+            "./worker": {
+                "types": "./dist/types/fragiola-charts-angular-worker.d.ts",
+                "import": "./dist/fesm2022/fragiola-charts-angular-worker.mjs",
+                "default": "./dist/fesm2022/fragiola-charts-angular-worker.mjs"
+            },
+            "./format": {
+                "types": "./dist/types/fragiola-charts-angular-format.d.ts",
+                "import": "./dist/fesm2022/fragiola-charts-angular-format.mjs",
+                "default": "./dist/fesm2022/fragiola-charts-angular-format.mjs"
             },
             "./package.json": "./package.json"
         }

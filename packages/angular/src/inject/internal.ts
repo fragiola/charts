@@ -17,6 +17,7 @@ import type {
     ChartEngine,
     ChartModel,
     ChartState,
+    ChartTableNames,
     ChartTypes,
     EngineChange,
     SeriesView,
@@ -41,6 +42,11 @@ export interface ChartInternal {
     readonly ticks: { readonly [K in ChartChange]: Signal<number> };
     /** the root's `format` */
     readonly chartFormat: Signal<ChartFormat | undefined>;
+    /**
+     * the app's own names, for the parts that label a column with them (the data table): the
+     * rows' fields and the axis ids the document gave (`chartDataTable.names`)
+     */
+    readonly names: Signal<ChartTableNames | null>;
 }
 
 /** @internal The chart of the enclosing `[chartRoot]`. */

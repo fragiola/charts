@@ -3,6 +3,12 @@
 import { ChartAxis } from "./components/chart-axis.ts";
 import { ChartAxisTickLabel } from "./components/chart-axis-tick-label.ts";
 import { ChartCrosshair } from "./components/chart-crosshair.ts";
+import {
+    ChartDataTable,
+    ChartDataTableCaptionTemplate,
+    ChartDataTableHeaderTemplate,
+    ChartDataTableRowTemplate,
+} from "./components/chart-data-table.ts";
 import { ChartGridlines } from "./components/chart-gridlines.ts";
 import { ChartGuides, ChartGuidesTemplate } from "./components/chart-guides.ts";
 import { ChartLayer } from "./components/chart-layer.ts";
@@ -28,6 +34,8 @@ import { ChartBrush } from "./directives/chart-brush.ts";
 import { ChartBrushHandle } from "./directives/chart-brush-handle.ts";
 import { ChartCrosshairLine } from "./directives/chart-crosshair-line.ts";
 import { ChartCrosshairMarker } from "./directives/chart-crosshair-marker.ts";
+import { ChartDataTableHeader } from "./directives/chart-data-table-header.ts";
+import { ChartDataTableSort } from "./directives/chart-data-table-sort.ts";
 import { ChartEmpty } from "./directives/chart-empty.ts";
 import { ChartFocusIndicator } from "./directives/chart-focus-indicator.ts";
 import { ChartGuide } from "./directives/chart-guide.ts";
@@ -53,6 +61,12 @@ export const CHART = [
     ChartCrosshair,
     ChartCrosshairLine,
     ChartCrosshairMarker,
+    ChartDataTable,
+    ChartDataTableCaptionTemplate,
+    ChartDataTableHeader,
+    ChartDataTableHeaderTemplate,
+    ChartDataTableRowTemplate,
+    ChartDataTableSort,
     ChartEmpty,
     ChartFocusIndicator,
     ChartGridlines,
