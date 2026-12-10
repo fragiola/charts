@@ -10,7 +10,8 @@ import { planChart } from "./plan-chart.ts";
  * strings on y (a scatter takes a category field on either axis: a point sits in the middle of
  * its band), a line or an area whose x is not ascending, a series id used twice, a named axis of
  * another dimension, scale or category field, a `base` field that is missing, read by a line or a
- * scatter, or of another type than the values it starts. Empty: `inferChart` takes it. Never throws.
+ * scatter, or of another type than the values it starts, a `size` field that is missing, read by
+ * another kind than a scatter, or not numbers. Empty: `inferChart` takes it. Never throws.
  */
 export function validateChartSpec(
     spec: ChartSpec,

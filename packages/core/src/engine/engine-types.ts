@@ -98,6 +98,17 @@ export interface SeriesView<T extends ChartTypes = ChartTypes> {
     readonly stack?: StackedColumn;
     /** a bar series' rectangles, in pixels */
     readonly bars: readonly BarRect[];
+    /**
+     * a sized scatter's (`fields.size`, a bubble chart) radius bounds in CSS pixels, its
+     * descriptor's `sizeRange` or `[2, 24]`; absent: not sized (its points are the look's size)
+     */
+    readonly sizeRange?: readonly [number, number];
+    /**
+     * a sized scatter's radius per data point in CSS pixels (point `i` of `points` is data point
+     * `start + i`), on the chart's size scale (`sizeRadius`); 0 where it draws no point (a size
+     * of 0, below 0 or missing). Computed when first read; absent: not sized
+     */
+    readonly radii?: Float32Array;
     /** which way a bar series' bars grow (`"vertical"` for the other kinds) */
     readonly orientation: BarOrientation;
     /**
@@ -137,6 +148,8 @@ export interface HoverTarget<T extends ChartTypes = ChartTypes> {
     readonly py: number;
     /** its other values, when its series has fields (`{ base }` of a range: `pointFields`) */
     readonly fields?: PointFields;
+    /** its radius in CSS pixels, when its series is a sized scatter (a bubble) */
+    readonly r?: number;
 }
 
 /** The pointer over the plot (engine view state, not a command): position and target. */
@@ -170,6 +183,8 @@ export interface FocusTarget<T extends ChartTypes = ChartTypes> {
     readonly py: number;
     /** its pixels are inside the plot */
     readonly inPlot: boolean;
+    /** its radius in CSS pixels, when its series is a sized scatter (a bubble) */
+    readonly r?: number;
 }
 
 /**

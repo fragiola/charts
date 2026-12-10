@@ -13,8 +13,15 @@ export interface TooltipBounds {
 }
 
 export interface TooltipPlacementOptions {
-    /** the point the tooltip is for, in the pixels of `bounds` */
-    readonly anchor: { readonly x: number; readonly y: number };
+    /**
+     * the point the tooltip is for, in the pixels of `bounds`; `r`: its radius (a bubble's), the
+     * gap then starts at its edge
+     */
+    readonly anchor: {
+        readonly x: number;
+        readonly y: number;
+        readonly r?: number;
+    };
     /** the tooltip's own size */
     readonly size: { readonly width: number; readonly height: number };
     /** where it must stay: the plot */
@@ -53,7 +60,7 @@ export function placeTooltip(
 ): TooltipPlacement {
     const { anchor, size, bounds } = options;
     const align = options.align ?? "center";
-    const offset = options.offset ?? 8;
+    const offset = (options.offset ?? 8) + (anchor.r ?? 0);
     const wanted = options.side ?? "right";
     const horizontal = (side: TooltipSide) =>
         side === "left" || side === "right";

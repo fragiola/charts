@@ -20,6 +20,8 @@ function setup(
         y?: Float64Array;
         /** every series' `fields.base` (a range) */
         base?: Float64Array;
+        /** every series' `fields.size` (a bubble) */
+        size?: Float64Array;
         tokens?: Record<string, string>;
         driver?: Parameters<typeof fakeGl>[0];
         kind?: Series["kind"][];
@@ -54,6 +56,7 @@ function setup(
             x,
             y: options.y ?? new Float64Array([1, 2, 3, 4]),
             ...(options.base ? { fields: { base: options.base } } : {}),
+            ...(options.size ? { fields: { size: options.size } } : {}),
         });
     }
     const fake = createFakeHost();
@@ -211,6 +214,22 @@ describe("the WebGL painter's programs", () => {
                 { seriesId: "r", reason: "rule-ends", drawn: true },
             ]);
         }
+    });
+
+    it("leaves a sized scatter (bubbles) out and lists it: no program for a radius per point", () => {
+        const size = new Float64Array([1, 4, 9, 16]);
+        const { gl, painter } = setup(
+            [
+                { id: "s", kind: "scatter" },
+                { id: "a", kind: "line" },
+            ],
+            { size },
+        );
+        expect(painter.get("unsupported")).toEqual([
+            { seriesId: "s", reason: "size", drawn: false },
+        ]);
+        // the line alone is uploaded
+        expect(gl.named("bufferData").map(slots)).toEqual([4]);
     });
 
     it("draws floating bars from their bases, and lists nothing", () => {

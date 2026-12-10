@@ -16,6 +16,11 @@ import type { AreaBase } from "../curve/trace-area.ts";
 import { baseColumnOf } from "../data/base-column.ts";
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
 import type { SeriesData } from "../data/series-data.ts";
+import {
+    DEFAULT_SIZE_RANGE,
+    sizeColumnOf,
+    sizeMaxOf,
+} from "../data/size-column.ts";
 import { downsampleMinMax } from "../downsample/downsample-min-max.ts";
 import {
     createGrowingMinMaxIndex,
@@ -40,6 +45,7 @@ import {
     ruleBuffers,
     seriesBuffers,
 } from "../marks/series-buffers.ts";
+import { seriesRadii } from "../marks/series-radii.ts";
 import {
     type BarOrientation,
     barOrientation,
@@ -124,6 +130,15 @@ const POSITIVE = {
 interface AxisEntry {
     readonly key: readonly unknown[];
     readonly view: AxisView;
+}
+
+/** A sized scatter's sizes on the chart's size scale (Issue #59). */
+interface SizeScale {
+    readonly column: Float64Array;
+    /** the largest `|size|` of the chart's sized series */
+    readonly max: number;
+    /** the radius bounds, CSS pixels */
+    readonly range: readonly [number, number];
 }
 
 interface SeriesEntry {
@@ -423,6 +438,8 @@ function buildSeries(
     baseColumn: Float64Array | number | undefined,
     /** which way its marks stand (a bar's, a rule's; the others: vertical) */
     orientation: BarOrientation,
+    /** a sized scatter's sizes (`fields.size`), the chart's size scale top and its radius bounds */
+    size: SizeScale | undefined,
     /** runs a lazy part (projection, downsampling) when it is first read, counting its time */
     timed: <T>(work: () => T) => T,
     /** the series' buffers, counted as a layout run when new */
@@ -504,11 +521,11 @@ function buildSeries(
             buffersOf,
         );
     }
+    if (descriptor.kind === "scatter") {
+        return scatterView(base, stored, size, transform, timed, buffersOf);
+    }
     const yScale = yAxis.scale;
-    const stacked =
-        stack && descriptor.kind !== "scatter"
-            ? stackedSourceOf(stack, stored)
-            : undefined;
+    const stacked = stack ? stackedSourceOf(stack, stored) : undefined;
     const source: SeriesData = stacked?.upper ?? stored;
     const ranged =
         descriptor.kind === "area" &&
@@ -526,42 +543,6 @@ function buildSeries(
             ...(lower ? { base: lower.y } : {}),
         }),
     );
-    if (descriptor.kind === "scatter") {
-        // projected on first read: a renderer that previews a zoom by transforming its last frame,
-        // and the hover (which queries the data through the scales), never pay for it
-        let points: Float32Array | undefined;
-        const view = {
-            ...base,
-            length: stored.length,
-            start: 0,
-            downsampled: false,
-            path: "",
-            line: "",
-            baseLine: "",
-            base: EMPTY_POINTS,
-            baseLength: 0,
-            bars: EMPTY_BARS,
-            buffers,
-            transform,
-        };
-        Object.defineProperty(view, "points", {
-            enumerable: true,
-            get: () => {
-                // the series' buffers through its transform (Epic G)
-                points ??= timed(() =>
-                    projectPoints(
-                        stored.x,
-                        stored.y,
-                        stored.length,
-                        transform.x,
-                        transform.y,
-                    ),
-                );
-                return points;
-            },
-        });
-        return Object.freeze(view) as SeriesView;
-    }
     // downsampled and projected on first read: a renderer that draws the data itself (WebGL,
     // zoomed by uniforms) never pays for it, and neither does a frame nobody draws lines in
     let geometry:
@@ -770,6 +751,102 @@ function ruleView(
                 return data.toString();
             });
             return path;
+        },
+    });
+    return Object.freeze(view) as SeriesView;
+}
+
+/**
+ * A scatter series' view: its points projected on first read (a renderer that previews a zoom by
+ * transforming its last frame, and the hover, which queries the data through the scales, never
+ * pay for it). A sized one (Issue #59) has its radii, read on first use too, as its circle run's
+ * `r` column; its buffers are made with them, once per stored series and size scale.
+ */
+function scatterView(
+    own: Omit<
+        SeriesView,
+        | "points"
+        | "length"
+        | "start"
+        | "downsampled"
+        | "path"
+        | "line"
+        | "baseLine"
+        | "base"
+        | "baseLength"
+        | "bars"
+        | "buffers"
+        | "transform"
+    >,
+    stored: StoredSeries,
+    size: SizeScale | undefined,
+    transform: ViewTransform,
+    timed: <T>(work: () => T) => T,
+    buffersOf: (made: () => MarkBuffers) => MarkBuffers,
+): SeriesView {
+    let points: Float32Array | undefined;
+    const view = {
+        ...own,
+        length: stored.length,
+        start: 0,
+        downsampled: false,
+        path: "",
+        line: "",
+        baseLine: "",
+        base: EMPTY_POINTS,
+        baseLength: 0,
+        bars: EMPTY_BARS,
+        transform,
+        // a sized scatter's buffers wait for its radii (below)
+        ...(size
+            ? { sizeRange: size.range }
+            : {
+                  buffers: buffersOf(() =>
+                      seriesBuffers(own.seriesId, "scatter", stored),
+                  ),
+              }),
+    };
+    Object.defineProperty(view, "points", {
+        enumerable: true,
+        get: () => {
+            // the series' buffers through its transform (Epic G)
+            points ??= timed(() =>
+                projectPoints(
+                    stored.x,
+                    stored.y,
+                    stored.length,
+                    transform.x,
+                    transform.y,
+                ),
+            );
+            return points;
+        },
+    });
+    if (!size) return Object.freeze(view) as SeriesView;
+    let radii: Float32Array | undefined;
+    const radiiOf = () => {
+        radii ??= timed(() =>
+            seriesRadii(stored, size.column, size.max, size.range),
+        );
+        return radii;
+    };
+    let buffers: MarkBuffers | undefined;
+    Object.defineProperty(view, "radii", {
+        enumerable: true,
+        get: radiiOf,
+    });
+    Object.defineProperty(view, "buffers", {
+        enumerable: true,
+        get: () => {
+            buffers ??= buffersOf(() =>
+                seriesBuffers(own.seriesId, "scatter", stored, {
+                    radii: {
+                        column: radiiOf(),
+                        key: `${size.max}\u0000${size.range[0]}\u0000${size.range[1]}`,
+                    },
+                }),
+            );
+            return buffers;
         },
     });
     return Object.freeze(view) as SeriesView;
@@ -996,6 +1073,11 @@ export function createViewComputer(
                   : 0;
         };
 
+        // the size scale every sized scatter shares, hidden ones counted (Issue #59)
+        const sizeMax = chart.series.some((entry) => entry.kind === "scatter")
+            ? sizeMaxOf(chart, data)
+            : 0;
+
         let recomputed = 0;
         const nextSeries = new Map<string, SeriesEntry>();
         const series: SeriesView[] = [];
@@ -1007,6 +1089,7 @@ export function createViewComputer(
             const bars = barCache.bars.get(descriptor.id) ?? NO_BARS;
             const stack = stacks.get(descriptor.id);
             const index = chart.series.indexOf(descriptor) + 1;
+            const sizes = sizeColumnOf(descriptor, data.get(descriptor.id));
             const key = [
                 descriptor,
                 index,
@@ -1015,6 +1098,7 @@ export function createViewComputer(
                 yAxis,
                 bars,
                 stack,
+                sizes ? sizeMax : 0,
             ];
             const previous = seriesCache.get(descriptor.id);
             let entry = previous;
@@ -1054,6 +1138,15 @@ export function createViewComputer(
                                 : descriptor.kind === "rule"
                                   ? barOrientation(descriptor, chart.axes)
                                   : "vertical",
+                            sizes
+                                ? {
+                                      column: sizes,
+                                      max: sizeMax,
+                                      range:
+                                          descriptor.sizeRange ??
+                                          DEFAULT_SIZE_RANGE,
+                                  }
+                                : undefined,
                             timed,
                             buffersOf,
                         ),

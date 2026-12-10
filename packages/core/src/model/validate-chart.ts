@@ -44,6 +44,7 @@ interface ChartLike {
         readonly stack?: string;
         readonly yAxisId?: string;
         readonly orientation?: string;
+        readonly sizeRange?: readonly number[];
     }[];
     readonly viewport?: { readonly [axisId: string]: readonly number[] };
     readonly follow?: readonly string[];
@@ -156,6 +157,13 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
                     message: `names a ${axis.dimension} axis`,
                 });
             }
+        }
+        const range = entry.sizeRange;
+        if (range && !((range[0] as number) <= (range[1] as number))) {
+            issues.push({
+                path: `/series/${index}/sizeRange`,
+                message: "must be ascending",
+            });
         }
         if (entry.stack !== undefined && entry.kind === "rule") {
             // a rule is placed by its own values and its base, never by a stack

@@ -556,6 +556,35 @@ function fillPoints(
     context.fill();
 }
 
+/**
+ * A sized scatter's points (bubbles, Issue #59): each its own radius in CSS pixels, `radii[i]`
+ * (0: no point), in the series' point shape as wide as twice its radius.
+ */
+function fillSizedPoints(
+    context: CanvasRenderingContext2D,
+    points: ArrayLike<number>,
+    length: number,
+    radii: ArrayLike<number>,
+    shape: PointShape,
+): void {
+    context.beginPath();
+    for (let i = 0; i < length; i++) {
+        const x = points[i * 2] as number;
+        const y = points[i * 2 + 1] as number;
+        const r = radii[i] as number;
+        if (!Number.isFinite(x + y) || !(r > 0)) continue;
+        if (shape === "circle") {
+            context.moveTo(x + r, y);
+            context.arc(x, y, r, 0, Math.PI * 2);
+        } else if (shape === "square") {
+            context.rect(x - r, y - r, r * 2, r * 2);
+        } else {
+            tracePointShape(context, shape, x, y, r * 2);
+        }
+    }
+    context.fill();
+}
+
 /** Token mode: draws a mark with its series' tokens. */
 export function paintMark(
     context: CanvasRenderingContext2D,
@@ -610,6 +639,16 @@ export function paintMark(
             return;
         }
         case "scatter":
+            if (mark.series.sizeRange && mark.series.radii) {
+                fillSizedPoints(
+                    context,
+                    mark.points,
+                    mark.length,
+                    mark.series.radii,
+                    tokens.pointShape,
+                );
+                return;
+            }
             fillPoints(
                 context,
                 mark.points,
@@ -733,7 +772,7 @@ interface RasterBuffers {
  * on the canvas; returns what it drew. Square points are written as pixels, round ones stamped
  * from a coverage mask; when every series is opaque squares of one size and the points outnumber
  * the plot's device pixels, they are aggregated per pixel first (level of detail). A series whose
- * colour the context does not normalize to RGB is left to the paths.
+ * colour the context does not normalize to RGB, and a sized one (bubbles), is left to the paths.
  */
 function rasterScatter(
     context: CanvasRenderingContext2D,
@@ -749,6 +788,8 @@ function rasterScatter(
     const candidates = view.series.filter(
         (series) =>
             series.kind === "scatter" &&
+            // a bubble's radius is its own: drawn by the paths (Issue #59)
+            !series.sizeRange &&
             tokens.series[series.seriesId] !== undefined &&
             colorOf(context, tokens, series.seriesId, host) !== undefined,
     );

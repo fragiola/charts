@@ -186,7 +186,7 @@ model.dispatch({"command":"axis.remove","payload":{"axisId":"unused"}});
 
 ### `series.add`
 
-Add a series: its `kind` ("line", "area", "scatter", "bar" or "rule": a segment per point, from its base to its value) and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series' values are not part of the command: the app puts them in its data store under the series id.
+Add a series: its `kind` ("line", "area", "scatter", "bar" or "rule": a segment per point, from its base to its value) and the x and y axes it is drawn on (`xAxisId`, `yAxisId`: add them first with `axis.add`), with any of its options (stack, curve, connectGaps, orientation, sizeRange, hidden). Leave `id` out to get one; `index` places it among the series (0 is first and drawn first; default: last). The series' values are not part of the command: the app puts them in its data store under the series id.
 
 **Payload**
 
@@ -201,6 +201,7 @@ Add a series: its `kind` ("line", "area", "scatter", "bar" or "rule": a segment 
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
 | `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `sizeRange` | `[number, number]` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]) |
 | `index` | `integer` | no | where the series goes among the series, from 0 (default: last) |
 
 **Result**
@@ -216,6 +217,7 @@ Add a series: its `kind` ("line", "area", "scatter", "bar" or "rule": a segment 
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
 | `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `sizeRange` | `[number, number]` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]) |
 
 ```ts
 model.run("series.add", {"id":"feels-like","kind":"line","xAxisId":"time","yAxisId":"degrees","curve":"monotone"});
@@ -224,7 +226,7 @@ model.dispatch({"command":"series.add","payload":{"id":"feels-like","kind":"line
 
 ### `series.set`
 
-Change a series: its kind (a line into bars), the axes it is drawn on, or its options (stack, curve, connectGaps, orientation). A field left out stays as it is; null removes an option, so the series goes back to its default. Its id, its place among the series (`series.move`) and whether it is hidden (`series.hide`, `series.show`) are not changed here. Refused when the chart would no longer be valid (an x axis given as its y axis, a stack on a log axis).
+Change a series: its kind (a line into bars), the axes it is drawn on, or its options (stack, curve, connectGaps, orientation, sizeRange). A field left out stays as it is; null removes an option, so the series goes back to its default. Its id, its place among the series (`series.move`) and whether it is hidden (`series.hide`, `series.show`) are not changed here. Refused when the chart would no longer be valid (an x axis given as its y axis, a stack on a log axis).
 
 **Payload**
 
@@ -238,6 +240,7 @@ Change a series: its kind (a line into bars), the axes it is drawn on, or its op
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone" \| null` | no | how a line or an area joins its points (default "linear"); null removes it (back to the default) |
 | `connectGaps` | `boolean \| null` | no | a line or an area runs over its missing values instead of breaking (default false); null removes it (back to the default) |
 | `orientation` | `"vertical" \| "horizontal" \| null` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not; null removes it (back to the default) |
+| `sizeRange` | `[number, number] \| null` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]); null removes it (back to the default) |
 
 **Result**
 
@@ -252,6 +255,7 @@ Change a series: its kind (a line into bars), the axes it is drawn on, or its op
 | `curve` | `"linear" \| "step-before" \| "step-after" \| "step-middle" \| "monotone"` | no | how a line or an area joins its points (default "linear") |
 | `connectGaps` | `boolean` | no | a line or an area runs over its missing values instead of breaking (default false) |
 | `orientation` | `"vertical" \| "horizontal"` | no | which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not |
+| `sizeRange` | `[number, number]` | no | a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24]) |
 
 ```ts
 model.run("series.set", {"seriesId":"temperature","kind":"area","curve":"monotone"});

@@ -322,6 +322,8 @@ arrays for a canvas, buffers for the painters.
 | `connectGaps` | `boolean` | the line runs over its missing points |
 | `stack` | `StackedColumn` | the series' layer in its stack, per data index, in its value axis' units; absent: not stacked |
 | `bars` | `readonly BarRect[]` | a bar series' rectangles, in pixels ([Geometry and hit-testing](/docs/api/geometry-and-hit)) |
+| `sizeRange` | `readonly [number, number]` | a sized scatter's (`fields.size`, bubbles) radius bounds in CSS pixels, its descriptor's `sizeRange` or `[2, 24]`; absent: not sized |
+| `radii` | `Float32Array` | a sized scatter's radius per data point in CSS pixels on the chart's size scale (`sizeRadius`), 0 where it draws no point; computed when first read, and its circle run's `r` column; absent: not sized |
 | `orientation` | `BarOrientation` | which way a bar series' bars grow, a rule series' rules stand (`"vertical"` for the other kinds) |
 | `buffers` | `MarkBuffers` | the series' marks in data space, which the painters draw through `transform` ([Layouts and marks](/docs/api/layouts-and-marks)) |
 | `transform` | `ViewTransform` | the buffers' space to pixels: the series' axes |
@@ -340,7 +342,7 @@ The pointer over the plot is view state, not a command. `Hover<T>`:
 | --- | --- | --- |
 | `x` | `number` | the pointer's pixel inside the measured element |
 | `y` | `number` | the pointer's pixel, from the top |
-| `target` | `HoverTarget<T> \| null` | the point under the pointer: a line's or an area's point nearest in x, a scatter point near the pointer, the bar that holds it |
+| `target` | `HoverTarget<T> \| null` | the point under the pointer: a line's or an area's point nearest in x, a scatter point near the pointer (a bubble within `max(24, r)` px of its centre), the bar that holds it |
 
 `HoverTarget<T>` and `FocusTarget<T>` name a point with its values and its pixels:
 
@@ -353,6 +355,7 @@ The pointer over the plot is view state, not a command. `Hover<T>`:
 | `px` | `number` | its pixel along x |
 | `py` | `number` | its pixel along y |
 | `fields` | `PointFields \| undefined` | `HoverTarget` only: its other values by store field (`base`, ...), `NaN` where missing; absent for a series with no fields |
+| `r` | `number \| undefined` | a bubble's radius in CSS pixels (a sized scatter's point); absent for the others. `Chart.FocusIndicator` and the tooltip read it |
 | `inPlot` | `boolean` | `FocusTarget` only: its pixels are inside the plot (a zoom may have left the focused point outside); always `false` on a plot with no area |
 
 `SeriesFocusTarget<T>` is the series with the keyboard focus and the box its data takes in the

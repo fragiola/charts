@@ -77,6 +77,9 @@ export function inferChart(spec: ChartSpec, table: DataTable): ChartDocument {
             ...(entry.spec.connectGaps !== undefined
                 ? { connectGaps: entry.spec.connectGaps }
                 : {}),
+            ...(entry.spec.sizeRange !== undefined
+                ? { sizeRange: entry.spec.sizeRange }
+                : {}),
             ...(entry.spec.kind === "bar" || entry.spec.kind === "rule"
                 ? { orientation: entry.horizontal ? "horizontal" : "vertical" }
                 : {}),

@@ -2,6 +2,7 @@ import type { CommandResult } from "../commands/command-types.ts";
 import { BASE_FIELD } from "../data/base-column.ts";
 import type { ChartData } from "../data/create-chart-data.ts";
 import type { DataTable } from "../data/create-data-table.ts";
+import { SIZE_FIELD } from "../data/size-column.ts";
 import type { ChartSpec } from "./chart-spec.ts";
 import { planChart } from "./plan-chart.ts";
 
@@ -23,8 +24,17 @@ export function fillChartData(
             {
                 x: series.x.values,
                 y: series.y.values,
-                ...(series.base
-                    ? { fields: { [BASE_FIELD]: series.base.values } }
+                ...(series.base || series.size
+                    ? {
+                          fields: {
+                              ...(series.base
+                                  ? { [BASE_FIELD]: series.base.values }
+                                  : {}),
+                              ...(series.size
+                                  ? { [SIZE_FIELD]: series.size.values }
+                                  : {}),
+                          },
+                      }
                     : {}),
             },
             // a scatter's and a rule's x is in any order, and a horizontal bar's x is its values

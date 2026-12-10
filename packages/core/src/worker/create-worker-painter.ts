@@ -70,6 +70,7 @@ export interface WorkerPainterOptions {
  * (SVG or the canvas painter draw every one), never drawn wrong.
  *
  * - `"bars"`: a bar series (the worker painter has no bars).
+ * - `"size"`: a sized scatter (bubbles, `fields.size`): the worker draws points of one size.
  * - `"color"`: a series whose colour is not one the page parses (an invalid value, a gradient's
  *   name): never drawn in a colour it was not given. A `light-dark()` colour is resolved by the
  *   canvas' colour scheme first, and is not listed. (Painting on the main thread, the canvas
@@ -77,7 +78,7 @@ export interface WorkerPainterOptions {
  */
 export interface WorkerUnsupported {
     readonly seriesId: string;
-    readonly reason: "bars" | "color";
+    readonly reason: "bars" | "color" | "size";
     readonly drawn: boolean;
 }
 
@@ -164,14 +165,18 @@ function unsupportedReader(
     engine: ChartEngine,
     kinds: readonly SeriesKind[],
     colorMissing: (seriesId: string) => boolean,
+    /** sized scatters are left out (the worker's; the canvas painter draws them) */
+    sizes: boolean,
 ): () => readonly WorkerUnsupported[] {
     let known: readonly WorkerUnsupported[] = Object.freeze([]);
     return () => {
         const next: WorkerUnsupported[] = [];
-        for (const { kind, seriesId } of engine.get("view").series) {
+        for (const { kind, seriesId, sizeRange } of engine.get("view").series) {
             if (!kinds.includes(kind)) continue;
             if (kind === "bar") {
                 next.push({ seriesId, reason: "bars", drawn: false });
+            } else if (sizes && sizeRange) {
+                next.push({ seriesId, reason: "size", drawn: false });
             } else if (colorMissing(seriesId)) {
                 next.push({ seriesId, reason: "color", drawn: false });
             }
@@ -207,6 +212,7 @@ function mainThreadPainter(
         options.engine,
         kinds,
         () => false,
+        false,
     );
     const painter = createCanvasPainter({
         engine: options.engine,
@@ -282,6 +288,7 @@ export function createWorkerPainter(
         engine,
         kinds,
         (seriesId) => !colorOf(currentTokens(), seriesId),
+        true,
     );
     /** the canvas' size in device pixels, as the browser laid it out (where it tells) */
     let device: DeviceSize | undefined;
@@ -509,8 +516,12 @@ export function createWorkerPainter(
         // a worker that cannot paint is sent nothing more: no frame, no values, no drop
         if (broken) return;
         const view = engine.get("view");
+        // a sized scatter is left out: the worker's points are of one size (`unsupported`)
         const series = view.series.filter(
-            (entry) => kinds.includes(entry.kind) && DRAWN.includes(entry.kind),
+            (entry) =>
+                kinds.includes(entry.kind) &&
+                DRAWN.includes(entry.kind) &&
+                !entry.sizeRange,
         );
         const described = model.get("chart-state").series;
         // The worker keeps the values of the chart's scatter series only (a hidden one too: it

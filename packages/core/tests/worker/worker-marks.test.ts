@@ -76,6 +76,8 @@ function chart(
         maxLength?: number;
         shared?: boolean;
         ranged?: boolean;
+        /** every series' `fields.size` (bubbles) */
+        sized?: boolean;
     } = {},
 ) {
     const data = createChartData(
@@ -130,6 +132,15 @@ function chart(
                           fields: {
                               base: column(
                                   Array.from({ length: n }, (_, i) => i % 3),
+                              ),
+                          },
+                      }
+                    : {}),
+                ...(options.sized
+                    ? {
+                          fields: {
+                              size: column(
+                                  Array.from({ length: n }, (_, i) => i + 1),
                               ),
                           },
                       }
@@ -391,5 +402,36 @@ describe("the worker painter and appended data", () => {
             port: MessagePort,
         ): WorkerPort[] => [scope, worker, port];
         expect(ports).toBeTypeOf("function");
+    });
+
+    it("leaves a sized scatter (bubbles) out and lists it; on the main thread the canvas painter draws it", () => {
+        const series: Partial<Series>[] = [{ kind: "scatter" }];
+        const worker = inWorker(series, { sized: true });
+        expect(worker.painter.get("unsupported")).toEqual([
+            { seriesId: "s0", reason: "size", drawn: false },
+        ]);
+        const frame = worker.pipe.sent.find(
+            (entry) => entry.message.type === "frame",
+        );
+        if (frame?.message.type !== "frame") throw new Error("no frame");
+        expect(frame.message.frame.layers).toEqual([]);
+        const built = chart(series, { sized: true });
+        const page = fakeCanvas({ pixels: true });
+        const fallback = createWorkerPainter({
+            engine: built.engine,
+            model: built.model,
+            data: built.data,
+            canvas: page.canvas as WorkerCanvas,
+            host: host(),
+            worker: () => undefined,
+        });
+        expect(fallback.get("unsupported")).toEqual([]);
+        // a square per bubble (the default shape), each its own radius; the clip rect first
+        const rects = page.named("rect").slice(1);
+        expect(rects).toHaveLength(40);
+        const radii = built.engine.get("view").series[0]?.radii;
+        expect(rects.map((call) => call.args[2])).toEqual(
+            [...(radii ?? [])].map((r) => r * 2),
+        );
     });
 });

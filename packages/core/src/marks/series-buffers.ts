@@ -21,6 +21,11 @@ export interface SeriesBuffersOptions {
     readonly connectGaps?: boolean;
     /** an area's lower edge, per point: a stacked area's layer below, or a range's `base` */
     readonly base?: Float64Array;
+    /**
+     * a sized scatter's radii in pixels, one per point (`seriesRadii`), and the size scale they
+     * were made on (`key`: the buffers are kept per columns and scale)
+     */
+    readonly radii?: { readonly column: Float32Array; readonly key: string };
 }
 
 const built = new WeakMap<SeriesData, Map<string, MarkBuffers>>();
@@ -29,7 +34,7 @@ const built = new WeakMap<SeriesData, Map<string, MarkBuffers>>();
  * The buffers of a scatter (a circle per point), line or area series (one polyline through every
  * point, gaps where a value is missing) in data space, made once per columns (a stored series,
  * or a stacked series' layer). A circle's radius and the line's width are 0: the look's (the
- * app's tokens or paint function).
+ * app's tokens or paint function); a sized scatter's circles have their own radii (`radii`).
  */
 export function seriesBuffers(
     seriesId: string,
@@ -45,6 +50,7 @@ export function seriesBuffers(
         curve,
         options.connectGaps ? 1 : 0,
         options.base ? 1 : 0,
+        options.radii?.key ?? "",
     ].join("\u0000");
     const known = byKind?.get(key);
     if (known) return known;
@@ -62,7 +68,7 @@ export function seriesBuffers(
                   kind: "circle",
                   cx: stored.x,
                   cy: stored.y,
-                  r: 0,
+                  r: options.radii?.column ?? 0,
                   anchorX: stored.x,
                   anchorY: stored.y,
                   value: stored.y,

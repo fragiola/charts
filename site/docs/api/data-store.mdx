@@ -345,6 +345,50 @@ function baseColumnOf(
 function pointFields(series: SeriesData | undefined, index: number): PointFields | undefined;
 ```
 
+### Bubbles: `fields.size`
+
+A scatter series whose data has a `fields.size` column draws each point with an **area
+proportional to its size**. Every sized series of a chart shares one square-root scale over
+`[0, max |size|]` (hidden series count, so hiding one never rescales the others), mapped to the
+series' `sizeRange` (`[min, max]` radius in CSS pixels, default `[2, 24]`). A size of 0, below 0
+or missing (`NaN`) draws no point, and the keyboard passes over it.
+
+```ts title="bubbles.ts"
+import { createChartData, SIZE_FIELD } from "@fragiola/charts";
+
+const data = createChartData();
+data.set(
+    "countries",
+    {
+        x: [1.2, 4.8, 9.6], // income
+        y: [61, 72, 80], // life expectancy
+        fields: { [SIZE_FIELD]: [210, 45, 8] }, // population, millions
+    },
+    { sorted: false },
+);
+```
+
+| export | what it is |
+| --- | --- |
+| `SIZE_FIELD` | `"size"`: the field a bubble's size is in |
+| `DEFAULT_SIZE_RANGE` | `[2, 24]`: the radius bounds of a series with no `sizeRange` |
+| `sizeColumnOf(series, stored)` | a series' size column: its `fields.size` when it is a scatter, `undefined` otherwise |
+| `sizeMaxOf(state, data)` | the top of a chart's size scale: the largest `\|size\|` of its sized series' points with a value, hidden series included; 0 when it has none |
+| `sizeRadius(size, max, range)` | a bubble's radius in CSS pixels: `min + (max - min) × √(size / max)` within `range`, 0 for a size of 0, below 0 or not a number. What the painters, `Chart.Point` and the hover read; an app's size legend reads it too |
+
+```ts
+function sizeColumnOf(
+    series: SeriesDescriptor,
+    stored: SeriesData | undefined,
+): Float64Array | undefined;
+function sizeMaxOf(state: ChartState, data: ChartData): number;
+function sizeRadius(
+    size: number,
+    max: number,
+    range: readonly [number, number],
+): number;
+```
+
 ### `waterfallColumns`
 
 ```ts

@@ -206,6 +206,17 @@ export const seriesOptionSchemas = {
         description:
             'which way a bar grows (a rule stands); default: "horizontal" when its y axis is a band axis and its x axis is not',
     },
+    sizeRange: {
+        type: "array",
+        description:
+            "a sized scatter's (fields.size, a bubble chart) radius bounds in CSS pixels, [min, max] (default [2, 24])",
+        prefixItems: [
+            { type: "number", minimum: 0 },
+            { type: "number", minimum: 0 },
+        ],
+        items: false,
+        minItems: 2,
+    },
 } as const;
 
 const seriesAxisIdSchema = {

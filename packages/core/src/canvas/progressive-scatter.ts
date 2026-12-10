@@ -117,7 +117,8 @@ export function blendPixels(
 
 /**
  * The plan of a view, or undefined when it is not for the progressive path: not every series a
- * stored scatter, fewer points than `threshold`, or fewer than the plot's pixels.
+ * stored scatter of one point size (none sized), fewer points than `threshold`, or fewer than
+ * the plot's pixels.
  */
 export function planScatter(
     view: ChartView,
@@ -137,7 +138,8 @@ export function planScatter(
     const series: PlannedSeries[] = [];
     const looks: BlendLook[] = [];
     for (const entry of view.series) {
-        if (entry.kind !== "scatter") return undefined;
+        // a sized scatter (bubbles) has a radius per point: the paths draw it
+        if (entry.kind !== "scatter" || entry.sizeRange) return undefined;
         const own: SeriesTokens | undefined = tokens.series[entry.seriesId];
         const color = colorOf(entry.seriesId);
         const stored = data.get(entry.seriesId);

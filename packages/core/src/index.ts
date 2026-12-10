@@ -68,6 +68,12 @@ export { type ColumnInput, floatColumn } from "./data/float-column.ts";
 export { type PointFields, pointFields } from "./data/point-fields.ts";
 export type { SeriesData } from "./data/series-data.ts";
 export {
+    DEFAULT_SIZE_RANGE,
+    SIZE_FIELD,
+    sizeColumnOf,
+    sizeMaxOf,
+} from "./data/size-column.ts";
+export {
     type ChartSource,
     type ChartSourceInput,
     chartSource,
@@ -391,6 +397,7 @@ export {
 } from "./scale/create-time-scale.ts";
 export { type PointScale, pointScale } from "./scale/point-scale.ts";
 export type { Range } from "./scale/range.ts";
+export { sizeRadius } from "./scale/size-radius.ts";
 export { widenDomain } from "./scale/widen-domain.ts";
 export {
     axisDescriptorSchema,

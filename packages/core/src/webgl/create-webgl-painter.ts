@@ -96,10 +96,12 @@ export interface WebglPainterOptions {
  *   (`MAX_DASH`, an odd list counting twice): the series is drawn (`drawn` true), solid.
  * - `"rule-ends"`: a rule series whose `cap`, `value-point-size` or `base-point-size` token is set:
  *   its stems are drawn (`drawn` true), its caps and heads are not.
+ * - `"size"`: a sized scatter (bubbles, `fields.size`): a radius per point, which no program
+ *   draws yet.
  */
 export interface WebglUnsupported {
     readonly seriesId: string;
-    readonly reason: "color" | "point-size" | "dash" | "rule-ends";
+    readonly reason: "color" | "point-size" | "dash" | "rule-ends" | "size";
     /** whether the series is drawn all the same, without the part named */
     readonly drawn: boolean;
 }
@@ -1408,6 +1410,15 @@ export function createWebglPainter(options: WebglPainterOptions): WebglPainter {
                 continue;
             }
             if (entry.kind !== "scatter") continue;
+            if (entry.sizeRange) {
+                // a radius per point: no program for it yet (a per-vertex size, a follow-up)
+                next.push({
+                    seriesId: entry.seriesId,
+                    reason: "size",
+                    drawn: false,
+                });
+                continue;
+            }
             const size = current.series[entry.seriesId]?.pointSize ?? 0;
             if (Math.round(size * ratio) > maxPointSize) {
                 next.push({

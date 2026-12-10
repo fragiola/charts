@@ -1,7 +1,8 @@
 // Hit-testing the view at a pixel: the hover target, whatever renders the marks. Lines and areas
 // answer by x (binary search in the series' data at the pointer's value, then the series whose
 // point is nearest the pointer vertically, a stacked one at its layer's end); scatter by a grid over its data values, built once per
-// stored series and queried through the scales, so a zoom never rebuilds it; bars by containment;
+// stored series and queried through the scales, so a zoom never rebuilds it (a bubble, Issue #59,
+// within its own radius when it is larger than the hover's); bars by containment;
 // rules by their place along their axis (x, or y for a horizontal rule), then the series whose
 // segment is nearest the pointer across it.
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
@@ -75,33 +76,48 @@ function hitBaseOf(stored: StoredSeries): StoredSeries {
     return stored;
 }
 
-/** The scatter point of a stored series nearest a pixel, within the hover's radius. */
+/**
+ * The scatter point of a stored series nearest a pixel, within the hover's radius; a sized
+ * series' (`radii`, its largest within `largest`) within `max(SCATTER_RADIUS, r)` of its centre,
+ * and never one that draws no point (`r` 0).
+ */
 function nearestScatter(
     stored: StoredSeries,
     xScale: IndexScale,
     yScale: IndexScale,
     px: number,
     py: number,
+    radii?: Float32Array,
+    largest = 0,
 ): { readonly index: number; readonly distance: number } | undefined {
     const base = hitBaseOf(stored);
+    const radius = Math.max(SCATTER_RADIUS, largest);
+    const accept = radii
+        ? (index: number, distance2: number) => {
+              const r = radii[index] as number;
+              return r > 0 && distance2 <= Math.max(SCATTER_RADIUS, r) ** 2;
+          }
+        : undefined;
     const hit = scatterIndexOf(base).nearest(
         xScale,
         yScale,
         px,
         py,
-        SCATTER_RADIUS,
+        radius,
+        accept,
     );
     if (base === stored) return hit;
     let best = hit?.index ?? -1;
-    let bestDistance = hit ? hit.distance * hit.distance : SCATTER_RADIUS ** 2;
+    let bestDistance = hit ? hit.distance * hit.distance : radius ** 2;
     // the points after the grid's, and its last one (which `update` may have moved since)
     for (let i = Math.max(0, base.length - 1); i < stored.length; i++) {
         const dx = xScale.map(stored.x[i] as number) - px;
         const dy = yScale.map(stored.y[i] as number) - py;
         const distance = dx * dx + dy * dy;
         if (
-            distance < bestDistance ||
-            (distance === bestDistance && (best < 0 || i < best))
+            (distance < bestDistance ||
+                (distance === bestDistance && (best < 0 || i < best))) &&
+            (accept === undefined || accept(i, distance))
         ) {
             bestDistance = distance;
             best = i;
@@ -195,7 +211,16 @@ export function hoverAt(
         const xScale = pointScale(xAxis.scale);
         const yScale = pointScale(yAxis.scale);
         if (series.kind === "scatter") {
-            const hit = nearestScatter(stored, xScale, yScale, x, y);
+            const radii = series.sizeRange ? series.radii : undefined;
+            const hit = nearestScatter(
+                stored,
+                xScale,
+                yScale,
+                x,
+                y,
+                radii,
+                series.sizeRange?.[1],
+            );
             if (hit && hit.distance < bestDistance) {
                 const valueX = stored.x[hit.index] as number;
                 const valueY = stored.y[hit.index] as number;
@@ -207,6 +232,7 @@ export function hoverAt(
                     y: valueY,
                     px: xScale.map(valueX),
                     py: yScale.map(valueY),
+                    ...(radii ? { r: radii[hit.index] as number } : {}),
                 };
             }
             continue;

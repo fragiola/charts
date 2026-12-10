@@ -1,20 +1,26 @@
 // What a tooltip is anchored on and which values it shows, for the tooltip part of every adapter
 // (Epic #43: moved from packages/react's `Chart.Tooltip`).
 import { BASE_FIELD } from "../data/base-column.ts";
+import { SIZE_FIELD } from "../data/size-column.ts";
 import type { Hover, HoverTarget, SeriesView } from "../engine/engine-types.ts";
 import type { ChartTypes } from "../model/chart-types.ts";
 
 /**
- * The anchor of a tooltip: with `scope: "point"`, the point; with `"axis"` (every series at a
- * place), the place along the axis the series are laid on, and the pointer across it.
+ * The anchor of a tooltip: with `scope: "point"`, the point (a bubble's with its radius `r`, so
+ * `placeTooltip` opens it past its edge); with `"axis"` (every series at a place), the place
+ * along the axis the series are laid on, and the pointer across it.
  */
 export function tooltipAnchor(
     scope: "point" | "axis",
     hover: Hover,
     target: HoverTarget,
     series: SeriesView | undefined,
-): { readonly x: number; readonly y: number } {
-    if (scope === "point") return { x: target.px, y: target.py };
+): { readonly x: number; readonly y: number; readonly r?: number } {
+    if (scope === "point") {
+        return target.r !== undefined
+            ? { x: target.px, y: target.py, r: target.r }
+            : { x: target.px, y: target.py };
+    }
     // a horizontal bar or rule is laid along y
     const horizontal = series?.orientation === "horizontal";
     return horizontal
@@ -22,11 +28,14 @@ export function tooltipAnchor(
         : { x: target.px, y: hover.y };
 }
 
-/** One more value of a point that its series draws (a range's `base`), with its axis. */
+/** One more value of a point that its series draws (a range's `base`, a bubble's `size`), with its axis. */
 export interface PointFieldValue<T extends ChartTypes = ChartTypes> {
     /** the store field it is (`data-field` on the tooltip's value) */
     readonly field: string;
-    /** the axis it is on (a range's `base`: the series' value axis); undefined: none */
+    /**
+     * the axis it is on (a range's `base`: the series' value axis); undefined: none (a bubble's
+     * `size`)
+     */
     readonly axisId: T["axisId"] | undefined;
     readonly value: number;
 }
@@ -45,8 +54,8 @@ export interface PointValues<T extends ChartTypes = ChartTypes> {
     readonly value: number;
     /**
      * the point's other values its series draws, in order: a ranged bar's, area's or rule's `base`
-     * (where it starts on the value axis; left out in a stack, which places it); empty for the
-     * others
+     * (where it starts on the value axis; left out in a stack, which places it), a sized
+     * scatter's `size` (a bubble's, on no axis); empty for the others
      */
     readonly fields: readonly PointFieldValue<T>[];
 }
@@ -55,7 +64,7 @@ const NO_FIELDS: readonly PointFieldValue[] = Object.freeze([]);
 
 /**
  * A point's place along its series' axis, its measured value, and the other values its series
- * draws (`base`).
+ * draws (`base`, `size`).
  */
 export function pointValues<T extends ChartTypes = ChartTypes>(
     point: HoverTarget<T>,
@@ -64,6 +73,7 @@ export function pointValues<T extends ChartTypes = ChartTypes>(
     const horizontal = series?.orientation === "horizontal";
     const valueAxisId = horizontal ? series?.xAxisId : series?.yAxisId;
     const base = point.fields?.[BASE_FIELD];
+    const size = point.fields?.[SIZE_FIELD];
     const ranged =
         base !== undefined &&
         (series?.kind === "bar" ||
@@ -82,6 +92,8 @@ export function pointValues<T extends ChartTypes = ChartTypes>(
         value: horizontal ? point.x : point.y,
         fields: ranged
             ? [{ field: BASE_FIELD, axisId: valueAxisId, value: base }]
-            : (NO_FIELDS as readonly PointFieldValue<T>[]),
+            : size !== undefined && series?.kind === "scatter"
+              ? [{ field: SIZE_FIELD, axisId: undefined, value: size }]
+              : (NO_FIELDS as readonly PointFieldValue<T>[]),
     };
 }

@@ -203,10 +203,12 @@ draw; `validateChartSpec` returns the issues instead.
 | `x` | `string` | the field of its x values |
 | `y` | `string` | the field of its y values |
 | `base` | `string` | a bar's or an area's second value field: where each mark starts on its value axis (its store's `fields.base`; a range area's lower edge, a floating bar's start), numbers or dates as the field it measures. Ignored in a stack ([Series types](/docs/guides/series-types)) |
+| `size` | `string` | a scatter's size field, numbers (its store's `fields.size`): a bubble chart, each point's area proportional to its size ([Series types](/docs/guides/series-types#bubble)) |
 | `id` | `string` | the series' id. Default: the field it measures (`y`, or `x` for a horizontal bar), numbered when taken (`visits`, `visits-2`) |
 | `stack` | `string \| boolean` | piles with the series of the same stack; `true` is the stack named `"stack"`. A scatter does not stack |
 | `curve` | `Curve` | how a line or an area joins its points |
 | `connectGaps` | `boolean` | a line or an area runs over its missing values |
+| `sizeRange` | `readonly [number, number]` | a sized scatter's radius bounds in CSS pixels, `[min, max]` (default `[2, 24]`) |
 | `hidden` | `boolean` | the series starts hidden; default `false` |
 | `xAxisId` | `string` | the id of its x axis, to give it one of its own or one it shares by name. Default: the axis inferred for its dimension and scale (`"x"`, then `"x-2"`, …) |
 | `yAxisId` | `string` | the id of its y axis: a second value axis is a series naming one (`yAxisId: "rate"`). Default: the axis inferred for its dimension and scale (`"y"`, then `"y-2"`, …) |
@@ -284,6 +286,7 @@ empty array means `inferChart` takes it. It never throws.
 | a series id used twice | `/series/1/id` |
 | `xAxisId` or `yAxisId` names an axis of another dimension, scale or category field | `/series/1/yAxisId` |
 | `base` names no field, is on a line or a scatter, or holds another type than the field it measures | `/series/0/base` |
+| `size` names no field, is on another kind than a scatter, or does not hold numbers | `/series/0/size` |
 
 ```ts title="validate.ts"
 import { validateChartSpec } from "@fragiola/charts";
@@ -314,7 +317,8 @@ function fillChartData(
 
 `fillChartData` stores each series of a spec from the table's columns, under the ids `inferChart`
 gives them. The columns are stored as they are, with no copy: series that read the same field
-share its array. A series with a `base` stores its column as `fields.base`. A scatter, and a
+share its array. A series with a `base` stores its column as `fields.base`, one with a `size` as
+`fields.size`. A scatter, and a
 horizontal bar, are stored unsorted; the others with an ascending x.
 
 It returns the ids it stored. A series the spec gets wrong is left out, the others are stored,

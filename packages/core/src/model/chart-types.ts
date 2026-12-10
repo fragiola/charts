@@ -62,6 +62,12 @@ export interface SeriesDescriptor<T extends ChartTypes = ChartTypes> {
      * `x`, one per category
      */
     readonly orientation?: BarOrientation;
+    /**
+     * a sized scatter's (`fields.size`, a bubble chart) radius bounds in CSS pixels, `[min, max]`:
+     * the chart's size scale (`√(size / max |size|)`, shared by its sized series) mapped to them;
+     * default `[2, 24]`
+     */
+    readonly sizeRange?: readonly [number, number];
 }
 
 /** An axis: its dimension, its scale and the bounds zooming and panning stay within. */

@@ -14,6 +14,7 @@
 // From the chart every move but `out` enters the series. Nothing wraps unless the model was told
 // to (`navigation.wrap`); a move that cannot go anywhere says why.
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
+import { sizeColumnOf } from "../data/size-column.ts";
 import { seriesOrientation } from "../model/bar-orientation.ts";
 import type {
     ChartFocus,
@@ -118,6 +119,8 @@ export function seriesWalk(
         };
     }
     const along = horizontal ? y : x;
+    // a bubble whose size draws no point (0, below 0, missing) is passed over as a gap
+    const sizes = sizeColumnOf(series, stored);
     return {
         axisId,
         band,
@@ -126,7 +129,8 @@ export function seriesWalk(
         placeAt: (index) => along[index] as number,
         has: (index) =>
             !Number.isNaN(y[index] as number) &&
-            !Number.isNaN(x[index] as number),
+            !Number.isNaN(x[index] as number) &&
+            (sizes === undefined || (sizes[index] as number) > 0),
         domain,
     };
 }

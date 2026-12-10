@@ -27,6 +27,8 @@ export interface PlannedSeries {
     readonly y: DataColumn;
     /** the column of its `base` field (`SeriesSpec.base`) */
     readonly base: DataColumn | undefined;
+    /** the column of its `size` field (`SeriesSpec.size`) */
+    readonly size: DataColumn | undefined;
     readonly xAxisId: string;
     readonly yAxisId: string;
     readonly horizontal: boolean;
@@ -156,7 +158,35 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                     });
                 }
             }
-            if (!x || !y || (entry.base !== undefined && !base)) return;
+            const size =
+                entry.size !== undefined
+                    ? table.columns[entry.size]
+                    : undefined;
+            if (entry.size !== undefined) {
+                if (!size) {
+                    issues.push({
+                        path: `${path}/size`,
+                        message: `names no field ("${entry.size}")`,
+                    });
+                } else if (entry.kind !== "scatter") {
+                    issues.push({
+                        path: `${path}/size`,
+                        message: "is read by scatters only",
+                    });
+                } else if (size.type !== "number") {
+                    issues.push({
+                        path: `${path}/size`,
+                        message: `must hold numbers, not ${size.type}`,
+                    });
+                }
+            }
+            if (
+                !x ||
+                !y ||
+                (entry.base !== undefined && !base) ||
+                (entry.size !== undefined && !size)
+            )
+                return;
             let horizontal = false;
             if (entry.kind === "bar") {
                 if ((x.type === "category") === (y.type === "category")) {
@@ -271,6 +301,7 @@ export function planChart(spec: ChartSpec, table: DataTable): ChartPlan {
                 x,
                 y,
                 base,
+                size,
                 xAxisId: xAxis.id,
                 yAxisId: yAxis.id,
                 horizontal,

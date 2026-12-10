@@ -43,6 +43,9 @@ export function seriesOf(
         ...(entry.orientation !== undefined
             ? { orientation: entry.orientation }
             : {}),
+        ...(entry.sizeRange !== undefined
+            ? { sizeRange: [...entry.sizeRange] as const }
+            : {}),
     };
 }
 

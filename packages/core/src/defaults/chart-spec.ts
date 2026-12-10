@@ -4,7 +4,10 @@ import type { AxisDescriptor } from "../model/chart-types.ts";
 /** The series kinds a spec takes: the cartesian marks of v1. */
 export type SpecSeriesKind = "line" | "area" | "bar" | "scatter" | "rule";
 
-/** A series of a spec: its kind and the fields of the table it reads (two, or three with `base`). */
+/**
+ * A series of a spec: its kind and the fields of the table it reads (two, or three with `base` or
+ * `size`).
+ */
 export interface SeriesSpec {
     readonly kind: SpecSeriesKind;
     /** the field of its x values */
@@ -18,6 +21,11 @@ export interface SeriesSpec {
      */
     readonly base?: string;
     /**
+     * a scatter's size field, numbers (its store's `fields.size`): a bubble chart, each point's
+     * area proportional to its size (`sizeRange`)
+     */
+    readonly size?: string;
+    /**
      * default: the field it measures (`y`, or `x` for a horizontal bar or rule), numbered when
      * taken
      */
@@ -26,6 +34,8 @@ export interface SeriesSpec {
     readonly stack?: string | boolean;
     readonly curve?: Curve;
     readonly connectGaps?: boolean;
+    /** a sized scatter's radius bounds in CSS pixels, `[min, max]` (default `[2, 24]`) */
+    readonly sizeRange?: readonly [number, number];
     readonly hidden?: boolean;
     /**
      * the id of its x axis, to give it one of its own or one it shares by name; default: the

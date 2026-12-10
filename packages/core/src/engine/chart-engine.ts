@@ -1114,6 +1114,11 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
             const pixels = pointPixels(current, series, stored, point.index);
             if (pixels) {
                 const { px, py } = pixels;
+                // a bubble's radius (Issue #59): what the focus indicator draws around
+                const sized = current.series.find(
+                    (entry) =>
+                        entry.seriesId === point.seriesId && entry.sizeRange,
+                );
                 target = Object.freeze({
                     seriesId: point.seriesId,
                     index: point.index,
@@ -1122,6 +1127,9 @@ export function createChartEngine<T extends ChartTypes = ChartTypes>(
                     px,
                     py,
                     inPlot: inPlotRect(current.plot, px, py),
+                    ...(sized?.radii
+                        ? { r: sized.radii[point.index] as number }
+                        : {}),
                 });
             }
         }
