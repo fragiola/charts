@@ -268,7 +268,8 @@ describe("a bubble's points, hover and focus", () => {
         if (!hover || !target) throw new Error("no target");
         expect(pointValues(target, series("a"))).toMatchObject({
             value: 1,
-            fields: [{ field: "size", axisId: undefined, value: 100 }],
+            // (no axis of its own: written by its value axis' format, as the data table)
+            fields: [{ field: "size", axisId: "y", value: 100 }],
         });
         const anchor = tooltipAnchor("point", hover, target, series("a"));
         expect(anchor).toEqual({ ...centre, r: 13 });

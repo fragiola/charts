@@ -33,8 +33,9 @@ export interface PointFieldValue<T extends ChartTypes = ChartTypes> {
     /** the store field it is (`data-field` on the tooltip's value) */
     readonly field: string;
     /**
-     * the axis it is on (a range's `base`: the series' value axis); undefined: none (a bubble's
-     * `size`)
+     * the axis it is on (a range's `base`: the series' value axis), whose format writes it; a
+     * bubble's `size` has no axis of its own and is written by its value axis' format, as the
+     * data table writes it; undefined: none
      */
     readonly axisId: T["axisId"] | undefined;
     readonly value: number;
@@ -55,7 +56,7 @@ export interface PointValues<T extends ChartTypes = ChartTypes> {
     /**
      * the point's other values its series draws, in order: a ranged bar's, area's or rule's `base`
      * (where it starts on the value axis; left out in a stack, which places it), a sized
-     * scatter's `size` (a bubble's, on no axis); empty for the others
+     * scatter's `size` (a bubble's); empty for the others
      */
     readonly fields: readonly PointFieldValue<T>[];
 }
@@ -93,7 +94,7 @@ export function pointValues<T extends ChartTypes = ChartTypes>(
         fields: ranged
             ? [{ field: BASE_FIELD, axisId: valueAxisId, value: base }]
             : size !== undefined && series?.kind === "scatter"
-              ? [{ field: SIZE_FIELD, axisId: undefined, value: size }]
+              ? [{ field: SIZE_FIELD, axisId: valueAxisId, value: size }]
               : (NO_FIELDS as readonly PointFieldValue<T>[]),
     };
 }

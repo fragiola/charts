@@ -215,7 +215,7 @@ if (placed.side !== "left" || placed.x !== 252) throw new Error("it opens on the
 
 | option | type | default | description |
 | --- | --- | --- | --- |
-| `anchor` | `{ x: number; y: number }` | required | the point the tooltip is for, in the pixels of `bounds` |
+| `anchor` | `{ x: number; y: number; r?: number }` | required | the point the tooltip is for, in the pixels of `bounds`; `r`, its radius (a bubble's, from `tooltipAnchor`): the gap starts at its edge |
 | `size` | `{ width: number; height: number }` | required | the tooltip's own size |
 | `bounds` | `TooltipBounds` | required | where it must stay: the plot, as `{ x, y, width, height }` |
 | `side` | `TooltipSide` | `"right"` | the side asked for: `"top"`, `"right"`, `"bottom"` or `"left"` |
@@ -286,7 +286,7 @@ returns a `ScatterIndex`:
 
 | member | description |
 | --- | --- |
-| `nearest(xScale, yScale, px, py, radius)` | the point nearest the pixel `(px, py)` through the scales, within `radius` pixels, as `{ index, distance }`; the lower index on a tie |
+| `nearest(xScale, yScale, px, py, radius, accept?)` | the point nearest the pixel `(px, py)` through the scales, within `radius` pixels, as `{ index, distance }`; the lower index on a tie. `accept(index, distance2)`: whether a point within `radius` can be the answer (a bubble's: within its own radius) |
 | `built` | whether the grid was built (on the first query, or by `prepare`) |
 | `prepare(stop)` | builds the grid a step at a time: works until `stop()` returns true and returns whether the grid is built. A query finishes what is left |
 | `cellsIn(x0, x1, y0, y1)` | the box of cells holding the points of a data box (a `CellBox`), or `undefined` when the box misses the grid (built grid only). Their points are a superset of the box's |

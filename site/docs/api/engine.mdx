@@ -518,8 +518,8 @@ changed is set by a command, so the zoom, the hidden series and the selection st
 | `ruleSegments(series, data, max)` | a rule series' `ChartRuleDatum` list (see [`Chart.Rules`](/docs/api/series#chartrules)), empty when it draws more than `max` rules |
 | `rulePath(rule, cap?, orientation?)` | the `d` of one rule: its segment, and with `cap` (pixels) a cap across each end, perpendicular to a rule of that `orientation` |
 | `selectedPoints(selection, view, data)` | the selected points' `ChartPointDatum` list, wherever their series is drawn |
-| `tooltipAnchor(scope, hover, target, series)` | the point a tooltip is placed beside |
-| `pointValues(point, series)` | a point's `PointValues` (`alongAxisId`, `along`, `valueAxisId`, `value`, `fields`): its place along its series' axis, its measured value, and the other values its series draws as `PointFieldValue`s (`field`, `axisId`, `value`: a floating bar's or a range area's `base`, on its value axis; empty in a stack and for the other series) |
+| `tooltipAnchor(scope, hover, target, series)` | the point a tooltip is placed beside (with `scope: "point"`, a bubble's with its radius `r`) |
+| `pointValues(point, series)` | a point's `PointValues` (`alongAxisId`, `along`, `valueAxisId`, `value`, `fields`): its place along its series' axis, its measured value, and the other values its series draws as `PointFieldValue`s (`field`, `axisId`, `value`: a floating bar's or a range area's `base`, on its value axis; a bubble's `size`, written by its value axis' format as the data table writes it; empty in a stack and for the other series) |
 | `axisValueText(format, axisBy, axes, axisId, value)` | one value of an axis as the app's formatter (`AxisValueTextFormat`: an adapter's `ChartFormat`) writes it, with the axis' categories when it has them (`AxisValueTextOptions`): a default tooltip value or data table cell; empty without a format, an axis id or a drawn axis |
 | `layoutStep(atRest, current, moving, pixelRuns)` | the one transform a marks or guides layer follows during a gesture, or undefined when it is drawn again |
 
