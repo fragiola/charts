@@ -575,7 +575,12 @@ describe("the Svelte modules that render", () => {
             const { render } = await import("svelte/server");
             const { default: Harness } = (await import(
                 pathToFileURL(harness).href
-            )) as { default: import("svelte").Component<never> };
+            )) as {
+                default: import("svelte").Component<{
+                    component: import("svelte").Component;
+                    wrap: string;
+                }>;
+            };
             const { default: component } = (await import(
                 pathToFileURL(fileOf(snippet, "svelte")).href
             )) as { default: import("svelte").Component };
@@ -583,9 +588,7 @@ describe("the Svelte modules that render", () => {
             const tries = ["alone", "chart", "crosshair", "series"];
             for (const [index, wrap] of tries.entries()) {
                 try {
-                    html = render(Harness, {
-                        props: { component, wrap } as never,
-                    }).body;
+                    html = render(Harness, { props: { component, wrap } }).body;
                     break;
                 } catch (thrown) {
                     const outside =

@@ -245,7 +245,9 @@ describe("the MDX pages", () => {
         for (const [path, source] of site.pages) {
             expect(await mdxProblem(source), `${path}.mdx`).toBeUndefined();
         }
-    });
+        // every page compiled in turn, four frameworks' code on each: more than the default
+        // five seconds on a loaded machine (a test's time limit, not a budget)
+    }, 60_000);
 
     it("fails a page with an unclosed fence, inside a component or at the end", async () => {
         const closed = PAGE("```ts\nconst a = 1;\n```\n\nAfter.");
