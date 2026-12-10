@@ -20,6 +20,9 @@
         "README.md",
         "LICENSE",
         "tsdown.config.ts",
-        "tsconfig*.json"
+        "**/ng-package.json",
+        "svelte.config.js",
+        "tsconfig*.json",
+        "schema/**"
     ]
 }
