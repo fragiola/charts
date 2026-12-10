@@ -26,7 +26,7 @@ const EXAMPLES_DIR = APP.examplesDir;
 const ALLOWED = [
     /^svelte$/,
     // the adapter, its opt-in painters (`@fragiola/charts-svelte/canvas`) and its `Intl` formats
-    /^@fragiola\/charts-svelte(?:\/(?:canvas|webgl|worker|format))?$/,
+    /^@fragiola\/charts-svelte(?:\/(?:canvas|webgl|worker|format|export))?$/,
     /^@lucide\/svelte$/,
     /^#\/components\/(ui|atoms)\/[a-z-]+$/,
     /^#\/lib\/cn$/,
@@ -39,6 +39,7 @@ const SITE_FILES = [/\.generated\.ts$/, /\.md$/, /\.css$/];
 const KIT_FILES = [
     "announce.ts",
     "data.ts",
+    "download.ts",
     "format.ts",
     "undo.ts",
     "url-state.ts",

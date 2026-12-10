@@ -4,8 +4,9 @@ description: A group with an entry per series of the document, and a toggle butt
 ---
 
 `Chart.Legend` lists the series of the chart's document and `Chart.LegendItem` is a series'
-toggle `button`. The parts give the list, the pressed state and the command; the series' names,
-the swatches and the layout are yours. A legend goes inside `Chart.Root`, usually after
+toggle `button`; inside it, `Chart.LegendMarker` is the swatch and `Chart.LegendLabel` the name.
+The parts give the list, the pressed state and the command; the series' names, the swatches'
+look and the layout are yours. A legend goes inside `Chart.Root`, usually after
 `Chart.Plot`, so that Tab reaches it after the plot.
 
 <Framework name="react">
@@ -18,8 +19,8 @@ const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
 // called once per series: stable, at module level
 const item = (series: SeriesDescriptor) => (
     <Chart.LegendItem seriesId={series.id} className="legend-item">
-        <span aria-hidden="true" className="swatch" />
-        {names[series.id] ?? series.id}
+        <Chart.LegendMarker className="swatch" />
+        <Chart.LegendLabel>{names[series.id] ?? series.id}</Chart.LegendLabel>
     </Chart.LegendItem>
 );
 
@@ -48,8 +49,8 @@ const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
     <!-- inside Chart.Root, after Chart.Plot: the slot is called once per series -->
     <Chart.Legend aria-label="Series" class="legend" v-slot="{ series: entry }">
         <Chart.LegendItem :series-id="entry.id" class="legend-item">
-            <span aria-hidden="true" class="swatch" />
-            {{ names[entry.id] ?? entry.id }}
+            <Chart.LegendMarker class="swatch" />
+            <Chart.LegendLabel>{{ names[entry.id] ?? entry.id }}</Chart.LegendLabel>
         </Chart.LegendItem>
     </Chart.Legend>
 </template>
@@ -70,7 +71,8 @@ import { CHART } from "@fragiola/charts-angular";
     template: `
         <div chartLegend aria-label="Series" class="legend">
             <button *chartLegendTemplate="let entry" [chartLegendItem]="entry.id" class="legend-item">
-                <span aria-hidden="true" class="swatch"></span>{{ names[entry.id] ?? entry.id }}
+                <span chartLegendMarker class="swatch"></span>
+                <span chartLegendLabel>{{ names[entry.id] ?? entry.id }}</span>
             </button>
         </div>
     `,
@@ -95,8 +97,8 @@ export class SeriesLegend {
 <Chart.Legend aria-label="Series" class="legend">
     {#snippet children(entry)}
         <Chart.LegendItem seriesId={entry.id} class="legend-item">
-            <span aria-hidden="true" class="swatch"></span>
-            {names[entry.id] ?? entry.id}
+            <Chart.LegendMarker class="swatch" />
+            <Chart.LegendLabel>{names[entry.id] ?? entry.id}</Chart.LegendLabel>
         </Chart.LegendItem>
     {/snippet}
 </Chart.Legend>
@@ -132,7 +134,8 @@ A `div` with an entry per series of the document, in the document's order, hidde
 included. It has `role="group"`; its name is your `aria-label`. A stack's series are entries like
 any other: each item says its stack and its kind.
 
-With no children, each series is a `Chart.LegendItem` holding a marker and the series' id:
+With no children, each series is a `Chart.LegendItem` holding a `Chart.LegendMarker` and a
+`Chart.LegendLabel` ([below](#chartlegendmarker)), the same markup you get by writing them:
 
 | part | element | content |
 | --- | --- | --- |
@@ -261,7 +264,7 @@ attributes of a `button`, less `aria-pressed`, which the part writes.
 | prop | type | default | description |
 | --- | --- | --- | --- |
 | `seriesId` | `T["seriesId"]` | required | the series it toggles |
-| `children` | `ReactNode` (in Vue, the default slot; in Angular, the button's content; in Svelte, the `children` snippet) | none | your label: the series' name, a swatch |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the button's content; in Svelte, the `children` snippet) | none | your label: the series' name, a swatch (`Chart.LegendMarker` and `Chart.LegendLabel` read the item's series) |
 
 ### State
 
@@ -296,3 +299,114 @@ A click runs `series.toggle` with `{ seriesId }`. `series.hide` and `series.show
 change one way only, for a script or a "show all" button of yours; the item follows the model
 whoever ran the command. `model.can("series.toggle", { seriesId })` is the dry run. See
 [the commands](/docs/api/commands#seriestoggle).
+
+## Chart.LegendMarker
+
+A `span` for the series' swatch, inside `Chart.LegendItem`, hidden from assistive technology. It
+is empty and unstyled: draw it with CSS from its item's `data-series-index`, `data-kind` or
+`data-hidden`, or from its state with `className`. Outside a `Chart.LegendItem` it throws.
+
+<Framework name="react">
+
+```tsx
+<Chart.LegendMarker className={(state) => `swatch swatch-${state.kind}`} />
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.LegendMarker class="swatch" />
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<span chartLegendMarker class="swatch"></span>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.LegendMarker class={(state) => `swatch swatch-${state.kind}`} />
+```
+
+</Framework>
+
+### Props
+
+`ChartLegendMarkerProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `span`, less `aria-hidden`, which the part writes.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the element's content; in Svelte, the `children` snippet) | none | your own swatch (an icon); empty by default |
+
+Its state is its item's, `ChartLegendItemState<T>` (see `Chart.LegendItem`).
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"legend-marker"` |
+| `aria-hidden` | `"true"`: the swatch is a picture of the series' colour, its name is the label's |
+
+## Chart.LegendLabel
+
+A `span` with the series' name, inside `Chart.LegendItem`. Without children it writes the series'
+id, your own string (a field's name on the rows path): give the name as children when the id is
+not it. Outside a `Chart.LegendItem` it throws.
+
+<Framework name="react">
+
+```tsx
+<Chart.LegendLabel className="name">{names[series.id]}</Chart.LegendLabel>
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue
+<Chart.LegendLabel class="name">{{ names[entry.id] }}</Chart.LegendLabel>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```html
+<span chartLegendLabel class="name">{{ names[entry.id] }}</span>
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte
+<Chart.LegendLabel class="name">{names[entry.id]}</Chart.LegendLabel>
+```
+
+</Framework>
+
+### Props
+
+`ChartLegendLabelProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `span`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the element's content; in Svelte, the `children` snippet) | the series' id | the series' name |
+
+Its state is its item's, `ChartLegendItemState<T>` (see `Chart.LegendItem`).
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"legend-label"` |

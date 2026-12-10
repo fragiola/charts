@@ -23,7 +23,14 @@ export function sourceFiles(dir: string): string[] {
 }
 
 /** The subpath entries of both packages: `""` is the main one. */
-export const ENTRIES = ["", "canvas", "webgl", "worker", "format"] as const;
+export const ENTRIES = [
+    "",
+    "canvas",
+    "webgl",
+    "worker",
+    "format",
+    "export",
+] as const;
 export type Entry = (typeof ENTRIES)[number];
 
 const entryFile = (src: string, entry: Entry) =>

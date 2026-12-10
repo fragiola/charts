@@ -1,5 +1,7 @@
 // The `Chart.*` namespace (AGENTS.md rule 3): `import { Chart } from "@fragiola/charts-svelte"`,
 // then `<Chart.Root>`, `<Chart.Plot>`, … (`export { default as Root } from "./components/…"`).
+export { default as Annotation } from "./components/chart-annotation.svelte";
+export { default as Annotations } from "./components/chart-annotations.svelte";
 export { default as Area } from "./components/chart-area.svelte";
 export { default as Axis } from "./components/chart-axis.svelte";
 export { default as AxisLine } from "./components/chart-axis-line.svelte";
@@ -25,6 +27,8 @@ export { default as Guides } from "./components/chart-guides.svelte";
 export { default as Layer } from "./components/chart-layer.svelte";
 export { default as Legend } from "./components/chart-legend.svelte";
 export { default as LegendItem } from "./components/chart-legend-item.svelte";
+export { default as LegendLabel } from "./components/chart-legend-label.svelte";
+export { default as LegendMarker } from "./components/chart-legend-marker.svelte";
 export { default as Line } from "./components/chart-line.svelte";
 export { default as LiveRegion } from "./components/chart-live-region.svelte";
 export { default as Mark } from "./components/chart-mark.svelte";
@@ -38,3 +42,8 @@ export { default as Rules } from "./components/chart-rules.svelte";
 export { default as SelectedPoints } from "./components/chart-selected-points.svelte";
 export { default as Series } from "./components/chart-series.svelte";
 export { default as Tooltip } from "./components/chart-tooltip.svelte";
+export { default as TooltipItem } from "./components/chart-tooltip-item.svelte";
+export { default as TooltipLabel } from "./components/chart-tooltip-label.svelte";
+export { default as TooltipMarker } from "./components/chart-tooltip-marker.svelte";
+export { default as TooltipTitle } from "./components/chart-tooltip-title.svelte";
+export { default as TooltipValue } from "./components/chart-tooltip-value.svelte";

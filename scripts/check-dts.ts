@@ -57,7 +57,7 @@ export function anyUses(source: string): string[] {
  * A package built by ng-packagr names its one declaration file after itself
  * (`dist/types/fragiola-charts-angular.d.ts`): its entries are the `types` of its `exports`.
  */
-const ENTRIES = ["index", "canvas", "webgl", "worker", "format"].map(
+const ENTRIES = ["index", "canvas", "webgl", "worker", "format", "export"].map(
     (entry) => `${entry}.d.ts`,
 );
 

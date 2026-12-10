@@ -18,7 +18,9 @@ import { styles } from "./styles";
 // anywhere inside the root), each entry shows its series' value at the pointer's week
 // (`useChartHoverPoints`), pointing at an entry brings its line forward, and "Only" leaves one
 // series on screen with a single batch of commands. The toggle, its `aria-pressed` and
-// `data-hidden` are the part's; the names, the swatches and the extra buttons are the app's.
+// `data-hidden` are the part's, and so are the swatch and the name inside it
+// (`Chart.LegendMarker`, `Chart.LegendLabel`: the series' id); their look, the value and the extra
+// buttons are the app's.
 
 const series = [
     { kind: "line", x: "week", y: "Free" },
@@ -100,8 +102,8 @@ export default function CustomLegend() {
                 onFocus={() => setActive(one.id)}
                 onBlur={() => setActive(null)}
             >
-                <span aria-hidden="true" className={styles.swatch} />
-                <span className={styles.name}>{one.id}</span>
+                <Chart.LegendMarker className={styles.swatch} />
+                <Chart.LegendLabel className={styles.name} />
                 <ValueAtPointer seriesId={one.id} />
             </Chart.LegendItem>
             <OnlyButton seriesId={one.id} />

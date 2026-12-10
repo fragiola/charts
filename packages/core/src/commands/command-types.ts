@@ -1,4 +1,7 @@
 import type {
+    Annotation,
+    AnnotationIdOf,
+    AnnotationJson,
     AxisDescriptor,
     AxisJson,
     AxisRange,
@@ -11,6 +14,7 @@ import type {
 } from "../model/chart-types.ts";
 import type { Range } from "../scale/range.ts";
 import type { ValidationIssue } from "../schema/json-schema.ts";
+import type { WeekStart } from "../tick/time-ticks.ts";
 
 /** An empty payload or result object. */
 export type Empty = { readonly [key: string]: never };
@@ -82,8 +86,14 @@ export type BatchEntry<T extends ChartTypes = ChartTypes> = {
 /** Every command: its payload and its result. Keys are `<entity>.<verb>`. */
 export interface CommandMap<T extends ChartTypes = ChartTypes> {
     "chart.set": {
-        payload: { readonly timeZone?: string | null };
-        result: { readonly timeZone: string | null };
+        payload: {
+            readonly timeZone?: string | null;
+            readonly weekStart?: WeekStart | null;
+        };
+        result: {
+            readonly timeZone: string | null;
+            readonly weekStart: WeekStart | null;
+        };
     };
     "axis.add": { payload: AxisJson<T>; result: AxisDescriptor<T> };
     "axis.set": {
@@ -192,6 +202,22 @@ export interface CommandMap<T extends ChartTypes = ChartTypes> {
     };
     "focus.in": { payload: Empty; result: ChartFocus<T> };
     "focus.out": { payload: Empty; result: ChartFocus<T> };
+    "annotation.add": {
+        payload: {
+            readonly annotation: AnnotationJson<T>;
+            /** where it goes among the annotations, from 0 (default: last) */
+            readonly index?: number;
+        };
+        result: Annotation<T>;
+    };
+    "annotation.set": {
+        payload: { readonly annotation: AnnotationJson<T> };
+        result: Annotation<T>;
+    };
+    "annotation.remove": {
+        payload: { readonly annotationId: AnnotationIdOf<T> };
+        result: { readonly annotationId: AnnotationIdOf<T> };
+    };
     "points.shift": {
         payload: { readonly seriesId: T["seriesId"]; readonly by: number };
         result: {
@@ -223,7 +249,7 @@ export type CommandErrorCode =
     | "unknown_command"
     /** the envelope or the payload does not match its JSON Schema */
     | "invalid_payload"
-    /** the payload names a series or an axis the chart does not have */
+    /** the payload names a series, an axis or an annotation the chart does not have */
     | "not_found"
     /** a rule of the chart forbids it (the message says which) */
     | "refused"

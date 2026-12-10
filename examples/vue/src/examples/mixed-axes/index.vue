@@ -5,7 +5,8 @@ import { styles } from "./styles";
 
 // Bars and a line on two value axes: the line names its own y axis (`yAxisId`), so it is measured
 // apart from the bars while both share the months. The second axis is one more `Chart.Axis`, on
-// the plot's end edge. A line's point sits in the middle of its month's band, over the bar.
+// the plot's end edge, its ticks aligned on the orders' (`alignTicks`), so one set of gridlines
+// reads for both. A line's point sits in the middle of its month's band, over the bar.
 
 const months = [
     { month: "Jan", Orders: 420, Conversion: 2.1 },
@@ -22,6 +23,8 @@ const series = [
 const format = chartFormat({ locale: "en" });
 /** room for the legend over the plot and for the second axis at its end */
 const insets = { top: 40, end: 44 };
+/** the rate's ticks on the orders' gridlines: one set of lines across the plot */
+const axes = { rate: { alignTicks: "y" } } as const;
 </script>
 
 <template>
@@ -34,6 +37,7 @@ const insets = { top: 40, end: 44 };
             :series="series"
             :format="format"
             :insets="insets"
+            :axes="axes"
             :class="styles.root"
         >
             <Chart.Plot

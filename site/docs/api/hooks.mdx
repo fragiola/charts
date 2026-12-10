@@ -2826,11 +2826,13 @@ of `Chart`, each with its props bound to `T`:
 
 | member | props | page |
 | --- | --- | --- |
-| `Root` | `ChartRootProps<T>` | [Chart.Root](/docs/api/root) |
+| `Root` | `ChartRootProps<T, Row, F>` (generic over its rows, as `Chart.Root`) | [Chart.Root](/docs/api/root) |
 | `Plot` | `ChartPlotProps` | [Chart.Plot](/docs/api/plot) |
 | `Layer` | `ChartLayerProps` | [Chart.Plot](/docs/api/plot) |
 | `Series` | `ChartSeriesProps<T>` | [Series](/docs/api/series) |
 | `Line` | `ChartLineProps<T>` | [Series](/docs/api/series) |
+| `Annotations` | `ChartAnnotationsProps<T>` | [Annotations](/docs/api/annotations) |
+| `Annotation` | `ChartAnnotationProps<T>` | [Annotations](/docs/api/annotations) |
 | `Area` | `ChartAreaProps<T>` | [Series](/docs/api/series) |
 | `Bars` | `ChartBarsProps<T>` | [Series](/docs/api/series) |
 | `Bar` | `ChartBarProps<T>` | [Series](/docs/api/series) |
@@ -2850,10 +2852,17 @@ of `Chart`, each with its props bound to `T`:
 | `CrosshairLine` | `ChartCrosshairLineProps<T>` | [Chart.Crosshair](/docs/api/crosshair) |
 | `CrosshairMarker` | `ChartCrosshairMarkerProps<T>` | [Chart.Crosshair](/docs/api/crosshair) |
 | `Tooltip` | `ChartTooltipProps<T>` | [Chart.Tooltip](/docs/api/tooltip) |
+| `TooltipTitle` | `ChartTooltipTitleProps<T>` | [Chart.Tooltip](/docs/api/tooltip) |
+| `TooltipItem` | `ChartTooltipItemProps<T>` | [Chart.Tooltip](/docs/api/tooltip) |
+| `TooltipMarker` | `ChartTooltipMarkerProps<T>` | [Chart.Tooltip](/docs/api/tooltip) |
+| `TooltipLabel` | `ChartTooltipLabelProps<T>` | [Chart.Tooltip](/docs/api/tooltip) |
+| `TooltipValue` | `ChartTooltipValueProps<T>` | [Chart.Tooltip](/docs/api/tooltip) |
 | `Brush` | `ChartBrushProps<T>` | [Chart.Brush](/docs/api/brush) |
 | `BrushHandle` | `ChartBrushHandleProps<T>` | [Chart.Brush](/docs/api/brush) |
 | `Legend` | `ChartLegendProps<T>` | [Chart.Legend](/docs/api/legend) |
 | `LegendItem` | `ChartLegendItemProps<T>` | [Chart.Legend](/docs/api/legend) |
+| `LegendMarker` | `ChartLegendMarkerProps<T>` | [Chart.Legend](/docs/api/legend) |
+| `LegendLabel` | `ChartLegendLabelProps<T>` | [Chart.Legend](/docs/api/legend) |
 | `Empty` | `ChartEmptyProps` | [Chart.Empty](/docs/api/empty) |
 | `FocusIndicator` | `ChartFocusIndicatorProps<T>` | [Focus indicator and live region](/docs/api/keyboard-parts) |
 | `LiveRegion` | `ChartLiveRegionProps` | [Focus indicator and live region](/docs/api/keyboard-parts) |

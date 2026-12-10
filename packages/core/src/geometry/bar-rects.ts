@@ -40,10 +40,14 @@ export interface BarSeries {
     readonly base?: ArrayLike<number>;
 }
 
-/** Where the bands are: a band scale, or any layout of equal bands. */
+/**
+ * Where the bands are: a band scale, any layout of equal bands, or bands of their own widths (a
+ * time axis' calendar intervals: `bandwidth` a function of the index).
+ */
 export interface BandLayout {
-    readonly bandwidth: number;
-    /** the start of the band at `index` (its lower coordinate) */
+    /** a band's width, the same for all or by index; no bar is made where it is not finite */
+    readonly bandwidth: number | ((index: number) => number);
+    /** the start of the band at `index` (its lower coordinate); no bar where it is not finite */
     position(index: number): number;
     /** the categories, when it has them: no bar is made past the last */
     readonly domain?: readonly unknown[];
@@ -115,11 +119,14 @@ export function barRects(options: BarRectsOptions): BarRect[] {
     for (const entry of series) count = Math.max(count, entry.values.length);
     if (band.domain) count = Math.min(count, band.domain.length);
     const padding = Math.min(1, Math.max(0, options.groupPadding ?? 0));
-    const slot = band.bandwidth / Math.max(1, slots.size);
-    const thickness = slot * (1 - padding);
+    const { bandwidth } = band;
     const rects: BarRect[] = [];
     for (let c = 0; c < count; c++) {
         const start = band.position(c);
+        const width = typeof bandwidth === "number" ? bandwidth : bandwidth(c);
+        if (!Number.isFinite(start) || !Number.isFinite(width)) continue;
+        const slot = width / Math.max(1, slots.size);
+        const thickness = slot * (1 - padding);
         series.forEach((entry, s) => {
             const v = entry.values[c] as number;
             if (!Number.isFinite(v)) return;

@@ -96,6 +96,14 @@
                     "path": "guides/series-types"
                 },
                 {
+                    "label": "Annotations",
+                    "path": "guides/annotations"
+                },
+                {
+                    "label": "Export",
+                    "path": "guides/export"
+                },
+                {
                     "label": "Time series and streaming",
                     "path": "guides/time-series-and-streaming"
                 },
@@ -184,6 +192,10 @@
                 {
                     "label": "Chart.Brush",
                     "path": "api/brush"
+                },
+                {
+                    "label": "Annotations",
+                    "path": "api/annotations"
                 },
                 {
                     "label": "Chart.Legend",
@@ -278,6 +290,10 @@
                 {
                     "label": "Formats",
                     "path": "api/format"
+                },
+                {
+                    "label": "Export",
+                    "path": "api/export"
                 },
                 {
                     "label": "Painters",

@@ -13,7 +13,9 @@ import ValueAtPointer from "./value-at-pointer.vue";
 // anywhere inside the root), each entry shows its series' value at the pointer's week
 // (`useChartHoverPoints`), pointing at an entry brings its line forward, and "Only" leaves one
 // series on screen with a single batch of commands. The toggle, its `aria-pressed` and
-// `data-hidden` are the part's; the names, the swatches and the extra buttons are the app's.
+// `data-hidden` are the part's, and so are the swatch and the name inside it
+// (`Chart.LegendMarker`, `Chart.LegendLabel`: the series' id); their look, the value and the extra
+// buttons are the app's.
 
 const numbers = chartFormat({ locale: "en" });
 const insets = { top: 16, bottom: 44 };
@@ -72,8 +74,8 @@ const active = ref<string | null>(null);
                             @focus="active = one.id"
                             @blur="active = null"
                         >
-                            <span aria-hidden="true" :class="styles.swatch" />
-                            <span :class="styles.name">{{ one.id }}</span>
+                            <Chart.LegendMarker :class="styles.swatch" />
+                            <Chart.LegendLabel :class="styles.name" />
                             <ValueAtPointer :series-id="one.id" />
                         </Chart.LegendItem>
                         <OnlyButton :series-id="one.id" />

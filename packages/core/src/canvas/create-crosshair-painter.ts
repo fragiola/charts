@@ -9,7 +9,7 @@ import type { ChartEngine } from "../engine/chart-engine.ts";
 import type { Hover, PlotRect } from "../engine/engine-types.ts";
 import { backingStore, type DeviceSize } from "../geometry/backing-store.ts";
 import type { ChartTypes } from "../model/chart-types.ts";
-import { type CanvasHost, canvasHostOf } from "./canvas-host.ts";
+import { type CanvasHost, canvasHostOf, snapshotOf } from "./canvas-host.ts";
 import type { PainterCanvas } from "./create-canvas-painter.ts";
 import { INHERITED_COLOR, TOKEN_NAMES } from "./read-chart-tokens.ts";
 import { resolveLightDark } from "./resolve-light-dark.ts";
@@ -96,6 +96,11 @@ export interface CrosshairPainter {
         key: K,
     ): CrosshairPainterGetMap[K];
     run(action: CrosshairPainterAction): CommandResult<null>;
+    /**
+     * The canvas' picture as it is now, a change not drawn yet drawn first (for
+     * `@fragiola/charts/export`); rejects when the host has no `createImageBitmap`.
+     */
+    snapshot(): Promise<ImageBitmap>;
     /** stops listening and clears the canvas */
     destroy(): void;
 }
@@ -346,6 +351,10 @@ export function createCrosshairPainter<T extends ChartTypes = ChartTypes>(
             if (action === "refresh-tokens") tokens = undefined;
             paint(true);
             return { ok: true, value: null };
+        },
+        snapshot: () => {
+            paint();
+            return snapshotOf(host, canvas);
         },
         destroy: () => {
             stopEngine();

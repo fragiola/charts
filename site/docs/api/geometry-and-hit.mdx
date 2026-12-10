@@ -128,7 +128,7 @@ if (rects[3]?.anchorY !== 260) throw new Error("the anchor is where the value is
 
 | option | type | default | description |
 | --- | --- | --- | --- |
-| `band` | `BandLayout` | required | where the bands are: a band scale, or any layout of equal bands |
+| `band` | `BandLayout` | required | where the bands are: a band scale, or any layout of bands (equal, or each its own width, as a time axis' intervals) |
 | `value` | `PixelMap` | required | the value axis: maps a value to its coordinate |
 | `series` | `readonly BarSeries[]` | required | the series, in drawing order |
 | `mode` | `"grouped" \| "stacked"` | required | what the series that name no stack do: side by side in the band, or all in one pile |
@@ -142,7 +142,9 @@ A `BarSeries` is `{ seriesId, values, stack?, base? }`: one value per category (
 the name of the stack it piles in with the series of the same name, and where each bar starts
 (`base`, one per category: a floating bar from `base` to its value; `NaN` draws no bar; a pile
 ignores it). A bar drawn from its own base carries it as `BarRect.base`, absent otherwise. A `BandLayout` is
-`{ bandwidth, position(index), domain? }`; with a `domain`, no bar is made past its last category.
+`{ bandwidth, position(index), domain? }`: `bandwidth` is one width for every band or a function
+of the band's index (`number | ((index: number) => number)`); a band whose start or width is not
+finite makes no bar; with a `domain`, no bar is made past its last category.
 
 `BarRect`:
 

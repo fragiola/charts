@@ -47,6 +47,20 @@ export interface ChartInternal {
      * rows' fields and the axis ids the document gave (`chartDataTable.names`)
      */
     readonly names: Signal<ChartTableNames | null>;
+    /** the root's element and the painters mounted in it, for `injectChartExport` (`/export`) */
+    readonly exports: ChartExportRegistry;
+}
+
+/** A canvas of the chart and the painter that draws it (`ExportPainter` of `/export`); not an app's API. */
+export interface MountedPainter {
+    readonly canvas: Element;
+    readonly painter: { snapshot(): Promise<ImageBitmap> };
+}
+
+/** A root's element and the painters mounted in it now, one list per root; not an app's API. */
+export interface ChartExportRegistry {
+    readonly element: { readonly current: Element | null };
+    readonly painters: Set<MountedPainter>;
 }
 
 /** @internal The chart of the enclosing `[chartRoot]`. */

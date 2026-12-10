@@ -4,6 +4,8 @@
 // the component's generics unless it is annotated, so the series and axis ids are bound once.
 import type { ChartTypes } from "@fragiola/charts";
 import type { Component } from "svelte";
+import type { ChartAnnotationProps } from "../components/chart-annotation.svelte";
+import type { ChartAnnotationsProps } from "../components/chart-annotations.svelte";
 import type { ChartAreaProps } from "../components/chart-area.svelte";
 import type { ChartAxisProps } from "../components/chart-axis.svelte";
 import type { ChartAxisLineProps } from "../components/chart-axis-line.svelte";
@@ -29,6 +31,8 @@ import type { ChartGuidesProps } from "../components/chart-guides.svelte";
 import type { ChartLayerProps } from "../components/chart-layer.svelte";
 import type { ChartLegendProps } from "../components/chart-legend.svelte";
 import type { ChartLegendItemProps } from "../components/chart-legend-item.svelte";
+import type { ChartLegendLabelProps } from "../components/chart-legend-label.svelte";
+import type { ChartLegendMarkerProps } from "../components/chart-legend-marker.svelte";
 import type { ChartLineProps } from "../components/chart-line.svelte";
 import type { ChartLiveRegionProps } from "../components/chart-live-region.svelte";
 import type { ChartMarkProps } from "../components/chart-mark.svelte";
@@ -42,6 +46,11 @@ import type { ChartRulesProps } from "../components/chart-rules.svelte";
 import type { ChartSelectedPointsProps } from "../components/chart-selected-points.svelte";
 import type { ChartSeriesProps } from "../components/chart-series.svelte";
 import type { ChartTooltipProps } from "../components/chart-tooltip.svelte";
+import type { ChartTooltipItemProps } from "../components/chart-tooltip-item.svelte";
+import type { ChartTooltipLabelProps } from "../components/chart-tooltip-label.svelte";
+import type { ChartTooltipMarkerProps } from "../components/chart-tooltip-marker.svelte";
+import type { ChartTooltipTitleProps } from "../components/chart-tooltip-title.svelte";
+import type { ChartTooltipValueProps } from "../components/chart-tooltip-value.svelte";
 import * as parts from "../parts.js";
 
 /** The `Chart` parts with the registry `T` bound: every `seriesId` and `axisId` is checked. */
@@ -101,6 +110,16 @@ export interface TypedChart<T extends ChartTypes> {
         Record<string, never>,
         "ref"
     >;
+    Annotation: Component<
+        ChartAnnotationProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    Annotations: Component<
+        ChartAnnotationsProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
     Gridlines: Component<ChartGridlinesProps<T>, Record<string, never>, "ref">;
     Guide: Component<ChartGuideProps, Record<string, never>, "ref">;
     Guides: Component<ChartGuidesProps, Record<string, never>, "ref">;
@@ -108,6 +127,16 @@ export interface TypedChart<T extends ChartTypes> {
     Legend: Component<ChartLegendProps<T>, Record<string, never>, "ref">;
     LegendItem: Component<
         ChartLegendItemProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    LegendLabel: Component<
+        ChartLegendLabelProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    LegendMarker: Component<
+        ChartLegendMarkerProps<T>,
         Record<string, never>,
         "ref"
     >;
@@ -137,6 +166,31 @@ export interface TypedChart<T extends ChartTypes> {
     >;
     Series: Component<ChartSeriesProps<T>, Record<string, never>, "ref">;
     Tooltip: Component<ChartTooltipProps<T>, Record<string, never>, "ref">;
+    TooltipItem: Component<
+        ChartTooltipItemProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    TooltipLabel: Component<
+        ChartTooltipLabelProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    TooltipMarker: Component<
+        ChartTooltipMarkerProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    TooltipTitle: Component<
+        ChartTooltipTitleProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
+    TooltipValue: Component<
+        ChartTooltipValueProps<T>,
+        Record<string, never>,
+        "ref"
+    >;
 }
 
 /**

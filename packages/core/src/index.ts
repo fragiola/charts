@@ -81,9 +81,12 @@ export {
 export type {
     AxisSpec,
     ChartSpec,
+    FieldOf,
+    RowWithFields,
     SeriesSpec,
     SpecSeriesKind,
 } from "./defaults/chart-spec.ts";
+export { defineSeries } from "./defaults/define-series.ts";
 export { fillChartData } from "./defaults/fill-chart-data.ts";
 export { inferChart } from "./defaults/infer-chart.ts";
 export { validateChartSpec } from "./defaults/validate-chart-spec.ts";
@@ -159,6 +162,13 @@ export type {
 export { hoverPoints } from "./engine/hover-points.ts";
 export { pointPixels } from "./engine/point-pixels.ts";
 export type { TouchAction } from "./engine/structural-style.ts";
+export type {
+    AnnotationView,
+    AnnotationViewBase,
+    BandAnnotationView,
+    LineAnnotationView,
+    PointAnnotationView,
+} from "./geometry/annotation-views.ts";
 export { areaPath } from "./geometry/area-path.ts";
 export {
     type AxisEdge,
@@ -223,6 +233,7 @@ export {
 } from "./geometry/tick-label-place.ts";
 export {
     type PointFieldValue,
+    type PointValueField,
     type PointValues,
     pointValues,
     tooltipAnchor,
@@ -337,9 +348,14 @@ export type {
     CommandInfo,
 } from "./model/chart-queries.ts";
 export type {
+    Annotation,
+    AnnotationIdOf,
+    AnnotationJson,
+    AnnotationKind,
     AxisDescriptor,
     AxisJson,
     AxisRange,
+    BandAnnotation,
     Brush,
     CartesianSeriesKind,
     ChartDocument,
@@ -348,6 +364,9 @@ export type {
     ChartTypes,
     FocusLevel,
     FocusReturn,
+    JsonIdField,
+    LineAnnotation,
+    PointAnnotation,
     PointRef,
     ScaleKind,
     SeriesDescriptor,
@@ -400,6 +419,7 @@ export type { Range } from "./scale/range.ts";
 export { sizeRadius } from "./scale/size-radius.ts";
 export { widenDomain } from "./scale/widen-domain.ts";
 export {
+    annotationSchema,
     axisDescriptorSchema,
     axisRangeSchema,
     axisSchema,
@@ -460,6 +480,7 @@ export {
     windowRows,
 } from "./table/window-rows.ts";
 export { linearTickStep, linearTicks } from "./tick/linear-ticks.ts";
+export { type BarInterval, timeBarSpan } from "./tick/time-bar-span.ts";
 export {
     type TimeInterval,
     type TimeTicks,
@@ -467,6 +488,7 @@ export {
     timeIntervalBounds,
     timeTickInterval,
     timeTicks,
+    type WeekStart,
 } from "./tick/time-ticks.ts";
 export { isTimeZone } from "./time-zone/is-time-zone.ts";
 export { LOCAL_TIME_ZONE } from "./time-zone/resolve-time-zone.ts";

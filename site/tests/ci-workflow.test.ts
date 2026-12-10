@@ -1,11 +1,13 @@
 // The CI workflow's rules (guidelines repository.md#ci), each one a test: the jobs and when they
 // run (a push to main runs only the www trigger), the Playwright image tied to the apps' pin, no
 // browser install, no performance harness, no size or time gate; the release workflow's guards
-// (this repository only, the `npm` environment, the tarball check); and the manifests' exact pins.
+// (this repository only, the `npm` environment, the tarball check); the actions of both, pinned by
+// SHA at a Node 24 version; the changeset config's view of what a package ships; and the
+// manifests' exact pins.
 // The helpers from Pivot Table (fragiola/pivot-table, site/tests/ci-workflow.test.ts), same author
 // and licence (itself from Query Builder's, Calendar's and Flow's).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join, matchesGlob, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const root = join(import.meta.dirname, "../..");
@@ -113,6 +115,47 @@ function steps(body: string): string[] {
     return [...body.matchAll(/^ {6}- (?:run|name): (.+)$/gm)].map(
         ([, step]) => step ?? "",
     );
+}
+
+/**
+ * The first major of each action the workflows use that runs on Node 24 (`runs.using: node24` in
+ * its action.yml): below it the runner warns that Node 20 is deprecated. An action missing here
+ * is a problem until its Node 24 major is checked and added.
+ */
+const NODE_24_MAJORS: Readonly<Record<string, number>> = {
+    "actions/checkout": 5,
+    "actions/setup-node": 5,
+    "actions/upload-artifact": 6,
+    "changesets/action": 2,
+    "pnpm/action-setup": 5,
+};
+
+/** What is wrong with a workflow's actions: a `uses` not pinned by commit SHA with a `# vN.N.N`
+ * comment, or one whose version runs on Node 20 or older. */
+function actionProblems(workflow: string): string[] {
+    const problems: string[] = [];
+    for (const [, uses = ""] of workflow.matchAll(/^\s*(?:- )?uses: (.+)$/gm)) {
+        const pin =
+            /^([\w.-]+\/[\w.-]+)(?:\/[\w./-]+)?@[0-9a-f]{40} # v(\d+)\.\d+\.\d+$/.exec(
+                uses.trim(),
+            );
+        if (pin === null) {
+            problems.push(
+                `${uses.trim()} is not pinned by SHA with a # vN.N.N comment`,
+            );
+            continue;
+        }
+        const [, action = "", major = ""] = pin;
+        const node24 = NODE_24_MAJORS[action];
+        if (node24 === undefined) {
+            problems.push(`${action} has no known Node 24 major`);
+        } else if (Number(major) < node24) {
+            problems.push(
+                `${action} v${major} runs below Node 24 (v${node24}+)`,
+            );
+        }
+    }
+    return problems;
 }
 
 /** The manifests of the workspace: the root, the site, and every package, app and example. */
@@ -338,6 +381,160 @@ describe("the CI workflow", () => {
         expect(body).toContain(
             '- run: pnpm site:export --base /charts --out "$RUNNER_TEMP/site-export"',
         );
+    });
+});
+
+describe("the workflows' actions", () => {
+    it("pin every action by SHA, at a version that runs on Node 24, one version per action", () => {
+        const versions = new Map<string, Set<string>>();
+        for (const file of ["ci.yml", "release.yml"]) {
+            const workflow = read(`.github/workflows/${file}`);
+            expect(actionProblems(workflow), file).toEqual([]);
+            for (const [, action = "", version = ""] of workflow.matchAll(
+                /uses: ([\w.-]+\/[\w.-]+)\S*@(\S+ # \S+)$/gm,
+            )) {
+                versions.set(
+                    action,
+                    (versions.get(action) ?? new Set()).add(version),
+                );
+            }
+        }
+        for (const [action, pins] of versions) {
+            expect([...pins], action).toHaveLength(1);
+        }
+    });
+
+    it("fails on a tag, a missing comment, a Node 20 major or an unknown action", () => {
+        const sha = "0123456789abcdef0123456789abcdef01234567";
+        expect(
+            actionProblems(
+                [
+                    "      - uses: actions/checkout@v7",
+                    `      - uses: actions/setup-node@${sha}`,
+                    `      - uses: actions/checkout@${sha} # v4.4.0`,
+                    `        uses: example/action@${sha} # v1.0.0`,
+                    `        uses: changesets/action/pack@${sha} # v2.1.2`,
+                    `      - uses: actions/upload-artifact@${sha} # v6.0.0`,
+                ].join("\n"),
+            ),
+        ).toEqual([
+            "actions/checkout@v7 is not pinned by SHA with a # vN.N.N comment",
+            `actions/setup-node@${sha} is not pinned by SHA with a # vN.N.N comment`,
+            "actions/checkout v4 runs below Node 24 (v5+)",
+            "example/action has no known Node 24 major",
+        ]);
+    });
+});
+
+/** The files of a package that its build reads by name (outside `src`). */
+const BUILD_CONFIGS = [
+    "ng-package.json",
+    "svelte.config.js",
+    "tsdown.config.ts",
+    "tsconfig.build.json",
+];
+
+/** A package's files, relative to it, without `node_modules` and `dist`. */
+function packageFiles(dir: string): string[] {
+    return readdirSync(join(root, dir), {
+        recursive: true,
+        withFileTypes: true,
+    })
+        .filter((entry) => entry.isFile())
+        .map((entry) =>
+            relative(
+                join(root, dir),
+                join(entry.parentPath, entry.name),
+            ).replaceAll("\\", "/"),
+        )
+        .filter(
+            (file) =>
+                !/^(?:node_modules|dist)\//.test(file) &&
+                !file.includes("/node_modules/"),
+        );
+}
+
+/**
+ * The files of a package that change what it ships: its build configs and every file of a `files`
+ * entry (`dist` is built, not kept; `CHANGELOG.md` is written by `changeset version` itself).
+ * Changesets matches them, relative to the package, against
+ * `changedFilePatterns`.
+ */
+function shippedFiles(dir: string): string[] {
+    const files = packageFiles(dir);
+    const entries = (
+        (JSON.parse(read(`${dir}/package.json`)) as { files?: string[] })
+            .files ?? []
+    ).filter(
+        (entry) =>
+            !entry.startsWith("!") &&
+            entry !== "dist" &&
+            entry !== "CHANGELOG.md",
+    );
+    return files.filter(
+        (file) =>
+            BUILD_CONFIGS.includes(basename(file)) ||
+            file === "package.json" ||
+            entries.some(
+                (entry) => file === entry || file.startsWith(`${entry}/`),
+            ),
+    );
+}
+
+/** The files no pattern matches (negated patterns are not used here). */
+function unmatched(
+    files: readonly string[],
+    patterns: readonly string[],
+): string[] {
+    return files.filter(
+        (file) => !patterns.some((pattern) => matchesGlob(file, pattern)),
+    );
+}
+
+describe("the changeset config", () => {
+    it("sees every file a package's build reads or ships (changedFilePatterns)", () => {
+        const patterns = (
+            JSON.parse(read(".changeset/config.json")) as {
+                changedFilePatterns: string[];
+            }
+        ).changedFilePatterns;
+        const packages = readdirSync(join(root, "packages")).map(
+            (name) => `packages/${name}`,
+        );
+        const seen = new Set<string>();
+        for (const dir of packages) {
+            const files = shippedFiles(dir);
+            for (const file of files) seen.add(basename(file));
+            expect(unmatched(files, patterns), dir).toEqual([]);
+        }
+        // the build configs of tsdown (core, React, Vue), ng-packagr (Angular) and svelte-package
+        for (const config of BUILD_CONFIGS)
+            expect(seen, config).toContain(config);
+        expect(
+            packageFiles("packages/angular").filter((file) =>
+                file.endsWith("ng-package.json"),
+            ),
+        ).toHaveLength(6);
+    });
+
+    it("fails on a build config no pattern matches", () => {
+        expect(
+            unmatched(
+                [
+                    "ng-package.json",
+                    "canvas/ng-package.json",
+                    "svelte.config.js",
+                    "src/index.ts",
+                ],
+                ["src/**", "ng-package.json"],
+            ),
+        ).toEqual(["canvas/ng-package.json", "svelte.config.js"]);
+        expect(
+            unmatched(
+                ["ng-package.json", "webgl/ng-package.json"],
+                ["**/ng-package.json"],
+            ),
+        ).toEqual([]);
     });
 });
 

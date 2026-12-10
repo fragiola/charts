@@ -1,5 +1,6 @@
 import type { SeriesData } from "../data/series-data.ts";
 import { pointScale } from "../scale/point-scale.ts";
+import { barAnchorAt } from "./bar-anchor.ts";
 import type { ChartView } from "./engine-types.ts";
 
 /**
@@ -22,8 +23,9 @@ export function pointPixels(
     if (!xScale || !yScale) return undefined;
     const drawn = view.series.find((entry) => entry.seriesId === series.id);
     if (drawn?.kind === "bar") {
-        const bar = drawn.bars.find((entry) => entry.index === index);
-        if (bar) return { px: bar.anchorX, py: bar.anchorY };
+        // one bar by index, without mapping the series' other bars to pixels
+        const bar = barAnchorAt(drawn, index);
+        if (bar) return bar;
     }
     const y = drawn?.stack?.y1[index] ?? (stored.y[index] as number);
     // a bar is its category's: the band of its index. Any other point is at its values

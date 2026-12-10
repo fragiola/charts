@@ -30,6 +30,11 @@ export interface WorkerPort {
     ): void;
     /** stops the worker (a `Worker` has it; the painter calls it on destroy) */
     terminate?(): void;
+    /**
+     * a copy of the worker's canvas (a worker's own scope has it): what it answers a `snapshot`
+     * message with; without it the answer is an error
+     */
+    createImageBitmap?(source: OffscreenCanvas): Promise<ImageBitmap>;
 }
 
 /** One series' look and axes in a frame. */
@@ -118,7 +123,9 @@ export type ToWorker =
           readonly y: Float64Array;
       }
     | { readonly type: "drop"; readonly seriesId: string }
-    | { readonly type: "frame"; readonly frame: WorkerFrame };
+    | { readonly type: "frame"; readonly frame: WorkerFrame }
+    /** the canvas' picture after the frames sent before it (`painter.snapshot()`) */
+    | { readonly type: "snapshot"; readonly id: number };
 
 export interface WorkerPainted {
     readonly type: "painted";
@@ -128,5 +135,13 @@ export interface WorkerPainted {
     readonly points: number;
     readonly densityCells: number;
     /** set when the paint threw: the page stops sending frames */
+    readonly error?: string;
+}
+
+/** The worker's answer to a `snapshot` message: the canvas' picture, transferred, or why not. */
+export interface WorkerSnapshot {
+    readonly type: "snapshot";
+    readonly id: number;
+    readonly bitmap?: ImageBitmap;
     readonly error?: string;
 }

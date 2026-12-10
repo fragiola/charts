@@ -72,7 +72,7 @@ export const axisAdd = defineCommand({
 export const axisSet = defineCommand({
     name: "axis.set",
     description:
-        "Change an axis: its scale or any of its options (extent, nice, reversed, tick count, categories, bar mode, band paddings, stack offset and order, time zone, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units; a new extent, categories or minimum span keep the zoom inside the axis' rules at once (moved inside the extent, widened to the minimum span, reset when it covers the whole extent). Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending).",
+        "Change an axis: its scale or any of its options (extent, nice, reversed, tick count, categories, bar mode, band paddings, stack offset and order, time zone, first day of the week, bar interval, aligned ticks, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units; a new extent, categories or minimum span keep the zoom inside the axis' rules at once (moved inside the extent, widened to the minimum span, reset when it covers the whole extent). Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending, a bar interval on an axis that is not a time axis, ticks aligned on a missing axis, across dimensions or in a loop).",
     payloadSchema: {
         type: "object",
         properties: {
@@ -123,7 +123,7 @@ export const axisSet = defineCommand({
 export const axisRemove = defineCommand({
     name: "axis.remove",
     description:
-        "Remove an axis no series uses, with its zoom and its brush range. Refused while a series is drawn on it: move the series to another axis (`series.set`) or remove it first.",
+        "Remove an axis no series or annotation uses, with its zoom and its brush range. Refused while a series is drawn on it (move the series to another axis with `series.set`, or remove it first), an annotation is placed on it (`annotation.set` or `annotation.remove` first) or another axis aligns its ticks on it (`axis.set` with `alignTicks: null` first).",
     payloadSchema: {
         type: "object",
         properties: { axisId: { type: "string", minLength: 1 } },
@@ -148,6 +148,28 @@ export const axisRemove = defineCommand({
             return fail(
                 "refused",
                 `Series "${user.id}" is drawn on axis "${axisId}"`,
+                "/axisId",
+            );
+        }
+        const annotation = state.annotations?.find(
+            (entry) =>
+                ("axisId" in entry && entry.axisId === axisId) ||
+                ("ranges" in entry &&
+                    entry.ranges.some((range) => range.axisId === axisId)) ||
+                ("values" in entry && Object.hasOwn(entry.values, axisId)),
+        );
+        if (annotation) {
+            return fail(
+                "refused",
+                `Annotation "${annotation.id}" is placed on axis "${axisId}"`,
+                "/axisId",
+            );
+        }
+        const aligned = state.axes.find((axis) => axis.alignTicks === axisId);
+        if (aligned) {
+            return fail(
+                "refused",
+                `Axis "${aligned.id}" aligns its ticks on axis "${axisId}"`,
                 "/axisId",
             );
         }

@@ -26,6 +26,32 @@ test("measures the line on a second axis at the plot's end", async ({
     expect(rate?.x ?? 0).toBeGreaterThan((y?.x ?? 0) + 200);
 });
 
+test("the rate's ticks sit on the orders' gridlines (alignTicks)", async ({
+    page,
+}) => {
+    const stage = await openExample(page, "mixed-axes");
+    const centres = async (axisId: string) => {
+        const marks = part(stage, "axis", { "data-axis-id": axisId }).locator(
+            '[data-charts-part="axis-tick-mark"]',
+        );
+        await expect(marks.first()).toBeAttached();
+        const boxes = await marks.evaluateAll((elements) =>
+            elements.map((element) => {
+                const box = element.getBoundingClientRect();
+                return box.y + box.height / 2;
+            }),
+        );
+        return boxes.sort((a, b) => a - b);
+    };
+    const left = await centres("y");
+    const right = await centres("rate");
+    expect(left.length).toBeGreaterThan(2);
+    expect(right).toHaveLength(left.length);
+    right.forEach((centre, index) => {
+        expect(Math.abs(centre - (left[index] as number))).toBeLessThan(0.5);
+    });
+});
+
 test("the line's points sit over the middle of the bars", async ({ page }) => {
     const stage = await openExample(page, "mixed-axes");
     const path = await part(stage, "line").getAttribute("d");

@@ -1,8 +1,8 @@
-// Undo and redo of a chart's viewport, brush and selection, as app code: copy it and change it
-// freely. The packages ship no undo, because what counts as a step is the app's policy.
+// Undo and redo of a chart's viewport, brush, selection and annotations, as app code: copy it
+// and change it freely. The packages ship no undo, because what counts as a step is the app's policy.
 //
 // It listens to the model's commits: a whole gesture (its transient steps, then its last commit)
-// is one step, and a commit that moves none of the three (a hover, a focus, a hidden series) is
+// is one step, and a commit that moves none of the four (a hover, a focus, a hidden series) is
 // none. Each step keeps the state it goes back to; undo and redo restore it with one `batch` of
 // the library's `restoreCommands`, tagged so it is not recorded again.
 import {
@@ -12,11 +12,15 @@ import {
     restoreCommands,
 } from "@fragiola/charts-react";
 
-/** What a step rewinds: the viewport, the brush and the selection. */
+/**
+ * What a step rewinds: the viewport, the brush, the selection and the annotations (a state with
+ * none has no `annotations`: `[]` says so, or a step back would leave the ones added since).
+ */
 const stepOf = (state: ChartState): ChartInteraction => ({
     viewport: state.viewport,
     brush: state.brush,
     selection: state.selection,
+    annotations: state.annotations ?? [],
 });
 
 /** The meta of the commands undo and redo run. */
@@ -40,7 +44,8 @@ export interface Undo {
 const moved = (a: ChartState, b: ChartState) =>
     a.viewport !== b.viewport ||
     a.brush !== b.brush ||
-    a.selection !== b.selection;
+    a.selection !== b.selection ||
+    a.annotations !== b.annotations;
 
 export function createUndo(model: ChartModel, limit = 100): Undo {
     const past: ChartInteraction[] = [];

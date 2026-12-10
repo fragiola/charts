@@ -1,4 +1,5 @@
 import {
+    axisValueText,
     type ChartTypes,
     type Hover,
     type HoverTarget,
@@ -8,8 +9,23 @@ import {
     type TooltipSide,
     tooltipAnchor,
 } from "@fragiola/charts";
-import { computed, h, onMounted, onUpdated, shallowRef } from "vue";
-import { useEngineValue, useSeriesOf } from "../composables/internal.ts";
+import {
+    type ComputedRef,
+    computed,
+    h,
+    type InjectionKey,
+    inject,
+    onMounted,
+    onUpdated,
+    provide,
+    shallowRef,
+} from "vue";
+import {
+    useEngineValue,
+    useModelValue,
+    useSeriesOf,
+} from "../composables/internal.ts";
+import { useChartFormat } from "../composables/use-chart-format.ts";
 import { useChartHover } from "../composables/use-chart-hover.ts";
 import {
     type ChartComponent,
@@ -24,7 +40,8 @@ import {
     type RenderSlot,
     renderElement,
 } from "../utils/render.ts";
-import { ChartTooltipValues } from "./chart-tooltip-values.ts";
+import { ChartTooltipItem } from "./chart-tooltip-item.ts";
+import { ChartTooltipTitle } from "./chart-tooltip-title.ts";
 
 /** The tooltip's state. */
 export interface ChartTooltipState<T extends ChartTypes = ChartTypes> {
@@ -62,13 +79,36 @@ export interface ChartTooltipProps extends PrimitiveProps {
 export interface ChartTooltipSlots<T extends ChartTypes = ChartTypes>
     extends RenderSlot<ChartTooltipState<T>> {
     /**
-     * the tooltip's content, given its state (`target`, `points`): the app's text. Without it:
-     * the place's value along the axis (`tooltip-title`), then per point a `tooltip-item`
-     * (`data-series-id`, `data-series-index`) holding a marker, the series' id (the app's own
-     * string) and its value; the values are written by the `format` of `Chart.Root`, and left
-     * out without one
+     * the tooltip's content, given its state (`target`, `points`): the app's text, with the
+     * tooltip's parts or the app's own elements. Without it: a `Chart.TooltipTitle` (the place's
+     * value along the axis), then a `Chart.TooltipItem` per point (`data-series-id`,
+     * `data-series-index`) holding a marker, the series' id (the app's own string) and its
+     * values; the values are written by the `format` of `Chart.Root`, and the title and values
+     * are left out without one
      */
     default?: SlotFunction<ChartTooltipState<T>>;
+}
+
+/** What the tooltip's inner parts read: its state, and how the root's `format` writes a value. */
+export interface TooltipInjection {
+    readonly state: ChartTooltipState;
+    /** one value of an axis as the root's `format` writes it; undefined: the root has none */
+    readonly text:
+        | ((axisId: string | undefined, value: number) => string)
+        | undefined;
+}
+
+const TooltipKey: InjectionKey<ComputedRef<TooltipInjection | undefined>> =
+    Symbol("ChartTooltip");
+
+/** @internal The enclosing `Chart.Tooltip`'s state and value writer; throws outside one. */
+export function useTooltipInjection(
+    part: string,
+): ComputedRef<TooltipInjection | undefined> {
+    const tooltip = inject(TooltipKey, null);
+    if (!tooltip)
+        throw new Error(`Chart.${part} must be inside <Chart.Tooltip>`);
+    return tooltip;
 }
 
 const NO_POINTS: readonly HoverTarget[] = Object.freeze([]);
@@ -131,10 +171,23 @@ export const ChartTooltip: ChartComponent<
                   ? [target.value]
                   : NO_POINTS,
         );
-        return () => {
+        const format = useChartFormat();
+        const axisBy = useEngineValue(
+            ["view"],
+            (engine) => engine.get("view").axisBy,
+        );
+        const axes = useModelValue((state) => state.axes);
+        const text = computed(() => {
+            const by = format.value;
+            return by
+                ? (axisId: string | undefined, value: number) =>
+                      axisValueText(by, axisBy.value, axes.value, axisId, value)
+                : undefined;
+        });
+        const placement = computed(() => {
             const now = hover.value;
             const point = target.value;
-            if (!now || !point) return null;
+            if (!now || !point) return undefined;
             const scope = props.scope ?? "point";
             const placed = placeTooltip({
                 anchor: tooltipAnchor(scope, now, point, series.value),
@@ -153,6 +206,20 @@ export const ChartTooltip: ChartComponent<
                 side: placed.side,
                 align: placed.align,
             };
+            return { state, placed };
+        });
+        provide(
+            TooltipKey,
+            computed(() => {
+                const now = placement.value;
+                return now ? { state: now.state, text: text.value } : undefined;
+            }),
+        );
+        return () => {
+            const now = placement.value;
+            if (!now) return null;
+            const { state, placed } = now;
+            const { target: point, scope } = state;
             return renderElement({
                 tag: "div",
                 as: props.as,
@@ -179,7 +246,15 @@ export const ChartTooltip: ChartComponent<
                 children: () =>
                     slots.default
                         ? slots.default(state)
-                        : h(ChartTooltipValues, { state }),
+                        : [
+                              text.value ? h(ChartTooltipTitle) : null,
+                              ...state.points.map((item) =>
+                                  h(ChartTooltipItem, {
+                                      key: item.seriesId,
+                                      point: item,
+                                  }),
+                              ),
+                          ],
             });
         };
     },

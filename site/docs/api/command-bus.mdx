@@ -465,6 +465,7 @@ state carries `follow` only while an axis follows: to restore "following nothing
 | `brush` | `Brush<T> \| null` | the brush; `null` clears it |
 | `selection` | `readonly PointRef<T>[]` | the selected points |
 | `hidden` | `readonly T["seriesId"][]` | the ids of the hidden series; every other series is shown |
+| `annotations` | `readonly Annotation<T>[]` | the annotations, in order (`[]`: none): the changed ones are set in place, or all removed and added again when their ids moved. A `ChartState` with none has no such field, so an undo step writes `state.annotations ?? []` |
 
 ```ts title="restore.ts"
 import { type ChartInteraction, restoreCommands } from "@fragiola/charts";

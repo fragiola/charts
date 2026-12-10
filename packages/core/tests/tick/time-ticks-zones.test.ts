@@ -589,3 +589,69 @@ describe("timeTicks below ten seconds, off UTC", () => {
         expect(gaps(inside.values).every((gap) => gap === 2000)).toBe(true);
     });
 });
+
+describe("weekStart (Issue #66)", () => {
+    const zone = "America/New_York";
+    // 2026-03-08 (a Sunday) is the day the clocks go forward in New York
+    const from = Date.UTC(2026, 1, 20);
+    const to = Date.UTC(2026, 2, 25);
+
+    it("floors weeks on Sunday across a DST change, at the zone's midnight", () => {
+        const { values, interval } = timeTicks(from, to, 5, zone, 7);
+        expect(interval.unit).toBe("week");
+        expect(values.map((value) => wall(value, zone))).toEqual([
+            "Sun 2026-02-22 00:00",
+            "Sun 2026-03-01 00:00",
+            "Sun 2026-03-08 00:00",
+            "Sun 2026-03-15 00:00",
+            "Sun 2026-03-22 00:00",
+        ]);
+        // the week the clocks go forward is an hour short
+        expect(gaps(values)).toEqual([
+            7 * DAY,
+            7 * DAY,
+            7 * DAY - HOUR,
+            7 * DAY,
+        ]);
+    });
+
+    it("keeps Monday by default, and any ISO day when asked", () => {
+        expect(
+            timeTicks(from, to, 5, zone).values.map((value) =>
+                wall(value, zone).slice(0, 3),
+            ),
+        ).toEqual(["Mon", "Mon", "Mon", "Mon", "Mon"]);
+        expect(
+            new Set(
+                timeTicks(from, to, 5, zone, 3).values.map((value) =>
+                    wall(value, zone).slice(0, 3),
+                ),
+            ),
+        ).toEqual(new Set(["Wed"]));
+    });
+
+    it("a nice time scale widens to its weeks' first days", () => {
+        const scale = createTimeScale({
+            domain: [Date.UTC(2026, 2, 4, 12), Date.UTC(2026, 2, 26, 12)],
+            range: [0, 400],
+            timeZone: zone,
+            weekStart: 7,
+        }).nice(4);
+        expect(scale.weekStart).toBe(7);
+        expect(scale.domain.map((value) => wall(value, zone))).toEqual([
+            "Sun 2026-03-01 00:00",
+            "Sun 2026-03-29 00:00",
+        ]);
+        expect(
+            wall(
+                timeIntervalBounds(
+                    Date.UTC(2026, 2, 10),
+                    { unit: "week", step: 1 },
+                    zone,
+                    7,
+                )[0],
+                zone,
+            ),
+        ).toBe("Sun 2026-03-08 00:00");
+    });
+});

@@ -36,6 +36,7 @@ import type {
     WorkerPainted,
     WorkerPath,
     WorkerPort,
+    WorkerSnapshot,
 } from "./worker-protocol.ts";
 
 /** The canvas the worker painter takes over (an `HTMLCanvasElement`, or a stand-in in tests). */
@@ -131,6 +132,11 @@ export type WorkerPainterAction = keyof WorkerPainterActionMap;
 export interface WorkerPainter {
     get<K extends keyof WorkerPainterGetMap>(key: K): WorkerPainterGetMap[K];
     run(action: WorkerPainterAction): CommandResult<null>;
+    /**
+     * The canvas' picture as it is now, a change not drawn yet drawn first (for
+     * `@fragiola/charts/export`); rejects when the host has no `createImageBitmap`.
+     */
+    snapshot(): Promise<ImageBitmap>;
     /** stops listening and terminates the worker it started */
     destroy(): void;
 }
@@ -250,6 +256,7 @@ function mainThreadPainter(
             action === "repaint" || action === "refresh-tokens"
                 ? painter.run(action)
                 : unknownAction(action),
+        snapshot: painter.snapshot,
         destroy: painter.destroy,
     };
 }
@@ -310,7 +317,19 @@ export function createWorkerPainter(
     let nextId = 0;
     let inFlight = false;
     let broken = false;
+    // a destroyed painter's port is closed: a snapshot asked after it is refused at once
+    let destroyed = false;
     let waiting: WorkerFrame | undefined;
+    // the snapshots asked and not answered yet, and those to post after the waiting frame
+    const snapshots = new Map<
+        number,
+        {
+            readonly resolve: (bitmap: ImageBitmap) => void;
+            readonly reject: (error: Error) => void;
+        }
+    >();
+    let snapshotsAfter: number[] = [];
+    let nextSnapshot = 0;
     let stats: WorkerPaintStats = {
         mode: "worker",
         paintMs: 0,
@@ -463,8 +482,25 @@ export function createWorkerPainter(
         );
     };
 
+    const postSnapshots = () => {
+        for (const id of snapshotsAfter) post({ type: "snapshot", id });
+        snapshotsAfter = [];
+    };
+    const failSnapshots = (error: string) => {
+        for (const asked of snapshots.values()) asked.reject(new Error(error));
+        snapshots.clear();
+        snapshotsAfter = [];
+    };
+
     const onMessage = (event: { readonly data?: unknown }) => {
-        const message = event.data as WorkerPainted;
+        const message = event.data as WorkerPainted | WorkerSnapshot;
+        if (message?.type === "snapshot") {
+            const asked = snapshots.get(message.id);
+            snapshots.delete(message.id);
+            if (message.bitmap) asked?.resolve(message.bitmap);
+            else asked?.reject(new Error(message.error ?? "no snapshot"));
+            return;
+        }
         if (message?.type !== "painted") return;
         if (message.error !== undefined) {
             stop(message.error);
@@ -482,6 +518,7 @@ export function createWorkerPainter(
         const next = waiting;
         waiting = undefined;
         if (next) send(next);
+        postSnapshots();
     };
     /** The worker cannot paint: no more frames are sent (the canvas is the worker's, so no fallback). */
     const stop = (error: string) => {
@@ -489,6 +526,7 @@ export function createWorkerPainter(
         inFlight = false;
         waiting = undefined;
         stats = { ...stats, error, pending: false };
+        failSnapshots(error);
     };
     const onError = (event: { readonly data?: unknown }) =>
         stop(
@@ -707,7 +745,29 @@ export function createWorkerPainter(
                     return unknownAction(action as string);
             }
         },
+        // asked after the frames sent before it (a frame waiting its turn goes first), and
+        // answered by the worker from its canvas
+        snapshot: () => {
+            if (destroyed) {
+                return Promise.reject(new Error("the painter was destroyed"));
+            }
+            if (broken) {
+                return Promise.reject(
+                    new Error(stats.error ?? "the worker stopped painting"),
+                );
+            }
+            paintIfChanged();
+            const id = nextSnapshot++;
+            const answer = new Promise<ImageBitmap>((resolve, reject) => {
+                snapshots.set(id, { resolve, reject });
+            });
+            snapshotsAfter.push(id);
+            if (!waiting) postSnapshots();
+            return answer;
+        },
         destroy: () => {
+            destroyed = true;
+            failSnapshots("the painter was destroyed");
             stopEngine();
             stopRatio();
             stopDevice?.();

@@ -1,6 +1,6 @@
 ---
 title: Bars and stacking
-description: Bars on a band axis, grouped, stacked or horizontal, the band's paddings, stack offsets and order, areas and stacked areas, curves, and selecting bars.
+description: Bars on a band or a time axis, grouped, stacked or horizontal, the band's paddings, stack offsets and order, areas, curves, and selecting bars.
 ---
 
 Bars, areas and stacks are decided by the **document**, not by a different component: one
@@ -1081,6 +1081,182 @@ A `NaN` in a series' `y` is a **gap**: the line breaks there and resumes at the 
 Every renderer draws the same curve, and the series part carries it as `data-curve`. While a
 series has more points in view than pixels it is drawn straight, whatever its curve: see
 [Large data](/docs/guides/large-data).
+
+## Bars on a time axis
+
+A time axis draws bars too, one per calendar interval, when it says which: `barInterval`
+(`"minute"`, `"hour"`, `"day"`, `"week"`, `"month"`, `"quarter"` or `"year"`). A bar spans the
+interval its `x` is in, `[floor(x), ceil(x))`, on the wall clock of the axis' zone: a monthly bar
+runs from the first of its month to the next first, so February's is the narrowest, and a daily
+bar is 23 or 25 hours wide on the days the clocks change. Weekly bars start on the chart's
+`weekStart` (Monday by default). The axis reaches the end of the last interval.
+
+The rest is a band axis' bars: `bandPadding` is shared on both sides of each interval, `barGap`
+and `barMode` group or stack the series of the axis (aligned by index, as a stack is), and a
+floating bar (`fields.base`) or a rule stands on it the same way. The bar's place is its date: the
+hover, the axis tooltip, the data table, the keyboard and the brush read its `x`, not its index.
+A zoom or a pan moves the same rectangles, with no layout. `timeBarSpan(x, interval, zone)` gives
+an interval's bounds, for a label of the period.
+
+<Example id="time-bars" />
+
+<Framework name="react">
+
+```tsx title="time-bars.tsx"
+import { Chart, type ChartDocument, createChartData } from "@fragiola/charts-react";
+
+const document: ChartDocument = {
+    version: 1,
+    timeZone: "UTC",
+    axes: [
+        { id: "month", dimension: "x", scale: "time", barInterval: "month" },
+        { id: "rain", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [{ id: "Rainfall", kind: "bar", xAxisId: "month", yAxisId: "rain" }],
+};
+const rainfall = [98, 91, 62, 66, 41, 14, 4, 6, 31, 88, 121, 112];
+const data = createChartData();
+data.set("Rainfall", { x: rainfall.map((_, month) => Date.UTC(2025, month, 1)), y: rainfall });
+
+export function Rainfall() {
+    return (
+        <Chart.Root document={document} data={data} insets={{ bottom: 44, start: 40 }} height={300}>
+            <Chart.Plot aria-label="Monthly rainfall in 2025" aria-roledescription="bar chart">
+                <Chart.Gridlines axisId="rain" />
+                <Chart.Series />
+                <Chart.Axis axisId="month" />
+                <Chart.Axis axisId="rain" />
+            </Chart.Plot>
+            <Chart.Tooltip />
+        </Chart.Root>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="time-bars.vue"
+<script setup lang="ts">
+import { type ChartDocument, Chart, createChartData } from "@fragiola/charts-vue";
+
+const document: ChartDocument = {
+    version: 1,
+    timeZone: "UTC",
+    axes: [
+        { id: "month", dimension: "x", scale: "time", barInterval: "month" },
+        { id: "rain", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [{ id: "Rainfall", kind: "bar", xAxisId: "month", yAxisId: "rain" }],
+};
+const rainfall = [98, 91, 62, 66, 41, 14, 4, 6, 31, 88, 121, 112];
+const data = createChartData();
+data.set("Rainfall", { x: rainfall.map((_, month) => Date.UTC(2025, month, 1)), y: rainfall });
+const insets = { bottom: 44, start: 40 };
+</script>
+
+<template>
+    <Chart.Root :document="document" :data="data" :insets="insets" :height="300">
+        <Chart.Plot aria-label="Monthly rainfall in 2025" aria-roledescription="bar chart">
+            <Chart.Gridlines axis-id="rain" />
+            <Chart.Series />
+            <Chart.Axis axis-id="month" />
+            <Chart.Axis axis-id="rain" />
+        </Chart.Plot>
+        <Chart.Tooltip />
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="time-bars.ts"
+import { Component } from "@angular/core";
+import { CHART, type ChartDocument, createChartData } from "@fragiola/charts-angular";
+
+const document: ChartDocument = {
+    version: 1,
+    timeZone: "UTC",
+    axes: [
+        { id: "month", dimension: "x", scale: "time", barInterval: "month" },
+        { id: "rain", dimension: "y", scale: "linear", nice: true },
+    ],
+    series: [{ id: "Rainfall", kind: "bar", xAxisId: "month", yAxisId: "rain" }],
+};
+const rainfall = [98, 91, 62, 66, 41, 14, 4, 6, 31, 88, 121, 112];
+
+@Component({
+    selector: "app-rainfall",
+    imports: [CHART],
+    template: `
+        <div chartRoot [document]="document" [data]="data" [insets]="insets" [height]="300">
+            <svg chartPlot aria-label="Monthly rainfall in 2025" aria-roledescription="bar chart">
+                <svg:g chartGridlines axisId="rain" />
+                <svg:g chartSeries />
+                <svg:g chartAxis axisId="month" />
+                <svg:g chartAxis axisId="rain" />
+            </svg>
+            <div chartTooltip></div>
+        </div>
+    `,
+})
+export class Rainfall {
+    readonly document = document;
+    readonly data = createChartData();
+    readonly insets = { bottom: 44, start: 40 };
+
+    constructor() {
+        this.data.set("Rainfall", {
+            x: rainfall.map((_, month) => Date.UTC(2025, month, 1)),
+            y: rainfall,
+        });
+    }
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="time-bars.svelte"
+<script lang="ts">
+    import { type ChartDocument, Chart, createChartData } from "@fragiola/charts-svelte";
+
+    const document: ChartDocument = {
+        version: 1,
+        timeZone: "UTC",
+        axes: [
+            { id: "month", dimension: "x", scale: "time", barInterval: "month" },
+            { id: "rain", dimension: "y", scale: "linear", nice: true },
+        ],
+        series: [{ id: "Rainfall", kind: "bar", xAxisId: "month", yAxisId: "rain" }],
+    };
+    const rainfall = [98, 91, 62, 66, 41, 14, 4, 6, 31, 88, 121, 112];
+    const data = createChartData();
+    data.set("Rainfall", { x: rainfall.map((_, month) => Date.UTC(2025, month, 1)), y: rainfall });
+    const insets = { bottom: 44, start: 40 };
+</script>
+
+<Chart.Root {document} {data} {insets} height={300}>
+    <Chart.Plot aria-label="Monthly rainfall in 2025" aria-roledescription="bar chart">
+        <Chart.Gridlines axisId="rain" />
+        <Chart.Series />
+        <Chart.Axis axisId="month" />
+        <Chart.Axis axisId="rain" />
+    </Chart.Plot>
+    <Chart.Tooltip />
+</Chart.Root>
+```
+
+</Framework>
+
+Without a `barInterval`, bar series on a time axis draw nothing. A bar series stands sideways
+when its y axis is the time axis with the interval and its x axis is not. A band axis places the
+bars first: on a band y axis over a time x axis with an interval, bars still stand sideways (an
+x-range).
 
 ## Floating bars and range areas
 

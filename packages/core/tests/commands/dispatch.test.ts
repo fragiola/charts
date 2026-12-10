@@ -29,6 +29,9 @@ function makeModel() {
             ],
             viewport: { x: [10, 50] },
             brush: { ranges: [{ axisId: "x", range: [20, 30] }] },
+            annotations: [
+                { id: "target", kind: "line", axisId: "y", value: 50 },
+            ],
         },
         { data },
     );
@@ -44,9 +47,83 @@ interface Row {
 }
 
 const TABLE: { readonly [C in CommandName]: Row } = {
+    "annotation.add": {
+        valid: {
+            annotation: {
+                id: "goal",
+                kind: "band",
+                ranges: [{ axisId: "y", range: [40, 60] }],
+                extent: true,
+            },
+            index: 0,
+        },
+        invalid: [
+            {},
+            { annotation: { id: "goal", kind: "line", axisId: "y" } },
+            { annotation: { kind: "line", axisId: "y", value: 1 } },
+            { annotation: { id: "", kind: "line", axisId: "y", value: 1 } },
+            { annotation: { id: "goal", kind: "arrow" } },
+            { annotation: { id: "goal", kind: "band", ranges: [] } },
+            {
+                annotation: {
+                    id: "goal",
+                    kind: "point",
+                    values: { x: 1, y: 1 },
+                    at: { seriesId: "a", index: 0 },
+                },
+            },
+            { annotation: { id: "goal", kind: "point", values: { x: "1" } } },
+            {
+                annotation: { id: "goal", kind: "line", axisId: "y", value: 1 },
+                index: -1,
+            },
+            {
+                annotation: {
+                    id: "goal",
+                    kind: "line",
+                    axisId: "y",
+                    value: 1,
+                    label: "Goal",
+                },
+            },
+        ],
+    },
+    "annotation.set": {
+        valid: {
+            annotation: {
+                id: "target",
+                kind: "point",
+                at: { seriesId: "a", index: 3 },
+            },
+        },
+        invalid: [
+            {},
+            { annotationId: "target" },
+            { annotation: { id: "target", kind: "line", value: 2 } },
+            {
+                annotation: {
+                    id: "target",
+                    kind: "line",
+                    axisId: "y",
+                    value: 1,
+                },
+                index: 0,
+            },
+        ],
+    },
+    "annotation.remove": {
+        valid: { annotationId: "target" },
+        invalid: [{}, { annotationId: "" }, { id: "target" }],
+    },
     "chart.set": {
-        valid: { timeZone: "UTC" },
-        invalid: [{ timeZone: 3 }, { timeZone: "" }, { zone: "UTC" }],
+        valid: { timeZone: "UTC", weekStart: 7 },
+        invalid: [
+            { timeZone: 3 },
+            { timeZone: "" },
+            { zone: "UTC" },
+            { weekStart: 0 },
+            { weekStart: "monday" },
+        ],
     },
     "axis.add": {
         valid: { id: "z", dimension: "y", scale: "log", nice: true },

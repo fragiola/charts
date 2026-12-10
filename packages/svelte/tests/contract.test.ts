@@ -14,6 +14,7 @@ import {
     type SeriesSpec,
 } from "../src/index.js";
 import ContractChart from "./fixtures/contract-chart.svelte";
+import InnerPartsChart from "./fixtures/inner-parts-chart.svelte";
 
 type Scene = "bare" | "defaults" | "styled" | "render" | "wired";
 
@@ -199,6 +200,8 @@ describe("the primitive contract", () => {
 
     it("has a part for every name of the namespace", () => {
         expect(Object.keys(Chart).sort()).toEqual([
+            "Annotation",
+            "Annotations",
             "Area",
             "Axis",
             "AxisLine",
@@ -224,6 +227,8 @@ describe("the primitive contract", () => {
             "Layer",
             "Legend",
             "LegendItem",
+            "LegendLabel",
+            "LegendMarker",
             "Line",
             "LiveRegion",
             "Mark",
@@ -237,6 +242,11 @@ describe("the primitive contract", () => {
             "SelectedPoints",
             "Series",
             "Tooltip",
+            "TooltipItem",
+            "TooltipLabel",
+            "TooltipMarker",
+            "TooltipTitle",
+            "TooltipValue",
         ]);
         for (const part of Object.values(Chart)) {
             expect(typeof part).toBe("function");
@@ -409,5 +419,166 @@ describe("the primitive contract", () => {
         // the part's toggle ran first: the app's handler sees the series hidden
         expect(clicked).toHaveBeenCalledWith("a");
         expect(clicked.mock.results[0]?.value?.hidden).toBe(true);
+    });
+});
+
+describe("the legend's and the tooltip's inner parts (Epic #68, Issue #67)", () => {
+    const ROWS = DEFAULT_ROWS.map((row) => ({ ...row, low: row.cost / 2 }));
+    const SERIES: readonly SeriesSpec[] = [
+        { kind: "bar", x: "month", y: "cost", base: "low" },
+        { kind: "line", x: "month", y: "revenue" },
+        { kind: "scatter", x: "month", y: "rate" },
+    ];
+
+    async function drawInner(
+        scene: "default" | "composed" | "styled" | "missing" | "outside",
+        props: Record<string, unknown> = {},
+    ) {
+        let chart: ChartContextValue | undefined;
+        const result = render(InnerPartsChart, {
+            scene,
+            rows: ROWS,
+            series: SERIES,
+            capture: (value: ChartContextValue) => {
+                chart = value;
+            },
+            ...props,
+        });
+        await tick();
+        return {
+            root: result.container.firstElementChild as HTMLElement,
+            unmount: result.unmount,
+            /** hovers the bar at `index` of the first series */
+            hoverBar: async (index: number) => {
+                const bar = chart?.engine.get("view").series[0]?.bars[index];
+                if (!bar) throw new Error("a bar");
+                chart?.engine.run("hover-at", {
+                    x: bar.x + bar.width / 2,
+                    y: bar.y + bar.height / 2,
+                });
+                await tick();
+            },
+        };
+    }
+
+    const part = (root: Element, name: string) => [
+        ...root.querySelectorAll(`[data-charts-part="${name}"]`),
+    ];
+
+    /** The legend's and the tooltip's markup while the pointer is on the second bar. */
+    async function markupOf(
+        scene: "default" | "composed",
+        format?: ChartFormat,
+    ) {
+        const { root, unmount, hoverBar } = await drawInner(scene, { format });
+        await hoverBar(1);
+        // Svelte's anchors (comments) are its own bookkeeping, and the whitespace between tags
+        // is each template's: the elements, attributes and text are the DOM compared
+        const html = ["legend", "tooltip"].map((name) =>
+            root
+                .querySelector(`[data-charts-part="${name}"]`)
+                ?.outerHTML.replace(/<!--[^>]*-->/g, "")
+                .replace(/>\s+</g, "><"),
+        );
+        expectBare(root);
+        const texts = textsOf(root);
+        unmount();
+        return { html, texts };
+    }
+
+    it("compose the default structure: the same DOM, with and without a format", async () => {
+        for (const format of [undefined, intl]) {
+            const own = await markupOf("composed", format);
+            const fallback = await markupOf("default", format);
+            expect(own.html[0]).toContain("legend-marker");
+            expect(own.html[1]).toContain("tooltip-item");
+            expect(own.html).toEqual(fallback.html);
+        }
+    });
+
+    it("render unstyled and write only the ids and Intl values (decision 179)", async () => {
+        const { html, texts } = await markupOf("composed", intl);
+        // the bar's base is a second value with data-field; no point has a size or a ranked value
+        expect(html[1]).toContain('data-field="base"');
+        expect(html[1]).not.toContain('data-field="size"');
+        const number = new Intl.NumberFormat("en-US", {
+            maximumFractionDigits: 20,
+        });
+        for (const { part: name, text, seriesId } of texts) {
+            if (name === "legend-label" || name === "tooltip-label") {
+                expect(text).toBe(seriesId);
+                continue;
+            }
+            expect(["tooltip-title", "tooltip-value"], text).toContain(name);
+            if (DEFAULT_ROWS.some((row) => row.month === text)) continue;
+            expect(number.format(Number(text.replaceAll(",", "")))).toBe(text);
+        }
+    });
+
+    it("take class, style and render as functions of their state, and the app's text", async () => {
+        const { root, hoverBar } = await drawInner("styled", { format: intl });
+        expect(
+            part(root, "legend-marker").map((marker) =>
+                marker.getAttribute("class"),
+            ),
+        ).toEqual(["swatch-1", "swatch-2", "swatch-3"]);
+        const label = part(root, "legend-label")[0] as HTMLElement | undefined;
+        expect(label?.textContent?.trim()).toBe("COST");
+        expect(label?.style.opacity).toBe("1");
+        await hoverBar(1);
+        const title = part(root, "tooltip-title")[0];
+        expect(title?.tagName).toBe("SECTION");
+        expect(title?.getAttribute("class")).toBe("title-point");
+        expect(title?.textContent?.trim()).toBe("Month");
+        const item = part(root, "tooltip-item")[0];
+        expect(item?.tagName).toBe("P");
+        expect(item?.getAttribute("data-own")).toBe("bar");
+        expect(item?.hasAttribute("data-target")).toBe(true);
+        expect(part(root, "tooltip-marker")[0]?.getAttribute("class")).toBe(
+            "marker-bar",
+        );
+        expect(part(root, "tooltip-label")[0]?.textContent).toBe("Cost");
+        const [value, base] = part(root, "tooltip-value");
+        expect(value?.getAttribute("class")).toBe("value-950-y");
+        expect(value?.textContent).toBe("950");
+        expect(base?.getAttribute("class")).toBe("field-base");
+        expect(base?.getAttribute("data-field")).toBe("base");
+        expect(base?.textContent).toBe("from 475");
+    });
+
+    it("a value of a field the point does not have renders nothing", async () => {
+        const { root, hoverBar } = await drawInner("missing");
+        await hoverBar(0);
+        // no format: the values are empty, and the size is not there at all
+        expect(
+            part(root, "tooltip-value").map((value) => [
+                value.getAttribute("data-field"),
+                value.textContent,
+            ]),
+        ).toEqual([
+            ["base", ""],
+            [null, ""],
+        ]);
+    });
+
+    it("say where they belong when used outside it", () => {
+        const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+        for (const [outside, container] of [
+            ["LegendMarker", "LegendItem"],
+            ["LegendLabel", "LegendItem"],
+            ["TooltipTitle", "Tooltip"],
+            ["TooltipMarker", "TooltipItem"],
+            ["TooltipLabel", "TooltipItem"],
+        ] as const) {
+            expect(() =>
+                render(InnerPartsChart, {
+                    scene: "outside",
+                    rows: ROWS,
+                    series: SERIES,
+                    outside,
+                }),
+            ).toThrow(`Chart.${outside} must be inside <Chart.${container}>`);
+        }
+        spy.mockRestore();
     });
 });

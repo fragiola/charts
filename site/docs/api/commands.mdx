@@ -39,19 +39,21 @@ series' points, so the model reads the store: give it to the model
 
 ### `chart.set`
 
-Change what belongs to the whole chart. `timeZone`: the zone its time axes put midnight in and dates are written in (an IANA name such as "Europe/Lisbon", "UTC", or "local"); null goes back to the host's zone. A field left out stays as it is.
+Change what belongs to the whole chart. `timeZone`: the zone its time axes put midnight in and dates are written in (an IANA name such as "Europe/Lisbon", "UTC", or "local"); null goes back to the host's zone. `weekStart`: the day its weeks start on (weekly ticks, weekly bars), ISO 8601 from 1 (Monday) to 7 (Sunday); null goes back to Monday. A field left out stays as it is.
 
 **Payload**
 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `timeZone` | `string \| null` | no | an IANA time zone name, "UTC" or "local"; absent: the host's zone |
+| `weekStart` | `1 \| 2 \| 3 \| 4 \| 5 \| 6 \| 7 \| null` | no | the day the chart's weeks start on (weekly ticks, weekly bars), ISO 8601: 1 (Monday) to 7 (Sunday); absent: Monday |
 
 **Result**
 
 | field | type | required | description |
 | --- | --- | --- | --- |
 | `timeZone` | `string \| null` | yes |  |
+| `weekStart` | `1 \| 2 \| 3 \| 4 \| 5 \| 6 \| 7 \| null` | yes | the day the chart's weeks start on (weekly ticks, weekly bars), ISO 8601: 1 (Monday) to 7 (Sunday); absent: Monday |
 
 ```ts
 model.run("chart.set", {"timeZone":"Europe/Lisbon"});
@@ -74,6 +76,9 @@ Add an axis: its `dimension` ("x" or "y") and its `scale` ("linear", "time" for 
 | `nice` | `boolean` | no | widen the unzoomed domain to round tick values |
 | `reversed` | `boolean` | no | run the axis against its usual direction: an x axis from the end of the reading direction, a value y axis from the top, a band y axis from the bottom (its usual order is top-down, the first category on top) |
 | `timeZone` | `string` | no | a time axis' own zone when it is not the chart's: an IANA name, "UTC" or "local" |
+| `weekStart` | `1 \| 2 \| 3 \| 4 \| 5 \| 6 \| 7` | no | a time axis' own first day of the week when it is not the chart's, ISO 8601: 1 (Monday) to 7 (Sunday) |
+| `barInterval` | `"minute" \| "hour" \| "day" \| "week" \| "month" \| "quarter" \| "year"` | no | a time axis' bars: each spans the calendar interval its x is in, on the axis' zone (bandPadding, barGap and barMode apply); without it a time axis draws no bars |
+| `alignTicks` | `string` | no | a linear axis' ticks on another linear axis' gridlines: the id of an axis of the same dimension; this axis' unzoomed domain widens to as many ticks on a round step covering its data |
 | `tickCount` | `integer` | no | about how many ticks to show (default: from the plot's size) |
 | `categories` | `string[]` | no | a band axis' categories, in order |
 | `barMode` | `"grouped" \| "stacked"` | no | a band axis' bars: side by side (default) or piled in one stack |
@@ -96,6 +101,9 @@ Add an axis: its `dimension` ("x" or "y") and its `scale` ("linear", "time" for 
 | `nice` | `boolean` | no | widen the unzoomed domain to round tick values |
 | `reversed` | `boolean` | no | run the axis against its usual direction: an x axis from the end of the reading direction, a value y axis from the top, a band y axis from the bottom (its usual order is top-down, the first category on top) |
 | `timeZone` | `string` | no | a time axis' own zone when it is not the chart's: an IANA name, "UTC" or "local" |
+| `weekStart` | `1 \| 2 \| 3 \| 4 \| 5 \| 6 \| 7` | no | a time axis' own first day of the week when it is not the chart's, ISO 8601: 1 (Monday) to 7 (Sunday) |
+| `barInterval` | `"minute" \| "hour" \| "day" \| "week" \| "month" \| "quarter" \| "year"` | no | a time axis' bars: each spans the calendar interval its x is in, on the axis' zone (bandPadding, barGap and barMode apply); without it a time axis draws no bars |
+| `alignTicks` | `string` | no | a linear axis' ticks on another linear axis' gridlines: the id of an axis of the same dimension; this axis' unzoomed domain widens to as many ticks on a round step covering its data |
 | `tickCount` | `integer` | no | about how many ticks to show (default: from the plot's size) |
 | `categories` | `string[]` | no | a band axis' categories, in order |
 | `barMode` | `"grouped" \| "stacked"` | no | a band axis' bars: side by side (default) or piled in one stack |
@@ -113,7 +121,7 @@ model.dispatch({"command":"axis.add","payload":{"id":"wind","dimension":"y","sca
 
 ### `axis.set`
 
-Change an axis: its scale or any of its options (extent, nice, reversed, tick count, categories, bar mode, band paddings, stack offset and order, time zone, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units; a new extent, categories or minimum span keep the zoom inside the axis' rules at once (moved inside the extent, widened to the minimum span, reset when it covers the whole extent). Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending).
+Change an axis: its scale or any of its options (extent, nice, reversed, tick count, categories, bar mode, band paddings, stack offset and order, time zone, first day of the week, bar interval, aligned ticks, minimum span). A field left out stays as it is; null removes an optional one, so the axis goes back to its default (`extent: null`: the data's extent again). The axis' dimension and id cannot change. Changing the scale resets the axis' zoom and removes its brush range, whose values were in the old scale's units; a new extent, categories or minimum span keep the zoom inside the axis' rules at once (moved inside the extent, widened to the minimum span, reset when it covers the whole extent). Refused when the chart would no longer be valid (a stacked series on a log axis, an extent that is not ascending, a bar interval on an axis that is not a time axis, ticks aligned on a missing axis, across dimensions or in a loop).
 
 **Payload**
 
@@ -126,6 +134,9 @@ Change an axis: its scale or any of its options (extent, nice, reversed, tick co
 | `nice` | `boolean \| null` | no | widen the unzoomed domain to round tick values; null removes it (back to the default) |
 | `reversed` | `boolean \| null` | no | run the axis against its usual direction: an x axis from the end of the reading direction, a value y axis from the top, a band y axis from the bottom (its usual order is top-down, the first category on top); null removes it (back to the default) |
 | `timeZone` | `string \| null` | no | a time axis' own zone when it is not the chart's: an IANA name, "UTC" or "local"; null removes it (back to the default) |
+| `weekStart` | `1 \| 2 \| 3 \| 4 \| 5 \| 6 \| 7 \| null` | no | a time axis' own first day of the week when it is not the chart's, ISO 8601: 1 (Monday) to 7 (Sunday); null removes it (back to the default) |
+| `barInterval` | `"minute" \| "hour" \| "day" \| "week" \| "month" \| "quarter" \| "year" \| null` | no | a time axis' bars: each spans the calendar interval its x is in, on the axis' zone (bandPadding, barGap and barMode apply); without it a time axis draws no bars; null removes it (back to the default) |
+| `alignTicks` | `string \| null` | no | a linear axis' ticks on another linear axis' gridlines: the id of an axis of the same dimension; this axis' unzoomed domain widens to as many ticks on a round step covering its data; null removes it (back to the default) |
 | `tickCount` | `integer \| null` | no | about how many ticks to show (default: from the plot's size); null removes it (back to the default) |
 | `categories` | `string[] \| null` | no | a band axis' categories, in order; null removes it (back to the default) |
 | `barMode` | `"grouped" \| "stacked" \| null` | no | a band axis' bars: side by side (default) or piled in one stack; null removes it (back to the default) |
@@ -148,6 +159,9 @@ Change an axis: its scale or any of its options (extent, nice, reversed, tick co
 | `nice` | `boolean` | no | widen the unzoomed domain to round tick values |
 | `reversed` | `boolean` | no | run the axis against its usual direction: an x axis from the end of the reading direction, a value y axis from the top, a band y axis from the bottom (its usual order is top-down, the first category on top) |
 | `timeZone` | `string` | no | a time axis' own zone when it is not the chart's: an IANA name, "UTC" or "local" |
+| `weekStart` | `1 \| 2 \| 3 \| 4 \| 5 \| 6 \| 7` | no | a time axis' own first day of the week when it is not the chart's, ISO 8601: 1 (Monday) to 7 (Sunday) |
+| `barInterval` | `"minute" \| "hour" \| "day" \| "week" \| "month" \| "quarter" \| "year"` | no | a time axis' bars: each spans the calendar interval its x is in, on the axis' zone (bandPadding, barGap and barMode apply); without it a time axis draws no bars |
+| `alignTicks` | `string` | no | a linear axis' ticks on another linear axis' gridlines: the id of an axis of the same dimension; this axis' unzoomed domain widens to as many ticks on a round step covering its data |
 | `tickCount` | `integer` | no | about how many ticks to show (default: from the plot's size) |
 | `categories` | `string[]` | no | a band axis' categories, in order |
 | `barMode` | `"grouped" \| "stacked"` | no | a band axis' bars: side by side (default) or piled in one stack |
@@ -165,7 +179,7 @@ model.dispatch({"command":"axis.set","payload":{"axisId":"degrees","extent":null
 
 ### `axis.remove`
 
-Remove an axis no series uses, with its zoom and its brush range. Refused while a series is drawn on it: move the series to another axis (`series.set`) or remove it first.
+Remove an axis no series or annotation uses, with its zoom and its brush range. Refused while a series is drawn on it (move the series to another axis with `series.set`, or remove it first), an annotation is placed on it (`annotation.set` or `annotation.remove` first) or another axis aligns its ticks on it (`axis.set` with `alignTicks: null` first).
 
 **Payload**
 
@@ -287,7 +301,7 @@ model.dispatch({"command":"series.move","payload":{"seriesId":"rain","index":0}}
 
 ### `series.remove`
 
-Remove a series from the chart, with its selected points and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.
+Remove a series from the chart, with its selected points, the point notes placed at its points (`at`) and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.
 
 **Payload**
 
@@ -919,6 +933,104 @@ No fields.
 ```ts
 model.run("focus.out", {});
 model.dispatch({"command":"focus.out","payload":{}});
+```
+
+## Annotations
+
+### `annotation.add`
+
+Add an annotation to the chart: a reference line (`kind: "line"`, a `value` on the axis `axisId`: a target, a threshold, an event), a band (`kind: "band"` with one range on one axis, across the plot) or a region (a range on an x axis and one on a y axis), or a point note (`kind: "point"` with `values` by axis id, one on an x and one on a y axis, or `at` a point of a series). Its `id` names it: the app draws its label and chooses its look from it. `extent: true` makes its values count in their axes' extents; `index` places it among the annotations (default: last, drawn over the others).
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `annotation` | `object` | yes | an annotation, by id (its label and look are the app's): a reference line, a band or region, or a point note |
+| `index` | `integer` | no | where it goes among the annotations, from 0 (default: last) |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `id` | `string` | yes (form 1) |  |
+| `kind` | `"line"` | yes (form 1) |  |
+| `axisId` | `string` | yes (form 1) |  |
+| `value` | `number` | yes (form 1) | in the axis' units (epoch ms on a time axis, a band place on a band axis) |
+| `extent` | `boolean` | no (form 1) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 2) |  |
+| `kind` | `"band"` | yes (form 2) |  |
+| `ranges` | `object[]` | yes (form 2) | a range on an axis |
+| `extent` | `boolean` | no (form 2) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 3) |  |
+| `kind` | `"point"` | yes (form 3) |  |
+| `values` | `object` | yes (form 3) |  |
+| `extent` | `boolean` | no (form 3) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 4) |  |
+| `kind` | `"point"` | yes (form 4) |  |
+| `at` | `object` | yes (form 4) | a point of a series: its index in the series' data |
+| `extent` | `boolean` | no (form 4) | the annotation's values count in their axes' extents, as data does (default false) |
+
+```ts
+model.run("annotation.add", {"annotation":{"id":"freezing","kind":"line","axisId":"degrees","value":0,"extent":true}});
+model.dispatch({"command":"annotation.add","payload":{"annotation":{"id":"freezing","kind":"line","axisId":"degrees","value":0,"extent":true}}});
+```
+
+### `annotation.set`
+
+Replace an annotation by its id: the payload's `annotation` takes the place of the one with the same `id` (its kind, axes and values may all change). Refused when it names an axis or a series the chart does not have.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `annotation` | `object` | yes | an annotation, by id (its label and look are the app's): a reference line, a band or region, or a point note |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `id` | `string` | yes (form 1) |  |
+| `kind` | `"line"` | yes (form 1) |  |
+| `axisId` | `string` | yes (form 1) |  |
+| `value` | `number` | yes (form 1) | in the axis' units (epoch ms on a time axis, a band place on a band axis) |
+| `extent` | `boolean` | no (form 1) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 2) |  |
+| `kind` | `"band"` | yes (form 2) |  |
+| `ranges` | `object[]` | yes (form 2) | a range on an axis |
+| `extent` | `boolean` | no (form 2) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 3) |  |
+| `kind` | `"point"` | yes (form 3) |  |
+| `values` | `object` | yes (form 3) |  |
+| `extent` | `boolean` | no (form 3) | the annotation's values count in their axes' extents, as data does (default false) |
+| `id` | `string` | yes (form 4) |  |
+| `kind` | `"point"` | yes (form 4) |  |
+| `at` | `object` | yes (form 4) | a point of a series: its index in the series' data |
+| `extent` | `boolean` | no (form 4) | the annotation's values count in their axes' extents, as data does (default false) |
+
+```ts
+model.run("annotation.set", {"annotation":{"id":"night","kind":"band","ranges":[{"axisId":"time","range":[1767225600000,1767250800000]}]}});
+model.dispatch({"command":"annotation.set","payload":{"annotation":{"id":"night","kind":"band","ranges":[{"axisId":"time","range":[1767225600000,1767250800000]}]}}});
+```
+
+### `annotation.remove`
+
+Remove an annotation by its id.
+
+**Payload**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `annotationId` | `string` | yes |  |
+
+**Result**
+
+| field | type | required | description |
+| --- | --- | --- | --- |
+| `annotationId` | `string` | yes |  |
+
+```ts
+model.run("annotation.remove", {"annotationId":"night"});
+model.dispatch({"command":"annotation.remove","payload":{"annotationId":"night"}});
 ```
 
 ## Batches

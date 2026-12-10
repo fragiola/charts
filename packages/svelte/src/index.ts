@@ -2,6 +2,14 @@
 // over the core's view; the runes give the same state to the app's own elements. The core is
 // re-exported, so an app imports one package.
 export * from "@fragiola/charts";
+export type {
+    ChartAnnotationProps,
+    ChartAnnotationState,
+} from "./components/chart-annotation.svelte";
+export type {
+    ChartAnnotationsProps,
+    ChartAnnotationsState,
+} from "./components/chart-annotations.svelte";
 export type { ChartAreaProps } from "./components/chart-area.svelte";
 export type { ChartAxisProps } from "./components/chart-axis.svelte";
 export type { ChartAxisLineProps } from "./components/chart-axis-line.svelte";
@@ -78,6 +86,8 @@ export type {
     ChartLegendState,
 } from "./components/chart-legend.svelte";
 export type { ChartLegendItemProps } from "./components/chart-legend-item.svelte";
+export type { ChartLegendLabelProps } from "./components/chart-legend-label.svelte";
+export type { ChartLegendMarkerProps } from "./components/chart-legend-marker.svelte";
 export type { ChartLineProps } from "./components/chart-line.svelte";
 export type {
     ChartLiveRegionProps,
@@ -122,6 +132,17 @@ export type {
     ChartTooltipProps,
     ChartTooltipState,
 } from "./components/chart-tooltip.svelte";
+export type {
+    ChartTooltipItemProps,
+    ChartTooltipItemState,
+} from "./components/chart-tooltip-item.svelte";
+export type { ChartTooltipLabelProps } from "./components/chart-tooltip-label.svelte";
+export type { ChartTooltipMarkerProps } from "./components/chart-tooltip-marker.svelte";
+export type { ChartTooltipTitleProps } from "./components/chart-tooltip-title.svelte";
+export type {
+    ChartTooltipValueProps,
+    ChartTooltipValueState,
+} from "./components/chart-tooltip-value.svelte";
 export * as Chart from "./parts.js";
 export type { ChartValue, MaybeGetter } from "./runes/internal.svelte.js";
 export { useChart } from "./runes/use-chart.svelte.js";

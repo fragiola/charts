@@ -98,7 +98,7 @@ export function dispose() {
 | `progressive` | `number \| false` | from how many points (every series opaque squares of one size, none sized) the progressive path is taken; default `2000000`; `false`: never. Needs `data` |
 | `stepPoints` | `number` | the points a gesture step of a dense scatter may draw; default: measured by the painter from its own frames |
 
-A `CanvasPainter` has `get`, `run` and `destroy`. `PainterGetMap` types the keys:
+A `CanvasPainter` has `get`, `run`, `snapshot` and `destroy`. `PainterGetMap` types the keys:
 
 | key | returns | reads |
 | --- | --- | --- |
@@ -114,6 +114,10 @@ a `CommandResult<null>`; an unknown action is answered with `unknown_command`, n
 | `"repaint"` | none | paints now |
 | `"refresh-tokens"` | none | reads the tokens again, then paints: for a look changed in a way the host's theme observation does not see (an ancestor's inline style, a property set from script) |
 | `"set-paint"` | `{ paint? }` | switches to a paint function, or back to token mode when `paint` is left out, and paints |
+
+`snapshot(): Promise<ImageBitmap>` paints a change not drawn yet, then resolves to a copy of the
+canvas as it is (through the host's `createImageBitmap`; it rejects when the host has none). It
+is what [`exportSvg`](/docs/api/export) embeds for the canvas; every painter has it.
 
 `destroy()` stops listening and leaves the canvas as it is.
 
@@ -195,7 +199,8 @@ not its marker, so the ring of a point on the plot's edge is whole.
 
 A `CrosshairPainter` has `get` (typed by `CrosshairPainterGetMap`), `run("repaint")` and
 `run("refresh-tokens")` (typed by `CrosshairPainterActionMap`, whose names are
-`CrosshairPainterAction`) and `destroy()`, which stops listening and clears the canvas.
+`CrosshairPainterAction`), `snapshot()` (as the canvas painter's) and `destroy()`, which stops
+listening and clears the canvas.
 
 | key | returns | reads |
 | --- | --- | --- |
@@ -235,7 +240,8 @@ A `MarkStyle` is a mark's look; an absent fill or stroke is not filled or not st
 | `opacity` | `number` | the mark's opacity, 0 to 1 |
 | `dash` | `readonly number[]` | the stroke's dash, lengths in CSS pixels as `setLineDash` takes them (an odd list repeated); absent or empty: solid. A path starts the list again. Both marks painters draw it; the WebGL one draws up to 16 lengths (an odd list counts twice), a longer list solid |
 
-A `MarksPainter` has `get`, `run` and `destroy`, as the series painters have.
+A `MarksPainter` has `get`, `run`, `snapshot` (of its canvas, not of the overlay: a canvas with
+no painter is copied as it is by `exportSvg`) and `destroy`, as the series painters have.
 `get("paint-stats")` (the one key of `MarksPainterGetMap`) returns a `MarksPaintStats`.
 `MarksPainterActionMap` types the actions (`MarksPainterAction` is the union of their names):
 `run("repaint")` paints now and reads the style function again, and
@@ -308,6 +314,7 @@ from globals, and a test passes its own. `canvasHostOf(element)` is the default 
 | `readStyle(element)` | the element's computed style, as a `TokenSource` (read on a theme change only) |
 | `colorScheme(element)` | optional: the scheme the element is drawn in, `"light"` or `"dark"` (its computed `color-scheme`, and `prefers-color-scheme` where it allows both): the branch of a `light-dark()` token the canvas, WebGL, worker and crosshair painters take. Without it, the light one. A `<meta name="color-scheme">` does not set an element's computed `color-scheme`: set the property in CSS (on the canvas or an ancestor) for a dark branch |
 | `createCanvas(width, height)` | optional: an `OffPageCanvas` for the painter's copy of its last exact frame. Without it the painter never previews |
+| `createImageBitmap(source)` | optional: a copy of a canvas' picture as it is now (the window's `createImageBitmap`), what `snapshot()` resolves to. Without it `snapshot()` rejects |
 
 | type | what it is |
 | --- | --- |
@@ -386,8 +393,10 @@ without the part named, for the app to give to another renderer.
 | `drawn` | `boolean` | whether the series is drawn all the same, without the part named |
 
 `WebglPainterActionMap` (`WebglPainterAction` is the union of its names) has the canvas
-painter's `"repaint"` and `"refresh-tokens"`, each with no payload. `destroy()` stops listening
-and frees the GPU buffers.
+painter's `"repaint"` and `"refresh-tokens"`, each with no payload. `snapshot()` draws the view
+again and reads the canvas in the same task: the context keeps no picture between frames (no
+`preserveDrawingBuffer`), so a WebGL canvas is read only through its painter. `destroy()` stops
+listening and frees the GPU buffers.
 
 `WebglPaintStats`: `paintMs` (the last paint's CPU time) and `paints`; `uploads`, `uploadMs`,
 `tailUploads` and `tailSlots` (changes that uploaded their tail alone); the last paint's `points`
@@ -404,7 +413,8 @@ in chunks, and every frame after that sets only the view transform. Its options 
 The hovered, focused and selected marks stay in the SVG overlay. A `MarksWebglPainter` has
 `get("paint-stats")` (`MarksWebglPainterGetMap`), `run("repaint")` and
 `run("set-style", { style })` (`MarksWebglPainterActionMap`, whose names are
-`MarksWebglPainterAction`) and `destroy()`; `MarksWebglPaintStats` counts
+`MarksWebglPainterAction`), `snapshot()` (drawn again and read in the same task, as the WebGL
+painter's) and `destroy()`; `MarksWebglPaintStats` counts
 `paints`, `paintMs`, `tessellations` and `tessellateMs`, `uploads` and `pending`, the last
 paint's `batches` and `drawCalls`, `uniformSteps` (frames that only set the transform),
 `contextLosses` and `supported`. The component is
@@ -479,8 +489,12 @@ export function dispose() {
 | `"unsupported"` | `readonly WorkerUnsupported[]` | the series of the painter's kinds it does not draw, as the view is now: a `WorkerUnsupported` (`{ seriesId, reason, drawn: false }`) for each bar series (`"bars"`), each sized scatter (`"size"`: bubbles, whose radius per point the worker does not draw; the main-thread fallback draws them and lists none) and each series whose colour is not one the page parses (`"color"`, never drawn in a colour it was not given). The same array while nothing about them changes |
 
 `WorkerPainterActionMap` (`WorkerPainterAction` is the union of its names) has `"repaint"` and
-`"refresh-tokens"`, each with no payload. `destroy()` stops listening and terminates the worker
-it started.
+`"refresh-tokens"`, each with no payload. `snapshot()` asks the worker for a copy of its canvas
+(a `"snapshot"` message, posted after any frame waiting its turn) and resolves to the bitmap it
+transfers back; it rejects when the worker cannot copy its canvas (its scope has no
+`createImageBitmap`), stopped painting, or the painter is destroyed first. On the main-thread
+fallback it is the canvas painter's. `destroy()` stops listening and terminates the worker it
+started.
 
 `WorkerPaintStats`: `mode` (`"worker"`, or `"main-thread"` when it fell back); `paintMs` (the
 last paint's time, in the worker or on the main thread) and `paints`; `skipped` (frames replaced
@@ -507,8 +521,9 @@ The protocol between the two sides is typed, for a test or a worker of your own:
 
 | type | what it is |
 | --- | --- |
-| `WorkerPort` | the end of a message channel, a `Worker` on the page or the worker's own scope: `postMessage(message, { transfer }?)`, `addEventListener` and `removeEventListener` for `"message"`, `"error"` and `"messageerror"`, and an optional `terminate()` |
-| `ToWorker` | a message to the worker, by `type`: `"canvas"` (the canvas, once), `"series"` (a scatter series' `x`, `y` and `length`), `"tail"` (an append: the values from slot `at` on, and the slot the series starts at now), `"drop"` (a series left) and `"frame"` |
+| `WorkerPort` | the end of a message channel, a `Worker` on the page or the worker's own scope: `postMessage(message, { transfer }?)`, `addEventListener` and `removeEventListener` for `"message"`, `"error"` and `"messageerror"`, an optional `terminate()`, and an optional `createImageBitmap(canvas)` (the worker's own scope has it: what it answers a `"snapshot"` message with) |
+| `ToWorker` | a message to the worker, by `type`: `"canvas"` (the canvas, once), `"series"` (a scatter series' `x`, `y` and `length`), `"tail"` (an append: the values from slot `at` on, and the slot the series starts at now), `"drop"` (a series left), `"frame"` and `"snapshot"` (its `id`: a copy of the canvas after the frames sent before it) |
+| `WorkerSnapshot` | the worker's answer to a `"snapshot"` message: `type: "snapshot"`, its `id`, and the `bitmap` (transferred) or the `error` that kept it from copying its canvas |
 | `WorkerFrame` | one paint: its `id`, the backing store (`width`, `height`, `scaleX`, `scaleY`), the `plot` in CSS pixels, `levelOfDetail`, the scatter `layers` and the line and area `paths` |
 | `WorkerLayer` | one scatter series in a frame: `seriesId`, its axes' lines `x` and `y` (each an `AxisLine`: pixel = `p0 + a × (value − d0)`), `color` (an `Rgba`), `opacity`, `size` and `shape` |
 | `WorkerPath` | one line, area or rule series in a frame (`kind`): the view's points in CSS pixels (`points`, `length`, `base`: a rule's base ends), `curve`, `downsampled`, `connectGaps`, `orientation` (a rule's, and a horizontal line's or area's: traced along y), and its look (`color`, `opacity`, `lineWidth`, `dash`, `areaOpacity`; a rule's `cap`, `valuePointSize`, `basePointSize` and `pointShape`) |

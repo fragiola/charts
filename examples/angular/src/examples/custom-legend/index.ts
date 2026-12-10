@@ -13,7 +13,9 @@ import { ValueAtPointer } from "./value-at-pointer";
 // anywhere inside the root), each entry shows its series' value at the pointer's week
 // (`injectChartHoverPoints`), pointing at an entry brings its line forward, and "Only" leaves one
 // series on screen with a single batch of commands. The toggle, its `aria-pressed` and
-// `data-hidden` are the part's; the names, the swatches and the extra buttons are the app's.
+// `data-hidden` are the part's, and so are the swatch and the name inside it
+// (`[chartLegendMarker]`, `[chartLegendLabel]`: the series' id); their look, the value and the
+// extra buttons are the app's.
 
 const numbers = chartFormat({ locale: "en" });
 const insets = { top: 16, bottom: 44 };
@@ -71,8 +73,8 @@ const insets = { top: 16, bottom: 44 };
                                 (focus)="active.set(one.id)"
                                 (blur)="active.set(null)"
                             >
-                                <span aria-hidden="true" [class]="styles.swatch"></span>
-                                <span [class]="styles.name">{{ one.id }}</span>
+                                <span chartLegendMarker [class]="styles.swatch"></span>
+                                <span chartLegendLabel [class]="styles.name"></span>
                                 <span appValueAtPointer [seriesId]="one.id"></span>
                             </button>
                             <button

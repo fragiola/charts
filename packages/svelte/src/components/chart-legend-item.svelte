@@ -11,7 +11,10 @@
             "aria-pressed" | "type"
         > & {
             seriesId: T["seriesId"];
-            /** the app's label (the series' name): no text of the adapter's */
+            /**
+             * the app's label (the series' name): no text of the adapter's. `Chart.LegendMarker`
+             * and `Chart.LegendLabel` read its series, or the app's own elements
+             */
             children?: Snippet | undefined;
         };
 </script>
@@ -24,6 +27,7 @@
 -->
 <script lang="ts" generics="T extends ChartTypes = ChartTypes">
     import { useChartLegendItem } from "../runes/use-chart-legend-item.svelte.js";
+    import { setLegendItemContext } from "../utils/legend-context.js";
     import {
         elementProps,
         refProps,
@@ -41,6 +45,11 @@
     }: ChartLegendItemProps<T> = $props();
 
     const item = useChartLegendItem<T>(() => seriesId);
+    setLegendItemContext({
+        get state() {
+            return item.state as unknown as ChartLegendItemState;
+        },
+    });
     const refs = refProps<HTMLButtonElement>((element) => {
         ref = element;
     });

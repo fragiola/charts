@@ -1,0 +1,48 @@
+---
+title: Export
+description: Save a chart as an SVG document or a PNG image, and its data as CSV, with the opt-in export entry. Your app decides where the file goes.
+---
+
+A reader often wants to take a chart away: a picture for a slide or a report, the numbers for a
+spreadsheet. The opt-in `/export` entry gives you all three: **SVG** text, a **PNG** `Blob` and
+**CSV** text. It never downloads anything: whether the result is saved, shared, copied or
+uploaded is your app's, and the buttons that ask for it are yours too. The
+[Export reference](/docs/api/export) has every option.
+
+<Example id="export" />
+
+## Inside the root
+
+`useChartExport` (`injectChartExport` in Angular) is called by a component inside `Chart.Root`.
+It knows the root's element and every painter mounted in it, so the line this example paints on a
+canvas is in the image beside the annotations, the gridlines and the axes of the SVG layer. A
+painter reads its canvas when you ask, even WebGL's, which keeps no picture between frames, and a
+worker's, which the worker answers for.
+
+Outside an adapter, call `exportSvg(root, { painters })`, `exportPng` and `exportCsv(model, data)`
+of `@fragiola/charts/export` yourself, with the root's element and the canvases and painters you
+made.
+
+## What the image holds
+
+The image is what the page shows now, in the order the page stacks it: the SVG layers, each
+element with the colours, strokes and fonts the page computed for it (classes, tokens and
+inherited styles are resolved, so the file needs no stylesheet), and each canvas as a picture. A
+zoomed or filtered chart is exported zoomed or filtered.
+
+The HTML parts are not in it: the tooltip, a legend, the data table and the buttons. Draw what the
+image must hold in the plot's SVG, as this example draws the annotations' labels. The fonts are
+named, not embedded: a reader without them draws the text in another font. Give `background` a
+colour for a PNG that is read on another background (it is transparent by default), and
+`pixelRatio` for a sharper one.
+
+A PDF is not part of the entry: an app that needs one draws the PNG or the SVG into the PDF
+library it already uses.
+
+## The data as CSV
+
+The CSV is the rows of the [data table](/docs/guides/data-table): the series joined on their x
+value, one column per series and one per field a series shows. A time is written in ISO 8601
+with its zone's offset, so a spreadsheet reads the same instant in any zone; a category is
+written as the document names it. The headers are ids until you name them with `header`, as this
+example does with "Week": the library writes no word of its own.

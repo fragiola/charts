@@ -7,19 +7,28 @@ import type { AxisDescriptor, SeriesDescriptor } from "./chart-types.ts";
 export type BarOrientation = "vertical" | "horizontal";
 
 /**
- * A bar series' orientation: its own `orientation`, else horizontal when its y axis is a band
- * axis and its x axis is not (the axes swapped), else vertical.
+ * A bar series' orientation: its own `orientation`, else horizontal when its y axis places bars
+ * (a band axis, or a time axis with a `barInterval`) and its x axis does not (the axes swapped),
+ * else vertical. A band axis places them before a time one: a band y over a time x with an
+ * interval is horizontal.
  */
 export function barOrientation(
     series: SeriesDescriptor,
     axes: readonly AxisDescriptor[],
 ): BarOrientation {
     if (series.orientation) return series.orientation;
-    const scaleOf = (id: string) => axes.find((axis) => axis.id === id)?.scale;
-    return scaleOf(series.yAxisId) === "band" &&
-        scaleOf(series.xAxisId) !== "band"
-        ? "horizontal"
-        : "vertical";
+    const x = axes.find((entry) => entry.id === series.xAxisId);
+    const y = axes.find((entry) => entry.id === series.yAxisId);
+    const timeBars = (axis: AxisDescriptor | undefined) =>
+        axis?.scale === "time" && axis.barInterval !== undefined;
+    // a band axis places the bars before a time axis does (a band y over a time x with an
+    // interval is an x-range: its bars still grow along x)
+    if (y?.scale === "band" || x?.scale === "band") {
+        return y?.scale === "band" && x?.scale !== "band"
+            ? "horizontal"
+            : "vertical";
+    }
+    return timeBars(y) && !timeBars(x) ? "horizontal" : "vertical";
 }
 
 /**

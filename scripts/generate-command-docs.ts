@@ -44,6 +44,7 @@ const GROUPS: readonly [title: string, prefixes: readonly string[]][] = [
     ["Brush", ["brush."]],
     ["Selection and focus", ["selection.", "point.", "points."]],
     ["Navigation", ["focus."]],
+    ["Annotations", ["annotation."]],
     ["Batches", ["batch"]],
 ];
 
@@ -131,6 +132,23 @@ export const EXAMPLES: { readonly [command: string]: unknown } = {
     "focus.across": { to: "next" },
     "focus.in": {},
     "focus.out": {},
+    "annotation.add": {
+        annotation: {
+            id: "freezing",
+            kind: "line",
+            axisId: "degrees",
+            value: 0,
+            extent: true,
+        },
+    },
+    "annotation.set": {
+        annotation: {
+            id: "night",
+            kind: "band",
+            ranges: [{ axisId: "time", range: [1767225600000, 1767250800000] }],
+        },
+    },
+    "annotation.remove": { annotationId: "night" },
     "points.shift": { seriesId: "temperature", by: -24 },
     batch: {
         commands: [
@@ -141,7 +159,20 @@ export const EXAMPLES: { readonly [command: string]: unknown } = {
 };
 
 /** What an example needs done first: a move of the focus starts from a focused point. */
+const NIGHT = {
+    command: "annotation.add",
+    payload: {
+        annotation: {
+            id: "night",
+            kind: "band",
+            ranges: [{ axisId: "time", range: [1767225600000, 1767247200000] }],
+        },
+    },
+};
+
 export const BEFORE: { readonly [command: string]: object } = {
+    "annotation.set": NIGHT,
+    "annotation.remove": NIGHT,
     "focus.out": {
         command: "point.focus",
         payload: { seriesId: "temperature", index: 12 },

@@ -173,6 +173,12 @@ export const SCENARIOS: readonly Scenario[] = [
         load: () => import("./bars-volume/bars-volume.tsx"),
     },
     {
+        id: "export-renderers",
+        title: "Harness: PNG export per renderer",
+        hidden: true,
+        load: () => import("./export-renderers/export-renderers.tsx"),
+    },
+    {
         id: "perf-placeholder",
         title: "Harness placeholder",
         hidden: true,

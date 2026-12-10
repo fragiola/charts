@@ -15,6 +15,7 @@
 // to (`navigation.wrap`); a move that cannot go anywhere says why.
 import type { ChartData, StoredSeries } from "../data/create-chart-data.ts";
 import { sizeColumnOf } from "../data/size-column.ts";
+import { barIntervalOf } from "../model/bar-interval-of.ts";
 import { seriesOrientation } from "../model/bar-orientation.ts";
 import type {
     ChartFocus,
@@ -94,7 +95,10 @@ export function seriesWalk(
     series: SeriesDescriptor,
     stored: StoredSeries,
 ): SeriesWalk {
-    const bar = series.kind === "bar";
+    // a bar on a band axis is walked by index; on a time axis, along its values
+    const bar =
+        series.kind === "bar" &&
+        barIntervalOf(series, state.axes) === undefined;
     // a horizontal bar or rule stands on its y axis: its points are walked along y
     const horizontal = seriesOrientation(series, state.axes) === "horizontal";
     const axisId = horizontal ? series.yAxisId : series.xAxisId;

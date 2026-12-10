@@ -17,7 +17,8 @@ import { styles } from "./styles";
 // named after the field it measures and the axes are `x` and `y`. `chart.ts` reads them from
 // the spec into the registry and binds it with `typedChart`, so a part's `seriesId`, a hook's
 // argument, a controlled prop and a command's payload are checked like those of a chart made
-// from a document. Change `"stores"` to `"store"` below and it does not compile.
+// from a document. Change `"stores"` to `"store"` below and it does not compile; in `chart.ts`
+// the series are checked against the rows' type (`defineSeries<Sale>()`) the same way.
 
 const chartValues = chartFormat({ locale: "en" });
 /** room for the legend over the plot */
@@ -25,8 +26,8 @@ const insets = { top: 40 };
 
 const legendItem = (series: SeriesDescriptor<Types>) => (
     <Chart.LegendItem seriesId={series.id} className={styles.legendItem}>
-        <span aria-hidden="true" className={styles.swatch(series.id)} />
-        {NAMES[series.id]}
+        <Chart.LegendMarker className={styles.swatch(series.id)} />
+        <Chart.LegendLabel>{NAMES[series.id]}</Chart.LegendLabel>
     </Chart.LegendItem>
 );
 

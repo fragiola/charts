@@ -161,6 +161,7 @@ unknown id reads `undefined`.
 | `"selection"` | none | `readonly PointRef<T>[]` | the selected points |
 | `"focused-point"` | none | `PointRef<T> \| null` | the focused point: the focus at the point level |
 | `"focus"` | none | `ChartFocus<T>` | where the keyboard's focus is: on the chart, on a series, or on a point; the same object while the state is the same |
+| `"annotations"` | none | `readonly Annotation<T>[]` | the annotations, in drawing order; empty when there are none ([Annotations](/docs/api/annotations)) |
 
 `Range` is `readonly [number, number]`, a closed interval in the axis' units (epoch milliseconds
 on a time axis).
@@ -218,6 +219,7 @@ unchanged parts shared, so `===` tells whether a part moved.
 | --- | --- | --- |
 | `version` | `1` | the format version |
 | `timeZone` | `string` | the chart's time zone: where its time axes put midnight, and what the formats write dates in. An IANA name, `"UTC"` or `"local"`; absent: the host's zone (`get("time-zone")` resolves it) |
+| `weekStart` | `WeekStart` | the day the chart's weeks start on, ISO 8601: `1` (Monday) to `7` (Sunday); absent: Monday |
 | `axes` | `readonly AxisDescriptor<T>[]` | the axes, each with its id |
 | `series` | `readonly SeriesDescriptor<T>[]` | the series, in drawing order, each with its id and its `hidden` flag |
 | `viewport` | `Viewport` | the zoomed domains by axis id; `{}` when nothing is zoomed |
@@ -227,6 +229,7 @@ unchanged parts shared, so `===` tells whether a part moved.
 | `focusedPoint` | `PointRef<T> \| null` | the focused point: the focus at the point level |
 | `focusedSeriesId` | `T["seriesId"]` | the focused series: the focus at the series level (absent at the other levels) |
 | `focusReturn` | `FocusReturn<T>` | where `focus.in` returns to; kept only by a model that remembers (`navigation.remember`) |
+| `annotations` | `readonly Annotation<T>[]` | reference lines, bands, regions and point notes, in drawing order; absent when there are none ([Annotations](/docs/api/annotations)) |
 
 The descriptors (`AxisDescriptor`, `SeriesDescriptor`), `Brush` and `PointRef` are described
 field by field on [Chart JSON](/docs/api/json-document): the state has the document's shape with
@@ -255,6 +258,7 @@ the chart's series and axes, so a typo in a command, a key or a part's prop fail
 | --- | --- | --- |
 | `seriesId` | `string` | the union of the series ids (`"revenue" \| "cost"`) |
 | `axisId` | `string` | the union of the axis ids (`"month" \| "amount"`) |
+| `annotationId` | `string`, optional | the union of the annotation ids (`"target" \| "forecast"`); a registry without it types every annotation id as a `string` (`AnnotationIdOf<T>`) |
 
 Without a registry every id is a `string`. The registry is a compile-time promise: a document
 loaded at run time is validated for its references, never against the union.
@@ -269,7 +273,7 @@ loaded at run time is validated for its references, never against the union.
 | `isCartesianKind(kind)` | `kind is CartesianSeriesKind` | whether a series kind is drawn on two cartesian axes |
 | `ScaleKind` | `"linear" \| "time" \| "band" \| "log"` | how an axis maps its values ([Scales and ticks](/docs/api/scales-and-ticks)) |
 | `BarOrientation` | `"vertical" \| "horizontal"` | which way a bar grows (a rule stands, a line or an area runs): up and down from its band on x, or sideways from its band on y |
-| `barOrientation(series, axes)` | `BarOrientation` | a bar series' orientation: its own `orientation`, else horizontal when its y axis is a band axis and its x axis is not, else vertical |
+| `barOrientation(series, axes)` | `BarOrientation` | a bar series' orientation: its own `orientation`, else horizontal when its y axis is a band axis and its x axis is not, or (with no band axis) its y axis is a time axis with a `barInterval` and its x axis is not, else vertical |
 
 ```ts title="kinds.ts"
 import {

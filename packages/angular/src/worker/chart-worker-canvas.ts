@@ -23,6 +23,8 @@ import {
     type ChartGesture,
     injectChart,
     injectChartGesture,
+    ɵinjectExportRegistry as injectExportRegistry,
+    ɵlistPainter as listPainter,
     ɵPAINTED_LAYER as PAINTED_LAYER,
 } from "@fragiola/charts-angular";
 
@@ -80,6 +82,7 @@ export class ChartWorkerCanvas {
         const container = inject(ViewContainerRef);
         const template = inject<TemplateRef<unknown>>(TemplateRef);
         const chart = injectChart();
+        const registry = injectExportRegistry();
         const painter = signal<WorkerPainter | null>(null);
         this.painter = painter.asReadonly();
 
@@ -135,7 +138,9 @@ export class ChartWorkerCanvas {
                     ...(kind !== undefined ? { kind } : {}),
                 });
                 painter.set(made);
+                const unlist = listPainter(registry, current.canvas, made);
                 onCleanup(() => {
+                    unlist();
                     made.destroy();
                     if (untracked(painter) === made) painter.set(null);
                 });

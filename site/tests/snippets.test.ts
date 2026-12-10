@@ -59,6 +59,7 @@ const CORE = [
     "@fragiola/charts/webgl",
     "@fragiola/charts/worker",
     "@fragiola/charts/format",
+    "@fragiola/charts/export",
     "@fragiola/charts/schema/chart.json",
     "@fragiola/charts/schema/commands.json",
 ];
@@ -71,6 +72,7 @@ const VUE_PACKAGES = new Set([
     "@fragiola/charts-vue/webgl",
     "@fragiola/charts-vue/worker",
     "@fragiola/charts-vue/format",
+    "@fragiola/charts-vue/export",
     "vue",
     "vue/server-renderer",
 ]);
@@ -83,6 +85,7 @@ const ANGULAR_PACKAGES = new Set([
     "@fragiola/charts-angular/webgl",
     "@fragiola/charts-angular/worker",
     "@fragiola/charts-angular/format",
+    "@fragiola/charts-angular/export",
     "@angular/core",
     "@angular/platform-browser",
 ]);
@@ -95,6 +98,7 @@ const SVELTE_PACKAGES = new Set([
     "@fragiola/charts-svelte/webgl",
     "@fragiola/charts-svelte/worker",
     "@fragiola/charts-svelte/format",
+    "@fragiola/charts-svelte/export",
     "svelte",
     "svelte/server",
 ]);
@@ -111,6 +115,7 @@ const PACKAGES = new Set([
     "@fragiola/charts-react/webgl",
     "@fragiola/charts-react/worker",
     "@fragiola/charts-react/format",
+    "@fragiola/charts-react/export",
     "react",
     "react-dom",
     "react-dom/client",

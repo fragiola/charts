@@ -8,6 +8,7 @@ import {
     seriesSchema,
 } from "../schema/chart-schema.ts";
 import { nullable } from "../schema/nullable.ts";
+import { withoutAnnotationsOn } from "./annotation.ts";
 import {
     applied,
     appliedIfValid,
@@ -267,7 +268,7 @@ export const seriesMove = defineCommand({
 export const seriesRemove = defineCommand({
     name: "series.remove",
     description:
-        "Remove a series from the chart, with its selected points and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.",
+        "Remove a series from the chart, with its selected points, the point notes placed at its points (`at`) and the focus on it or on one of its points. Its values stay in the app's data store until the app deletes them. To take a series out of view and keep it, use `series.hide`.",
     payloadSchema,
     resultSchema: {
         type: "object",
@@ -285,14 +286,17 @@ export const seriesRemove = defineCommand({
         );
         return applied(
             { seriesId },
-            nextState(withoutFocusOn(state, seriesId), {
-                series: Object.freeze(
-                    state.series.filter((entry) => entry.id !== seriesId),
-                ),
-                ...(selection.length !== state.selection.length
-                    ? { selection: Object.freeze(selection) }
-                    : {}),
-            }),
+            nextState(
+                withoutAnnotationsOn(withoutFocusOn(state, seriesId), seriesId),
+                {
+                    series: Object.freeze(
+                        state.series.filter((entry) => entry.id !== seriesId),
+                    ),
+                    ...(selection.length !== state.selection.length
+                        ? { selection: Object.freeze(selection) }
+                        : {}),
+                },
+            ),
         );
     },
 });

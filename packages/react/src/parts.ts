@@ -1,4 +1,6 @@
 // The `Chart.*` namespace (AGENTS.md rule 3): `import { Chart } from "@fragiola/charts-react"`.
+export { ChartAnnotation as Annotation } from "./components/chart-annotation.tsx";
+export { ChartAnnotations as Annotations } from "./components/chart-annotations.tsx";
 export { ChartArea as Area } from "./components/chart-area.tsx";
 export { ChartAxis as Axis } from "./components/chart-axis.tsx";
 export { ChartAxisLine as AxisLine } from "./components/chart-axis-line.tsx";
@@ -26,6 +28,8 @@ export { ChartGuides as Guides } from "./components/chart-guides.tsx";
 export { ChartLayer as Layer } from "./components/chart-layer.tsx";
 export { ChartLegend as Legend } from "./components/chart-legend.tsx";
 export { ChartLegendItem as LegendItem } from "./components/chart-legend-item.tsx";
+export { ChartLegendLabel as LegendLabel } from "./components/chart-legend-label.tsx";
+export { ChartLegendMarker as LegendMarker } from "./components/chart-legend-marker.tsx";
 export { ChartLine as Line } from "./components/chart-line.tsx";
 export { ChartLiveRegion as LiveRegion } from "./components/chart-live-region.tsx";
 export { ChartMark as Mark } from "./components/chart-mark.tsx";
@@ -39,3 +43,8 @@ export { ChartRules as Rules } from "./components/chart-rules.tsx";
 export { ChartSelectedPoints as SelectedPoints } from "./components/chart-selected-points.tsx";
 export { ChartSeries as Series } from "./components/chart-series.tsx";
 export { ChartTooltip as Tooltip } from "./components/chart-tooltip.tsx";
+export { ChartTooltipItem as TooltipItem } from "./components/chart-tooltip-item.tsx";
+export { ChartTooltipLabel as TooltipLabel } from "./components/chart-tooltip-label.tsx";
+export { ChartTooltipMarker as TooltipMarker } from "./components/chart-tooltip-marker.tsx";
+export { ChartTooltipTitle as TooltipTitle } from "./components/chart-tooltip-title.tsx";
+export { ChartTooltipValue as TooltipValue } from "./components/chart-tooltip-value.tsx";

@@ -111,7 +111,9 @@ before that.
 - **Every PR that changes what a package ships** adds a changeset: `pnpm changeset`, pick the bump
   and write the summary for the changelog (what changed and, for a break, how to update). Commit
   the `.changeset/*.md` file with the PR. "What a package ships" is `changedFilePatterns` in
-  `.changeset/config.json`: its `src`, `package.json`, `README.md`, `LICENSE` and build configs.
+  `.changeset/config.json`: its `src`, `package.json`, `README.md`, `LICENSE`, the core's `schema`
+  and the build configs (`tsdown.config.ts`, Angular's `ng-package.json` files, `svelte.config.js`,
+  `tsconfig*.json`); `site/tests/ci-workflow.test.ts` fails when one of them is not matched.
   A PR that touches only tests, docs, examples, the playground or the tooling needs none. CI's
   *Changesets* job fails a PR that should have one (the Version Packages PR is skipped).
 - **The bump.** The packages are one `fixed` group: a changeset for any of them bumps them all.

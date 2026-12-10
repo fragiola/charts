@@ -2,6 +2,14 @@
 // core's view; the hooks give the same state to the app's own elements. The core is re-exported,
 // so an app imports one package.
 export * from "@fragiola/charts";
+export type {
+    ChartAnnotationProps,
+    ChartAnnotationState,
+} from "./components/chart-annotation.tsx";
+export type {
+    ChartAnnotationsProps,
+    ChartAnnotationsState,
+} from "./components/chart-annotations.tsx";
 export type { ChartAreaProps } from "./components/chart-area.tsx";
 export type { ChartAxisProps } from "./components/chart-axis.tsx";
 export type { ChartAxisLineProps } from "./components/chart-axis-line.tsx";
@@ -75,6 +83,8 @@ export type {
     ChartLegendState,
 } from "./components/chart-legend.tsx";
 export type { ChartLegendItemProps } from "./components/chart-legend-item.tsx";
+export type { ChartLegendLabelProps } from "./components/chart-legend-label.tsx";
+export type { ChartLegendMarkerProps } from "./components/chart-legend-marker.tsx";
 export type { ChartLineProps } from "./components/chart-line.tsx";
 export type {
     ChartLiveRegionProps,
@@ -118,6 +128,17 @@ export type {
     ChartTooltipProps,
     ChartTooltipState,
 } from "./components/chart-tooltip.tsx";
+export type {
+    ChartTooltipItemProps,
+    ChartTooltipItemState,
+} from "./components/chart-tooltip-item.tsx";
+export type { ChartTooltipLabelProps } from "./components/chart-tooltip-label.tsx";
+export type { ChartTooltipMarkerProps } from "./components/chart-tooltip-marker.tsx";
+export type { ChartTooltipTitleProps } from "./components/chart-tooltip-title.tsx";
+export type {
+    ChartTooltipValueProps,
+    ChartTooltipValueState,
+} from "./components/chart-tooltip-value.tsx";
 export type { ChartContextValue } from "./hooks/internal.ts";
 export { useChart } from "./hooks/use-chart.ts";
 export {

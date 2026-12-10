@@ -9,9 +9,11 @@ export const VISUAL_CATEGORIES = ["basics", "styling"] as const;
 
 /** Their examples, by slug. A new basics or styling example is added here with its images. */
 export const VISUAL_EXAMPLES = [
+    "annotations",
     "area",
     "basic-line",
     "bubble",
+    "bullet",
     "bump",
     "composed-line",
     "custom-legend",
@@ -32,6 +34,7 @@ export const VISUAL_EXAMPLES = [
     "stacked-area",
     "stacked-bars",
     "streamgraph",
+    "time-bars",
     "time-lines",
     "waterfall",
 ] as const;

@@ -44,11 +44,12 @@
             offset?: number | undefined;
             /**
              * the tooltip's content (`{#snippet children(target, state)}`): the app's text for
-             * the point, or for `state.points`. Without it: the place's value along the axis
-             * (`tooltip-title`), then per point a `tooltip-item` (`data-series-id`,
-             * `data-series-index`) holding a marker, the series' id (the app's own string) and its
-             * value; the values are written by the `format` of `Chart.Root`, and left out without
-             * one
+             * the point, or for `state.points`, with the tooltip's parts or the app's own
+             * elements. Without it: a `Chart.TooltipTitle` (the place's value along the axis),
+             * then a `Chart.TooltipItem` per point (`data-series-id`, `data-series-index`)
+             * holding a marker, the series' id (the app's own string) and its values; the values
+             * are written by the `format` of `Chart.Root`, and the title and values are left out
+             * without one
              */
             children?:
                 | Snippet<[HoverTarget<T>, ChartTooltipState<T>]>
@@ -68,9 +69,18 @@
     `data-align` say where it ended. Its content, look and words are the app's.
 -->
 <script lang="ts" generics="T extends ChartTypes = ChartTypes">
-    import { placeTooltip, tooltipAnchor } from "@fragiola/charts";
+    import {
+        axisValueText,
+        placeTooltip,
+        tooltipAnchor,
+    } from "@fragiola/charts";
     import { untrack } from "svelte";
-    import { useEngineValue, useSeriesOf } from "../runes/internal.svelte.js";
+    import {
+        useEngineValue,
+        useModelValue,
+        useSeriesOf,
+    } from "../runes/internal.svelte.js";
+    import { useChartFormat } from "../runes/use-chart-format.svelte.js";
     import { useChartHover } from "../runes/use-chart-hover.svelte.js";
     import {
         attachProps,
@@ -79,7 +89,9 @@
         refProps,
         type RenderedProps,
     } from "../utils/render.js";
-    import ChartTooltipValues from "./chart-tooltip-values.svelte";
+    import { setTooltipContext } from "../utils/tooltip-context.js";
+    import ChartTooltipItem from "./chart-tooltip-item.svelte";
+    import ChartTooltipTitle from "./chart-tooltip-title.svelte";
 
     let {
         scope = "point",
@@ -99,6 +111,21 @@
         scope === "axis" ? engine.get("hover-points") : NO_POINTS,
     );
     const plot = useEngineValue(["view"], (engine) => engine.get("view").plot);
+    const axisBy = useEngineValue(
+        ["view"],
+        (engine) => engine.get("view").axisBy,
+    );
+    const axes = useModelValue((current) => current.axes);
+    const format = useChartFormat();
+    // one value of an axis as the root's `format` writes it, for the inner parts
+    const text = $derived.by(() => {
+        const by = format.current;
+        if (!by) return undefined;
+        const lookup = axisBy.current;
+        const all = axes.current;
+        return (axisId: string | undefined, value: number): string =>
+            axisValueText(by, lookup, all, axisId, value);
+    });
     const target = $derived(hover.current?.target ?? axisPoints.current[0]);
     const series = useSeriesOf(() => target?.seriesId);
     const points = $derived(
@@ -159,6 +186,14 @@
             align: placed.align,
         } as ChartTooltipState<T>;
     });
+    setTooltipContext({
+        get state() {
+            return partState as unknown as ChartTooltipState;
+        },
+        get text() {
+            return text;
+        },
+    });
     // after each render of the tooltip, its size again
     $effect(() => {
         partState;
@@ -204,7 +239,12 @@
         {#if children}
             {@render children(partState.target, partState)}
         {:else}
-            <ChartTooltipValues state={partState as ChartTooltipState} />
+            {#if text}
+                <ChartTooltipTitle />
+            {/if}
+            {#each partState.points as point (point.seriesId)}
+                <ChartTooltipItem point={point as HoverTarget} />
+            {/each}
         {/if}
     {/if}
 {/snippet}

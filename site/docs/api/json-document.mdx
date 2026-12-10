@@ -47,6 +47,7 @@ instant in epoch milliseconds.
 | --- | --- | --- |
 | `version` | `1` | the format version; version 1 accepts only `1` |
 | `timeZone` | `string` | the chart's time zone: where its time axes put midnight, and what the formats write dates in. An IANA name, `"UTC"` or `"local"`; default: the host's zone |
+| `weekStart` | `WeekStart` | the day the chart's weeks start on (weekly ticks, weekly bars), ISO 8601: `1` (Monday) to `7` (Sunday); default `1`. `chart.set` changes it |
 | `axes` | `AxisJson<T>[]` | the axes ([below](#axes)); may be empty |
 | `series` | `SeriesJson<T>[]` | the series, in drawing order ([below](#series)); may be empty |
 | `viewport` | `Viewport` | the zoomed domain of each zoomed axis, by axis id; default `{}` |
@@ -56,6 +57,7 @@ instant in epoch milliseconds.
 | `focusedPoint` | `PointRef<T> \| null` | the focused point: the keyboard's focus at the point level; default `null` |
 | `focusedSeriesId` | `T["seriesId"]` | the focused series: the focus at the series level. A focused point wins over it: with both, only the point is kept |
 | `focusReturn` | `FocusReturn<T>` | where `focus.in` goes back to, `{ seriesId, index? }`, for a model that remembers ([Model](/docs/api/model#the-state)) |
+| `annotations` | `AnnotationJson<T>[]` | reference lines, bands, regions and point notes, in drawing order ([below](#annotations)); default: none, and a model with none writes no `annotations` |
 
 No other key is accepted, at any depth. `T` is the id registry
 ([Typed ids](/docs/concepts/typed-ids)): annotate a document written in code as
@@ -64,7 +66,8 @@ No other key is accepted, at any depth. `T` is the id registry
 ## Axes
 
 `AxisJson<T>` is an axis as a document writes it; `AxisDescriptor<T>` is the same axis in the
-state, where `id` is always present. `dimension` and `scale` are required.
+state, where `id` is always present. `dimension` and `scale` are required, and so is `id` by the
+types when the registry names the axis ids (below).
 
 | field | type | default | description |
 | --- | --- | --- | --- |
@@ -76,6 +79,9 @@ state, where `id` is always present. `dimension` and `scale` are required.
 | `nice` | `boolean` | `false` | widen the unzoomed domain to round tick values |
 | `reversed` | `boolean` | `false` | run the axis against its usual direction. Usually an x axis runs along the reading direction (left to right, mirrored in a right-to-left page), a value y axis bottom-up and a band y axis top-down, the first category on top; reversed, each runs the other way: x from the reading direction's end, a value y from the top, a band y bottom-up. Its ticks, the marks, the hover, the brush, the arrow keys and the data table's default order follow |
 | `timeZone` | `string` | the chart's | a time axis' own zone when it is not the chart's: an IANA name, `"UTC"` or `"local"` |
+| `weekStart` | `WeekStart` | the chart's | a time axis' own first day of the week when it is not the chart's, `1` (Monday) to `7` (Sunday) |
+| `barInterval` | `BarInterval` | none | a time axis' bars: each spans the calendar interval its x is in (`"minute"`, `"hour"`, `"day"`, `"week"`, `"month"`, `"quarter"` or `"year"`) on the axis' zone, laid out like a band axis' bars (`bandPadding`, `barGap` and `barMode` apply). Only on a time axis; without it, bar series draw nothing on a time axis |
+| `alignTicks` | `T["axisId"]` | none | a linear axis' ticks on another linear axis' gridlines: the id of an axis of the same dimension. That axis is drawn first, then this one's unzoomed domain widens to as many ticks, on a round step that covers its data; `nice` is not read on it, and a zoomed aligned axis keeps its own domain (an unzoomed one follows the first axis' zoomed ticks). Refused: a missing axis, another dimension, a scale that is not linear, a loop |
 | `tickCount` | `number` | from the plot's size | about how many ticks the axis shows, a whole number from 1: the ticks land on round values, so the axis shows roughly that many ([Scales and ticks](/docs/api/scales-and-ticks)). Default: the plot's length over 80 px along x, over 40 px along y, never under two. A band axis ticks every category |
 | `categories` | `string[]` | none | a band axis' categories, in order |
 | `barMode` | `"grouped" \| "stacked"` | `"grouped"` | a band axis' bars: side by side, or piled in one stack |
@@ -99,6 +105,12 @@ axis is used, so a round trip writes nothing new. `axis.set` changes any field b
 the state, where `id`, `hidden`, `xAxisId` and `yAxisId` are always present. Only `kind` is
 required by the schema; a cartesian kind also needs its two axes.
 
+An id the model generates (`series-<n>`, `axis-<n>`) cannot be one of a registry's literal ids, so
+the types require `id` when the registry names them (`seriesId: "revenue" | "cost"`), and leave it
+optional while the ids are any `string`: `JsonIdField<Id>` is that field, `{ id?: Id }` or
+`{ id: Id }`. It is a rule of the types only: the schemas keep `id` optional, and a document
+without one loads as before ([Typed ids](/docs/concepts/typed-ids)).
+
 | field | type | default | description |
 | --- | --- | --- | --- |
 | `id` | `T["seriesId"]` | generated | the series' id, and the key of its values in the data store; left out, the model gives it the first free `series-<n>` (or asks `createId`) |
@@ -109,7 +121,7 @@ required by the schema; a cartesian kind also needs its two axes.
 | `stack` | `string` | none | the stack a line, area or bar series piles in: the series with the same name on the same two axes (lines and areas together, bars among themselves), aligned by index. Its offset and order are its value axis' |
 | `curve` | `Curve` | `"linear"` | how a line or an area joins its points: `"linear"`, `"step-before"`, `"step-after"`, `"step-middle"` or `"monotone"` |
 | `connectGaps` | `boolean` | `false` | a line or an area runs over its missing values instead of breaking |
-| `orientation` | `BarOrientation` | from the axes | which way a bar grows: `"horizontal"` when its y axis is a band axis and its x axis is not, else `"vertical"`. A horizontal bar's values are its `x`, one per category. A line or an area runs along y and measures on x only when it says `"horizontal"` (never inferred; its data sorted along y, `sorted: "y"`; not in a stack: refused) ([Series types](/docs/guides/series-types#horizontal-lines-and-areas)) |
+| `orientation` | `BarOrientation` | from the axes | which way a bar grows: `"horizontal"` when its y axis is a band axis and its x axis is not, or (with no band axis) its y axis is a time axis with a `barInterval` and its x axis is not, else `"vertical"`. A horizontal bar's values are its `x`, one per category. A line or an area runs along y and measures on x only when it says `"horizontal"` (never inferred; its data sorted along y, `sorted: "y"`; not in a stack: refused) ([Series types](/docs/guides/series-types#horizontal-lines-and-areas)) |
 | `sizeRange` | `readonly [number, number]` | `[2, 24]` | a sized scatter's (`fields.size`, a bubble chart) radius bounds in CSS pixels, `[min, max]`, ascending and not below 0: the chart's size scale mapped to them ([Series types](/docs/guides/series-types#bubble)) |
 
 A `"layout"` series names no axes: in the state its `xAxisId` and `yAxisId` are empty strings,
@@ -135,6 +147,33 @@ a y axis, and every other axis the app measures the same rectangle on).
 An index is not checked against the data when a document loads: the document and the data are
 stored apart. The commands that select and focus check what they are given.
 
+## Annotations
+
+`AnnotationJson<T>` (the same type as `Annotation<T>`, what the model holds) is one of three
+kinds, each named by an `id` (typed by `annotationId` in the registry, `AnnotationIdOf<T>`). The
+id is all the document says about how it reads: its label, its colour and its words are the
+app's ([Annotations](/docs/api/annotations)).
+
+| kind | fields | marks |
+| --- | --- | --- |
+| `"line"` | `axisId`, `value` | a reference line across the plot at `value` on the axis (a band place on a band axis, as a brush's) |
+| `"band"` | `ranges: AxisRange<T>[]`, at least one, one per axis | a band across the plot (one range) or a region (a range on an x axis and one on a y axis), as a brush's |
+| `"point"` | `values: { [axisId]: number }`, or `at: PointRef<T>` | a point note at values (one on an x axis and one on a y axis; a category's index on a band axis), or at a point of a series, which it follows |
+
+Every kind takes `extent?: boolean`: `true` makes its values count in their axes' extents, as data
+does (`dataExtentOf`), so a target above the data stays in view. A point `at` a series is that
+series' data already, and ignores it.
+
+```json title="annotations.json"
+{
+    "annotations": [
+        { "id": "target", "kind": "line", "axisId": "visits", "value": 500, "extent": true },
+        { "id": "forecast", "kind": "band", "ranges": [{ "axisId": "time", "range": [1767268800000, 1767355200000] }] },
+        { "id": "outage", "kind": "point", "at": { "seriesId": "web", "index": 42 } }
+    ]
+}
+```
+
 ## Validation
 
 `createChartModel` throws a `ChartValidationError` for a document that is not valid, and
@@ -156,6 +195,7 @@ the rules a schema cannot say:
 | a `follow` entry names an axis | `/follow/0` |
 | a brush range names an axis, and each axis once | `/brush/ranges/0/axisId` |
 | a selected point, the focused point, `focusedSeriesId` and `focusReturn` name a series | `/selection/0/seriesId` |
+| an annotation id is used once; a line's axis, a band's ranges (each dimension once) and a point's values name axes; a point's values have one x and one y axis; a point `at` names a series | `/annotations/1/id`, `/annotations/0/axisId`, `/annotations/0/values` |
 | `timeZone`, the chart's and an axis', is `"UTC"`, `"local"` or an IANA name the runtime's `Intl` knows | `/timeZone`, `/axes/0/timeZone` |
 
 A `ValidationIssue` says what is wrong and where:
@@ -224,6 +264,7 @@ the schema itself:
 | `pointRefSchema` | a `PointRef`: `{ seriesId, index }` |
 | `chartFocusSchema` | a `ChartFocus`: one of the three levels |
 | `focusReturnSchema` | a `FocusReturn`: `{ seriesId, index? }` |
+| `annotationSchema` | an `Annotation`: a line, a band or region, or a point note (at values or at a point) |
 
 ## Validating your own JSON
 

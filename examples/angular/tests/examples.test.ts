@@ -27,7 +27,7 @@ const EXAMPLES_DIR = APP.examplesDir;
 const ALLOWED = [
     /^@angular\/core$/,
     // the adapter, its opt-in painters (`@fragiola/charts-angular/canvas`) and its `Intl` formats
-    /^@fragiola\/charts-angular(?:\/(?:canvas|webgl|worker|format))?$/,
+    /^@fragiola\/charts-angular(?:\/(?:canvas|webgl|worker|format|export))?$/,
     /^#\/components\/(ui|atoms)\/[a-z-]+$/,
     /^#\/lib\/cn$/,
 ];
@@ -39,6 +39,7 @@ const SITE_FILES = [/\.generated\.ts$/, /\.md$/, /\.css$/];
 const KIT_FILES = [
     "announce.ts",
     "data.ts",
+    "download.ts",
     "format.ts",
     "undo.ts",
     "url-state.ts",

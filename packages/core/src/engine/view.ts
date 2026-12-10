@@ -29,8 +29,16 @@ import {
     type GrowingMinMaxIndex,
     type MinMaxIndex,
 } from "../downsample/min-max-index.ts";
+import {
+    type AnnotationView,
+    annotationViews,
+} from "../geometry/annotation-views.ts";
 import { areaPath } from "../geometry/area-path.ts";
-import { type BarRect, barRects } from "../geometry/bar-rects.ts";
+import {
+    type BandLayout,
+    type BarRect,
+    barRects,
+} from "../geometry/bar-rects.ts";
 import { type Direction, inlineRange } from "../geometry/inline-range.ts";
 import { linePath } from "../geometry/line-path.ts";
 import { projectPoints } from "../geometry/project-points.ts";
@@ -53,6 +61,7 @@ import {
     seriesOrientation,
 } from "../model/bar-orientation.ts";
 import type {
+    Annotation,
     AxisDescriptor,
     ChartState,
     SeriesDescriptor,
@@ -67,12 +76,15 @@ import type { Range } from "../scale/range.ts";
 import { widenDomain } from "../scale/widen-domain.ts";
 import { seriesStacks, stackNameOf } from "../stack/series-stacks.ts";
 import type { StackedColumn } from "../stack/stack-series.ts";
+import { type AlignedTicks, alignedTicks } from "../tick/aligned-ticks.ts";
 import { linearTicks } from "../tick/linear-ticks.ts";
-import { timeTicks } from "../tick/time-ticks.ts";
+import { type BarInterval, timeBarSpan } from "../tick/time-bar-span.ts";
+import { timeTicks, type WeekStart } from "../tick/time-ticks.ts";
 import {
     LOCAL_TIME_ZONE,
     resolveTimeZone,
 } from "../time-zone/resolve-time-zone.ts";
+import { setBarSource } from "./bar-anchor.ts";
 import type {
     AxisView,
     ChartView,
@@ -82,6 +94,7 @@ import type {
     Tick,
     ViewStats,
 } from "./engine-types.ts";
+import { pointPixels } from "./point-pixels.ts";
 
 export interface ViewLayout {
     readonly width: number;
@@ -98,6 +111,8 @@ const EMPTY_POINTS = new Float32Array();
 /** The kinds the cartesian view draws itself; a layout draws the others. */
 const SERIES_VIEW_KINDS = new Set(["line", "area", "scatter", "bar", "rule"]);
 const FALLBACK_DOMAIN: Range = [0, 1];
+const NO_ANNOTATIONS: readonly Annotation[] = Object.freeze([]);
+const NO_ANNOTATION_VIEWS: readonly AnnotationView[] = Object.freeze([]);
 /** A band axis' outer padding when its descriptor names none. */
 const BAND_PADDING_OUTER = 0.1;
 
@@ -246,6 +261,10 @@ function buildAxis(
     length: number,
     /** the chart's zone, for a time axis with none of its own */
     timeZone: string,
+    /** the chart's first day of the week, for a time axis with none of its own */
+    weekStart: WeekStart,
+    /** a linear axis' domain and ticks on another axis' gridlines (`alignTicks`) */
+    aligned: AlignedTicks | undefined,
 ): AxisView {
     // the tick density follows the plot's pixels, unless the axis says how many
     const count =
@@ -307,6 +326,7 @@ function buildAxis(
             domain,
             range,
             timeZone: resolveTimeZone(axis.timeZone ?? timeZone),
+            weekStart: axis.weekStart ?? weekStart,
         });
         if (axis.nice && !zoomed) scale = scale.nice(count);
         const { values, interval } = timeTicks(
@@ -314,6 +334,7 @@ function buildAxis(
             scale.domain[1],
             count,
             scale.timeZone,
+            scale.weekStart,
         );
         return Object.freeze({
             axisId: axis.id,
@@ -322,8 +343,26 @@ function buildAxis(
             domain: scale.domain,
             zoomed,
             interval,
+            ...(axis.barInterval ? { barInterval: axis.barInterval } : {}),
             ticks: Object.freeze(
                 values.map((value) => ({ value, position: scale.map(value) })),
+            ),
+        });
+    }
+    if (aligned) {
+        // on the other axis' gridlines: its ticks' places, this axis' round values
+        const scale = createLinearScale({ domain: aligned.domain, range });
+        return Object.freeze({
+            axisId: axis.id,
+            dimension: axis.dimension,
+            scale,
+            domain: scale.domain,
+            zoomed,
+            ticks: Object.freeze(
+                aligned.values.map((value) => ({
+                    value,
+                    position: scale.map(value),
+                })),
             ),
         });
     }
@@ -351,6 +390,41 @@ function runsBackwards(axis: AxisDescriptor): boolean {
     return (
         (axis.dimension === "y" && axis.scale === "band") !== !!axis.reversed
     );
+}
+
+/**
+ * The bands of bars on a time axis (Issue #66): the calendar interval each index' value is in,
+ * `[floor(x), ceil(x))` on the axis' zone, less the axis' padding shared on both sides. The
+ * series of a group are aligned by index, as a stack's: an index' band is its first series' with
+ * a value there.
+ */
+function timeBands(
+    along: readonly ArrayLike<number>[],
+    interval: BarInterval,
+    timeZone: string,
+    weekStart: WeekStart,
+    padding: number,
+): BandLayout {
+    let count = 0;
+    for (const values of along) count = Math.max(count, values.length);
+    const starts = new Float64Array(count).fill(Number.NaN);
+    const widths = new Float64Array(count).fill(Number.NaN);
+    const zone = resolveTimeZone(timeZone);
+    for (let index = 0; index < count; index++) {
+        for (const values of along) {
+            const at = values[index] as number;
+            if (index >= values.length || !Number.isFinite(at)) continue;
+            const [start, end] = timeBarSpan(at, interval, zone, weekStart);
+            const length = end - start;
+            starts[index] = start + (length * padding) / 2;
+            widths[index] = length * (1 - padding);
+            break;
+        }
+    }
+    return {
+        position: (index) => starts[index] as number,
+        bandwidth: (index) => widths[index] as number,
+    };
 }
 
 /** A rectangle of the bars' space, in pixels. */
@@ -453,6 +527,11 @@ function buildSeries(
 ): SeriesView {
     const curve: Curve = descriptor.curve ?? "linear";
     const connectGaps = descriptor.connectGaps ?? false;
+    // bars on a time axis are placed by their values (Issue #66)
+    const barInterval =
+        descriptor.kind === "bar"
+            ? (orientation === "horizontal" ? yAxis : xAxis).barInterval
+            : undefined;
     const base = {
         seriesId: descriptor.id,
         index,
@@ -462,6 +541,7 @@ function buildSeries(
         curve,
         connectGaps,
         orientation,
+        ...(barInterval ? { barInterval } : {}),
         ...(stack ? { stack } : {}),
     };
     // no points of its own: a bar series' rectangles, placed in its axes' space once and mapped
@@ -510,6 +590,7 @@ function buildSeries(
                 return bars.buffers;
             },
         });
+        setBarSource(view, { rects: bars.rects, transform });
         return Object.freeze(view) as SeriesView;
     };
     if (!stored || descriptor.kind === "bar") {
@@ -932,6 +1013,10 @@ export function createViewComputer(
         }
         return buffers;
     };
+    /** the drawn annotations, kept while their axes, plot and points hold */
+    let annotationCache:
+        | { key: readonly unknown[]; views: readonly AnnotationView[] }
+        | undefined;
     /** a buffer layout's view, kept while its layout key holds (a viewport step reuses it) */
     let bufferCache: { key: readonly unknown[]; view: BufferView } | undefined;
     /** the lazy parts' time, added to the view that made them (read with the stats) */
@@ -974,11 +1059,17 @@ export function createViewComputer(
         const yRange: Range = [plot.y + plot.height, plot.y];
 
         const timeZone = chart.timeZone ?? LOCAL_TIME_ZONE;
+        const weekStart = chart.weekStart ?? 1;
         const nextAxes = new Map<string, AxisEntry>();
         /** the axes' domains when not zoomed (a log axis' bars start at its lowest value) */
         const fullDomains = new Map<string, Range>();
         const axisBy: Record<string, AxisView> = {};
-        for (const axis of chart.axes) {
+        /** the axes being built: an `alignTicks` loop (refused by validation) aligns nothing */
+        const building = new Set<string>();
+        const axisViewOf = (axis: AxisDescriptor): AxisView => {
+            const built = axisBy[axis.id];
+            if (built) return built;
+            building.add(axis.id);
             const zoomedDomain = chart.viewport[axis.id];
             const domain =
                 zoomedDomain ??
@@ -992,6 +1083,20 @@ export function createViewComputer(
             const range: Range = runsBackwards(axis)
                 ? [along[1], along[0]]
                 : along;
+            // an unzoomed axis aligned on another: that axis is built first (Issue #66)
+            const target =
+                axis.alignTicks !== undefined &&
+                zoomedDomain === undefined &&
+                axis.scale === "linear" &&
+                !building.has(axis.alignTicks)
+                    ? chart.axes.find(
+                          (entry) =>
+                              entry.id === axis.alignTicks &&
+                              entry.dimension === axis.dimension &&
+                              entry.scale === "linear",
+                      )
+                    : undefined;
+            const targetView = target ? axisViewOf(target) : undefined;
             const key = [
                 axis,
                 domain[0],
@@ -1000,6 +1105,8 @@ export function createViewComputer(
                 range[1],
                 zoomedDomain !== undefined,
                 timeZone,
+                weekStart,
+                targetView,
             ];
             const previous = axisCache.get(axis.id);
             const entry =
@@ -1014,11 +1121,23 @@ export function createViewComputer(
                               range,
                               axis.dimension === "x" ? plot.width : plot.height,
                               timeZone,
+                              weekStart,
+                              targetView &&
+                                  alignedTicks(
+                                      targetView.ticks.map(
+                                          (tick) => tick.position,
+                                      ),
+                                      range,
+                                      domain,
+                                  ),
                           ),
                       };
+            building.delete(axis.id);
             nextAxes.set(axis.id, entry);
             axisBy[axis.id] = entry.view;
-        }
+            return entry.view;
+        };
+        for (const axis of chart.axes) axisViewOf(axis);
         axisCache = nextAxes;
 
         const visible = model.get("visible-series");
@@ -1030,6 +1149,8 @@ export function createViewComputer(
             widenDomain(extentOf(axisId, chart), "log")[0];
         const barKey = [
             chart.axes,
+            timeZone,
+            weekStart,
             ...barSeries.flatMap((entry) => [entry, data.revision(entry.id)]),
             ...chart.axes
                 .filter((axis) => axis.scale === "log")
@@ -1052,16 +1173,39 @@ export function createViewComputer(
                 const value = axisOf(
                     horizontal ? first.xAxisId : first.yAxisId,
                 );
-                // bars need a band axis and a value axis (bars on a time axis: a follow-up)
-                if (band?.scale !== "band" || !value || value.scale === "band")
+                // bars need a band axis (or a time axis with a bar interval) and a value axis
+                const interval =
+                    band?.scale === "time" ? band.barInterval : undefined;
+                if (
+                    (band?.scale !== "band" && interval === undefined) ||
+                    !band ||
+                    !value ||
+                    value.scale === "band"
+                )
                     continue;
                 const padding = bandPaddingOf(band);
                 const rects = barRects({
-                    band: {
-                        bandwidth: 1 - padding,
-                        position: (index) => index,
-                        domain: band.categories ?? [],
-                    },
+                    band:
+                        interval === undefined
+                            ? {
+                                  bandwidth: 1 - padding,
+                                  position: (index) => index,
+                                  domain: band.categories ?? [],
+                              }
+                            : timeBands(
+                                  group.map((entry) => {
+                                      const stored = data.get(entry.id);
+                                      return (
+                                          (horizontal
+                                              ? stored?.y
+                                              : stored?.x) ?? []
+                                      );
+                                  }),
+                                  interval,
+                                  band.timeZone ?? timeZone,
+                                  band.weekStart ?? weekStart,
+                                  padding,
+                              ),
                     value: value.scale === "log" ? POSITIVE : AS_IS,
                     mode: "grouped",
                     orientation,
@@ -1265,7 +1409,7 @@ export function createViewComputer(
             }
             layoutView = bufferCache.view;
         }
-        const view: ChartView = Object.freeze({
+        const drawn = {
             width: layout.width,
             height: layout.height,
             plot: finalPlot,
@@ -1278,6 +1422,64 @@ export function createViewComputer(
             axisBy: finalAxisBy,
             series: sameSeries ? previousView.series : Object.freeze(series),
             ...(layoutView ? { layout: layoutView } : {}),
+        };
+        // annotations from the axes' maps (Issue #64): a viewport step places them again, no
+        // layout; a point note at a series' point follows its data and its stack
+        const annotations = chart.annotations ?? NO_ANNOTATIONS;
+        const pinned = annotations.some((entry) => "at" in entry);
+        const annotationKey = [
+            annotations,
+            drawn.axisBy,
+            drawn.plot,
+            direction,
+            pinned ? drawn.series : undefined,
+            pinned ? revision : undefined,
+        ];
+        if (!annotationCache || !sameKey(annotationCache.key, annotationKey)) {
+            annotationCache = {
+                key: annotationKey,
+                views:
+                    annotations.length === 0
+                        ? NO_ANNOTATION_VIEWS
+                        : Object.freeze(
+                              annotationViews(
+                                  annotations,
+                                  drawn.plot,
+                                  direction,
+                                  drawn.axisBy,
+                                  (ref) => {
+                                      const series = drawn.series.find(
+                                          (entry) =>
+                                              entry.seriesId === ref.seriesId,
+                                      );
+                                      const stored = data.get(ref.seriesId);
+                                      if (
+                                          !series ||
+                                          !stored ||
+                                          ref.index >= stored.length
+                                      ) {
+                                          return undefined;
+                                      }
+                                      const pixels = pointPixels(
+                                          drawn as unknown as ChartView,
+                                          { ...series, id: series.seriesId },
+                                          stored,
+                                          ref.index,
+                                      );
+                                      return (
+                                          pixels && {
+                                              x: pixels.px,
+                                              y: pixels.py,
+                                          }
+                                      );
+                                  },
+                              ),
+                          ),
+            };
+        }
+        const view: ChartView = Object.freeze({
+            ...drawn,
+            annotations: annotationCache.views,
         });
         last = { state, revision, layout, layoutRevision, view };
         lazyMs = 0;

@@ -6,7 +6,7 @@ import {
     type WorkerPort,
 } from "@fragiola/charts/worker";
 import * as React from "react";
-import { useChartContext } from "../hooks/internal.ts";
+import { useChartContext, usePainterRegistry } from "../hooks/internal.ts";
 import {
     type ChartGesture,
     useChartGesture,
@@ -91,6 +91,7 @@ function WorkerCanvas(props: ChartWorkerCanvasProps): React.ReactElement {
         | undefined
     >(undefined);
 
+    const register = usePainterRegistry();
     const attach = React.useCallback(
         (element: HTMLCanvasElement | null) => {
             if (!element) return;
@@ -118,7 +119,11 @@ function WorkerCanvas(props: ChartWorkerCanvasProps): React.ReactElement {
             }
             const current = mounted.current;
             setRef(options.painterRef, current?.painter ?? null);
+            const unlist = current
+                ? register(element, current.painter)
+                : () => {};
             return () => {
+                unlist();
                 setRef(optionsRef.current.painterRef, null);
                 if (!current) return;
                 current.release = setTimeout(() => {
@@ -128,7 +133,7 @@ function WorkerCanvas(props: ChartWorkerCanvasProps): React.ReactElement {
                 });
             };
         },
-        [engine, model, data],
+        [engine, model, data, register],
     );
 
     const gesture = useChartGesture();

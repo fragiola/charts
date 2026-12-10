@@ -64,6 +64,11 @@ export interface CanvasHost {
      * Without it the painter never previews.
      */
     createCanvas?(width: number, height: number): OffPageCanvas;
+    /**
+     * A copy of a canvas' picture as it is now (the window's `createImageBitmap`): what a
+     * painter's `snapshot()` resolves to. Without it `snapshot()` rejects.
+     */
+    createImageBitmap?(source: ImageBitmapSource): Promise<ImageBitmap>;
 }
 
 /** A canvas the painter draws into off the page (an `HTMLCanvasElement` or an `OffscreenCanvas`). */
@@ -190,6 +195,7 @@ export function canvasHostOf(element: Element): CanvasHost {
                     view.matchMedia?.("(prefers-color-scheme: dark)").matches ??
                     false,
             ),
+        createImageBitmap: (source) => view.createImageBitmap(source),
         createCanvas: (width, height) => {
             const surface = element.ownerDocument.createElement("canvas");
             surface.width = width;
@@ -197,4 +203,19 @@ export function canvasHostOf(element: Element): CanvasHost {
             return surface;
         },
     };
+}
+
+/**
+ * A painter's `snapshot()`: its canvas' picture now, read through the host in the task that asks
+ * (a WebGL canvas' drawing buffer is kept only until the task ends).
+ */
+export function snapshotOf(
+    host: Pick<CanvasHost, "createImageBitmap">,
+    canvas: Element,
+): Promise<ImageBitmap> {
+    return host.createImageBitmap
+        ? host.createImageBitmap(canvas as unknown as ImageBitmapSource)
+        : Promise.reject(
+              new Error("The painter's host has no createImageBitmap"),
+          );
 }

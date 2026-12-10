@@ -1,6 +1,8 @@
 import type { Curve } from "../curve/curve.ts";
 import type { Range } from "../scale/range.ts";
 import type { StackOffset, StackOrder } from "../stack/stack-series.ts";
+import type { BarInterval } from "../tick/time-bar-span.ts";
+import type { WeekStart } from "../tick/time-ticks.ts";
 import type { BarOrientation } from "./bar-orientation.ts";
 
 /**
@@ -13,12 +15,21 @@ import type { BarOrientation } from "./bar-orientation.ts";
  * model.run("series.hide", { seriesId: "revenue" });
  * ```
  *
- * Without one, every id is a `string`.
+ * Without one, every id is a `string`. `annotationId` is optional: a registry without it keeps
+ * every annotation id a `string` (`AnnotationIdOf`).
  */
 export interface ChartTypes {
     readonly seriesId: string;
     readonly axisId: string;
+    readonly annotationId?: string;
 }
+
+/** The annotation ids a registry names (`ChartTypes.annotationId`), else `string`. */
+export type AnnotationIdOf<T extends ChartTypes> = T extends {
+    readonly annotationId: infer A extends string;
+}
+    ? A
+    : string;
 
 /**
  * The marks of a series drawn on two cartesian axes (it names both). A `"rule"` draws one segment
@@ -94,6 +105,23 @@ export interface AxisDescriptor<T extends ChartTypes = ChartTypes> {
      * IANA name, or `"local"` (the host's zone)
      */
     readonly timeZone?: string;
+    /**
+     * a time axis' own first day of the week, when it is not the chart's (`ChartState.weekStart`):
+     * ISO 8601, 1 (Monday) to 7 (Sunday)
+     */
+    readonly weekStart?: WeekStart;
+    /**
+     * a time axis' bars: each bar spans the calendar interval its `x` is in (`"month"`: from the
+     * first of its month to the next first), on the axis' zone, laid out as a band axis' bars
+     * (`bandPadding`, `barGap`, `barMode` apply). Without it a time axis draws no bars
+     */
+    readonly barInterval?: BarInterval;
+    /**
+     * a linear axis' ticks on another linear axis' gridlines: the id of an axis of the same
+     * dimension, drawn first; this axis' domain, when not zoomed, widens to as many ticks on a
+     * round step covering its data (a zoomed axis is not realigned; `nice` is not read)
+     */
+    readonly alignTicks?: T["axisId"];
     /**
      * about how many ticks the axis shows; default: from the plot's pixels (one per 80 px along
      * x, per 40 px along y, never under two). A band axis ticks every category
@@ -179,6 +207,68 @@ export interface Brush<T extends ChartTypes = ChartTypes> {
     readonly ranges: readonly AxisRange<T>[];
 }
 
+/** What an annotation marks: a value on an axis, a region, or a point. */
+export type AnnotationKind = "line" | "band" | "point";
+
+/**
+ * A reference line: one value on one axis, drawn across the plot (a target, a threshold, an
+ * event in time). On a band axis the value is a band place (band `i` starts at `i`), as a brush's.
+ */
+export interface LineAnnotation<T extends ChartTypes = ChartTypes> {
+    readonly id: AnnotationIdOf<T>;
+    readonly kind: "line";
+    readonly axisId: T["axisId"];
+    readonly value: number;
+    /** the value counts in its axis' extent, as data does (default false) */
+    readonly extent?: boolean;
+}
+
+/**
+ * A band or a region: a range on one axis (a band across the plot) or on an x and a y axis (a
+ * rectangle), one range per axis, as a brush's ranges.
+ */
+export interface BandAnnotation<T extends ChartTypes = ChartTypes> {
+    readonly id: AnnotationIdOf<T>;
+    readonly kind: "band";
+    readonly ranges: readonly AxisRange<T>[];
+    /** the ranges count in their axes' extents, as data does (default false) */
+    readonly extent?: boolean;
+}
+
+/**
+ * A point note: at values, one on an x axis and one on a y axis (by axis id; on a band axis a
+ * category's index, drawn at its middle as a point is), or at a point of a series (`at`), which it
+ * follows as the data changes.
+ */
+export type PointAnnotation<T extends ChartTypes = ChartTypes> =
+    | {
+          readonly id: AnnotationIdOf<T>;
+          readonly kind: "point";
+          /** the point's value on each axis it is placed by, by axis id */
+          readonly values: { readonly [axisId: string]: number };
+          /** the values count in their axes' extents, as data does (default false) */
+          readonly extent?: boolean;
+      }
+    | {
+          readonly id: AnnotationIdOf<T>;
+          readonly kind: "point";
+          readonly at: PointRef<T>;
+          /** ignored: the point is the series' own data, already in its axes' extents */
+          readonly extent?: boolean;
+      };
+
+/**
+ * An annotation: a reference line, a band or region, or a point note. Ids only: its label, its
+ * look and its words are the app's (the `Chart.Annotation` part draws its shape).
+ */
+export type Annotation<T extends ChartTypes = ChartTypes> =
+    | LineAnnotation<T>
+    | BandAnnotation<T>
+    | PointAnnotation<T>;
+
+/** An annotation as a document writes it: the same as the model holds it. */
+export type AnnotationJson<T extends ChartTypes = ChartTypes> = Annotation<T>;
+
 /** The model's state: plain, frozen, JSON-shaped. */
 export interface ChartState<T extends ChartTypes = ChartTypes> {
     readonly version: 1;
@@ -188,6 +278,11 @@ export interface ChartState<T extends ChartTypes = ChartTypes> {
      * (`get("time-zone")` resolves it)
      */
     readonly timeZone?: string;
+    /**
+     * the day the chart's weeks start on (its time axes' weekly ticks, a `"week"` bar), ISO 8601:
+     * 1 (Monday) to 7 (Sunday); absent: Monday
+     */
+    readonly weekStart?: WeekStart;
     readonly axes: readonly AxisDescriptor<T>[];
     readonly series: readonly SeriesDescriptor<T>[];
     readonly viewport: Viewport;
@@ -206,33 +301,52 @@ export interface ChartState<T extends ChartTypes = ChartTypes> {
     readonly focusedSeriesId?: T["seriesId"];
     /** where `focus.in` returns to; kept only by a model that remembers (`navigation.remember`) */
     readonly focusReturn?: FocusReturn<T>;
+    /** the annotations, in drawing order; absent: none */
+    readonly annotations?: readonly Annotation<T>[];
 }
 
-/** An axis as a document writes it: its id may be left to the model. */
+/**
+ * The `id` of an entry a document writes: optional while the registry's ids are any `string`
+ * (the model names the entry), required when the registry names them (a literal union), since a
+ * name the model makes up could not be one of them. Types only: the JSON Schemas leave it
+ * optional, and a document without it loads as before.
+ */
+export type JsonIdField<Id extends string> = string extends Id
+    ? { readonly id?: Id }
+    : { readonly id: Id };
+
+/**
+ * An axis as a document writes it: its id may be left to the model, unless the registry names
+ * the axis ids (`JsonIdField`).
+ */
 export type AxisJson<T extends ChartTypes = ChartTypes> = Omit<
     AxisDescriptor<T>,
     "id"
-> & {
-    readonly id?: T["axisId"];
-};
+> &
+    JsonIdField<T["axisId"]>;
 
-/** A series as a document writes it: its id and its hidden flag may be left out. */
+/**
+ * A series as a document writes it: its hidden flag may be left out, and its id too unless the
+ * registry names the series ids (`JsonIdField`).
+ */
 export type SeriesJson<T extends ChartTypes = ChartTypes> = Omit<
     SeriesDescriptor<T>,
     "id" | "hidden" | "xAxisId" | "yAxisId"
-> & {
-    readonly id?: T["seriesId"];
-    readonly hidden?: boolean;
-    /** required for a cartesian kind; a `"layout"` series names none */
-    readonly xAxisId?: T["axisId"];
-    readonly yAxisId?: T["axisId"];
-};
+> &
+    JsonIdField<T["seriesId"]> & {
+        readonly hidden?: boolean;
+        /** required for a cartesian kind; a `"layout"` series names none */
+        readonly xAxisId?: T["axisId"];
+        readonly yAxisId?: T["axisId"];
+    };
 
 /** The document a model loads (`version: 1`); every field but the axes and series is optional. */
 export interface ChartDocument<T extends ChartTypes = ChartTypes> {
     readonly version: 1;
     /** the chart's time zone (an IANA name, `"UTC"` or `"local"`); absent: the host's zone */
     readonly timeZone?: string;
+    /** the day the chart's weeks start on, ISO 8601: 1 (Monday) to 7 (Sunday); absent: Monday */
+    readonly weekStart?: WeekStart;
     readonly axes: readonly AxisJson<T>[];
     readonly series: readonly SeriesJson<T>[];
     readonly viewport?: Viewport;
@@ -244,4 +358,6 @@ export interface ChartDocument<T extends ChartTypes = ChartTypes> {
     /** the focused series (`ChartState.focusedSeriesId`); a focused point wins over it */
     readonly focusedSeriesId?: T["seriesId"];
     readonly focusReturn?: FocusReturn<T>;
+    /** reference lines, bands, regions and point notes, in drawing order */
+    readonly annotations?: readonly AnnotationJson<T>[];
 }

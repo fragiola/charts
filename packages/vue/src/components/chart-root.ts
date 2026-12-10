@@ -1,4 +1,5 @@
 import {
+    type Annotation,
     type AnnounceFormatter,
     type AxisSpec,
     type Brush,
@@ -57,6 +58,7 @@ import {
 } from "../utils/primitive.ts";
 import {
     dataAttributes,
+    elementRef,
     onClient,
     px,
     type RenderSlot,
@@ -168,6 +170,11 @@ export interface ChartRootProps<T extends ChartTypes = ChartTypes>
     brush?: Brush<T> | null | undefined;
     /** uncontrolled: the brush a model the root creates starts with */
     defaultBrush?: Brush<T> | undefined;
+    /**
+     * controlled annotations (`[]`: none): brought by `annotation.*` commands in one batch when
+     * they differ from the model's, and the ones a model the root creates starts with
+     */
+    annotations?: readonly Annotation<T>[] | undefined;
     /** controlled keyboard focus (`v-model:focused-point`; `null`: none) */
     focusedPoint?: PointRef<T> | null | undefined;
 }
@@ -256,6 +263,7 @@ const ROOT_PROPS = [
     "defaultSelection",
     "brush",
     "defaultBrush",
+    "annotations",
     "focusedPoint",
     "as",
 ] as const satisfies readonly (keyof ChartRootProps)[];
@@ -363,6 +371,7 @@ export const ChartRoot: ChartComponent<
                             hiddenSeries: toRaw(once.defaultHiddenSeries),
                             selection: toRaw(once.defaultSelection),
                             brush: toRaw(once.defaultBrush),
+                            annotations: toRaw(once.annotations),
                         },
                         host: once.host,
                         announceData: once.announceData,
@@ -394,8 +403,18 @@ export const ChartRoot: ChartComponent<
             ticks,
             format: () => toRaw(props.format) as ChartFormat | undefined,
             names: () => names.value,
+            exports: { element: { current: null }, painters: new Set() },
         };
         provide(ChartKey, internal);
+        // the root's element, for its exports
+        const attachRoot = elementRef((element) => {
+            internal.exports.element.current = element;
+            return () => {
+                if (internal.exports.element.current === element) {
+                    internal.exports.element.current = null;
+                }
+            };
+        });
 
         // on the client only: a server render never subscribes to a model other requests may share
         onClient(() => {
@@ -463,6 +482,7 @@ export const ChartRoot: ChartComponent<
             selection: () => toRaw(props.selection),
             brush: () => toRaw(props.brush),
             focusedPoint: () => toRaw(props.focusedPoint),
+            annotations: () => toRaw(props.annotations),
         } as const;
         for (const [name, read] of Object.entries(controlled)) {
             watch([() => current.value.model, read], ([model, value]) => {
@@ -501,6 +521,7 @@ export const ChartRoot: ChartComponent<
                 selection: controlled.selection(),
                 brush: controlled.brush(),
                 focusedPoint: controlled.focusedPoint(),
+                annotations: controlled.annotations(),
             });
             const stop = watch(
                 () => current.value.model,
@@ -587,6 +608,7 @@ export const ChartRoot: ChartComponent<
                 attrs,
                 render: slots.render,
                 state,
+                ref: attachRoot,
                 props: {
                     ...dataAttributes({
                         "charts-part": "root",

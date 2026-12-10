@@ -1,4 +1,5 @@
 import {
+    axisValueText,
     type ChartTypes,
     type Hover,
     type HoverTarget,
@@ -9,14 +10,20 @@ import {
     tooltipAnchor,
 } from "@fragiola/charts";
 import * as React from "react";
-import { useEngineValue, useSeriesOf } from "../hooks/internal.ts";
+import {
+    useEngineValue,
+    useModelValue,
+    useSeriesOf,
+} from "../hooks/internal.ts";
+import { useChartFormat } from "../hooks/use-chart-format.ts";
 import { useChartHover } from "../hooks/use-chart-hover.ts";
 import {
     dataAttributes,
     type HtmlPartProps,
     useRenderElement,
 } from "../utils/use-render.ts";
-import { ChartTooltipValues } from "./chart-tooltip-values.tsx";
+import { ChartTooltipItem } from "./chart-tooltip-item.tsx";
+import { ChartTooltipTitle } from "./chart-tooltip-title.tsx";
 
 /** The tooltip's state. */
 export interface ChartTooltipState<T extends ChartTypes = ChartTypes> {
@@ -51,11 +58,12 @@ export type ChartTooltipProps<T extends ChartTypes = ChartTypes> =
         /** the gap between the anchor and the tooltip, in pixels (default 8) */
         offset?: number;
         /**
-         * the tooltip's content: the app's text for the point, or for `state.points`. Without
-         * it: the place's value along the axis (`tooltip-title`), then per point a
-         * `tooltip-item` (`data-series-id`, `data-series-index`) holding a marker, the series'
-         * id (the app's own string) and its value; the values are written by the `format` of
-         * `Chart.Root`, and left out without one
+         * the tooltip's content: the app's text for the point, or for `state.points`, with the
+         * tooltip's parts or the app's own elements. Without it: a `Chart.TooltipTitle` (the
+         * place's value along the axis), then a `Chart.TooltipItem` per point (`data-series-id`,
+         * `data-series-index`) holding a marker, the series' id (the app's own string) and its
+         * values; the values are written by the `format` of `Chart.Root`, and the title and
+         * values are left out without one
          */
         children?: (
             target: HoverTarget<T>,
@@ -90,6 +98,40 @@ export function ChartTooltip<T extends ChartTypes = ChartTypes>(
     );
 }
 
+/** What the tooltip's inner parts read: its state, and how the root's `format` writes a value. */
+interface TooltipContextValue {
+    readonly state: ChartTooltipState;
+    /** one value of an axis as the root's `format` writes it; undefined: the root has none */
+    readonly text:
+        | ((axisId: string | undefined, value: number) => string)
+        | undefined;
+}
+
+const TooltipContext = React.createContext<TooltipContextValue | null>(null);
+
+/** @internal The enclosing `Chart.Tooltip`'s state and value writer; throws outside one. */
+export function useTooltipContext(part: string): TooltipContextValue {
+    const tooltip = React.useContext(TooltipContext);
+    if (!tooltip)
+        throw new Error(`Chart.${part} must be inside <Chart.Tooltip>`);
+    return tooltip;
+}
+
+/** The content of a tooltip with no children: its title and an item per point. */
+function DefaultContent(props: {
+    points: readonly HoverTarget[];
+    titled: boolean;
+}): React.ReactElement {
+    return (
+        <>
+            {props.titled ? <ChartTooltipTitle /> : null}
+            {props.points.map((point) => (
+                <ChartTooltipItem key={point.seriesId} point={point} />
+            ))}
+        </>
+    );
+}
+
 const NO_POINTS: readonly HoverTarget[] = Object.freeze([]);
 const NO_SIZE = Object.freeze({ width: 0, height: 0 });
 
@@ -112,6 +154,20 @@ function TooltipElement(
         ...rest
     } = props;
     const plot = useEngineValue(["view"], (engine) => engine.get("view").plot);
+    const axisBy = useEngineValue(
+        ["view"],
+        (engine) => engine.get("view").axisBy,
+    );
+    const axes = useModelValue((state) => state.axes);
+    const format = useChartFormat();
+    const text = React.useMemo(
+        () =>
+            format
+                ? (axisId: string | undefined, value: number) =>
+                      axisValueText(format, axisBy, axes, axisId, value)
+                : undefined,
+        [format, axisBy, axes],
+    );
     const series = useSeriesOf(target.seriesId);
     // its own size, read after each render: the placement needs it, and a size that changed
     // renders once more before the browser paints. Its content may change size with no render
@@ -181,10 +237,17 @@ function TooltipElement(
                 side: placed.side,
                 align: placed.align,
             }),
-            children: children ? (
-                children(target, state)
-            ) : (
-                <ChartTooltipValues state={state} />
+            children: (
+                <TooltipContext.Provider value={{ state, text }}>
+                    {children ? (
+                        children(target, state)
+                    ) : (
+                        <DefaultContent
+                            points={points}
+                            titled={text !== undefined}
+                        />
+                    )}
+                </TooltipContext.Provider>
             ),
         },
         style: {

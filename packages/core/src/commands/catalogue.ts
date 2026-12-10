@@ -1,3 +1,8 @@
+import {
+    annotationAdd,
+    annotationRemove,
+    annotationSet,
+} from "./annotation.ts";
 import { axisAdd, axisRemove, axisSet } from "./axis.ts";
 import { batch } from "./batch.ts";
 import { brushClear, brushSet } from "./brush.ts";
@@ -80,6 +85,9 @@ export const COMMAND_DEFINITIONS: ReadonlyMap<CommandName, CommandDefinition> =
                 focusAcross,
                 focusIn,
                 focusOut,
+                annotationAdd,
+                annotationSet,
+                annotationRemove,
                 pointsShift,
                 batch,
             ] as unknown as CommandDefinition[]

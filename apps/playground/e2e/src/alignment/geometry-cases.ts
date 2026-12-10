@@ -73,6 +73,14 @@ export const CASES: readonly GeometryCase[] = [
     // floating bars, some ending below their base
     { id: "range-area", part: "area" },
     { id: "range-bars", part: "bar" },
+    // bars on a time axis (Issue #66): one per month, each as wide as its month; the worker
+    // still lists bars as its own to leave out
+    {
+        id: "time-bars",
+        part: "bar",
+        unsupported: "bars",
+        unsupportedBy: ["worker"],
+    },
     // rules (Issue #58): error-bar stems from their base on a linear x, and a dumbbell's bars
     // on a band y axis, read across their rows
     { id: "rules", part: "rule" },
@@ -101,9 +109,12 @@ export const CASES: readonly GeometryCase[] = [
 /** The painter of the red layer: the canvas', WebGL's, or the worker's. */
 export type Renderer = "canvas" | "webgl" | "worker";
 
-/** The cases the worker painter claims: every mark but bars. */
+/**
+ * The cases the worker painter claims: every mark but bars, and one bar case it must list as
+ * left out.
+ */
 export const WORKER_CASES: readonly GeometryCase[] = CASES.filter(
-    (entry) => entry.part !== "bar",
+    (entry) => entry.part !== "bar" || entry.unsupportedBy?.includes("worker"),
 );
 
 export const nameOf = ({ id, only }: GeometryCase) =>

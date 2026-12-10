@@ -1,4 +1,5 @@
 import {
+    type Annotation,
     type AnnounceFormatter,
     type AxisSpec,
     type Brush,
@@ -20,6 +21,7 @@ import {
     type Insets,
     type NavigationOptions,
     type PointRef,
+    type RowWithFields,
     type SeriesSpec,
     type Size,
     type TouchAction,
@@ -30,7 +32,10 @@ import * as React from "react";
 import {
     ChartContext,
     type ChartContextValue,
+    type ChartExportRegistry,
     ColumnNamesContext,
+    createExportRegistry,
+    ExportRegistryContext,
     useModelValue,
 } from "../hooks/internal.ts";
 import { type ChartFormat, FormatContext } from "../hooks/use-chart-format.ts";
@@ -67,7 +72,11 @@ export interface ChartRootState {
     readonly invalid: boolean;
 }
 
-interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
+interface ChartRootOwnProps<
+    T extends ChartTypes = ChartTypes,
+    Row extends object = object,
+    F extends string = string,
+> {
     /**
      * The chart's document (`version: 1`), or pass `model`. It is followed: a document that is
      * another object **and** differs in content is loaded as a new chart (a new model, so the
@@ -100,8 +109,12 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      * the same content as the last one changes nothing, but it is read to know: keep large
      * data in state or at module level, not in an inline literal. Not with `document` or
      * `model`, which win.
+     *
+     * Typed by the rows: a field a `series` names (`x`, `y`, `base`, `size`) that the rows' type
+     * does not have is a compile error here (series typed with any `string`, `SeriesSpec[]`,
+     * check nothing)
      */
-    rows?: readonly object[];
+    rows?: readonly RowWithFields<Row, F>[];
     /** as `rows`, by field: one array per field (a `Float64Array` is kept without a copy) */
     columns?: { readonly [field: string]: ArrayLike<Cell> };
     /**
@@ -113,9 +126,9 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
      * the series of `rows`, `columns` or `table`: a kind and the two fields each reads
      * (`{ kind: "line", x: "month", y: "revenue" }`), with its `stack`, `curve`, `id` or
      * `yAxisId` (a second value axis) when it has one. Compared by content: an inline array is
-     * fine
+     * fine. `defineSeries<Row>()` types a list kept apart from its rows
      */
-    series?: readonly SeriesSpec[];
+    series?: readonly SeriesSpec<F>[];
     /**
      * set over what is inferred for an axis, by its id (`{ y: { tickCount: 4 } }`); the
      * inferred ids are `"x"` and `"y"`
@@ -255,6 +268,11 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
     /** every commit's brush (a brush drag's steps included) */
     onBrushChange?: (brush: Brush<T> | null, event: CommandEvent<T>) => void;
     /**
+     * controlled annotations (`[]`: none): brought by `annotation.*` commands in one batch when
+     * they differ from the model's, and the ones a model the root creates starts with
+     */
+    annotations?: readonly Annotation<T>[];
+    /**
      * controlled keyboard focus: `point.focus`, or `point.blur` for `null`, when it differs
      * from the model's
      */
@@ -271,13 +289,16 @@ interface ChartRootOwnProps<T extends ChartTypes = ChartTypes> {
     children?: React.ReactNode;
 }
 
-export type ChartRootProps<T extends ChartTypes = ChartTypes> =
-    ChartRootOwnProps<T> &
-        HtmlPartProps<
-            ChartRootState,
-            HTMLDivElement,
-            keyof ChartRootOwnProps | "dir"
-        >;
+export type ChartRootProps<
+    T extends ChartTypes = ChartTypes,
+    Row extends object = object,
+    F extends string = string,
+> = ChartRootOwnProps<T, Row, F> &
+    HtmlPartProps<
+        ChartRootState,
+        HTMLDivElement,
+        keyof ChartRootOwnProps | "dir"
+    >;
 
 const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
 
@@ -301,9 +322,11 @@ const NO_ISSUES: readonly ValidationIssue[] = Object.freeze([]);
  * Both are the same parts over the same kind of document: the rows only write it
  * (`inferChart`).
  */
-export function ChartRoot<T extends ChartTypes = ChartTypes>(
-    props: ChartRootProps<T>,
-): React.ReactElement {
+export function ChartRoot<
+    T extends ChartTypes = ChartTypes,
+    Row extends object = object,
+    F extends string = string,
+>(props: ChartRootProps<T, Row, F>): React.ReactElement {
     // inside, ids are strings: the registry types only what the app passes and gets back
     const {
         document: input,
@@ -347,6 +370,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         brush,
         defaultBrush,
         onBrushChange,
+        annotations,
         focusedPoint,
         onFocusedPointChange,
         onFocusChange,
@@ -388,6 +412,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
                     hiddenSeries: defaultHiddenSeries,
                     selection: defaultSelection,
                     brush: defaultBrush,
+                    annotations,
                 },
                 host,
                 announceData,
@@ -401,6 +426,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
         held.current,
     );
     const { chart: context, source, names, issues } = held.current;
+    const [registry] = React.useState(createExportRegistry);
     const { top, bottom, start, end } = held.current.insets;
     const { model, engine } = context;
     // before the first paint, so the first view has its insets
@@ -442,6 +468,9 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     React.useLayoutEffect(() => {
         chartRoot.apply(model, { focusedPoint });
     }, [model, focusedPoint]);
+    React.useLayoutEffect(() => {
+        chartRoot.apply(model, { annotations });
+    }, [model, annotations]);
 
     React.useLayoutEffect(
         () => attachChartRef(chartRef, context),
@@ -505,6 +534,7 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
                 <ColumnNamesContext.Provider value={names}>
                     <RootElement
                         {...rest}
+                        registry={registry}
                         dir={dir}
                         invalid={issues.length > 0}
                         aspect={aspect}
@@ -525,9 +555,21 @@ export function ChartRoot<T extends ChartTypes = ChartTypes>(
     );
 }
 
+/** Keeps the root's element in its export registry while it is mounted. */
+const registryRef =
+    (registry: ChartExportRegistry) => (element: HTMLDivElement | null) => {
+        registry.element.current = element;
+        return () => {
+            if (registry.element.current === element) {
+                registry.element.current = null;
+            }
+        };
+    };
+
 /** The root's element, inside the context its state is read from. */
 function RootElement(
     props: HtmlPartProps<ChartRootState, HTMLDivElement> & {
+        registry: ChartExportRegistry;
         dir: Direction | undefined;
         invalid: boolean;
         aspect: number | undefined;
@@ -536,7 +578,14 @@ function RootElement(
         children?: React.ReactNode;
     },
 ) {
-    const { dir, invalid, aspect, width, height, children, ...rest } = props;
+    const { registry, dir, invalid, aspect, width, height, children, ...rest } =
+        props;
+    const attach = React.useMemo(() => registryRef(registry), [registry]);
+    const exported = (
+        <ExportRegistryContext.Provider value={registry}>
+            {children}
+        </ExportRegistryContext.Provider>
+    );
     const zoomed = useModelValue(
         (state) => Object.keys(state.viewport).length > 0,
     );
@@ -544,6 +593,7 @@ function RootElement(
     const state: ChartRootState = { zoomed, ...gesture, invalid };
     return useRenderElement("div", rest, {
         state,
+        ref: attach as React.Ref<Element>,
         props: {
             ...dataAttributes({
                 "charts-part": "root",
@@ -554,7 +604,7 @@ function RootElement(
                 invalid,
             }),
             dir,
-            children,
+            children: exported,
         },
         // its size, when the app gives one as props: structure, like its position
         style: {

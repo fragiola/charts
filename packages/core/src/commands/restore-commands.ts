@@ -1,4 +1,5 @@
 import type {
+    Annotation,
     Brush,
     ChartState,
     ChartTypes,
@@ -20,6 +21,11 @@ export interface ChartInteraction<T extends ChartTypes = ChartTypes> {
     readonly follow?: readonly T["axisId"][];
     /** the ids of the hidden series; every other series is shown */
     readonly hidden?: readonly T["seriesId"][];
+    /**
+     * the annotations, in order (`[]`: none). A `ChartState` without any has none of this field:
+     * an undo step that should bring them back writes `state.annotations ?? []`
+     */
+    readonly annotations?: readonly Annotation<T>[];
 }
 
 const sameRange = (a: Range | undefined, b: Range | undefined) =>
@@ -45,7 +51,7 @@ const samePoints = (a: readonly PointRef[], b: readonly PointRef[]) =>
 
 /**
  * The commands that take `state` to `target`, in an order that applies (series are shown before
- * their points are selected, and hidden after; `viewport.follow` after the zooms, which may
+ * their points are selected and annotated, and hidden after; `viewport.follow` after the zooms, which may
  * change it); empty when it is there already. The app runs
  * them as one step (`model.run("batch", { commands })`) or sends them as JSON (`dispatch`): an
  * undo stack and a URL restore through commands, so middleware and listeners see them. What
@@ -118,5 +124,45 @@ export function restoreCommands<T extends ChartTypes = ChartTypes>(
             payload: { points: to.selection },
         });
     }
+    if (to.annotations)
+        commands.push(...annotationCommands(from, to.annotations));
     return [...commands, ...hide] as BatchEntry<T>[];
+}
+
+/**
+ * The annotation commands from `state`'s to `target`: the changed ones set in place when the
+ * ids are the same in the same order, else all removed and the target's added in order.
+ */
+function annotationCommands(
+    state: ChartState,
+    target: readonly Annotation[],
+): BatchEntry[] {
+    const current = state.annotations ?? [];
+    const same = (a: Annotation, b: Annotation | undefined) =>
+        JSON.stringify(a) === JSON.stringify(b);
+    if (
+        current.length === target.length &&
+        current.every((entry, i) => entry.id === target[i]?.id)
+    ) {
+        return target
+            .filter((entry, i) => !same(entry, current[i]))
+            .map((annotation) => ({
+                command: "annotation.set",
+                payload: { annotation },
+            }));
+    }
+    return [
+        ...current.map(
+            (entry): BatchEntry => ({
+                command: "annotation.remove",
+                payload: { annotationId: entry.id },
+            }),
+        ),
+        ...target.map(
+            (annotation): BatchEntry => ({
+                command: "annotation.add",
+                payload: { annotation },
+            }),
+        ),
+    ];
 }

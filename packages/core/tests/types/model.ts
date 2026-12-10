@@ -310,3 +310,43 @@ export function untypedStillWorks(): void {
     // @ts-expect-error: the registry is the model's from its creation
     typed.run("series.hide", { seriesId: "anything" });
 }
+
+type Annotated = Types & { annotationId: "goal" | "launch" };
+
+/** Annotation ids are typed by a registry that names them, and stay strings without one. */
+export function annotations(
+    model: ChartModel<Annotated>,
+    loose: ChartModel<Types>,
+): void {
+    model.run("annotation.add", {
+        annotation: { id: "goal", kind: "line", axisId: "amount", value: 9 },
+    });
+    model.run("annotation.add", {
+        // @ts-expect-error: "target" is not an annotation of the registry
+        annotation: { id: "target", kind: "line", axisId: "amount", value: 9 },
+    });
+    model.run("annotation.add", {
+        annotation: {
+            id: "launch",
+            kind: "band",
+            // @ts-expect-error: "price" is not an axis of the registry
+            ranges: [{ axisId: "price", range: [0, 1] }],
+        },
+    });
+    model.run("annotation.set", {
+        annotation: {
+            id: "launch",
+            kind: "point",
+            at: { seriesId: "revenue", index: 2 },
+        },
+    });
+    model.run("annotation.remove", { annotationId: "goal" });
+    // @ts-expect-error: a typo in an annotation id
+    model.run("annotation.remove", { annotationId: "gaol" });
+    const ids: readonly ("goal" | "launch")[] = model
+        .get("annotations")
+        .map((entry) => entry.id);
+    // a registry without `annotationId`: any string
+    loose.run("annotation.remove", { annotationId: "anything" });
+    use(ids);
+}

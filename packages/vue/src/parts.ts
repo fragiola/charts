@@ -1,5 +1,7 @@
 // The `Chart.*` namespace: `import { Chart } from "@fragiola/charts-vue"` (packages/react's
 // parts.ts, the same names).
+export { ChartAnnotation as Annotation } from "./components/chart-annotation.ts";
+export { ChartAnnotations as Annotations } from "./components/chart-annotations.ts";
 export { ChartArea as Area } from "./components/chart-area.ts";
 export { ChartAxis as Axis } from "./components/chart-axis.ts";
 export { ChartAxisLine as AxisLine } from "./components/chart-axis-line.ts";
@@ -25,6 +27,8 @@ export { ChartGuides as Guides } from "./components/chart-guides.ts";
 export { ChartLayer as Layer } from "./components/chart-layer.ts";
 export { ChartLegend as Legend } from "./components/chart-legend.ts";
 export { ChartLegendItem as LegendItem } from "./components/chart-legend-item.ts";
+export { ChartLegendLabel as LegendLabel } from "./components/chart-legend-label.ts";
+export { ChartLegendMarker as LegendMarker } from "./components/chart-legend-marker.ts";
 export { ChartLine as Line } from "./components/chart-line.ts";
 export { ChartLiveRegion as LiveRegion } from "./components/chart-live-region.ts";
 export { ChartMark as Mark } from "./components/chart-mark.ts";
@@ -38,3 +42,8 @@ export { ChartRules as Rules } from "./components/chart-rules.ts";
 export { ChartSelectedPoints as SelectedPoints } from "./components/chart-selected-points.ts";
 export { ChartSeries as Series } from "./components/chart-series.ts";
 export { ChartTooltip as Tooltip } from "./components/chart-tooltip.ts";
+export { ChartTooltipItem as TooltipItem } from "./components/chart-tooltip-item.ts";
+export { ChartTooltipLabel as TooltipLabel } from "./components/chart-tooltip-label.ts";
+export { ChartTooltipMarker as TooltipMarker } from "./components/chart-tooltip-marker.ts";
+export { ChartTooltipTitle as TooltipTitle } from "./components/chart-tooltip-title.ts";
+export { ChartTooltipValue as TooltipValue } from "./components/chart-tooltip-value.ts";

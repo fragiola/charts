@@ -2,6 +2,12 @@
 // the app's own elements (`CHART` lists them); the injection functions give the same state to the
 // app's own components. The core is re-exported, so an app imports one package.
 export * from "@fragiola/charts";
+export {
+    ChartAnnotations,
+    type ChartAnnotationsContext,
+    type ChartAnnotationsState,
+    ChartAnnotationsTemplate,
+} from "./components/chart-annotations.ts";
 export { ChartAxis } from "./components/chart-axis.ts";
 export { ChartAxisTickLabel } from "./components/chart-axis-tick-label.ts";
 export { ChartCrosshair } from "./components/chart-crosshair.ts";
@@ -30,6 +36,7 @@ export {
     type ChartLegendState,
     ChartLegendTemplate,
 } from "./components/chart-legend.ts";
+export { ChartLegendLabel } from "./components/chart-legend-label.ts";
 export {
     ChartLiveRegion,
     type ChartLiveRegionState,
@@ -61,6 +68,14 @@ export {
     ChartTooltip,
     type ChartTooltipState,
 } from "./components/chart-tooltip.ts";
+export { ChartTooltipItem } from "./components/chart-tooltip-item.ts";
+export { ChartTooltipLabel } from "./components/chart-tooltip-label.ts";
+export { ChartTooltipTitle } from "./components/chart-tooltip-title.ts";
+export { ChartTooltipValue } from "./components/chart-tooltip-value.ts";
+export {
+    ChartAnnotation,
+    type ChartAnnotationState,
+} from "./directives/chart-annotation.ts";
 export { ChartArea } from "./directives/chart-area.ts";
 export { ChartAxisLine } from "./directives/chart-axis-line.ts";
 export { ChartAxisTick } from "./directives/chart-axis-tick.ts";
@@ -101,6 +116,7 @@ export {
 } from "./directives/chart-focus-indicator.ts";
 export { ChartGuide, type ChartGuideState } from "./directives/chart-guide.ts";
 export { ChartLegendItem } from "./directives/chart-legend-item.ts";
+export { ChartLegendMarker } from "./directives/chart-legend-marker.ts";
 export { ChartLine } from "./directives/chart-line.ts";
 export { ChartMark, type ChartMarkState } from "./directives/chart-mark.ts";
 export { ChartPoint, type ChartPointState } from "./directives/chart-point.ts";
@@ -113,6 +129,7 @@ export {
     ChartRules,
     type ChartRulesContext,
 } from "./directives/chart-rules.ts";
+export { ChartTooltipMarker } from "./directives/chart-tooltip-marker.ts";
 export type { ChartAxisTickState } from "./inject/axis-tokens.ts";
 export type { ChartCrosshairState } from "./inject/crosshair-token.ts";
 export { injectChart } from "./inject/inject-chart.ts";
@@ -149,10 +166,18 @@ export {
 } from "./inject/inject-chart-series.ts";
 export { injectChartSummary } from "./inject/inject-chart-summary.ts";
 export { injectChartView } from "./inject/inject-chart-view.ts";
-export type { ChartContextValue } from "./inject/internal.ts";
+export type {
+    ChartContextValue,
+    ChartExportRegistry as ɵChartExportRegistry,
+    MountedPainter as ɵMountedPainter,
+} from "./inject/internal.ts";
+export type {
+    ChartTooltipItemState,
+    ChartTooltipValueState,
+} from "./inject/tooltip-tokens.ts";
 export { CHART } from "./parts.ts";
-// What the adapter's own opt-in entries (`/canvas`, `/webgl`, `/worker`, `/format`) build on: an
-// entry imports another only through its public API (Flow's precedent). Not an app's API: the `ɵ`
+// What the adapter's own opt-in entries (`/canvas`, `/webgl`, `/worker`, `/format`, `/export`)
+// build on: an entry imports another only through its public API (Flow's precedent). Not an app's API: the `ɵ`
 // says so, as Angular's own.
 export {
     type AttributeRecord,
@@ -162,6 +187,10 @@ export {
     bindStructuralStyle as ɵbindStructuralStyle,
     type StructuralStyle as ɵStructuralStyle,
 } from "./utils/bind-structural-style.ts";
+export {
+    injectExportRegistry as ɵinjectExportRegistry,
+    listPainter as ɵlistPainter,
+} from "./utils/export-registry.ts";
 export { injectHost as ɵinjectHost } from "./utils/host.ts";
 export {
     bindPainterPart as ɵbindPainterPart,

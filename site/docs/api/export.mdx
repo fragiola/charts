@@ -1,0 +1,308 @@
+---
+title: Export
+description: The opt-in export entry turns a chart into an SVG document, a PNG image or CSV text, and leaves saving them to your app.
+---
+
+The `/export` entry turns a chart into an **SVG document**, a **PNG image** or **CSV text**. It
+returns a string or a `Blob` and never downloads anything: saving, sharing or uploading the
+result is your app's. The main entries never import it, so an app that does not export ships
+none of it. The [Export guide](/docs/guides/export) shows it at work.
+
+Every package has the entry. `@fragiola/charts/export` holds the three functions;
+`@fragiola/charts-react/export`, `@fragiola/charts-vue/export`, `@fragiola/charts-angular/export`
+and `@fragiola/charts-svelte/export` re-export them and add `useChartExport` (`injectChartExport`
+in Angular), which binds them to the enclosing root and to the painters mounted in it.
+
+## `exportSvg`
+
+```ts
+function exportSvg(root: Element, options?: ExportSvgOptions): Promise<string>;
+```
+
+The chart under `root` (the element of `Chart.Root`) as the text of an SVG document, the size the
+root has on the page. The chart's layers are copied in the order the page stacks them: each
+outermost `svg` (the plot, with its axes, series, annotations and labels) and each canvas, which
+becomes an `<image>` of its picture. Every copied element carries the presentation properties the
+page computed for it (`fill`, `stroke`, `opacity`, `font-*`, ...) as attributes, so the document
+looks the same with no stylesheet; class names and `data-*` attributes stay. HTML parts (the
+tooltip, the legend, the data table, your own buttons) are not in the image, nor an `svg` or a
+canvas inside one of them or inside a link, a label, a `select`, a `textarea`, a `summary` or a
+`table` (an icon in a button), nor a `foreignObject`.
+
+`ExportSvgOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `painters` | `readonly ExportPainter[]` | the painters of the chart's canvases; `useChartExport` collects them. A WebGL canvas keeps no picture between frames and a worker's canvas is the worker's: only their painter can read them. A canvas with no painter here is copied as it is (a 2D canvas) |
+| `background` | `string` | a CSS colour painted under every layer; default none (transparent) |
+
+`ExportPainter` is a canvas and the painter that draws it:
+
+| field | type | description |
+| --- | --- | --- |
+| `canvas` | `Element` | the `canvas` element |
+| `painter` | `SnapshotSource` | its painter: anything with `snapshot(): Promise<ImageBitmap>`, as every [painter](/docs/api/painters) has |
+
+The text is the browser's own: it is read when the export runs, so the fonts are the names the
+page uses and are not embedded. A reader without them draws the labels in another font.
+
+## `exportPng`
+
+```ts
+function exportPng(root: Element, options?: ExportPngOptions): Promise<Blob>;
+```
+
+The chart as a PNG `Blob`: its SVG export drawn on a canvas `pixelRatio` times the size the root
+has on the page.
+
+`ExportPngOptions` is `ExportSvgOptions` (`painters`, `background`) plus:
+
+| option | type | description |
+| --- | --- | --- |
+| `pixelRatio` | `number` | device pixels per CSS pixel of the image; default the window's `devicePixelRatio` |
+
+## `exportCsv`
+
+```ts
+function exportCsv<T extends ChartTypes>(
+    model: ChartModel<T>,
+    data: ChartData<T>,
+    options?: ExportCsvOptions<T>,
+): string;
+```
+
+The chart's data as CSV ([RFC 4180](https://www.rfc-editor.org/rfc/rfc4180)): the rows of its
+[data table](/docs/api/table) (`chartDataTable`), with the same join, the same columns and the
+same order every `Chart.DataTable` shows: the x column, each series' values, then the fields a
+series shows (a range's `base`, a bubble's `size`). A number is written as it is, a time as
+ISO 8601 with its axis zone's offset (`2025-03-30T02:30:00+01:00`), a band axis' value as its
+category, and a missing value as nothing. A field that holds a comma, a quote or a line break is
+quoted, and every line ends with CRLF. The headers are ids unless you name them: no word is the
+library's.
+
+`ExportCsvOptions`:
+
+| option | type | description |
+| --- | --- | --- |
+| `seriesIds` | `readonly T["seriesId"][]` | the series, in order; default the document's |
+| `header` | `(column: CsvColumn<T>) => string` | a column's header; default its ids: the x column's axis id, a series' id, and `<seriesId>.<field>` for a field's column |
+| `value` | `(value: number, column: CsvColumn<T>, written: string) => string` | a cell's text; `written` is the default's |
+
+`CsvColumn` says which column a header or a cell is in:
+
+| field | type | description |
+| --- | --- | --- |
+| `seriesId` | `T["seriesId"] \| undefined` | the series of the column; `undefined` for the x column, the value the series are joined on |
+| `field` | `string \| undefined` | the series' field the column holds (`"base"`, `"size"`); `undefined` for its values |
+| `axisId` | `T["axisId"] \| undefined` | the axis its values are on |
+
+```ts title="visits-csv.ts"
+import { createChartData, createChartModel } from "@fragiola/charts";
+import { exportCsv } from "@fragiola/charts/export";
+
+const model = createChartModel({
+    version: 1,
+    timeZone: "UTC",
+    axes: [
+        { id: "x", dimension: "x", scale: "time" },
+        { id: "y", dimension: "y", scale: "linear" },
+    ],
+    series: [{ id: "visits", kind: "line", xAxisId: "x", yAxisId: "y" }],
+});
+const data = createChartData();
+data.set("visits", {
+    x: Float64Array.of(Date.UTC(2025, 0, 6), Date.UTC(2025, 0, 13)),
+    y: Float64Array.of(3120, 3340),
+});
+
+export const csv = exportCsv(model, data, {
+    header: (column) => (column.seriesId === undefined ? "Week" : "Visits"),
+});
+// "Week,Visits\r\n2025-01-06T00:00:00+00:00,3120\r\n2025-01-13T00:00:00+00:00,3340\r\n"
+```
+
+## `useChartExport`
+
+```ts
+function useChartExport<T extends ChartTypes = ChartTypes>(): ChartExport<T>;
+```
+
+From `@fragiola/charts-react/export`, `@fragiola/charts-vue/export` and
+`@fragiola/charts-svelte/export`; `injectChartExport()` from `@fragiola/charts-angular/export`.
+Call it inside `Chart.Root`: it throws outside one. Every painter part of the root
+(`ChartCanvas`, `ChartWebgl`, `ChartWorkerCanvas`, ...) lists its canvas and painter while it is
+mounted, so the image holds what they paint. The functions read the chart when they are called,
+never in a render.
+
+`ChartExport`:
+
+| field | type | description |
+| --- | --- | --- |
+| `svg` | `(options?: Omit<ExportSvgOptions, "painters">) => Promise<string>` | the chart as an SVG document's text (`exportSvg`) |
+| `png` | `(options?: Omit<ExportPngOptions, "painters">) => Promise<Blob>` | the chart as a PNG image (`exportPng`) |
+| `csv` | `(options?: ExportCsvOptions<T>) => string` | the chart's data as CSV text (`exportCsv`) |
+
+<Framework name="react">
+
+```tsx title="save-buttons.tsx"
+import { useChartExport } from "@fragiola/charts-react/export";
+
+/** Saves a string or a Blob as a file: the app's, not the library's. */
+function save(file: Blob | string, name: string, type = "text/plain") {
+    const blob = typeof file === "string" ? new Blob([file], { type }) : file;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(link.href);
+}
+
+// inside Chart.Root, beside the plot
+export function SaveButtons() {
+    const exports = useChartExport();
+    return (
+        <div>
+            <button
+                type="button"
+                onClick={async () => save(await exports.svg(), "visits.svg", "image/svg+xml")}
+            >
+                SVG
+            </button>
+            <button
+                type="button"
+                onClick={async () =>
+                    save(await exports.png({ pixelRatio: 2, background: "white" }), "visits.png")
+                }
+            >
+                PNG
+            </button>
+            <button type="button" onClick={() => save(exports.csv(), "visits.csv", "text/csv")}>
+                CSV
+            </button>
+        </div>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="save-buttons.vue"
+<script setup lang="ts">
+import { useChartExport } from "@fragiola/charts-vue/export";
+
+// inside Chart.Root, beside the plot
+const exports = useChartExport();
+
+/** Saves a string or a Blob as a file: the app's, not the library's. */
+function save(file: Blob | string, name: string, type = "text/plain") {
+    const blob = typeof file === "string" ? new Blob([file], { type }) : file;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(link.href);
+}
+
+const saveSvg = async () => save(await exports.svg(), "visits.svg", "image/svg+xml");
+const savePng = async () =>
+    save(await exports.png({ pixelRatio: 2, background: "white" }), "visits.png");
+const saveCsv = () => save(exports.csv(), "visits.csv", "text/csv");
+</script>
+
+<template>
+    <div>
+        <button type="button" @click="saveSvg">SVG</button>
+        <button type="button" @click="savePng">PNG</button>
+        <button type="button" @click="saveCsv">CSV</button>
+    </div>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="save-buttons.ts"
+import { Component } from "@angular/core";
+import { injectChartExport } from "@fragiola/charts-angular/export";
+
+/** Saves a string or a Blob as a file: the app's, not the library's. */
+function save(file: Blob | string, name: string, type = "text/plain") {
+    const blob = typeof file === "string" ? new Blob([file], { type }) : file;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(link.href);
+}
+
+// inside the `chartRoot` element, beside the plot: `<div appSaveButtons></div>`
+@Component({
+    selector: "div[appSaveButtons]",
+    template: `
+        <button type="button" (click)="saveSvg()">SVG</button>
+        <button type="button" (click)="savePng()">PNG</button>
+        <button type="button" (click)="saveCsv()">CSV</button>
+    `,
+})
+export class SaveButtons {
+    private readonly exports = injectChartExport();
+
+    protected async saveSvg(): Promise<void> {
+        save(await this.exports.svg(), "visits.svg", "image/svg+xml");
+    }
+
+    protected async savePng(): Promise<void> {
+        save(await this.exports.png({ pixelRatio: 2, background: "white" }), "visits.png");
+    }
+
+    protected saveCsv(): void {
+        save(this.exports.csv(), "visits.csv", "text/csv");
+    }
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="save-buttons.svelte"
+<script lang="ts">
+    import { useChartExport } from "@fragiola/charts-svelte/export";
+
+    // inside Chart.Root, beside the plot
+    const exports = useChartExport();
+
+    /** Saves a string or a Blob as a file: the app's, not the library's. */
+    function save(file: Blob | string, name: string, type = "text/plain") {
+        const blob = typeof file === "string" ? new Blob([file], { type }) : file;
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = name;
+        link.click();
+        URL.revokeObjectURL(link.href);
+    }
+
+    const saveSvg = async () => save(await exports.svg(), "visits.svg", "image/svg+xml");
+    const savePng = async () =>
+        save(await exports.png({ pixelRatio: 2, background: "white" }), "visits.png");
+    const saveCsv = () => save(exports.csv(), "visits.csv", "text/csv");
+</script>
+
+<div>
+    <button type="button" onclick={saveSvg}>SVG</button>
+    <button type="button" onclick={savePng}>PNG</button>
+    <button type="button" onclick={saveCsv}>CSV</button>
+</div>
+```
+
+</Framework>
+
+## What a painter adds
+
+Every painter has `snapshot(): Promise<ImageBitmap>` ([Painters](/docs/api/painters)): it paints
+what it has not painted yet and reads its canvas in the same task, so a WebGL canvas (which keeps
+no picture between frames) and a worker's canvas (the worker answers a `snapshot` message) can be
+read too. A painter's host needs `createImageBitmap`, which `canvasHostOf(element)` provides.

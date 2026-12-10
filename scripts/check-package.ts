@@ -18,7 +18,8 @@
 //   pins the Vue package's; `angularSmoke`: a Vite + Angular app checked by ngc, its pins the
 //   Angular package's; `svelteSmoke`: a Vite + Svelte 5 app checked by svelte-check on TypeScript
 //   6, its pins the Svelte package's). Each app draws a chart from every entry (`/canvas`, `/webgl`,
-//   `/worker`, with labels from `/format`) and starts its own worker script, which serves the
+//   `/worker`, with labels from `/format`, and a button that exports it from `/export`) and
+//   starts its own worker script, which serves the
 //   worker painter: the build must emit that worker as a chunk of its own, with no framework in
 //   it. The core's schema files (`@fragiola/charts/schema/chart.json`, `/commands.json`) are read from the
 //   install too, by their package paths.
@@ -322,6 +323,7 @@ const REACT_SMOKE_MAIN = `import {
     useChartLegendItem,
 } from "@fragiola/charts-react";
 import { ChartCanvas } from "@fragiola/charts-react/canvas";
+import { useChartExport } from "@fragiola/charts-react/export";
 import { ChartAxisTickLabels, formatNumberTicks } from "@fragiola/charts-react/format";
 import { ChartWebgl } from "@fragiola/charts-react/webgl";
 import { ChartWorkerCanvas } from "@fragiola/charts-react/worker";
@@ -358,6 +360,14 @@ function Readout() {
     const hover = useChartHover();
     return <output>{hover?.target ? hover.target.index : ""}</output>;
 }
+function Exports() {
+    const exports = useChartExport();
+    const run = async () => {
+        const [svg, png] = await Promise.all([exports.svg(), exports.png({ pixelRatio: 2 })]);
+        console.log(svg.length, png.size, exports.csv().length);
+    };
+    return <button type="button" onClick={run}>Export</button>;
+}
 function App() {
     return (
         <>
@@ -380,6 +390,7 @@ function App() {
                 <Chart.Legend>{legendItem}</Chart.Legend>
                 <Chart.LiveRegion format={(announcement) => announcement.kind} />
                 <Readout />
+                <Exports />
             </Chart.Root>
             <Chart.Root document={DOCUMENT} data={data} style={{ height: 240 }}>
                 <ChartWebgl />
@@ -703,6 +714,7 @@ const VUE_SMOKE_MAIN = `import {
     useChartRef,
 } from "@fragiola/charts-vue";
 import { type CanvasPainter, ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-vue/canvas";
+import { useChartExport } from "@fragiola/charts-vue/export";
 import { ChartAxisTickLabels, chartFormat, formatNumberTicks } from "@fragiola/charts-vue/format";
 import { ChartWebgl } from "@fragiola/charts-vue/webgl";
 import { ChartWorkerCanvas } from "@fragiola/charts-vue/worker";
@@ -746,6 +758,16 @@ const Readout = defineComponent({
         return () => h("output", hover.value?.target ? String(hover.value.target.index) : "");
     },
 });
+const Exports = defineComponent({
+    setup() {
+        const exports = useChartExport();
+        const run = async () => {
+            const [svg, png] = await Promise.all([exports.svg(), exports.png({ pixelRatio: 2 })]);
+            console.log(svg.length, png.size, exports.csv().length);
+        };
+        return () => h("button", { type: "button", onClick: run }, "Export");
+    },
+});
 const App = defineComponent({
     setup() {
         const chart = useChartRef();
@@ -778,6 +800,7 @@ const App = defineComponent({
                     h(Chart.LiveRegion, { format: (announcement: { kind: string }) => announcement.kind }),
                     h(Chart.DataTable, { rowHeight: 24, caption: "Two series", style: { height: "120px" } }),
                     h(Readout),
+                    h(Exports),
                 ],
             ),
             h(Chart.Root, { document: DOCUMENT, data, style: { height: "240px" } }, () => [
@@ -913,6 +936,7 @@ import {
     injectChartSelector,
 } from "@fragiola/charts-angular";
 import { ChartCanvas, ChartCrosshairCanvas } from "@fragiola/charts-angular/canvas";
+import { injectChartExport } from "@fragiola/charts-angular/export";
 import { ChartAxisTickLabels, chartFormat, formatNumberTicks } from "@fragiola/charts-angular/format";
 import { ChartWebgl } from "@fragiola/charts-angular/webgl";
 import { ChartWorkerCanvas } from "@fragiola/charts-angular/worker";
@@ -946,11 +970,23 @@ class Readout {
     readonly hover = injectChartHover<Types>();
 }
 
+@Component({
+    selector: "app-exports",
+    template: '<button type="button" (click)="run()">Export</button>',
+})
+class Exports {
+    readonly exports = injectChartExport<Types>();
+    async run(): Promise<void> {
+        const [svg, png] = await Promise.all([this.exports.svg(), this.exports.png({ pixelRatio: 2 })]);
+        console.log(svg.length, png.size, this.exports.csv().length);
+    }
+}
+
 const zoomed = (state: ChartState<Types>) => Object.keys(state.viewport).length > 0;
 
 @Component({
     selector: "app-root",
-    imports: [CHART, Readout, ChartCanvas, ChartCrosshairCanvas, ChartAxisTickLabels, ChartWebgl, ChartWorkerCanvas],
+    imports: [CHART, Readout, Exports, ChartCanvas, ChartCrosshairCanvas, ChartAxisTickLabels, ChartWebgl, ChartWorkerCanvas],
     template: \`
         <button type="button" [disabled]="!isZoomed()" (click)="chart.current?.model?.run('viewport.reset', {})">Reset</button>
         <button type="button" (click)="canvas()?.painter()?.run('refresh-tokens')">Refresh</button>
@@ -986,6 +1022,7 @@ const zoomed = (state: ChartState<Types>) => Object.keys(state.viewport).length 
             <div chartLiveRegion [format]="say"></div>
             <div chartDataTable [rowHeight]="24" caption="Two series" style="height: 120px"></div>
             <app-readout />
+            <app-exports />
         </div>
         <div chartRoot [document]="document" [data]="data" style="height: 240px">
             <canvas chartWebgl></canvas>
@@ -1173,6 +1210,19 @@ const SVELTE_SMOKE_READOUT = `<script lang="ts">
 <output>{hover.current?.target ? hover.current.target.index : ""}</output>
 `;
 
+const SVELTE_SMOKE_EXPORTS = `<script lang="ts">
+    import { useChartExport } from "@fragiola/charts-svelte/export";
+
+    const exports = useChartExport();
+    const run = async () => {
+        const [svg, png] = await Promise.all([exports.svg(), exports.png({ pixelRatio: 2 })]);
+        console.log(svg.length, png.size, exports.csv().length);
+    };
+</script>
+
+<button type="button" onclick={run}>Export</button>
+`;
+
 const SVELTE_SMOKE_APP = `<script lang="ts">
     import {
         type ChartDocument,
@@ -1188,6 +1238,7 @@ const SVELTE_SMOKE_APP = `<script lang="ts">
     import { ChartAxisTickLabels, chartFormat } from "@fragiola/charts-svelte/format";
     import { ChartWebgl } from "@fragiola/charts-svelte/webgl";
     import { ChartWorkerCanvas } from "@fragiola/charts-svelte/worker";
+    import Exports from "./exports.svelte";
     import Readout from "./readout.svelte";
 
     type Types = { seriesId: "a" | "b"; axisId: "x" | "y" };
@@ -1256,6 +1307,7 @@ const SVELTE_SMOKE_APP = `<script lang="ts">
     </Chart.Legend>
     <Chart.LiveRegion format={(announcement) => announcement.kind} />
     <Chart.DataTable rowHeight={24} caption="Two series" style="height: 120px" bind:sort />
+    <Exports />
 </Chart.Root>
 <Chart.Root document={DOCUMENT} {data} style="height: 240px">
     <ChartWebgl />
@@ -1345,6 +1397,7 @@ function writeSvelteSmokeApp(dir: string, core: string, svelte: string): void {
     writeFileSync(join(dir, "src/main.ts"), SVELTE_SMOKE_MAIN);
     writeFileSync(join(dir, "src/app.svelte"), SVELTE_SMOKE_APP);
     writeFileSync(join(dir, "src/readout.svelte"), SVELTE_SMOKE_READOUT);
+    writeFileSync(join(dir, "src/exports.svelte"), SVELTE_SMOKE_EXPORTS);
     writeFileSync(join(dir, "src/paint-worker.ts"), SVELTE_SMOKE_WORKER);
 }
 

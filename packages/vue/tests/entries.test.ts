@@ -4,8 +4,10 @@
 // it.
 import { readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import * as coreExport from "@fragiola/charts/export";
 import * as core from "@fragiola/charts/format";
 import { describe, expect, it } from "vitest";
+import * as exported from "../src/export.ts";
 import * as format from "../src/format.ts";
 
 const src = join(import.meta.dirname, "..", "src");
@@ -47,16 +49,23 @@ function reaches(entry: string, subpath: string): string[] {
 describe("the adapter's opt-in entries", () => {
     it("the main entry reaches no painter and no format", () => {
         expect(reached("index.ts").size).toBeGreaterThan(20);
-        for (const subpath of ["canvas", "webgl", "worker", "format"]) {
+        for (const subpath of [
+            "canvas",
+            "webgl",
+            "worker",
+            "format",
+            "export",
+        ]) {
             expect(reaches("index.ts", subpath), subpath).toEqual([]);
         }
     });
 
     it("a painter entry reaches no later one, and none reaches the formats", () => {
         const later: Record<string, readonly string[]> = {
-            "canvas.ts": ["webgl", "worker", "format"],
-            "webgl.ts": ["worker", "format"],
-            "worker.ts": ["format"],
+            "canvas.ts": ["webgl", "worker", "format", "export"],
+            "webgl.ts": ["worker", "format", "export"],
+            "worker.ts": ["format", "export"],
+            "format.ts": ["export"],
         };
         for (const [entry, subpaths] of Object.entries(later)) {
             for (const subpath of subpaths) {
@@ -83,5 +92,12 @@ describe("the adapter's opt-in entries", () => {
             [...Object.keys(core), "ChartAxisTickLabels", "chartFormat"].sort(),
         );
         expect(format.formatNumberTicks).toBe(core.formatNumberTicks);
+    });
+
+    it("the export entry is the core's export entry, and the composable that binds it", () => {
+        expect(Object.keys(exported).sort()).toEqual(
+            [...Object.keys(coreExport), "useChartExport"].sort(),
+        );
+        expect(exported.exportCsv).toBe(coreExport.exportCsv);
     });
 });

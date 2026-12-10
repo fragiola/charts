@@ -65,6 +65,20 @@ export interface ChartInternal {
     readonly format: ChartFormat | undefined;
     /** the app's own names, for the parts that label a column with them (`chartDataTable.names`) */
     readonly names: ChartTableNames | null;
+    /** the root's element and the painters mounted in it, for `useChartExport` (`/export`) */
+    readonly exports: ChartExportRegistry;
+}
+
+/** @internal A canvas of the chart and the painter that draws it (`ExportPainter` of `/export`). */
+export interface MountedPainter {
+    readonly canvas: Element;
+    readonly painter: { snapshot(): Promise<ImageBitmap> };
+}
+
+/** @internal A root's element and the painters mounted in it now, one list per root. */
+export interface ChartExportRegistry {
+    readonly element: { current: Element | null };
+    readonly painters: Set<MountedPainter>;
 }
 
 const CHART = Symbol("Chart");

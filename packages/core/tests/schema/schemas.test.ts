@@ -3,6 +3,11 @@
 // or result schema drifts from its TypeScript type. The table below names every command: a new
 // one that is missing from it fails the run-time half of this test.
 import { describe, expect, expectTypeOf, it } from "vitest";
+import {
+    annotationAdd,
+    annotationRemove,
+    annotationSet,
+} from "../../src/commands/annotation.ts";
 import { axisAdd, axisRemove, axisSet } from "../../src/commands/axis.ts";
 import { batch } from "../../src/commands/batch.ts";
 import { brushClear, brushSet } from "../../src/commands/brush.ts";
@@ -51,6 +56,7 @@ import {
     viewportZoom,
 } from "../../src/commands/viewport.ts";
 import type {
+    Annotation,
     AxisDescriptor,
     AxisJson,
     AxisRange,
@@ -64,6 +70,7 @@ import type {
     Viewport,
 } from "../../src/model/chart-types.ts";
 import type {
+    annotationSchema,
     axisDescriptorSchema,
     axisRangeSchema,
     axisSchema,
@@ -114,6 +121,9 @@ const DEFINITIONS = {
     "focus.across": focusAcross,
     "focus.in": focusIn,
     "focus.out": focusOut,
+    "annotation.add": annotationAdd,
+    "annotation.set": annotationSet,
+    "annotation.remove": annotationRemove,
     "points.shift": pointsShift,
     batch,
 } satisfies { readonly [C in CommandName]: { readonly name: C } };
@@ -273,5 +283,8 @@ describe("the schemas equal their TypeScript types", () => {
         expectTypeOf<
             FromSchema<typeof viewportSchema>
         >().toEqualTypeOf<Viewport>();
+        expectTypeOf<Flat<FromSchema<typeof annotationSchema>>>().toEqualTypeOf<
+            Flat<Annotation>
+        >();
     });
 });

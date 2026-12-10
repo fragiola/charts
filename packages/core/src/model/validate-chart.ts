@@ -36,6 +36,8 @@ interface ChartLike {
         readonly scale: string;
         readonly extent?: readonly number[];
         readonly barMode?: string;
+        readonly barInterval?: string;
+        readonly alignTicks?: string;
     }[];
     readonly series: readonly {
         readonly id?: string;
@@ -55,12 +57,20 @@ interface ChartLike {
     readonly focusedPoint?: { readonly seriesId: string } | null;
     readonly focusedSeriesId?: string;
     readonly focusReturn?: { readonly seriesId: string };
+    readonly annotations?: readonly {
+        readonly id: string;
+        readonly kind: string;
+        readonly axisId?: string;
+        readonly ranges?: readonly { readonly axisId: string }[];
+        readonly values?: { readonly [axisId: string]: number };
+        readonly at?: { readonly seriesId: string };
+    }[];
 }
 
 /**
  * Every issue of a chart document: its schema first, then the references (unique ids, series
- * axes that exist and have the right dimension, a viewport and a brush on known axes, points of
- * known series), the domains (an ascending extent, never across zero on a log axis) and the
+ * axes that exist and have the right dimension, a viewport, a brush and annotations on known
+ * axes, points of known series, unique annotation ids), the domains (an ascending extent, never across zero on a log axis) and the
  * time zones (names the runtime knows). Empty: valid. Never throws.
  */
 export function validateChart(json: unknown): ValidationIssue[] {
@@ -98,6 +108,46 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
         axes.set(axis.id, axis);
     });
     input.axes.forEach((axis, index) => {
+        if (axis.barInterval !== undefined && axis.scale !== "time") {
+            issues.push({
+                path: `/axes/${index}/barInterval`,
+                message: "is read by a time axis only",
+            });
+        }
+        if (axis.alignTicks !== undefined) {
+            const path = `/axes/${index}/alignTicks`;
+            const target = axes.get(axis.alignTicks);
+            if (!target) {
+                issues.push({ path, message: "names no axis" });
+            } else if (target.dimension !== axis.dimension) {
+                issues.push({
+                    path,
+                    message: `names a ${target.dimension} axis`,
+                });
+            } else if (axis.scale !== "linear" || target.scale !== "linear") {
+                // log and band axes have no even steps to share, a time axis' follow the calendar
+                issues.push({
+                    path,
+                    message: "aligns a linear axis on a linear axis only",
+                });
+            } else {
+                // a chain of aligned axes must end: one that comes back is a loop
+                const seen = new Set([axis.id]);
+                let next: string | undefined = axis.alignTicks;
+                while (next !== undefined && !seen.has(next)) {
+                    seen.add(next);
+                    next = input.axes.find(
+                        (entry) => entry.id === next,
+                    )?.alignTicks;
+                }
+                if (next !== undefined) {
+                    issues.push({
+                        path,
+                        message: "makes a loop of aligned axes",
+                    });
+                }
+            }
+        }
         if (axis.timeZone !== undefined && !isTimeZone(axis.timeZone)) {
             issues.push({
                 path: `/axes/${index}/timeZone`,
@@ -285,5 +335,74 @@ export function chartIssues(input: ChartLike): ValidationIssue[] {
             message: "names no series",
         });
     }
+    const annotations = new Set<string>();
+    input.annotations?.forEach((annotation, index) => {
+        const at = `/annotations/${index}`;
+        if (annotations.has(annotation.id)) {
+            issues.push({
+                path: `${at}/id`,
+                message: `duplicates the annotation id "${annotation.id}"`,
+            });
+        }
+        annotations.add(annotation.id);
+        if (annotation.axisId !== undefined && !axes.has(annotation.axisId)) {
+            issues.push({ path: `${at}/axisId`, message: "names no axis" });
+        }
+        // one range (or value) per dimension: a second one on the other y axis has no place
+        const ranged = new Set<string>();
+        const rangedDimensions = new Set<string>();
+        annotation.ranges?.forEach((range, i) => {
+            const axis = axes.get(range.axisId);
+            if (!axis) {
+                issues.push({
+                    path: `${at}/ranges/${i}/axisId`,
+                    message: "names no axis",
+                });
+            } else if (ranged.has(range.axisId)) {
+                issues.push({
+                    path: `${at}/ranges/${i}/axisId`,
+                    message: "repeats an axis of the annotation",
+                });
+            } else if (rangedDimensions.has(axis.dimension)) {
+                issues.push({
+                    path: `${at}/ranges/${i}/axisId`,
+                    message: "repeats a dimension of the annotation",
+                });
+            }
+            ranged.add(range.axisId);
+            if (axis) rangedDimensions.add(axis.dimension);
+        });
+        if (annotation.values) {
+            const dimensions = new Set<string>();
+            for (const axisId of Object.keys(annotation.values)) {
+                const axis = axes.get(axisId);
+                if (axis && dimensions.has(axis.dimension)) {
+                    issues.push({
+                        path: `${at}/values/${axisId.replace(/~/g, "~0").replace(/\//g, "~1")}`,
+                        message: "repeats a dimension of the annotation",
+                    });
+                }
+                if (axis) dimensions.add(axis.dimension);
+                else {
+                    issues.push({
+                        path: `${at}/values/${axisId.replace(/~/g, "~0").replace(/\//g, "~1")}`,
+                        message: "names no axis",
+                    });
+                }
+            }
+            if (!dimensions.has("x") || !dimensions.has("y")) {
+                issues.push({
+                    path: `${at}/values`,
+                    message: "needs a value on an x axis and one on a y axis",
+                });
+            }
+        }
+        if (annotation.at && !series.has(annotation.at.seriesId)) {
+            issues.push({
+                path: `${at}/at/seriesId`,
+                message: "names no series",
+            });
+        }
+    });
     return issues;
 }

@@ -5,6 +5,7 @@
 // (Epic #43), so the adapters render and wire only; what a root holds between renders (`next`:
 // the table of its rows, its own store, the keys of its model and engine) moved from the React,
 // Vue and Angular roots in Epic #51, before a fourth adapter wrote it again.
+import { restoreCommands } from "../commands/restore-commands.ts";
 import { type ChartData, createChartData } from "../data/create-chart-data.ts";
 import {
     type Cell,
@@ -17,6 +18,7 @@ import type { AxisSpec, SeriesSpec } from "../defaults/chart-spec.ts";
 import type { Direction } from "../geometry/inline-range.ts";
 import type { ChartLayout } from "../marks/chart-layout.ts";
 import type {
+    Annotation,
     Brush,
     ChartDocument,
     ChartFocus,
@@ -47,7 +49,8 @@ import type { TouchAction } from "./structural-style.ts";
 
 /**
  * The values a root controls (each one given is brought to the model when it differs from the
- * model's) or seeds a model it creates with (`viewport`, `hiddenSeries`, `selection`, `brush`).
+ * model's) or seeds a model it creates with (`viewport`, `hiddenSeries`, `selection`, `brush`,
+ * `annotations`).
  */
 export interface ChartRootControlled<T extends ChartTypes = ChartTypes> {
     readonly viewport?: Viewport | undefined;
@@ -57,6 +60,8 @@ export interface ChartRootControlled<T extends ChartTypes = ChartTypes> {
     readonly brush?: Brush<T> | null | undefined;
     /** `null`: no focused point (`point.blur`) */
     readonly focusedPoint?: PointRef<T> | null | undefined;
+    /** the annotations, in order (`[]`: none), brought by `annotation.*` commands in one batch */
+    readonly annotations?: readonly Annotation<T>[] | undefined;
 }
 
 /** What a root's model is made from, beside its document. */
@@ -293,6 +298,16 @@ function applyFocusedPoint(model: ChartModel, point: PointRef | null): void {
     }
 }
 
+function applyAnnotations(
+    model: ChartModel,
+    annotations: readonly Annotation[],
+): void {
+    const commands = restoreCommands(model.get("chart-state"), {
+        annotations,
+    });
+    if (commands.length > 0) model.run("batch", { commands });
+}
+
 export const chartRoot = {
     /**
      * The model a root creates for a document: an axis' full domain is the layout's extent when
@@ -373,8 +388,16 @@ export const chartRoot = {
         values: ChartRootControlled<T>,
     ): void {
         const erased = model as unknown as ChartModel;
-        const { viewport, hiddenSeries, selection, brush, focusedPoint } =
-            values as ChartRootControlled;
+        const {
+            viewport,
+            hiddenSeries,
+            selection,
+            brush,
+            focusedPoint,
+            annotations,
+        } = values as ChartRootControlled;
+        // first: a selection or a brush may stand on what an annotation's extent widens
+        if (annotations) applyAnnotations(erased, annotations);
         if (viewport) applyViewport(erased, viewport);
         if (hiddenSeries) applyHidden(erased, hiddenSeries);
         if (selection) applySelection(erased, selection);

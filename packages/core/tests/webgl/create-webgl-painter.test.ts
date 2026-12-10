@@ -343,3 +343,23 @@ describe("a time axis in 2026 zoomed to seconds", () => {
         expect(f(x[750] as number) - (x[750] as number)).not.toBe(0);
     });
 });
+
+describe("the WebGL painter's snapshot", () => {
+    it("draws again and reads the canvas in the same call (no preserved drawing buffer)", async () => {
+        const { gl, host, canvas, painter } = setup();
+        const bitmap = { width: 1, height: 1 } as ImageBitmap;
+        const order: string[] = [];
+        // the painter was made with this host object: the copy is added to it
+        Object.assign(host.host, {
+            createImageBitmap: (source: unknown) => {
+                order.push(`read:${source === canvas}`);
+                return Promise.resolve(bitmap);
+            },
+        });
+        const draws = gl.named("drawArrays").length;
+        const answer = painter.snapshot();
+        expect(gl.named("drawArrays").length).toBeGreaterThan(draws);
+        expect(order).toEqual(["read:true"]);
+        await expect(answer).resolves.toBe(bitmap);
+    });
+});

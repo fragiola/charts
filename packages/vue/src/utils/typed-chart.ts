@@ -3,6 +3,14 @@
 // components, with the series and axis ids bound once, since a template cannot pass type arguments.
 import type { ChartTypes } from "@fragiola/charts";
 import type {
+    ChartAnnotationProps,
+    ChartAnnotationSlots,
+} from "../components/chart-annotation.ts";
+import type {
+    ChartAnnotationsProps,
+    ChartAnnotationsSlots,
+} from "../components/chart-annotations.ts";
+import type {
     ChartAreaProps,
     ChartAreaSlots,
 } from "../components/chart-area.ts";
@@ -101,6 +109,14 @@ import type {
     ChartLegendItemSlots,
 } from "../components/chart-legend-item.ts";
 import type {
+    ChartLegendLabelProps,
+    ChartLegendLabelSlots,
+} from "../components/chart-legend-label.ts";
+import type {
+    ChartLegendMarkerProps,
+    ChartLegendMarkerSlots,
+} from "../components/chart-legend-marker.ts";
+import type {
     ChartLineProps,
     ChartLineSlots,
 } from "../components/chart-line.ts";
@@ -153,11 +169,39 @@ import type {
     ChartTooltipProps,
     ChartTooltipSlots,
 } from "../components/chart-tooltip.ts";
+import type {
+    ChartTooltipItemProps,
+    ChartTooltipItemSlots,
+} from "../components/chart-tooltip-item.ts";
+import type {
+    ChartTooltipLabelProps,
+    ChartTooltipLabelSlots,
+} from "../components/chart-tooltip-label.ts";
+import type {
+    ChartTooltipMarkerProps,
+    ChartTooltipMarkerSlots,
+} from "../components/chart-tooltip-marker.ts";
+import type {
+    ChartTooltipTitleProps,
+    ChartTooltipTitleSlots,
+} from "../components/chart-tooltip-title.ts";
+import type {
+    ChartTooltipValueProps,
+    ChartTooltipValueSlots,
+} from "../components/chart-tooltip-value.ts";
 import * as parts from "../parts.ts";
 import type { ChartComponent } from "./primitive.ts";
 
 /** The `Chart` parts with the registry `T` bound: every `seriesId` and `axisId` is checked. */
 export interface TypedChart<T extends ChartTypes> {
+    Annotation: ChartComponent<
+        ChartAnnotationProps<T>,
+        ChartAnnotationSlots<T>
+    >;
+    Annotations: ChartComponent<
+        ChartAnnotationsProps,
+        ChartAnnotationsSlots<T>
+    >;
     Area: ChartComponent<ChartAreaProps<T>, ChartAreaSlots<T>>;
     Axis: ChartComponent<ChartAxisProps<T>, ChartAxisSlots<T>>;
     AxisLine: ChartComponent<ChartAxisLineProps, ChartAxisLineSlots>;
@@ -214,6 +258,14 @@ export interface TypedChart<T extends ChartTypes> {
         ChartLegendItemProps<T>,
         ChartLegendItemSlots<T>
     >;
+    LegendLabel: ChartComponent<
+        ChartLegendLabelProps,
+        ChartLegendLabelSlots<T>
+    >;
+    LegendMarker: ChartComponent<
+        ChartLegendMarkerProps,
+        ChartLegendMarkerSlots<T>
+    >;
     Line: ChartComponent<ChartLineProps<T>, ChartLineSlots<T>>;
     LiveRegion: ChartComponent<ChartLiveRegionProps, ChartLiveRegionSlots>;
     Mark: ChartComponent<ChartMarkProps, ChartMarkSlots>;
@@ -230,6 +282,26 @@ export interface TypedChart<T extends ChartTypes> {
     >;
     Series: ChartComponent<ChartSeriesProps, ChartSeriesSlots<T>>;
     Tooltip: ChartComponent<ChartTooltipProps, ChartTooltipSlots<T>>;
+    TooltipItem: ChartComponent<
+        ChartTooltipItemProps<T>,
+        ChartTooltipItemSlots<T>
+    >;
+    TooltipLabel: ChartComponent<
+        ChartTooltipLabelProps,
+        ChartTooltipLabelSlots<T>
+    >;
+    TooltipMarker: ChartComponent<
+        ChartTooltipMarkerProps,
+        ChartTooltipMarkerSlots<T>
+    >;
+    TooltipTitle: ChartComponent<
+        ChartTooltipTitleProps,
+        ChartTooltipTitleSlots<T>
+    >;
+    TooltipValue: ChartComponent<
+        ChartTooltipValueProps,
+        ChartTooltipValueSlots<T>
+    >;
 }
 
 /**

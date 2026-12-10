@@ -232,8 +232,13 @@ paints.
 
 ### Default structure
 
-With no children the tooltip renders a structure with no word of the library's. Each element
-carries a `data-charts-part` name for your CSS:
+With no children the tooltip renders a structure with no word of the library's, built from its
+inner parts ([below](#charttooltiptitle)): a `Chart.TooltipTitle`, then a `Chart.TooltipItem` per
+point, each holding a `Chart.TooltipMarker`, a `Chart.TooltipLabel` and its `Chart.TooltipValue`s.
+Writing them yourself gives the same markup, with your classes, your names or your elements (with
+no root `format`, the default leaves the title and the values out, where one you write renders
+empty). Each
+element carries a `data-charts-part` name for your CSS:
 
 | part | element | content |
 | --- | --- | --- |
@@ -438,3 +443,281 @@ The tooltip has no role: it shows on hover what the keyboard and a screen reader
 and `pointer-events: none`. These keys always win over your `style`. Nothing else is set: no CSS
 `translate` of yours is needed to place it, and its size, padding, colours and `z-index` are your
 CSS.
+
+## The tooltip's inner parts
+
+The default structure's elements are parts of their own, each with `render`, `className` and
+`style` (the [common part props](/docs/api/root#common-props)): compose them in your children
+function to restyle, rename or reorder the content and keep the structure. A title and values
+without children are written by the root's `format`; labels without children are the series'
+ids. Every one of them throws outside its container (`Chart.TooltipItem` and
+`Chart.TooltipTitle` outside `Chart.Tooltip`, the others outside `Chart.TooltipItem`).
+
+<Framework name="react">
+
+```tsx title="tooltip-parts.tsx"
+import {
+    Chart,
+    type ChartTooltipState,
+    type HoverTarget,
+} from "@fragiola/charts-react";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+
+// the default structure with your names and classes; the values are the root's format's
+const content = (_target: HoverTarget, state: ChartTooltipState) => (
+    <>
+        <Chart.TooltipTitle className="tooltip-title" />
+        {state.points.map((point) => (
+            <Chart.TooltipItem key={point.seriesId} point={point} className="tooltip-item">
+                <Chart.TooltipMarker className="swatch" />
+                <Chart.TooltipLabel>{names[point.seriesId]}</Chart.TooltipLabel>
+                <Chart.TooltipValue className="value" />
+                <Chart.TooltipValue field="base" className="base" />
+            </Chart.TooltipItem>
+        ))}
+    </>
+);
+
+// inside Chart.Root, after Chart.Plot
+export function Tooltip() {
+    return (
+        <Chart.Tooltip scope="axis" className="tooltip">
+            {content}
+        </Chart.Tooltip>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="tooltip-parts.vue"
+<script setup lang="ts">
+import { Chart } from "@fragiola/charts-vue";
+
+const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+</script>
+
+<template>
+    <!-- inside Chart.Root, after Chart.Plot -->
+    <Chart.Tooltip scope="axis" class="tooltip" v-slot="{ points }">
+        <Chart.TooltipTitle class="tooltip-title" />
+        <Chart.TooltipItem
+            v-for="point in points"
+            :key="point.seriesId"
+            :point="point"
+            class="tooltip-item"
+        >
+            <Chart.TooltipMarker class="swatch" />
+            <Chart.TooltipLabel>{{ names[point.seriesId] }}</Chart.TooltipLabel>
+            <Chart.TooltipValue class="value" />
+            <Chart.TooltipValue field="base" class="base" />
+        </Chart.TooltipItem>
+    </Chart.Tooltip>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="tooltip-parts.ts"
+import { Component } from "@angular/core";
+import { CHART } from "@fragiola/charts-angular";
+
+// inside [chartRoot], after [chartPlot]
+@Component({
+    selector: "app-tooltip-parts",
+    imports: [CHART],
+    template: `
+        <div chartTooltip scope="axis" class="tooltip" #tooltip="chartTooltip">
+            <div chartTooltipTitle class="tooltip-title"></div>
+            @for (point of tooltip.state()?.points ?? []; track point.seriesId) {
+                <div [chartTooltipItem]="point" class="tooltip-item">
+                    <span chartTooltipMarker class="swatch"></span>
+                    <span chartTooltipLabel>{{ names[point.seriesId] }}</span>
+                    <span chartTooltipValue class="value"></span>
+                    <span chartTooltipValue field="base" class="base"></span>
+                </div>
+            }
+        </div>
+    `,
+})
+export class TooltipParts {
+    protected readonly names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="tooltip-parts.svelte"
+<script lang="ts">
+    import { Chart } from "@fragiola/charts-svelte";
+
+    const names: Record<string, string> = { solar: "Solar", wind: "Wind" };
+</script>
+
+<!-- inside Chart.Root, after Chart.Plot -->
+<Chart.Tooltip scope="axis" class="tooltip">
+    {#snippet children(_target, { points })}
+        <Chart.TooltipTitle class="tooltip-title" />
+        {#each points as point (point.seriesId)}
+            <Chart.TooltipItem {point} class="tooltip-item">
+                <Chart.TooltipMarker class="swatch" />
+                <Chart.TooltipLabel>{names[point.seriesId]}</Chart.TooltipLabel>
+                <Chart.TooltipValue class="value" />
+                <Chart.TooltipValue field="base" class="base" />
+            </Chart.TooltipItem>
+        {/each}
+    {/snippet}
+</Chart.Tooltip>
+```
+
+</Framework>
+
+To render one as another element (a table's row and cells), use `render` (in Vue, `as`; in
+Angular, put the directive on that element; in Svelte, the `render` snippet), as the
+[custom tooltip example](/examples/custom-tooltip) does.
+
+## Chart.TooltipTitle
+
+A `div` heading the tooltip's content. Without children it writes the target's place along the
+axis its series is laid on (a category, a date, a number) with the root's `format`, and nothing
+without one. Its state is the tooltip's, `ChartTooltipState<T>` (above).
+
+### Props
+
+`ChartTooltipTitleProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `div`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the element's content; in Svelte, the `children` snippet) | the formatted place | your title |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"tooltip-title"` |
+
+## Chart.TooltipItem
+
+A `div` for one point of the tooltip: one of `state.points`. Without children it holds a
+`Chart.TooltipMarker`, a `Chart.TooltipLabel` and, when the root has a `format`, a
+`Chart.TooltipValue` for the point's value and one per field its series shows (`base`, `size`,
+`value`): the default structure's item.
+
+### Props
+
+`ChartTooltipItemProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `div`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `point` | `HoverTarget<T>` | required | the point it is for (in Angular, `[chartTooltipItem]="point"`) |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the element's content; in Svelte, the `children` snippet) | a marker, the label and the values | its content: the inner parts below, or your own elements |
+
+### State
+
+`ChartTooltipItemState<T>`, also what its marker, label and values receive:
+
+| field | type | description |
+| --- | --- | --- |
+| `point` | `HoverTarget<T>` | the point |
+| `seriesIndex` | `number \| undefined` | its series' place among the document's series, from 1 |
+| `kind` | `SeriesKind \| undefined` | what its series draws |
+| `target` | `boolean` | the point is the tooltip's target, the one it is anchored on |
+| `values` | `PointValues<T>` | its place, its value and the other values its series draws ([`pointValues`](/docs/api/geometry-and-hit)) |
+| `tooltip` | `ChartTooltipState<T>` | the tooltip's state |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"tooltip-item"` |
+| `data-series-id` | the point's series |
+| `data-series-index` | the series' place among the document's series, from 1: the same number as on its marks |
+| `data-kind` | the series' kind |
+| `data-target` | present on the tooltip's target |
+
+## Chart.TooltipMarker
+
+A `span` for the series' swatch, inside `Chart.TooltipItem`, hidden from assistive technology.
+Empty and unstyled: draw it from its item's `data-series-index` or from its state
+(`ChartTooltipItemState<T>`).
+
+### Props
+
+`ChartTooltipMarkerProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `span`, less `aria-hidden`, which the part writes.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the element's content; in Svelte, the `children` snippet) | none | your own swatch (an icon) |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"tooltip-marker"` |
+| `aria-hidden` | `"true"` |
+
+## Chart.TooltipLabel
+
+A `span` with the series' name, inside `Chart.TooltipItem`. Without children it writes the
+series' id, your own string: give the name as children when the id is not it. Its state is its
+item's, `ChartTooltipItemState<T>`.
+
+### Props
+
+`ChartTooltipLabelProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `span`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the element's content; in Svelte, the `children` snippet) | the series' id | the series' name |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"tooltip-label"` |
+
+## Chart.TooltipValue
+
+A `span` with one value of the point, inside `Chart.TooltipItem`: the point's own value, or with
+`field` one its series shows beside it (`PointValueField`: a range's `"base"`, a bubble's
+`"size"`, a ranked series' `"value"`). A field the point does not have renders nothing. Without
+children it writes the value with the root's `format` (`Intl`, your locale), and nothing without
+one.
+
+### Props
+
+`ChartTooltipValueProps<T>` extends the [common part props](/docs/api/root#common-props) and the
+attributes of a `span`.
+
+| prop | type | default | description |
+| --- | --- | --- | --- |
+| `field` | `PointValueField` (`"base" \| "size" \| "value"`) | the point's own value | which value it shows |
+| `children` | `ReactNode` (in Vue, the default slot; in Angular, the element's content; in Svelte, the `children` snippet) | the formatted value | your text for the value |
+
+### State
+
+`ChartTooltipValueState<T>`: its item's (`ChartTooltipItemState<T>`, above), and the value:
+
+| field | type | description |
+| --- | --- | --- |
+| `field` | `PointValueField \| undefined` | the field it shows; undefined: the point's own value |
+| `value` | `number` | the value |
+| `axisId` | `T["axisId"] \| undefined` | the axis whose format writes it |
+
+### Data attributes and ARIA
+
+| attribute | value |
+| --- | --- |
+| `data-charts-part` | `"tooltip-value"` |
+| `data-field` | the field, with `field`: `"base"`, `"size"` or `"value"` |

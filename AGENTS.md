@@ -176,15 +176,15 @@ the root of a package's `src/`.
   (`createLinearScale` → `create-linear-scale.ts`, `ChartLine` → `chart-line.tsx`). Tool suffixes
   stay (`.test.ts`, `.perf.ts`, `.config.ts`).
 - **A package's `src/` is never flat.** Its root holds only its entries (`index.ts`, `parts.ts`,
-  `canvas.ts`, `webgl.ts`, `worker.ts`, `format.ts`).
+  `canvas.ts`, `webgl.ts`, `worker.ts`, `format.ts`, `export.ts`).
 
   | workspace | folders |
   | --- | --- |
-  | `core` | one per domain: `scale/`, `tick/`, `time-zone/`, `downsample/`, `curve/`, `stack/`, `table/`, `transform/`, `geometry/`, `hit/`, `data/`, `defaults/`, `format/`, `model/`, `commands/`, `schema/`, `engine/`, `keyboard/`, `navigation/`, `density/`, `coord/`, `marks/`, `canvas/`, `webgl/`, `worker/` |
-  | `react` | `components/`, `hooks/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; the namespace in `parts.ts` |
-  | `vue` | `components/`, `composables/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; the namespace in `parts.ts` |
-  | `angular` | `components/` (parts with default content), `directives/`, `inject/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; `CHART` in `parts.ts` |
-  | `svelte` | `components/`, `runes/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`; the namespace in `parts.ts` |
+  | `core` | one per domain: `scale/`, `tick/`, `time-zone/`, `downsample/`, `curve/`, `stack/`, `table/`, `transform/`, `geometry/`, `hit/`, `data/`, `defaults/`, `format/`, `model/`, `commands/`, `schema/`, `engine/`, `keyboard/`, `navigation/`, `density/`, `coord/`, `marks/`, `canvas/`, `webgl/`, `worker/`, `export/` |
+  | `react` | `components/`, `hooks/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`, `export/`; the namespace in `parts.ts` |
+  | `vue` | `components/`, `composables/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`, `export/`; the namespace in `parts.ts` |
+  | `angular` | `components/` (parts with default content), `directives/`, `inject/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`, `export/`; `CHART` in `parts.ts` |
+  | `svelte` | `components/`, `runes/`, `utils/`, `canvas/`, `webgl/`, `worker/`, `format/`, `export/`; the namespace in `parts.ts` |
 
 - **One public function, component or hook per file**, with its types beside it. Functions used
   only together may share a file.

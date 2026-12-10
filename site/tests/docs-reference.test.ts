@@ -17,7 +17,7 @@
 // And the other direction, the reference's coverage (the API pages, `site/docs/api`):
 //
 // - every name every entry of both packages exports (the main one, `/canvas`, `/webgl`, `/worker`,
-//   `/format`), read from the entries themselves, is named on an API page;
+//   `/format`, `/export`), read from the entries themselves, is named on an API page;
 // - every part of the `Chart` namespace and every painter component has its section
 //   (`## Chart.Line`), with a row for each of its props and each field of its state, and its page
 //   names its `data-charts-part` and every `data-*` attribute its source writes;
@@ -88,7 +88,7 @@ const CORE = new Set(exportedNames(read(join(CORE_SRC, "index.ts"))));
 const ENTRIES: Record<string, Set<string>> = {
     "@fragiola/charts": CORE,
     ...Object.fromEntries(
-        ["canvas", "webgl", "worker", "format"].map((entry) => [
+        ["canvas", "webgl", "worker", "format", "export"].map((entry) => [
             `@fragiola/charts/${entry}`,
             new Set(exportedNames(read(join(CORE_SRC, `${entry}.ts`)))),
         ]),
@@ -98,38 +98,45 @@ const ENTRIES: Record<string, Set<string>> = {
     "@fragiola/charts-react/webgl": entryNames("webgl.ts", "webgl.ts"),
     "@fragiola/charts-react/worker": entryNames("worker.ts", "worker.ts"),
     "@fragiola/charts-react/format": entryNames("format.ts", "format.ts"),
+    "@fragiola/charts-react/export": entryNames("export.ts", "export.ts"),
     ...Object.fromEntries(
-        ["index", "canvas", "webgl", "worker", "format"].map((entry) => [
-            entry === "index"
-                ? "@fragiola/charts-vue"
-                : `@fragiola/charts-vue/${entry}`,
-            new Set([
-                ...exportedNames(read(join(VUE_SRC, `${entry}.ts`))),
-                ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
-            ]),
-        ]),
+        ["index", "canvas", "webgl", "worker", "format", "export"].map(
+            (entry) => [
+                entry === "index"
+                    ? "@fragiola/charts-vue"
+                    : `@fragiola/charts-vue/${entry}`,
+                new Set([
+                    ...exportedNames(read(join(VUE_SRC, `${entry}.ts`))),
+                    ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
+                ]),
+            ],
+        ),
     ),
     ...Object.fromEntries(
-        ["index", "canvas", "webgl", "worker", "format"].map((entry) => [
-            entry === "index"
-                ? "@fragiola/charts-angular"
-                : `@fragiola/charts-angular/${entry}`,
-            new Set([
-                ...exportedNames(read(join(ANGULAR_SRC, `${entry}.ts`))),
-                ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
-            ]),
-        ]),
+        ["index", "canvas", "webgl", "worker", "format", "export"].map(
+            (entry) => [
+                entry === "index"
+                    ? "@fragiola/charts-angular"
+                    : `@fragiola/charts-angular/${entry}`,
+                new Set([
+                    ...exportedNames(read(join(ANGULAR_SRC, `${entry}.ts`))),
+                    ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
+                ]),
+            ],
+        ),
     ),
     ...Object.fromEntries(
-        ["index", "canvas", "webgl", "worker", "format"].map((entry) => [
-            entry === "index"
-                ? "@fragiola/charts-svelte"
-                : `@fragiola/charts-svelte/${entry}`,
-            new Set([
-                ...exportedNames(read(join(SVELTE_SRC, `${entry}.ts`))),
-                ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
-            ]),
-        ]),
+        ["index", "canvas", "webgl", "worker", "format", "export"].map(
+            (entry) => [
+                entry === "index"
+                    ? "@fragiola/charts-svelte"
+                    : `@fragiola/charts-svelte/${entry}`,
+                new Set([
+                    ...exportedNames(read(join(SVELTE_SRC, `${entry}.ts`))),
+                    ...exportedNames(read(join(CORE_SRC, `${entry}.ts`))),
+                ]),
+            ],
+        ),
     ),
 };
 const REACT = new Set(
@@ -139,20 +146,30 @@ const REACT = new Set(
 );
 const PARTS = new Set(exportedNames(read(join(REACT_SRC, "parts.ts"))));
 /** The Vue package's own exports: every entry's, the core's names aside. */
-const VUE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
-    (entry) => exportedNames(read(join(VUE_SRC, `${entry}.ts`))),
-);
+const VUE_OWN = [
+    "index",
+    "canvas",
+    "webgl",
+    "worker",
+    "format",
+    "export",
+].flatMap((entry) => exportedNames(read(join(VUE_SRC, `${entry}.ts`))));
 const VUE_PARTS = new Set(exportedNames(read(join(VUE_SRC, "parts.ts"))));
 /** The Svelte package's own exports: every entry's, the core's names aside. */
-const SVELTE_OWN = ["index", "canvas", "webgl", "worker", "format"].flatMap(
-    (entry) => exportedNames(read(join(SVELTE_SRC, `${entry}.ts`))),
-);
+const SVELTE_OWN = [
+    "index",
+    "canvas",
+    "webgl",
+    "worker",
+    "format",
+    "export",
+].flatMap((entry) => exportedNames(read(join(SVELTE_SRC, `${entry}.ts`))));
 const SVELTE_PARTS = new Set(exportedNames(read(join(SVELTE_SRC, "parts.ts"))));
 /**
  * The Angular package's own exports: every entry's, the core's names aside, and the `ɵ` names its
  * opt-in entries build on (no app's API).
  */
-const ANGULAR_OWN = ["index", "canvas", "webgl", "worker", "format"]
+const ANGULAR_OWN = ["index", "canvas", "webgl", "worker", "format", "export"]
     .flatMap((entry) => exportedNames(read(join(ANGULAR_SRC, `${entry}.ts`))))
     .filter((name) => !name.startsWith("ɵ"));
 /**
@@ -352,6 +369,21 @@ const CORE_TYPES: Record<string, readonly string[]> = {
         "CommandContextBase",
         "ChartInteraction",
     ],
+    export: [
+        "ExportSvgOptions",
+        "ExportPngOptions",
+        "ExportCsvOptions",
+        "ExportPainter",
+        "CsvColumn",
+    ],
+    annotations: [
+        "LineAnnotation",
+        "BandAnnotation",
+        "AnnotationViewBase",
+        "LineAnnotationView",
+        "BandAnnotationView",
+        "PointAnnotationView",
+    ],
     "json-document": [
         "ChartDocument",
         "AxisJson",
@@ -535,10 +567,16 @@ describe("the reference's coverage: the Vue package", () => {
     });
 
     it("has every component and function of the React package's opt-in entries, in the same entry", () => {
-        for (const entry of ["canvas", "webgl", "worker", "format"] as const) {
+        for (const entry of [
+            "canvas",
+            "webgl",
+            "worker",
+            "format",
+            "export",
+        ] as const) {
             const vue = ENTRIES[`@fragiola/charts-vue/${entry}`];
             const react = reactExports(entry).filter((name) =>
-                /^(?:Chart[A-Z]\w*|chartFormat)$/.test(name),
+                /^(?:Chart[A-Z]\w*|chartFormat|use[A-Z]\w*)$/.test(name),
             );
             expect(react.length, entry).toBeGreaterThan(0);
             expect(
@@ -590,14 +628,24 @@ describe("the reference's coverage: the Angular package", () => {
     });
 
     it("has every component and function of the React package's opt-in entries, in the same entry", () => {
-        for (const entry of ["canvas", "webgl", "worker", "format"] as const) {
+        for (const entry of [
+            "canvas",
+            "webgl",
+            "worker",
+            "format",
+            "export",
+        ] as const) {
             const angular = ENTRIES[`@fragiola/charts-angular/${entry}`];
-            // a part's props are its directive's inputs: no type of their own in Angular
-            const react = reactExports(entry).filter(
-                (name) =>
-                    /^(?:Chart[A-Z]\w*|chartFormat)$/.test(name) &&
-                    !name.endsWith("Props"),
-            );
+            // a part's props are its directive's inputs: no type of their own in Angular; a hook
+            // is an injection function
+            const react = reactExports(entry)
+                .filter(
+                    (name) =>
+                        /^(?:Chart[A-Z]\w*|chartFormat|use[A-Z]\w*)$/.test(
+                            name,
+                        ) && !name.endsWith("Props"),
+                )
+                .map((name) => name.replace(/^use/, "inject"));
             expect(react.length, entry).toBeGreaterThan(0);
             expect(
                 react.filter((name) => !angular?.has(name)),
@@ -648,10 +696,16 @@ describe("the reference's coverage: the Svelte package", () => {
     });
 
     it("has every component and function of the React package's opt-in entries, in the same entry", () => {
-        for (const entry of ["canvas", "webgl", "worker", "format"] as const) {
+        for (const entry of [
+            "canvas",
+            "webgl",
+            "worker",
+            "format",
+            "export",
+        ] as const) {
             const svelte = ENTRIES[`@fragiola/charts-svelte/${entry}`];
             const react = reactExports(entry).filter((name) =>
-                /^(?:Chart[A-Z]\w*|chartFormat)$/.test(name),
+                /^(?:Chart[A-Z]\w*|chartFormat|use[A-Z]\w*)$/.test(name),
             );
             expect(react.length, entry).toBeGreaterThan(0);
             expect(
@@ -907,7 +961,7 @@ describe("the examples", () => {
     const sources = [...pages.values()];
 
     it("links or embeds every example from a docs page", () => {
-        expect(ids.length).toBe(44);
+        expect(ids.length).toBe(48);
         for (const id of ids) {
             expect(
                 sources.some(

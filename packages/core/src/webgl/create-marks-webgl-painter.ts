@@ -6,6 +6,7 @@
 // `style` function, as `createMarksPainter`'s; the hovered, focused and selected marks stay in
 // the SVG overlay (`Chart.Marks hovered`, `selected`).
 
+import { snapshotOf } from "../canvas/canvas-host.ts";
 import type { CommandResult } from "../commands/command-types.ts";
 import {
     hasLogSpace,
@@ -106,6 +107,11 @@ export interface MarksWebglPainter {
             ? [action: A, payload?: undefined]
             : [action: A, payload: MarksWebglPainterActionMap[A]]
     ): CommandResult<null>;
+    /**
+     * The canvas' picture as it is now, a change not drawn yet drawn first (for
+     * `@fragiola/charts/export`); rejects when the host has no `createImageBitmap`.
+     */
+    snapshot(): Promise<ImageBitmap>;
     destroy(): void;
 }
 
@@ -861,6 +867,11 @@ export function createMarksWebglPainter(
             paint(true);
             return { ok: true, value: null };
         }) as MarksWebglPainter["run"],
+        // the drawing buffer is not preserved: drawn again and read in this task
+        snapshot() {
+            paint(true);
+            return snapshotOf(host, canvas);
+        },
         destroy() {
             stopEngine();
             stopRatio();

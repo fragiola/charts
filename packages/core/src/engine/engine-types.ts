@@ -1,6 +1,7 @@
 import type { ViewTransform } from "../coord/view-transform.ts";
 import type { Curve } from "../curve/curve.ts";
 import type { PointFields } from "../data/point-fields.ts";
+import type { AnnotationView } from "../geometry/annotation-views.ts";
 import type { BarRect } from "../geometry/bar-rects.ts";
 import type { Direction } from "../geometry/inline-range.ts";
 import type { BufferView } from "../marks/create-buffer-view.ts";
@@ -13,6 +14,7 @@ import type { LogScale } from "../scale/create-log-scale.ts";
 import type { TimeScale } from "../scale/create-time-scale.ts";
 import type { Range } from "../scale/range.ts";
 import type { StackedColumn } from "../stack/stack-series.ts";
+import type { BarInterval } from "../tick/time-bar-span.ts";
 import type { TimeInterval } from "../tick/time-ticks.ts";
 
 /** Space kept around the plot for the axes, in pixels; sides are logical. */
@@ -50,6 +52,8 @@ export interface AxisView<T extends ChartTypes = ChartTypes> {
     readonly ticks: readonly Tick[];
     /** a time axis' tick interval (the app picks its format from it) */
     readonly interval?: TimeInterval;
+    /** a time axis' bars' calendar interval (`AxisDescriptor.barInterval`), when it has bars */
+    readonly barInterval?: BarInterval;
 }
 
 /** A visible series as drawn now: its downsampled geometry, for any renderer. */
@@ -117,6 +121,12 @@ export interface SeriesView<T extends ChartTypes = ChartTypes> {
      */
     readonly orientation: BarOrientation;
     /**
+     * a bar series on a time axis (`AxisDescriptor.barInterval`): the calendar interval each of
+     * its bars spans; its bars are placed, and its points joined, by their `x` (a horizontal
+     * one's `y`), not by their index
+     */
+    readonly barInterval?: BarInterval;
+    /**
      * the series' marks on the render pipeline: a scatter's points and a line's or an
      * area's vertices in data space (the data store's own arrays, or a stacked series' layer), a
      * bar series' rectangles in the space of its axes (band places and values); what the
@@ -139,6 +149,11 @@ export interface ChartView<T extends ChartTypes = ChartTypes> {
     readonly series: readonly SeriesView<T>[];
     /** the marks of the engine's layout (polar, hierarchy, ...), when it has one */
     readonly layout?: BufferView;
+    /**
+     * the annotations as drawn, in the document's order, from the axes' maps (a zoom or a pan
+     * step places them again, no layout); one with no place in the view is left out
+     */
+    readonly annotations: readonly AnnotationView<T>[];
 }
 
 /** The point under the pointer. */

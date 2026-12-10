@@ -136,6 +136,7 @@ epoch), with the zone whose wall clock its ticks follow.
 | `range` | `Range` | required | the two ends in pixels |
 | `clamp` | `boolean` | `false` | as on a linear scale |
 | `timeZone` | `string` | `"UTC"` | `"UTC"`, an IANA name, or `"local"` |
+| `weekStart` | `WeekStart` | `1` | the day its weeks start on, ISO 8601: `1` (Monday) to `7` (Sunday) |
 
 `TimeScale`:
 
@@ -144,6 +145,7 @@ epoch), with the zone whose wall clock its ticks follow.
 | `kind` | `"time"` |
 | `domain`, `range`, `clamp` | as given |
 | `timeZone` | the zone, as given |
+| `weekStart` | the day its weeks start on (`nice` widens to it) |
 | `map(value)`, `invert(pixel)` | as on a linear scale |
 | `nice(count?)` | the same scale over the domain widened to the tick interval (default about 10 ticks): the start goes back to a tick boundary, the end forward to one |
 
@@ -229,8 +231,10 @@ The values are safe to print and to compare:
 
 ## Time ticks
 
-`timeTicks(start, end, count, timeZone?)` returns a `TimeTicks`: about `count` instants between
-two instants, aligned to the calendar on the wall clock of the zone (`"UTC"` by default).
+`timeTicks(start, end, count, timeZone?, weekStart?)` returns a `TimeTicks`: about `count`
+instants between two instants, aligned to the calendar on the wall clock of the zone (`"UTC"` by
+default). `weekStart` is a `WeekStart`, the day weeks start on in ISO 8601 numbering: `1` (Monday,
+the default) to `7` (Sunday).
 
 | field | type | description |
 | --- | --- | --- |
@@ -248,7 +252,7 @@ Where the ticks fall:
 
 - hours, minutes and seconds on multiples of the step within the day;
 - days at midnight, or when the day starts on a day whose midnight the clocks skip;
-- **weeks on their Monday**;
+- **weeks on their first day**: Monday, or the `weekStart` given;
 - months on their first day, years on 1 January.
 
 Across a daylight-saving change, a wall clock the clocks skip lands past the gap and the hour
@@ -259,12 +263,20 @@ wherever the step allows it.
 milliseconds: the nearest of the steps the calendar divides by (1, 2, 5, 10, 15 or 30 seconds and
 minutes; 1, 2, 3, 6 or 12 hours; 1 or 2 days; a week; 1, 2, 3 or 6 months; 1-2-5 steps of years).
 
-`timeIntervalBounds(at, interval, timeZone?)` returns the tick boundary at or before an instant
-and the one at or after it, as `[floor, ceil]`: what `nice` on a time scale reads, and what snaps
-a brushed range to whole days or months.
+`timeIntervalBounds(at, interval, timeZone?, weekStart?)` returns the tick boundary at or before
+an instant and the one at or after it, as `[floor, ceil]`: what `nice` on a time scale reads, and
+what snaps a brushed range to whole days or months. A `TimeScale` carries its `weekStart`
+(`createTimeScale({ weekStart })`, default `1`), which its `nice` follows.
+
+`timeBarSpan(at, interval, timeZone?, weekStart?)` returns the calendar interval an instant is in,
+as `[start, end)`: what a bar on a time axis spans ([Bars on a time axis](/docs/guides/bars-and-stacking#bars-on-a-time-axis)).
+`interval` is a `BarInterval`: `"minute"`, `"hour"`, `"day"`, `"week"`, `"month"`, `"quarter"` or
+`"year"`. Minutes and hours are floored on the zone's wall clock and last their real length;
+a day and longer run from one local midnight to the next, so a month is as long as it is and a
+day the clocks change is 23 or 25 hours long.
 
 ```ts title="time.ts"
-import { createTimeScale, timeIntervalBounds, timeTicks } from "@fragiola/charts";
+import { createTimeScale, timeBarSpan, timeIntervalBounds, timeTicks } from "@fragiola/charts";
 
 const start = Date.UTC(2025, 0, 1);
 const end = Date.UTC(2025, 2, 1);
@@ -287,6 +299,19 @@ export const [monday, nextMonday] = timeIntervalBounds(
 
 if (ticks.interval.unit !== "week") throw new Error("a tick a week");
 if (new Date(monday).getUTCDay() !== 1) throw new Error("weeks start on Monday");
+
+// the same week, starting on Sunday
+export const [sunday] = timeIntervalBounds(
+    Date.UTC(2025, 0, 15),
+    { unit: "week", step: 1 },
+    "UTC",
+    7,
+);
+if (new Date(sunday).getUTCDay() !== 0) throw new Error("or on the day asked");
+
+// February 2025, the month that holds the 14th: 28 days
+export const [february, march] = timeBarSpan(Date.UTC(2025, 1, 14), "month", "UTC");
+if (march - february !== 28 * 86_400_000) throw new Error("a month as long as it is");
 ```
 
 ## Curves
@@ -510,6 +535,8 @@ point outside does not count as one of the margin.
 | `LinearScaleOptions`, `LogScaleOptions`, `TimeScaleOptions`, `BandScaleOptions` | their options |
 | `PointScale` | what `pointScale` returns: `map` and `invert` |
 | `TimeTicks`, `TimeInterval`, `TimeUnit` | what `timeTicks` returns, and its interval |
+| `WeekStart` | `1` to `7`: the day weeks start on, ISO 8601 (1 is Monday) |
+| `BarInterval` | the calendar interval of a bar on a time axis, what `timeBarSpan` takes |
 | `Curve` | the union of the five curve names |
 | `StackOptions`, `StackOffset`, `StackOrder`, `StackedColumn` | the options and the result of `stackSeries` |
 | `SeriesStack`, `SeriesStacks` | the result of `seriesStacks` |
