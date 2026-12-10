@@ -23,8 +23,9 @@ The history below is app code. Copy it, and change it to fit your app.
 ## A history of views
 
 A step holds a view of the chart, a `ChartInteraction`: the zoomed domains, the zoomed axes that
-follow a stream's end, the brush, the selection and the hidden series. The history listens to the
-commits, keeps the view before each step, and on undo runs the commands that lead back to it
+follow a stream's end, the brush, the selection, the hidden series and the annotations. The
+history listens to the commits, keeps the view before each step, and on undo runs the commands
+that lead back to it
 (`restoreCommands` puts `viewport.follow` after the zooms, so an undone zoom also stops or starts
 following as it did).
 
@@ -48,6 +49,8 @@ const viewOf = (state: ChartState): ChartInteraction => ({
     brush: state.brush,
     selection: state.selection,
     hidden: state.series.filter((series) => series.hidden).map((series) => series.id),
+    // the state has `annotations` only when there are some: `[]` restores "none"
+    annotations: state.annotations ?? [],
 });
 
 export interface HistorySnapshot {

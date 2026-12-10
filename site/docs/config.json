@@ -96,6 +96,10 @@
                     "path": "guides/series-types"
                 },
                 {
+                    "label": "Annotations",
+                    "path": "guides/annotations"
+                },
+                {
                     "label": "Time series and streaming",
                     "path": "guides/time-series-and-streaming"
                 },

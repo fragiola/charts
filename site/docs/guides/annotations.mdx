@@ -1,0 +1,248 @@
+---
+title: Annotations
+description: Reference lines, bands, regions and point notes. The app's words beside the shapes the core places, kept in the document and changed by commands.
+---
+
+A chart often needs to show something that is not a value of a series: a **target** or a
+threshold, a **forecast** period, a normal range, an **event** at a point. These are annotations:
+a reference line (`kind: "line"`), a band or a region (`kind: "band"`) and a point note
+(`kind: "point"`). The [Annotations reference](/docs/api/annotations) has every field.
+
+<Example id="annotations" />
+
+## Part of the document
+
+Annotations are the chart's state, as its axes and series are. A script, an assistant and the
+app's own buttons change them with the same three commands, `annotation.add`, `annotation.set`
+(it replaces the annotation of that id) and `annotation.remove`. They are saved with
+[Chart JSON](/docs/api/json-document#annotations), and `restoreCommands` brings them back with
+the rest, so [undo and redo](/docs/guides/undo-redo) rewinds them. An app that owns its list gives
+it to the root's **`annotations`** prop: the root applies it whenever it changes.
+
+```ts title="annotation-commands.ts"
+import { createChartModel } from "@fragiola/charts";
+
+const model = createChartModel({
+    version: 1,
+    axes: [
+        { id: "x", dimension: "x", scale: "time" },
+        { id: "y", dimension: "y", scale: "linear" },
+    ],
+    series: [{ id: "visits", kind: "line", xAxisId: "x", yAxisId: "y" }],
+});
+
+model.run("annotation.add", {
+    annotation: { id: "target", kind: "line", axisId: "y", value: 4500 },
+});
+// refused: the id is taken
+const again = model.check("annotation.add", {
+    annotation: { id: "target", kind: "line", axisId: "y", value: 5000 },
+});
+if (again.ok) throw new Error("ids are unique");
+```
+
+A note pinned to a point (`at: { seriesId, index }`) follows that point when the data changes and
+goes with the series when it is removed. An axis an annotation uses cannot be removed until the
+annotation is.
+
+## Placed by the core, drawn by the app
+
+The engine places each annotation in pixels from the axes' maps (`view.annotations`), so a zoom or
+a pan moves it with no layout. One on a reversed axis or in a right-to-left chart is placed as
+the marks are. `Chart.Annotations` draws one bare shape per annotation (a `line`, a `rect`, a
+`circle`): its place among the plot's parts sets what it covers, so bands go before
+`Chart.Series` and lines and notes after it.
+
+The library has **no words**: each annotation's `label` is the pixel where the app writes its
+own, a vertical line's top end, a horizontal line's end in the reading direction, a band's top
+corner at the start of it, a point itself. An annotation the view has scrolled away has
+`inPlot: false`; its shape is cut by the plot's clip, so hide its label by that flag if it stands
+outside the plot.
+
+An annotation counts in its axis' extent only when it says **`extent: true`**, and only where the
+axis follows the data (`extents="data"`): a target over the data then stays in view.
+
+<Framework name="react">
+
+```tsx title="target.tsx"
+import { type Annotation, type AnnotationView, Chart } from "@fragiola/charts-react";
+import { useState } from "react";
+
+const rows = [
+    { week: 1, count: 3120 },
+    { week: 2, count: 3610 },
+    { week: 3, count: 4720 },
+];
+const series = [{ kind: "line", x: "week", y: "count" }] as const;
+
+const labelled = (annotation: AnnotationView) => (
+    <g>
+        <Chart.Annotation annotation={annotation} className="stroke-current" />
+        <text x={annotation.label.x} y={annotation.label.y}>
+            Target
+        </text>
+    </g>
+);
+
+export function Visits() {
+    const [target, setTarget] = useState(4500);
+    const annotations: readonly Annotation[] = [
+        { id: "target", kind: "line", axisId: "y", value: target, extent: true },
+    ];
+    return (
+        <>
+            <Chart.Root rows={rows} series={series} annotations={annotations} extents="data">
+                <Chart.Plot aria-label="Weekly visits against a target">
+                    <Chart.Series />
+                    <Chart.Annotations>{labelled}</Chart.Annotations>
+                    <Chart.Axis axisId="x" />
+                    <Chart.Axis axisId="y" />
+                </Chart.Plot>
+            </Chart.Root>
+            <button type="button" onClick={() => setTarget(6000)}>
+                Raise the target
+            </button>
+        </>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="target.vue"
+<script setup lang="ts">
+import { type Annotation, Chart } from "@fragiola/charts-vue";
+import { computed, ref } from "vue";
+
+const rows = [
+    { week: 1, count: 3120 },
+    { week: 2, count: 3610 },
+    { week: 3, count: 4720 },
+];
+const series = [{ kind: "line", x: "week", y: "count" }] as const;
+const target = ref(4500);
+const annotations = computed((): readonly Annotation[] => [
+    { id: "target", kind: "line", axisId: "y", value: target.value, extent: true },
+]);
+</script>
+
+<template>
+    <Chart.Root :rows="rows" :series="series" :annotations="annotations" extents="data">
+        <Chart.Plot aria-label="Weekly visits against a target">
+            <Chart.Series />
+            <Chart.Annotations v-slot="{ annotation }">
+                <g>
+                    <Chart.Annotation :annotation="annotation" class="stroke-current" />
+                    <text :x="annotation.label.x" :y="annotation.label.y">Target</text>
+                </g>
+            </Chart.Annotations>
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+        </Chart.Plot>
+    </Chart.Root>
+    <button type="button" @click="target = 6000">Raise the target</button>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="target.ts"
+import { Component, computed, signal } from "@angular/core";
+import { type Annotation, CHART } from "@fragiola/charts-angular";
+
+const rows = [
+    { week: 1, count: 3120 },
+    { week: 2, count: 3610 },
+    { week: 3, count: 4720 },
+];
+const series = [{ kind: "line", x: "week", y: "count" }] as const;
+
+@Component({
+    selector: "app-visits",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="rows" [series]="series" [annotations]="annotations()" extents="data">
+            <svg chartPlot aria-label="Weekly visits against a target">
+                <svg:g chartSeries />
+                <svg:g chartAnnotations>
+                    <svg:g *chartAnnotationsTemplate="let annotation">
+                        <svg:line [chartAnnotation]="annotation" class="stroke-current" />
+                        <svg:text [attr.x]="annotation.label.x" [attr.y]="annotation.label.y">
+                            Target
+                        </svg:text>
+                    </svg:g>
+                </svg:g>
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+        </div>
+        <button type="button" (click)="target.set(6000)">Raise the target</button>
+    `,
+})
+export class Visits {
+    readonly rows = rows;
+    readonly series = series;
+    readonly target = signal(4500);
+    readonly annotations = computed((): readonly Annotation[] => [
+        { id: "target", kind: "line", axisId: "y", value: this.target(), extent: true },
+    ]);
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="target.svelte"
+<script lang="ts">
+    import { type Annotation, Chart } from "@fragiola/charts-svelte";
+
+    const rows = [
+        { week: 1, count: 3120 },
+        { week: 2, count: 3610 },
+        { week: 3, count: 4720 },
+    ];
+    const series = [{ kind: "line", x: "week", y: "count" }] as const;
+    let target = $state(4500);
+    const annotations: readonly Annotation[] = $derived([
+        { id: "target", kind: "line", axisId: "y", value: target, extent: true },
+    ]);
+</script>
+
+<Chart.Root {rows} {series} {annotations} extents="data">
+    <Chart.Plot aria-label="Weekly visits against a target">
+        <Chart.Series />
+        <Chart.Annotations>
+            {#snippet children(annotation)}
+                <g>
+                    <Chart.Annotation {annotation} class="stroke-current" />
+                    <text x={annotation.label.x} y={annotation.label.y}>Target</text>
+                </g>
+            {/snippet}
+        </Chart.Annotations>
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+</Chart.Root>
+<button type="button" onclick={() => (target = 6000)}>Raise the target</button>
+```
+
+</Framework>
+
+## Reading them
+
+A screen reader does not meet the shapes: they are drawn, not focused. Say in the plot's
+`aria-label` (or in text beside the chart) what the annotations mean, as the example does with
+"against a target, with a launch in February". The chart's summary
+([Navigation](/docs/api/navigation)) lists them as data, for an app that writes its own.
+
+## Styling
+
+Each shape carries `data-charts-part="annotation"`, `data-annotation-id` and `data-kind`, so CSS
+picks one by its id (`[data-annotation-id="target"]`) or its kind. A line needs a `stroke` and a
+band a `fill`: the parts have no colour of their own. The [bullet](/docs/guides/series-types#bullet)
+recipe colours three bands by their ids.

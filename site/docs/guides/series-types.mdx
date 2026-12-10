@@ -42,7 +42,7 @@ with an option, a field or a transform (**built**), a composition of the parts t
 | combination, dual axes | built: series of several kinds, a second value axis by `yAxisId` | the [bars and a line on two axes](/examples/mixed-axes) example |
 | strip plot, dot plot | recipe: a scatter over a band axis, one category per row | [Bubble](#bubble) for the scatter's options |
 | pareto | recipe: bars sorted by value, and a line of their running share on a second value axis | as the [two axes](/examples/mixed-axes) example |
-| bullet | recipe once guides are a part: bars, a target rule and bands behind them (bands and target lines come with the annotations of a later Epic) | — |
+| bullet | recipe: horizontal bars, band annotations behind them and a capped rule of no length for each target | [Bullet](#bullet) |
 | effect scatter (an animated ripple) | not yet: it needs animation, which the library does not have | — |
 | horizon graph | not yet: bands of an area folded over each other, a design of its own | — |
 | variwide, marimekko | not yet: bars whose width is a value, a band scale of its own | — |
@@ -575,6 +575,186 @@ asks for caps or heads (`"rule-ends"`): see [Tokens](/docs/concepts/tokens) and
 category, not in a grouped bar's slot. Over one bar series per category (as above), or over
 points, the error bar lands on its bar; beside two or more grouped bar series, put the rules'
 values on a linear axis at the slots' places, or draw them over a single series.
+
+## Bullet
+
+A bullet chart reads one result against a target, over ranges that say how good it is. It is a
+recipe of three things the library has: a **horizontal bar** per result (the category field is the
+series' `y`), **band annotations** on the value axis for the ranges, drawn before `Chart.Series`
+so they lie under the bars, and a **rule series whose base is its value**, a segment of no length
+with a `cap` across it, for each target. The last range says `extent: true`, so the value axis
+reaches its end ([Annotations](/docs/guides/annotations)).
+
+<Example id="bullet" />
+
+<Framework name="react">
+
+```tsx title="bullet.tsx"
+import { type Annotation, Chart, type SeriesView } from "@fragiola/charts-react";
+
+const rows = [
+    { channel: "Search", signups: 31, target: 35 },
+    { channel: "Email", signups: 41, target: 38 },
+];
+const series = [
+    { kind: "bar", x: "signups", y: "channel" },
+    { kind: "rule", x: "target", y: "channel", base: "target" },
+] as const;
+const ranges: readonly Annotation[] = [
+    { id: "poor", kind: "band", ranges: [{ axisId: "x", range: [0, 15] }] },
+    { id: "fair", kind: "band", ranges: [{ axisId: "x", range: [15, 30] }] },
+    { id: "good", kind: "band", ranges: [{ axisId: "x", range: [30, 50] }], extent: true },
+];
+const draw = (view: SeriesView) => (view.kind === "rule" ? <Chart.Rules cap={24} /> : <Chart.Bars />);
+
+export function Signups() {
+    return (
+        <Chart.Root rows={rows} series={series} annotations={ranges} extents="data">
+            <Chart.Plot aria-label="Signups by channel against their targets">
+                <Chart.Annotations kind="band" />
+                <Chart.Series>{draw}</Chart.Series>
+                <Chart.Axis axisId="x" />
+                <Chart.Axis axisId="y" />
+            </Chart.Plot>
+        </Chart.Root>
+    );
+}
+```
+
+</Framework>
+
+<Framework name="vue">
+
+```vue title="bullet.vue"
+<script setup lang="ts">
+import { type Annotation, Chart } from "@fragiola/charts-vue";
+
+const rows = [
+    { channel: "Search", signups: 31, target: 35 },
+    { channel: "Email", signups: 41, target: 38 },
+];
+const series = [
+    { kind: "bar", x: "signups", y: "channel" },
+    { kind: "rule", x: "target", y: "channel", base: "target" },
+] as const;
+const ranges: readonly Annotation[] = [
+    { id: "poor", kind: "band", ranges: [{ axisId: "x", range: [0, 15] }] },
+    { id: "fair", kind: "band", ranges: [{ axisId: "x", range: [15, 30] }] },
+    { id: "good", kind: "band", ranges: [{ axisId: "x", range: [30, 50] }], extent: true },
+];
+</script>
+
+<template>
+    <Chart.Root :rows="rows" :series="series" :annotations="ranges" extents="data">
+        <Chart.Plot aria-label="Signups by channel against their targets">
+            <Chart.Annotations kind="band" />
+            <Chart.Series v-slot="{ series: view }">
+                <Chart.Rules v-if="view.kind === 'rule'" :cap="24" />
+                <Chart.Bars v-else />
+            </Chart.Series>
+            <Chart.Axis axis-id="x" />
+            <Chart.Axis axis-id="y" />
+        </Chart.Plot>
+    </Chart.Root>
+</template>
+```
+
+</Framework>
+
+<Framework name="angular">
+
+```ts title="bullet.ts"
+import { Component } from "@angular/core";
+import { type Annotation, CHART } from "@fragiola/charts-angular";
+
+const rows = [
+    { channel: "Search", signups: 31, target: 35 },
+    { channel: "Email", signups: 41, target: 38 },
+];
+const series = [
+    { kind: "bar", x: "signups", y: "channel" },
+    { kind: "rule", x: "target", y: "channel", base: "target" },
+] as const;
+const ranges: readonly Annotation[] = [
+    { id: "poor", kind: "band", ranges: [{ axisId: "x", range: [0, 15] }] },
+    { id: "fair", kind: "band", ranges: [{ axisId: "x", range: [15, 30] }] },
+    { id: "good", kind: "band", ranges: [{ axisId: "x", range: [30, 50] }], extent: true },
+];
+
+@Component({
+    selector: "app-signups",
+    imports: [CHART],
+    template: `
+        <div chartRoot [rows]="rows" [series]="series" [annotations]="ranges" extents="data">
+            <svg chartPlot aria-label="Signups by channel against their targets">
+                <svg:g chartAnnotations kind="band" />
+                <svg:g chartSeries>
+                    <ng-template chartSeriesTemplate let-series>
+                        @if (series.kind === "rule") {
+                            <svg:path *chartRules="let rule" [chartRule]="rule" cap="24" />
+                        } @else {
+                            <svg:rect *chartBars="let bar" [chartBar]="bar" />
+                        }
+                    </ng-template>
+                </svg:g>
+                <svg:g chartAxis axisId="x" />
+                <svg:g chartAxis axisId="y" />
+            </svg>
+        </div>
+    `,
+})
+export class Signups {
+    readonly rows = rows;
+    readonly series = series;
+    readonly ranges = ranges;
+}
+```
+
+</Framework>
+
+<Framework name="svelte">
+
+```svelte title="bullet.svelte"
+<script lang="ts">
+    import { type Annotation, Chart } from "@fragiola/charts-svelte";
+
+    const rows = [
+        { channel: "Search", signups: 31, target: 35 },
+        { channel: "Email", signups: 41, target: 38 },
+    ];
+    const series = [
+        { kind: "bar", x: "signups", y: "channel" },
+        { kind: "rule", x: "target", y: "channel", base: "target" },
+    ] as const;
+    const ranges: readonly Annotation[] = [
+        { id: "poor", kind: "band", ranges: [{ axisId: "x", range: [0, 15] }] },
+        { id: "fair", kind: "band", ranges: [{ axisId: "x", range: [15, 30] }] },
+        { id: "good", kind: "band", ranges: [{ axisId: "x", range: [30, 50] }], extent: true },
+    ];
+</script>
+
+<Chart.Root {rows} {series} annotations={ranges} extents="data">
+    <Chart.Plot aria-label="Signups by channel against their targets">
+        <Chart.Annotations kind="band" />
+        <Chart.Series>
+            {#snippet children(view)}
+                {#if view.kind === "rule"}
+                    <Chart.Rules cap={24} />
+                {:else}
+                    <Chart.Bars />
+                {/if}
+            {/snippet}
+        </Chart.Series>
+        <Chart.Axis axisId="x" />
+        <Chart.Axis axisId="y" />
+    </Chart.Plot>
+</Chart.Root>
+```
+
+</Framework>
+
+Colour the ranges by their ids (`[data-annotation-id="good"]`): the parts have no fill of their
+own. The tooltip with `scope="axis"` writes a row's result and its target together.
 
 ## Bubble
 
