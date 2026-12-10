@@ -72,11 +72,11 @@ What the first version is built to do:
 
 - :feather: **Light core**: framework-free, with zero runtime dependencies.
 
-- :handshake: **React and Vue**: one contract in both adapters, the same 33 examples in each.
+- :handshake: **React, Vue and Angular**: one contract in every adapter, the same 33 examples in each.
 
 ## :world_map: Roadmap ##
 
-Later: the other chart families (statistical, financial, matrix, polar, hierarchy, flow, network, geographic, 3D and others), more framework adapters (Angular, Svelte), sonification, and chart blocks in the Fragiola UI registry.
+Later: the other chart families (statistical, financial, matrix, polar, hierarchy, flow, network, geographic, 3D and others), more framework adapters (Svelte), sonification, and chart blocks in the Fragiola UI registry.
 
 
 Made with :heart: by <a href="https://github.com/fragiola" target="_blank">Fragiola</a>

@@ -16,6 +16,11 @@ every part of the React package with the same contract, the 33 examples run in V
 e2e, and every docs page shows Vue beside React. What it adds is in
 [The Vue adapter](#the-vue-adapter-epic-43).
 
+**Updated after Epic #47** (the Angular adapter, Issues #44 to #46): `@fragiola/charts-angular`
+renders every part of the React package with the same contract as directives on the app's own
+elements, the 33 examples run in Angular under the same e2e, and every docs page shows Angular
+beside React and Vue. What it adds is in [The Angular adapter](#the-angular-adapter-epic-47).
+
 [`final.md`](final.md) is the proof of concept's report (the questions Q1 to Q8). This page is
 about the library built from it. Every number here is a report from one machine (Intel
 i7-10700F, headless Chromium on a software GPU): it compares only with the numbers beside it, and
@@ -43,13 +48,18 @@ nothing in the repository asserts a time or a size.
 - **`@fragiola/charts-vue`**, the Vue adapter (Epic #43): the same parts, painter components,
   entries and data table in the Vue idiom (`as` and the `#render` slot, scoped slots, `v-model`,
   events), the composables with the hooks' names, and `typedChart`. It re-exports the core.
-- **The documentation** exported for fragiola.com (`pnpm site:export`, React and Vue): 62 pages
-  (getting started, concepts, guides, the API reference), each adapter's code in its own
+- **`@fragiola/charts-angular`**, the Angular adapter (Epic #47): the same parts as standalone
+  directives on the app's own elements (Angular 22, zoneless), item templates for the children
+  functions, `state` signals, two-way bindings and outputs on the root, the injection functions
+  for the hooks, the painter directives and the data table. It re-exports the core.
+- **The documentation** exported for fragiola.com (`pnpm site:export`, React, Vue and Angular):
+  63 pages (getting started, concepts, guides, the API reference), each adapter's code in its own
   `<Framework>`, whose code blocks are compiled (React's and the core's by `tsc`, Vue's by
-  `vue-tsc`) and run, and whose React and Vue modules are rendered once on the server, by
+  `vue-tsc`, Angular's by `ngc` with strict templates) and run, and whose React and Vue modules
+  are rendered once on the server (Angular's are compiled only), by
   `site/tests/snippets.test.ts`, and whose reference tables are checked against the source by
   `site/tests/docs-reference.test.ts`.
-- **The examples gallery**: 33 examples in six levels, in React and in Vue, each in five themes,
+- **The examples gallery**: 33 examples in six levels, in React, in Vue and in Angular, each in five themes,
   with no colour from the library.
 
   | level | examples |
@@ -245,7 +255,7 @@ no time and no size.
 ### Changesets
 
 The packages are one `fixed` group (`"fixed": [["@fragiola/*"]]` in `.changeset/config.json`), so
-they version together. `pnpm changeset status` reads the 31 changesets as one minor
+they version together. `pnpm changeset status` reads the 40 changesets as one minor
 bump of both, from `0.0.0` to `0.1.0`:
 
 | area | changesets |
@@ -258,10 +268,11 @@ bump of both, from `0.0.0` to `0.1.0`:
 | React | `core-parts-support`, `react-parts-v1`, `rows-and-default-parts`, `points-skip-missing-values` |
 | Accessibility | `structured-navigation`, `data-table-cues-summary` |
 | The API cleanup | `v1-api-cleanup` |
-| The hardening (Epic #38) | `model-api-hardening`, `scales-axes-geometry-hardening`, `interaction-edges-hardening`, `painters-hardening`, `command-descriptions` |
-| The Vue adapter (Epic #43) | `adapter-rules-in-core`, `vue-adapter-svg-layer`, `data-table-rules-in-core`, `vue-adapter-entries` |
+| The hardening (Epic #38) | `model-api-hardening`, `scales-axes-geometry-hardening`, `interaction-edges-hardening`, `painters-hardening`, `command-descriptions`, `hardening-review-fixes` |
+| The Vue adapter (Epic #43) | `adapter-rules-in-core`, `vue-adapter-svg-layer`, `data-table-rules-in-core`, `vue-adapter-entries`, `vue-root-mount-silent`, `vue-live-region-repeat` |
+| The Angular adapter (Epic #47) | `angular-adapter-svg-layer`, `angular-adapter-entries` |
 
-Twenty-five are `minor` and six `patch`; five name one package only (`core-parts-support`,
+Thirty-one are `minor` and nine `patch`; five name one package only (`core-parts-support`,
 `core-math-webgl-unsupported` and `model-engine-review-fixes` the core, `react-parts-v1` and
 `points-skip-missing-values` the adapter), which the fixed group bumps with the other. `points-skip-missing-values` is Epic #25's last: the
 data table example drew a station's lost reading, and `Chart.Points` gave it an element with a
@@ -309,6 +320,30 @@ CI runs the Vue examples as a second job of the examples matrix; a change under 
 or `examples/vue` runs only it (`scripts/e2e-suites.ts`). What stays open for Vue is what stays
 open for React below; Angular and Svelte reuse the multi-framework docs and CI set here.
 
+## The Angular adapter (Epic #47)
+
+The third adapter, on the multi-framework docs and CI the Vue Epic set. The rules it needs were
+already in the core (decisions 197 and 198); the Angular package renders and wires only
+(decisions 201 and 202). Angular 22 without zone.js: each part is a standalone directive (a
+component with an attribute selector where it has default content) on the app's own element.
+
+| guarantee | tests |
+| --- | --- |
+| Every part, injection function and entry of React's, with the same `data-*`, ARIA, keys and state | `angular/parts.test.ts`, `angular/root.test.ts`, `angular/inject.test.ts`, `angular/entries.test.ts`, `angular/data-table.test.ts`, `angular/format.test.ts`, `angular/rows.test.ts`, `angular/a11y.test.ts`; `site/tests/docs-reference.test.ts` (every React part and hook has its Angular counterpart, named on the Angular page) |
+| The primitive contract: unstyled, no text, no colour | `angular/contract.test.ts`; `examples/angular/tests/examples.test.ts` and `themes.test.ts` (no class in a template, React's `styles.ts`, no fixed colour) |
+| Canvas, WebGL and the worker under the Angular bundler, agreeing with SVG | `angular/painters.test.ts`; `pnpm check:package` (the Angular smoke app, checked by `ngc`, draws from every entry and starts its worker); `examples/examples/scatter-canvas.spec.ts`, `scatter-webgl.spec.ts`, `scatter-worker.spec.ts`, `scatter-1m.spec.ts`, `line-1m.spec.ts` run against the Angular embed |
+| The typed ids under strict templates | `angular/types/chart.ts`; `examples/angular/src/examples/typed-ids/typos.ts`. The root's inputs, two-way bindings and outputs and the injection functions given the registry are typed; a part's own `axisId` or `seriesId` is not (Angular gives a directive no type from its root) |
+| The 33 examples, the shared e2e in five themes, axe clean, in an iframe and in forced colours | `examples/shared/e2e` run by `examples/angular/playwright.config.ts` (Angular is in `COMPLETE_FRAMEWORKS`: a missing example fails) |
+| The look | 72 golden screenshots in `examples/shared/e2e/screenshots/angular/`, made in CI's Playwright image (`pnpm --filter examples-angular visual`): 70 pixel-identical to React's, the two with a tooltip open a few pixels apart (as Vue's are) |
+| The docs' Angular code | every titled Angular module of the pages compiled by `ngc` with strict templates in `site/tests/snippets.test.ts`, which requires an Angular block wherever a page shows React's; `html` template fragments are not compiled, and no Angular module is rendered (the package does not render on a server) |
+| The site export lists Angular | `site/tests/contract.test.ts`, `pnpm site:export` and www's own validator |
+
+CI runs the Angular examples as a third job of the examples matrix; a change under
+`packages/angular` or `examples/angular` runs only it (`scripts/e2e-suites.ts`). Two differences
+from React stay by design: the series-level focus indicator is its own element
+(`<rect chartFocusIndicator>` beside the `circle`), and a class that follows a series' state goes
+on the app's own element inside the series' template (`itemClass` is a plain value).
+
 ## What stays open
 
 Summarised from the maintainer's local list by theme. None of it is promised here.
@@ -336,10 +371,10 @@ Summarised from the maintainer's local list by theme. None of it is promised her
 - **Performance, as open causes.** Hover over a canvas drops frames in a two-mode pattern with no
   known cause; the React first render is slower than uPlot's; every WebGL number is from a
   software GPU.
-- **Adapters and reach.** The Angular and Svelte adapters (Vue is done, Epic #43),
+- **Adapters and reach.** The Svelte adapter (Vue is done, Epic #43; Angular, Epic #47),
   sonification, Fragiola UI registry blocks for charts.
 - **Docs.** Every page was read line by line against the code by agents in Epic #38 and is
-  verified by tests (compiled, run, React and Vue modules rendered, reference tables checked against the
+  verified by tests (compiled, run, React and Vue modules rendered, Angular's compiled, reference tables checked against the
   source); the human read is left for the maintainer.
 
 ## Waiting for a person
