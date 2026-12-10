@@ -3,6 +3,7 @@
 // (extended by appends, made again on any other change) and the rows it shows. Moved from
 // packages/react's data table (Epic #43), so the adapters render and wire only.
 import type { ChartData, DataChange } from "../data/create-chart-data.ts";
+import { shownFieldsOf } from "../data/shown-fields.ts";
 import type { ChartSource } from "../defaults/chart-source.ts";
 import { seriesOrientation } from "../model/bar-orientation.ts";
 import type {
@@ -59,8 +60,8 @@ export interface ChartDataTableRow<T extends ChartTypes = ChartTypes> {
 
 /**
  * A column of a data table: what the table needs of its series' descriptor. A series is a column
- * of its values, and one more per field its stored series has (`fields.base` of a range, ...),
- * right after it.
+ * of its values, and one more per field it shows (`shownFieldsOf`: `fields.base` of a range,
+ * ...), right after it.
  */
 export interface ChartTableColumn<T extends ChartTypes = ChartTypes> {
     readonly seriesId: T["seriesId"];
@@ -150,8 +151,8 @@ export const chartDataTable = {
     /**
      * The table's columns: the series given, in order, or the document's; each with how it is
      * joined (a bar on its categories) and the axes its keys and its values are on. With the
-     * data store, each series' stored fields (`base`, ...) follow it as columns of their own, on
-     * its value axis. `previous` is returned when the columns are the same (an append keeps the
+     * data store, the fields each series shows (`shownFieldsOf`: a range's `base`, a bubble's
+     * `size`, a rank's `value`) follow it as columns of their own, on its value axis. `previous` is returned when the columns are the same (an append keeps the
      * columns, and the join they extend).
      */
     columns<T extends ChartTypes>(
@@ -186,15 +187,17 @@ export const chartDataTable = {
                     ? descriptor?.xAxisId
                     : descriptor?.yAxisId,
             };
-            const fields = data?.get(seriesId)?.fields;
-            return fields
-                ? [
-                      column,
-                      ...Object.keys(fields).map((field) => ({
-                          ...column,
-                          field,
-                      })),
-                  ]
+            // the fields the tooltip writes too (a range's `base`, a bubble's `size`, a rank's
+            // `value`); other stored fields (an OHLC's, a bin's `x1`) are no column
+            const fields = descriptor
+                ? shownFieldsOf(
+                      descriptor as SeriesDescriptor,
+                      data?.get(seriesId),
+                      (axes ?? []) as readonly AxisDescriptor[],
+                  )
+                : [];
+            return fields.length > 0
+                ? [column, ...fields.map((field) => ({ ...column, field }))]
                 : [column];
         });
         return previous &&

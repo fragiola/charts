@@ -273,6 +273,39 @@ describe("chartDataTable: a column per field", () => {
         ).toBe(columns);
     });
 
+    it("shows only the fields the tooltip writes: no column for an OHLC's, a bin's or a stacked base", () => {
+        const stored = createChartData();
+        stored.set("ohlc", {
+            x: f(0, 1),
+            y: f(3, 4),
+            fields: { open: f(1, 2), high: f(5, 6), low: f(0, 1) },
+        });
+        stored.set("bins", { x: f(0, 1), y: f(3, 4), fields: { x1: f(1, 2) } });
+        stored.set("s", { x: f(0, 1), y: f(3, 4), fields: { base: f(1, 2) } });
+        stored.set("b", { x: f(0, 1), y: f(3, 4), fields: { size: f(1, 2) } });
+        stored.set("k", { x: f(0, 1), y: f(1, 2), fields: { value: f(9, 8) } });
+        const series = [
+            { id: "ohlc", kind: "line", xAxisId: "x", yAxisId: "y" },
+            { id: "bins", kind: "bar", xAxisId: "x", yAxisId: "y" },
+            { id: "s", kind: "area", xAxisId: "x", yAxisId: "y", stack: "t" },
+            { id: "b", kind: "scatter", xAxisId: "x", yAxisId: "y" },
+            { id: "k", kind: "line", xAxisId: "x", yAxisId: "y" },
+        ] as SeriesDescriptor[];
+        expect(
+            chartDataTable
+                .columns(undefined, series, AXES, stored)
+                .map((column) => [column.seriesId, column.field]),
+        ).toEqual([
+            ["ohlc", undefined],
+            ["bins", undefined],
+            ["s", undefined],
+            ["b", undefined],
+            ["b", "size"],
+            ["k", undefined],
+            ["k", "value"],
+        ]);
+    });
+
     it("joins a series once and reads each field's cells from its column", () => {
         joins.count = 0;
         const columns = chartDataTable.columns(undefined, RANGE, AXES, data);

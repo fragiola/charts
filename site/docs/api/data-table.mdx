@@ -224,8 +224,11 @@ A `div` that scrolls (`overflow: auto`), holding one `table`.
 **The join.** Several series are joined on x: a row per x value, a column per series, a cell
 with no point where a series has none at that x, and a row per point where a series has several
 at one x. Bars are joined on their categories, and a horizontal bar's value is its `x`. A series
-that stores other fields (`fields.base` of a range area or a floating bar) has one more column per
-field after its own, on its value axis (`data-field` on its header, sort button and cells).
+that shows a field beside its values (the `fields.base` of a range area, a floating bar or a
+rule outside a stack, a bubble's `fields.size`, a ranked series' `fields.value`: the fields the
+tooltip writes) has one more column per field after its own, on its value axis (`data-field` on
+its header, sort button and cells). The other fields a series stores (an OHLC's `open`, `high`
+and `low`, a bin's `x1`, your own) are no column.
 
 **The window.** Only the rows in view are rendered, plus `overscan` rows past each edge, whatever
 the number of points. Every row has the same height, `rowHeight`, and two spacer rows keep the
@@ -355,7 +358,7 @@ The children function (Vue: the default slot's `row`; Angular: the row template'
 | --- | --- | --- |
 | `row` | `number` | the row's place in the table as it is sorted, from 0 |
 | `key` | `number` | the value the series are joined on: their `x`, or their `y` for horizontal bars (bars: their category's index) |
-| `cells` | `readonly ChartDataTableCell<T>[]` | a cell per column, in the table's column order: a series' values, then one per field it stores |
+| `cells` | `readonly ChartDataTableCell<T>[]` | a cell per column, in the table's column order: a series' values, then one per field it shows |
 
 and each of its cells is a `ChartDataTableCell<T>`:
 
