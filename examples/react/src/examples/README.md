@@ -16,8 +16,9 @@ src/examples/
   <slug>/*.ts(x)       optional sibling files, shown in the code panel
   _kit/                shared demo content and app policy: the data sets (`data.ts`), the number
                        and date formats (`format.ts`), the announcements and the keys in words
-                       (`announce.ts`), an undo history (`undo.ts`) and the view as a query string
-                       (`url-state.ts`); no chart assembly, no styles
+                       (`announce.ts`), an undo history (`undo.ts`), the view as a query string
+                       (`url-state.ts`) and saving an export as a file (`download.ts`); no chart
+                       assembly, no styles
 ```
 
 What every framework's examples share, and no reader copies, lives once in `examples/shared`
@@ -103,8 +104,8 @@ example's files, the shared demo content it imports and nothing else.
 - **The children functions are stable**: tick and item renderers are declared outside the
   component.
 - **App policy is `_kit/` code, not a package feature**: what counts as an undo step
-  (`_kit/undo.ts`) and what a link carries (`_kit/url-state.ts`) are files a reader copies and
-  changes. They use the model's public API only, as the reader's copy will.
+  (`_kit/undo.ts`), what a link carries (`_kit/url-state.ts`) and how an export is saved
+  (`_kit/download.ts`) are files a reader copies and changes. They use the model's public API only, as the reader's copy will.
 - **A worker is a sibling file**: an example that paints in a worker starts it with
   `new Worker(new URL("./paint-worker.ts", import.meta.url), { type: "module" })`; the examples
   finder follows that URL, so the code panel shows the worker's file too.

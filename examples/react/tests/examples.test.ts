@@ -57,7 +57,7 @@ const ALLOWED = [
     /^react$/,
     /^react-dom$/,
     // the adapter, its opt-in painters (`@fragiola/charts-react/canvas`) and its `Intl` formats
-    /^@fragiola\/charts-react(?:\/(?:canvas|webgl|worker|format))?$/,
+    /^@fragiola\/charts-react(?:\/(?:canvas|webgl|worker|format|export))?$/,
     /^lucide-react$/,
     /^#\/components\/(ui|atoms)\/[a-z-]+$/,
     /^#\/lib\/cn$/,
@@ -71,6 +71,7 @@ const SITE_FILES = [/\.generated\.ts$/, /\.md$/, /\.css$/];
 const KIT_FILES = [
     "announce.ts",
     "data.ts",
+    "download.ts",
     "format.ts",
     "undo.ts",
     "url-state.ts",
