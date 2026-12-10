@@ -113,7 +113,7 @@ describe("a range area", () => {
         expect(run?.kind === "polyline" && run.base).toBe(RANGE.fields.base);
     });
 
-    it("has a gap where either edge has no value", () => {
+    it("has a gap in its fill where its base has no value; the top edge keeps its values", () => {
         const { series } = chart(AREA(), {
             a: {
                 ...RANGE,
@@ -122,7 +122,8 @@ describe("a range area", () => {
         });
         const view = series("a");
         expect(view.path.match(/Z/g)?.length).toBe(2);
-        expect(view.line).toBe("M0,200L250,0M750,0L1000,200");
+        // as every painter draws it: the top edge is the series' own values
+        expect(view.line).toBe("M0,200L250,0L500,100L750,0L1000,200");
         expect(view.baseLine).toBe("M0,400L250,300M750,300L1000,400");
     });
 

@@ -398,19 +398,6 @@ function lowerSourceOf(stored: StoredSeries, base: Float64Array): SeriesData {
     return source;
 }
 
-/** Leaves out the points where either edge has no value: a range has a gap where one is missing. */
-function sharedGaps(upper: Float32Array, lower: Float32Array, length: number) {
-    for (let i = 0; i < length; i++) {
-        if (
-            Number.isNaN(upper[i * 2 + 1] as number) ||
-            Number.isNaN(lower[i * 2 + 1] as number)
-        ) {
-            upper[i * 2 + 1] = Number.NaN;
-            lower[i * 2 + 1] = Number.NaN;
-        }
-    }
-}
-
 /** The geometry of one series. */
 function buildSeries(
     descriptor: SeriesDescriptor,
@@ -623,10 +610,8 @@ function buildSeries(
                     transform.y,
                 );
                 edgeLength = below.length;
-                // a range's point with no base is a gap of both edges (drawn point for point)
-                if (ranged && !downsampled) {
-                    sharedGaps(points, edge, edgeLength);
-                }
+                // a point with no base is a gap of the fill, which traceArea shares between
+                // edges drawn point for point; the top edge keeps its own values
                 baseLine = linePath(edge, edgeLength, trace);
                 areaBase = { points: edge, length: edgeLength };
             } else {

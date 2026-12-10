@@ -325,9 +325,9 @@ data.set("temperature", {
 data.get("temperature")?.fields?.base; // Float64Array [2, 3, 6]
 ```
 
-A base that is not a number (`NaN`) is a gap: the bar is not drawn, the area breaks. On a log
-axis a bar whose base is not above zero is not drawn. The guide
-[Series types](/docs/guides/series-types) draws each one.
+A base that is not a number (`NaN`) is a gap: the bar is not drawn; the area's fill and lower
+edge break, its top edge goes on. On a log axis a bar whose base is not above zero is not drawn.
+The guide [Series types](/docs/guides/series-types) draws each one.
 
 | export | what it is |
 | --- | --- |

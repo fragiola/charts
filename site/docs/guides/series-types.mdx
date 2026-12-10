@@ -31,7 +31,8 @@ data.set("temperature", {
 ```
 
 - The value axis spans the bases and the values, with **no forced zero**.
-- A base that is not a number is a **gap**: the bar is not drawn, the area breaks there.
+- A base that is not a number is a **gap**: the bar is not drawn; the area's fill and lower edge
+  break there, its top edge (the series' own values) goes on.
 - A **stacked** series ignores its base: its stack places it.
 - `base` holds the type of the field it measures: numbers beside numbers, dates beside dates. On
   a line or a scatter it is an issue of the spec (`/series/0/base`).

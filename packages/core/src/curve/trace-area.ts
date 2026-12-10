@@ -4,27 +4,49 @@ import type { TraceOptions } from "./trace-line.ts";
 
 /**
  * An area's lower edge: a pixel y (a flat base), or points of its own (a stacked area's, the
- * top of the layer below). Its points have the same runs as the upper edge's, gap for gap, and
- * may be other points (each edge is downsampled on its own).
+ * top of the layer below, a range's base). Drawn point for point (the same x at each point), a
+ * point either edge misses is a gap of the area; else its points have the same runs as the upper
+ * edge's, gap for gap, and may be other points (each edge is downsampled on its own).
  */
 export type AreaBase =
     | number
     | { readonly points: ArrayLike<number>; readonly length: number };
 
-/** The runs of points between gaps, as `[first, last]` pairs (one run with `connect`). */
+const missing = (points: ArrayLike<number>, i: number) =>
+    Number.isNaN(points[i * 2] as number) ||
+    Number.isNaN(points[i * 2 + 1] as number);
+
+/** Whether two edges are drawn point for point: as many points, at the same x. */
+function pointForPoint(
+    a: ArrayLike<number>,
+    b: ArrayLike<number>,
+    length: number,
+    other: number,
+): boolean {
+    if (length !== other) return false;
+    for (let i = 0; i < length; i++) {
+        const x = a[i * 2] as number;
+        const y = b[i * 2] as number;
+        if (x !== y && !(Number.isNaN(x) && Number.isNaN(y))) return false;
+    }
+    return true;
+}
+
+/**
+ * The runs of points between gaps, as `[first, last]` pairs (one run with `connect`). With
+ * `other` (a lower edge drawn point for point), a point either edge misses is a gap of both.
+ */
 function runsOf(
     points: ArrayLike<number>,
     length: number,
     connect: boolean,
+    other?: ArrayLike<number>,
 ): number[] {
     const runs: number[] = [];
     let first = -1;
     let last = -1;
     for (let i = 0; i < length; i++) {
-        if (
-            Number.isNaN(points[i * 2] as number) ||
-            Number.isNaN(points[i * 2 + 1] as number)
-        ) {
+        if (missing(points, i) || (other !== undefined && missing(other, i))) {
             if (first >= 0 && !connect) {
                 runs.push(first, last);
                 first = -1;
@@ -52,18 +74,30 @@ export function traceArea(
 ): void {
     const curve = options.curve ?? "linear";
     const connect = options.connectGaps ?? false;
+    // a lower edge drawn point for point (the same x at each point) shares its gaps with the
+    // top: a range's point with no base is a gap of the area
+    const shared =
+        typeof base !== "number" &&
+        pointForPoint(points, base.points, length, base.length)
+            ? base.points
+            : undefined;
     const top = createCurveStream(sink, curve);
     const feed = (
         stream: typeof top,
         from: ArrayLike<number>,
         first: number,
         last: number,
+        /** the other edge, drawn point for point: a point it misses is skipped too */
+        shared?: ArrayLike<number>,
     ) => {
         const step = first <= last ? 1 : -1;
         for (let i = first; i !== last + step; i += step) {
-            const x = from[i * 2] as number;
-            const y = from[i * 2 + 1] as number;
-            if (!Number.isNaN(x) && !Number.isNaN(y)) stream.point(x, y);
+            if (
+                !missing(from, i) &&
+                (shared === undefined || !missing(shared, i))
+            ) {
+                stream.point(from[i * 2] as number, from[i * 2 + 1] as number);
+            }
         }
         stream.end();
     };
@@ -76,6 +110,20 @@ export function traceArea(
             top.begin(true);
             feed(top, points, first, last);
             sink.lineTo(points[last * 2] as number, base);
+            sink.closePath();
+        }
+        return;
+    }
+    if (shared !== undefined) {
+        const both = runsOf(points, length, connect, shared);
+        const bottom = createCurveStream(sink, reverseCurve(curve));
+        for (let r = 0; r < both.length; r += 2) {
+            const first = both[r] as number;
+            const last = both[r + 1] as number;
+            top.begin(false);
+            feed(top, points, first, last, base.points);
+            bottom.begin(true);
+            feed(bottom, base.points, last, first, points);
             sink.closePath();
         }
         return;
