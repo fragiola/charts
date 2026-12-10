@@ -34,6 +34,7 @@ export const VISUAL_EXAMPLES = [
     "stacked-area",
     "stacked-bars",
     "streamgraph",
+    "time-bars",
     "time-lines",
     "waterfall",
 ] as const;

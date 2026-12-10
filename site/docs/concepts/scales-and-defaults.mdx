@@ -270,7 +270,8 @@ Ticks are computed by the engine for the pixels there are, so they are never in 
 - **Time ticks** fall on an interval chosen for the span shown, from milliseconds to years, on the wall
   clock of the axis' time zone. The axis says which (`axis.interval`: `{ unit, step }`), so your
   format can follow it: month names when the unit is a month, days otherwise. Weeks start on
-  Monday.
+  Monday, or on the document's `weekStart` (ISO 8601: `1` Monday to `7` Sunday; an axis' own
+  `weekStart` wins over it, and `chart.set` changes the chart's).
 - **Log ticks** are powers of the base, with 2 and 5 times them when the domain spans few
   decades.
 - **A band axis** ticks every category whose band's middle is in view.
@@ -337,7 +338,12 @@ rendered on a server names its zone: the server's is not the browser's. See
 
 Two series with different units share the categories and each take a value axis: the series names
 its own (`yAxisId: "rate"`), the inference creates it, and you draw it with one more `Chart.Axis`
-on the plot's end edge.
+on the plot's end edge. `alignTicks: "y"` on the second axis puts its ticks on the first one's
+gridlines: the first axis is built, then the second's domain widens to as many ticks on a round
+step (1, 2, 2.5 or 5 times a power of ten) that covers its data, so one set of gridlines reads for
+both. Both axes are linear and of the same dimension; validation refuses a missing axis, another
+dimension or a loop. A zoom of the second axis is its own (it is not realigned), and `nice` is not
+read on it.
 
 <Example id="mixed-axes" />
 
@@ -359,10 +365,12 @@ const series = [
 const format = chartFormat({ locale: "en" });
 // room for the legend over the plot and for the second axis at its end
 const insets = { top: 40, end: 44 };
+// the rate's ticks on the orders' gridlines
+const axes = { rate: { alignTicks: "y" } } as const;
 
 export function OrdersAndConversion() {
     return (
-        <Chart.Root rows={months} series={series} format={format} insets={insets} aspect={2}>
+        <Chart.Root rows={months} series={series} format={format} insets={insets} axes={axes} aspect={2}>
             <Chart.Plot
                 aria-label="Orders as bars and conversion rate as a line, January to March 2025"
                 aria-roledescription="bar and line chart"
@@ -401,10 +409,12 @@ const series = [
 const format = chartFormat({ locale: "en" });
 // room for the legend over the plot and for the second axis at its end
 const insets = { top: 40, end: 44 };
+// the rate's ticks on the orders' gridlines
+const axes = { rate: { alignTicks: "y" } } as const;
 </script>
 
 <template>
-    <Chart.Root :rows="months" :series="series" :format="format" :insets="insets" :aspect="2">
+    <Chart.Root :rows="months" :series="series" :format="format" :insets="insets" :axes="axes" :aspect="2">
         <Chart.Plot
             aria-label="Orders as bars and conversion rate as a line, January to March 2025"
             aria-roledescription="bar and line chart"
@@ -444,7 +454,7 @@ const series = [
     selector: "app-orders-and-conversion",
     imports: [CHART],
     template: `
-        <div chartRoot [rows]="months" [series]="series" [format]="format" [insets]="insets" [aspect]="2">
+        <div chartRoot [rows]="months" [series]="series" [format]="format" [insets]="insets" [axes]="axes" [aspect]="2">
             <svg
                 chartPlot
                 aria-label="Orders as bars and conversion rate as a line, January to March 2025"
@@ -467,6 +477,8 @@ export class OrdersAndConversion {
     readonly format = chartFormat({ locale: "en" });
     // room for the legend over the plot and for the second axis at its end
     readonly insets = { top: 40, end: 44 };
+    // the rate's ticks on the orders' gridlines
+    readonly axes = { rate: { alignTicks: "y" } } as const;
 }
 ```
 
@@ -491,9 +503,11 @@ export class OrdersAndConversion {
     const format = chartFormat({ locale: "en" });
     // room for the legend over the plot and for the second axis at its end
     const insets = { top: 40, end: 44 };
+    // the rate's ticks on the orders' gridlines
+    const axes = { rate: { alignTicks: "y" } } as const;
 </script>
 
-<Chart.Root rows={months} {series} {format} {insets} aspect={2}>
+<Chart.Root rows={months} {series} {format} {insets} {axes} aspect={2}>
     <Chart.Plot
         aria-label="Orders as bars and conversion rate as a line, January to March 2025"
         aria-roledescription="bar and line chart"

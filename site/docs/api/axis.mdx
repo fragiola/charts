@@ -11,7 +11,12 @@ draw its mark and its text. `Chart.Gridlines` draws a line across the plot at ea
 The engine decides where the ticks are. It asks for a tick per 80 pixels along x and per 40
 along y (never under two), or for the axis' `tickCount`, and the ticks fall on round steps of 1, 2
 or 5, so an axis shows about that many, not exactly; a band axis has a tick per category (see
-[Scales and ticks](/docs/api/scales-and-ticks)). A tick gives a number and a pixel. The text
+[Scales and ticks](/docs/api/scales-and-ticks)). A linear axis with `alignTicks` (another axis'
+id) has as many ticks as that axis, at the same pixels, on a round step of its own: two value axes
+share one set of gridlines ([A second value axis](/docs/concepts/scales-and-defaults#a-second-value-axis)).
+A time axis' weekly ticks fall on the chart's `weekStart` (or the axis' own), Monday by default,
+and a time axis with a `barInterval` draws bars, one per calendar interval
+([Bars on a time axis](/docs/guides/bars-and-stacking#bars-on-a-time-axis)). A tick gives a number and a pixel. The text
 is yours: you format it, or you give a formatter. None of these parts has a stroke, a fill or a
 font of its own.
 
