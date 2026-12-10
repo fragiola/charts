@@ -11,6 +11,10 @@ import {
     Chart,
     type ChartContextValue,
     type ChartFormat,
+    type ChartLegendItemState,
+    type ChartTooltipItemState,
+    type ChartTooltipState,
+    type ChartTooltipValueState,
     type SeriesSpec,
     type Tick,
 } from "../src/index.ts";
@@ -520,5 +524,379 @@ describe("the primitive contract", () => {
         ).click();
         // the part's toggle ran first: the app's listener sees the series hidden
         expect(onClick).toHaveBeenCalledWith(true);
+    });
+});
+
+const INNER_ROWS = DEFAULT_ROWS.map((row) => ({ ...row, low: row.cost / 2 }));
+const INNER_SERIES: readonly SeriesSpec[] = [
+    { kind: "bar", x: "month", y: "cost", base: "low" },
+    { kind: "line", x: "month", y: "revenue" },
+    { kind: "scatter", x: "month", y: "rate" },
+];
+
+const partsOf = (container: Element, name: string) => [
+    ...container.querySelectorAll(`[data-charts-part="${name}"]`),
+];
+
+/** The legend and the tooltip, as their defaults or composed from the inner parts. */
+function inner(
+    into: { current: ChartContextValue | null },
+    format: ChartFormat | undefined,
+    composed: boolean,
+) {
+    const legend = composed
+        ? h(Chart.Legend, null, {
+              default: ({ series }: { series: { id: string } }) => [
+                  h(Chart.LegendItem, { seriesId: series.id }, () => [
+                      h(Chart.LegendMarker),
+                      h(Chart.LegendLabel),
+                  ]),
+              ],
+          })
+        : h(Chart.Legend);
+    const tooltip = composed
+        ? h(
+              Chart.Tooltip,
+              { scope: "axis" },
+              {
+                  default: (state: ChartTooltipState) => [
+                      format ? h(Chart.TooltipTitle) : null,
+                      ...state.points.map((point) =>
+                          h(
+                              Chart.TooltipItem,
+                              { key: point.seriesId, point },
+                              {
+                                  default: ({
+                                      values,
+                                  }: ChartTooltipItemState) => [
+                                      h(Chart.TooltipMarker),
+                                      h(Chart.TooltipLabel),
+                                      format ? h(Chart.TooltipValue) : null,
+                                      ...(format
+                                          ? values.fields.map((field) =>
+                                                h(Chart.TooltipValue, {
+                                                    key: field.field,
+                                                    field: field.field,
+                                                }),
+                                            )
+                                          : []),
+                                  ],
+                              },
+                          ),
+                      ),
+                  ],
+              },
+          )
+        : h(Chart.Tooltip, { scope: "axis" });
+    return mount(
+        () =>
+            h(
+                Chart.Root,
+                {
+                    rows: INNER_ROWS,
+                    series: INNER_SERIES,
+                    host: fakeHost(),
+                    format,
+                },
+                () => [
+                    h(Capture, { into }),
+                    h(Chart.Plot, null, () => [h(Chart.Series)]),
+                    legend,
+                    tooltip,
+                ],
+            ),
+        { attachTo: document.body },
+    );
+}
+
+/** Hovers the second bar. */
+async function hoverBar(into: { current: ChartContextValue | null }, at = 1) {
+    const bar = into.current?.engine.get("view").series[0]?.bars[at];
+    if (!bar) throw new Error("a bar");
+    into.current?.engine.run("hover-at", {
+        x: bar.x + bar.width / 2,
+        y: bar.y + bar.height / 2,
+    });
+    await nextTick();
+}
+
+/** The legend's and the tooltip's markup while the pointer is on the second bar. */
+async function markupOf(composed: boolean, format?: ChartFormat) {
+    const into = { current: null as ChartContextValue | null };
+    const wrapper = inner(into, format, composed);
+    await nextTick();
+    await hoverBar(into);
+    const container = wrapper.element as HTMLElement;
+    const html = ["legend", "tooltip"].map(
+        (name) =>
+            container.querySelector(`[data-charts-part="${name}"]`)?.outerHTML,
+    );
+    expectBare(container);
+    const texts = textsOf(container);
+    wrapper.unmount();
+    return { html, texts };
+}
+
+describe("the legend's and the tooltip's inner parts (Epic #68, Issue #67)", () => {
+    it("compose the default structure: the same DOM, with and without a format", async () => {
+        for (const format of [undefined, intl]) {
+            const own = await markupOf(true, format);
+            const fallback = await markupOf(false, format);
+            expect(own.html[0]).toContain("legend-marker");
+            expect(own.html[1]).toContain("tooltip-item");
+            expect(own.html).toEqual(fallback.html);
+        }
+    });
+
+    it("render unstyled and write only the ids and Intl values (decision 179)", async () => {
+        const { html, texts } = await markupOf(true, intl);
+        expect(html[1]).toContain('data-field="base"');
+        expect(html[1]).not.toContain('data-field="size"');
+        const number = new Intl.NumberFormat("en-US", {
+            maximumFractionDigits: 20,
+        });
+        for (const { part, text, seriesId } of texts) {
+            if (part === "legend-label" || part === "tooltip-label") {
+                expect(text).toBe(seriesId);
+                continue;
+            }
+            expect(["tooltip-title", "tooltip-value"], text).toContain(part);
+            if (DEFAULT_ROWS.some((row) => row.month === text)) continue;
+            expect(number.format(Number(text.replaceAll(",", "")))).toBe(text);
+        }
+    });
+
+    it("take class, style, `as`, the #render slot and the app's text in their slots", async () => {
+        const into = { current: null as ChartContextValue | null };
+        const wrapper = mount(
+            () =>
+                h(
+                    Chart.Root,
+                    {
+                        rows: INNER_ROWS,
+                        series: INNER_SERIES,
+                        host: fakeHost(),
+                        format: intl,
+                    },
+                    () => [
+                        h(Capture, { into }),
+                        h(Chart.Plot, null, () => [h(Chart.Series)]),
+                        h(Chart.Legend, null, {
+                            default: ({
+                                series,
+                            }: {
+                                series: { id: string };
+                            }) => [
+                                h(
+                                    Chart.LegendItem,
+                                    { seriesId: series.id },
+                                    () => [
+                                        h(Chart.LegendMarker, {
+                                            class: "swatch",
+                                        }),
+                                        h(
+                                            Chart.LegendLabel,
+                                            { style: { opacity: 0.5 } },
+                                            {
+                                                default: (
+                                                    state: ChartLegendItemState,
+                                                ) => [
+                                                    `${state.seriesId.toUpperCase()}`,
+                                                ],
+                                            },
+                                        ),
+                                    ],
+                                ),
+                            ],
+                        }),
+                        h(Chart.Tooltip, null, {
+                            default: (state: ChartTooltipState) => [
+                                h(
+                                    Chart.TooltipTitle,
+                                    { as: "section", class: "title" },
+                                    {
+                                        default: (title: ChartTooltipState) => [
+                                            `Month ${title.scope}`,
+                                        ],
+                                    },
+                                ),
+                                h(
+                                    Chart.TooltipItem,
+                                    { point: state.target },
+                                    {
+                                        render: ({
+                                            props,
+                                            state: item,
+                                            children,
+                                        }: {
+                                            props: Record<string, unknown>;
+                                            state: ChartTooltipItemState;
+                                            children: unknown;
+                                        }) => [
+                                            h(
+                                                "p",
+                                                {
+                                                    ...props,
+                                                    "data-own": item.kind,
+                                                },
+                                                [children as never],
+                                            ),
+                                        ],
+                                        default: () => [
+                                            h(Chart.TooltipMarker, {
+                                                class: "marker",
+                                            }),
+                                            h(Chart.TooltipLabel, null, () => [
+                                                "Cost",
+                                            ]),
+                                            h(Chart.TooltipValue, {
+                                                class: "value",
+                                            }),
+                                            h(
+                                                Chart.TooltipValue,
+                                                { field: "base" },
+                                                {
+                                                    default: (
+                                                        value: ChartTooltipValueState,
+                                                    ) => [
+                                                        `from ${value.value} (${value.field})`,
+                                                    ],
+                                                },
+                                            ),
+                                        ],
+                                    },
+                                ),
+                            ],
+                        }),
+                    ],
+                ),
+            { attachTo: document.body },
+        );
+        await nextTick();
+        const container = wrapper.element as HTMLElement;
+        expect(
+            partsOf(container, "legend-marker").map((marker) =>
+                marker.getAttribute("class"),
+            ),
+        ).toEqual(["swatch", "swatch", "swatch"]);
+        const label = partsOf(container, "legend-label")[0] as HTMLElement;
+        expect(label.textContent).toBe("COST");
+        expect(label.style.opacity).toBe("0.5");
+        await hoverBar(into);
+        const title = partsOf(container, "tooltip-title")[0];
+        expect(title?.tagName).toBe("SECTION");
+        expect(title?.getAttribute("class")).toBe("title");
+        expect(title?.textContent).toBe("Month point");
+        const item = partsOf(container, "tooltip-item")[0];
+        expect(item?.tagName).toBe("P");
+        expect(item?.getAttribute("data-own")).toBe("bar");
+        expect(item?.hasAttribute("data-target")).toBe(true);
+        expect(
+            partsOf(container, "tooltip-marker")[0]?.getAttribute("class"),
+        ).toBe("marker");
+        expect(partsOf(container, "tooltip-label")[0]?.textContent).toBe(
+            "Cost",
+        );
+        const [value, base] = partsOf(container, "tooltip-value");
+        expect(value?.getAttribute("class")).toBe("value");
+        expect(value?.textContent).toBe("950");
+        expect(base?.getAttribute("data-field")).toBe("base");
+        expect(base?.textContent).toBe("from 475 (base)");
+        wrapper.unmount();
+    });
+
+    it("a value of a field the point does not have renders nothing", async () => {
+        const into = { current: null as ChartContextValue | null };
+        const wrapper = mount(
+            () =>
+                h(
+                    Chart.Root,
+                    {
+                        rows: INNER_ROWS,
+                        series: INNER_SERIES,
+                        host: fakeHost(),
+                    },
+                    () => [
+                        h(Capture, { into }),
+                        h(Chart.Plot, null, () => [h(Chart.Series)]),
+                        h(Chart.Tooltip, null, {
+                            default: (state: ChartTooltipState) => [
+                                h(
+                                    Chart.TooltipItem,
+                                    { point: state.target },
+                                    () => [
+                                        h(Chart.TooltipValue, {
+                                            field: "size",
+                                        }),
+                                        h(Chart.TooltipValue, {
+                                            field: "base",
+                                        }),
+                                        h(Chart.TooltipValue),
+                                    ],
+                                ),
+                            ],
+                        }),
+                    ],
+                ),
+            { attachTo: document.body },
+        );
+        await nextTick();
+        await hoverBar(into, 0);
+        // no format: the values are empty, and the size is not there at all
+        expect(
+            partsOf(wrapper.element, "tooltip-value").map((value) => [
+                value.getAttribute("data-field"),
+                value.textContent,
+            ]),
+        ).toEqual([
+            ["base", ""],
+            [null, ""],
+        ]);
+        wrapper.unmount();
+    });
+
+    it("say where they belong when used outside it", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        for (const [part, inside] of [
+            [
+                Chart.LegendMarker,
+                "Chart.LegendMarker must be inside <Chart.LegendItem>",
+            ],
+            [
+                Chart.LegendLabel,
+                "Chart.LegendLabel must be inside <Chart.LegendItem>",
+            ],
+            [
+                Chart.TooltipTitle,
+                "Chart.TooltipTitle must be inside <Chart.Tooltip>",
+            ],
+            [
+                Chart.TooltipItem,
+                "Chart.TooltipItem must be inside <Chart.Tooltip>",
+            ],
+            [
+                Chart.TooltipMarker,
+                "Chart.TooltipMarker must be inside <Chart.TooltipItem>",
+            ],
+            [
+                Chart.TooltipLabel,
+                "Chart.TooltipLabel must be inside <Chart.TooltipItem>",
+            ],
+        ] as const) {
+            expect(() =>
+                mount(() =>
+                    h(
+                        Chart.Root,
+                        {
+                            rows: INNER_ROWS,
+                            series: INNER_SERIES,
+                            host: fakeHost(),
+                        },
+                        () => [h(part as never, { point: {} })],
+                    ),
+                ),
+            ).toThrow(inside);
+        }
+        warn.mockRestore();
     });
 });

@@ -133,6 +133,14 @@ export type {
     ChartLegendItemSlots,
 } from "./components/chart-legend-item.ts";
 export type {
+    ChartLegendLabelProps,
+    ChartLegendLabelSlots,
+} from "./components/chart-legend-label.ts";
+export type {
+    ChartLegendMarkerProps,
+    ChartLegendMarkerSlots,
+} from "./components/chart-legend-marker.ts";
+export type {
     ChartLineProps,
     ChartLineSlots,
 } from "./components/chart-line.ts";
@@ -195,6 +203,28 @@ export type {
     ChartTooltipSlots,
     ChartTooltipState,
 } from "./components/chart-tooltip.ts";
+export type {
+    ChartTooltipItemProps,
+    ChartTooltipItemSlots,
+    ChartTooltipItemState,
+} from "./components/chart-tooltip-item.ts";
+export type {
+    ChartTooltipLabelProps,
+    ChartTooltipLabelSlots,
+} from "./components/chart-tooltip-label.ts";
+export type {
+    ChartTooltipMarkerProps,
+    ChartTooltipMarkerSlots,
+} from "./components/chart-tooltip-marker.ts";
+export type {
+    ChartTooltipTitleProps,
+    ChartTooltipTitleSlots,
+} from "./components/chart-tooltip-title.ts";
+export type {
+    ChartTooltipValueProps,
+    ChartTooltipValueSlots,
+    ChartTooltipValueState,
+} from "./components/chart-tooltip-value.ts";
 export type { ChartContextValue } from "./composables/internal.ts";
 export { useChart } from "./composables/use-chart.ts";
 export {

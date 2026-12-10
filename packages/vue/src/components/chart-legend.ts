@@ -10,6 +10,8 @@ import {
 } from "../utils/primitive.ts";
 import { type RenderSlot, renderElement } from "../utils/render.ts";
 import { ChartLegendItem } from "./chart-legend-item.ts";
+import { ChartLegendLabel } from "./chart-legend-label.ts";
+import { ChartLegendMarker } from "./chart-legend-marker.ts";
 
 /** The legend's state. */
 export interface ChartLegendState<T extends ChartTypes = ChartTypes> {
@@ -26,9 +28,9 @@ export interface ChartLegendSlots<T extends ChartTypes = ChartTypes>
     extends RenderSlot<ChartLegendState<T>> {
     /**
      * called per series, shown or hidden (put a `Chart.LegendItem` in it). Without it, each series
-     * is a `Chart.LegendItem` holding a marker (`data-charts-part="legend-marker"`, hidden from
-     * assistive technology) and the series' id, the app's own string: name the series in the slot
-     * when its id is not its name
+     * is a `Chart.LegendItem` holding a `Chart.LegendMarker` (hidden from assistive technology)
+     * and a `Chart.LegendLabel` (the series' id, the app's own string): name the series in the
+     * slot when its id is not its name
      */
     default?: SlotFunction<{ series: SeriesDescriptor<T> }>;
 }
@@ -41,17 +43,7 @@ const defaultItem = (scope: { series: SeriesDescriptor }) =>
         ChartLegendItem,
         { seriesId: scope.series.id },
         {
-            default: () => [
-                h("span", {
-                    "data-charts-part": "legend-marker",
-                    "aria-hidden": "true",
-                }),
-                h(
-                    "span",
-                    { "data-charts-part": "legend-label" },
-                    scope.series.id,
-                ),
-            ],
+            default: () => [h(ChartLegendMarker), h(ChartLegendLabel)],
         },
     );
 

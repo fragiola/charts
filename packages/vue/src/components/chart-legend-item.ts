@@ -1,4 +1,5 @@
 import type { ChartTypes } from "@fragiola/charts";
+import { type ComputedRef, type InjectionKey, inject, provide } from "vue";
 import {
     type ChartLegendItemState,
     useChartLegendItem,
@@ -22,10 +23,25 @@ export interface ChartLegendItemSlots<T extends ChartTypes = ChartTypes>
     default?: SlotFunction<ChartLegendItemState<T>>;
 }
 
+/** The series of the enclosing `Chart.LegendItem`. */
+const LegendItemKey: InjectionKey<ComputedRef<ChartLegendItemState>> =
+    Symbol("ChartLegendItem");
+
+/** @internal The enclosing `Chart.LegendItem`'s state; throws outside one. */
+export function useLegendItemInjection(
+    part: string,
+): ComputedRef<ChartLegendItemState> {
+    const item = inject(LegendItemKey, null);
+    if (!item)
+        throw new Error(`Chart.${part} must be inside <Chart.LegendItem>`);
+    return item;
+}
+
 /**
  * `Chart.LegendItem`: a toggle `button` for a series (`aria-pressed` while shown, `data-hidden`
  * while hidden, `data-focused` while the keyboard's focus in the plot is on its series): a click
- * runs `series.toggle`.
+ * runs `series.toggle`. Its slot is the app's: `Chart.LegendMarker` and `Chart.LegendLabel` read
+ * its series, or the app's own elements.
  */
 export const ChartLegendItem: ChartComponent<
     ChartLegendItemProps,
@@ -35,6 +51,7 @@ export const ChartLegendItem: ChartComponent<
     ["seriesId", "as"],
     (props, { attrs, slots }) => {
         const { state, props: own } = useChartLegendItem(() => props.seriesId);
+        provide(LegendItemKey, state as ComputedRef<ChartLegendItemState>);
         return () =>
             renderElement({
                 tag: "button",
