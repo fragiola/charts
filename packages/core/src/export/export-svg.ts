@@ -62,12 +62,36 @@ const PROPERTIES = [
     "dominant-baseline",
 ] as const;
 
+/** HTML elements whose content is not a layer: an icon in a button, a sort mark in a table. */
+const NOT_LAYERS = "a, button, label, select, textarea, summary, table";
+
+/**
+ * Whether an HTML element between `element` and `root` holds it as content, not as a layer: an
+ * HTML part of the library (a legend, a tooltip, the data table: any `data-charts-part` but the
+ * root's) or an interactive or labelling element of the app.
+ */
+function inHtmlPart(root: Element, element: Element): boolean {
+    for (
+        let parent = element.parentElement;
+        parent && parent !== root;
+        parent = parent.parentElement
+    ) {
+        if (parent.namespaceURI === SVG_NS) continue;
+        const part = parent.getAttribute("data-charts-part");
+        if ((part !== null && part !== "root") || parent.matches(NOT_LAYERS)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** The chart's layers in document order: its outermost `svg` elements and its canvases. */
 function layersOf(root: Element): Element[] {
     return [...root.querySelectorAll("svg, canvas")].filter((element) => {
         // an svg inside another layer is part of it
         const outer = element.parentElement?.closest("svg");
-        return !(outer && root.contains(outer));
+        if (outer && root.contains(outer)) return false;
+        return !inHtmlPart(root, element);
     });
 }
 
@@ -168,7 +192,11 @@ export async function exportSvg(
         };
         if (element.localName === "canvas") {
             const bitmap = await pictures.get(element);
-            if (!bitmap || bitmap.width === 0 || bitmap.height === 0) continue;
+            if (!bitmap) continue;
+            if (bitmap.width === 0 || bitmap.height === 0) {
+                bitmap.close();
+                continue;
+            }
             const image = page.createElementNS(SVG_NS, "image");
             for (const [name, value] of Object.entries(place)) {
                 image.setAttribute(name, value);

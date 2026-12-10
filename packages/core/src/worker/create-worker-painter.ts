@@ -317,6 +317,8 @@ export function createWorkerPainter(
     let nextId = 0;
     let inFlight = false;
     let broken = false;
+    // a destroyed painter's port is closed: a snapshot asked after it is refused at once
+    let destroyed = false;
     let waiting: WorkerFrame | undefined;
     // the snapshots asked and not answered yet, and those to post after the waiting frame
     const snapshots = new Map<
@@ -746,6 +748,9 @@ export function createWorkerPainter(
         // asked after the frames sent before it (a frame waiting its turn goes first), and
         // answered by the worker from its canvas
         snapshot: () => {
+            if (destroyed) {
+                return Promise.reject(new Error("the painter was destroyed"));
+            }
             if (broken) {
                 return Promise.reject(
                     new Error(stats.error ?? "the worker stopped painting"),
@@ -761,6 +766,7 @@ export function createWorkerPainter(
             return answer;
         },
         destroy: () => {
+            destroyed = true;
             failSnapshots("the painter was destroyed");
             stopEngine();
             stopRatio();

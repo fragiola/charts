@@ -497,5 +497,7 @@ describe("the worker painter's snapshot", () => {
         const dropped = worker.painter.snapshot();
         worker.painter.destroy();
         await expect(dropped).rejects.toThrow(/destroyed/);
+        // asked after: refused at once, never left waiting on a closed port
+        await expect(worker.painter.snapshot()).rejects.toThrow(/destroyed/);
     });
 });

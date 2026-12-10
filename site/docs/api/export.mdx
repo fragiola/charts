@@ -25,8 +25,9 @@ outermost `svg` (the plot, with its axes, series, annotations and labels) and ea
 becomes an `<image>` of its picture. Every copied element carries the presentation properties the
 page computed for it (`fill`, `stroke`, `opacity`, `font-*`, ...) as attributes, so the document
 looks the same with no stylesheet; class names and `data-*` attributes stay. HTML parts (the
-tooltip, the legend, the data table, your own buttons) are not in the image, nor is a
-`foreignObject`.
+tooltip, the legend, the data table, your own buttons) are not in the image, nor an `svg` or a
+canvas inside one of them or inside a link, a label, a `select`, a `textarea`, a `summary` or a
+`table` (an icon in a button), nor a `foreignObject`.
 
 `ExportSvgOptions`:
 
@@ -304,4 +305,4 @@ export class SaveButtons {
 Every painter has `snapshot(): Promise<ImageBitmap>` ([Painters](/docs/api/painters)): it paints
 what it has not painted yet and reads its canvas in the same task, so a WebGL canvas (which keeps
 no picture between frames) and a worker's canvas (the worker answers a `snapshot` message) can be
-read too. A painter's host needs `createImageBitmap`, which `canvasHostOf(window)` provides.
+read too. A painter's host needs `createImageBitmap`, which `canvasHostOf(element)` provides.
