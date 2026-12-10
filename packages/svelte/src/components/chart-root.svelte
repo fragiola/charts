@@ -473,9 +473,11 @@
     /**
      * A value written back to a `bind:` (a controlled one only): the model's own, or a copy when
      * the app keeps it in a deep `$state` (a proxy of a frozen value breaks on its next write).
+     * Told by reading the prop back: an assignment's own value is always the one assigned.
      */
-    function written<V>(set: (value: V) => V, value: V): void {
-        if (set(value) !== value) set(thawed(value));
+    function written<V>(get: () => V, set: (value: V) => void, value: V): void {
+        set(value);
+        if (get() !== value) set(thawed(value));
     }
 
     // the change callbacks on every commit, and the controlled values written back
@@ -490,35 +492,65 @@
                     if (changes.viewport) {
                         const next = changes.viewport;
                         if (viewport !== undefined) {
-                            written((value) => (viewport = value), next);
+                            written(
+                                () => viewport,
+                                (value) => {
+                                    viewport = value;
+                                },
+                                next,
+                            );
                         }
                         onviewportchange?.(next, typed);
                     }
                     if (changes.hiddenSeries) {
                         const next = changes.hiddenSeries as readonly T["seriesId"][];
                         if (hiddenSeries !== undefined) {
-                            written((value) => (hiddenSeries = value), next);
+                            written(
+                                () => hiddenSeries,
+                                (value) => {
+                                    hiddenSeries = value;
+                                },
+                                next,
+                            );
                         }
                         onhiddenserieschange?.(next, typed);
                     }
                     if (changes.selection) {
                         const next = changes.selection as readonly PointRef<T>[];
                         if (selection !== undefined) {
-                            written((value) => (selection = value), next);
+                            written(
+                                () => selection,
+                                (value) => {
+                                    selection = value;
+                                },
+                                next,
+                            );
                         }
                         onselectionchange?.(next, typed);
                     }
                     if (changes.brush !== undefined) {
                         const next = changes.brush as Brush<T> | null;
                         if (brush !== undefined) {
-                            written((value) => (brush = value), next);
+                            written(
+                                () => brush,
+                                (value) => {
+                                    brush = value;
+                                },
+                                next,
+                            );
                         }
                         onbrushchange?.(next, typed);
                     }
                     if (changes.focusedPoint !== undefined) {
                         const next = changes.focusedPoint as PointRef<T> | null;
                         if (focusedPoint !== undefined) {
-                            written((value) => (focusedPoint = value), next);
+                            written(
+                                () => focusedPoint,
+                                (value) => {
+                                    focusedPoint = value;
+                                },
+                                next,
+                            );
                         }
                         onfocusedpointchange?.(next, typed);
                     }

@@ -281,6 +281,35 @@ describe("controlled and uncontrolled props are commands", () => {
         ).toHaveLength(2);
     });
 
+    it("writes back a copy the app may change in place, in its deep state", async () => {
+        let chart: ChartContextValue | undefined;
+        let values:
+            | { hidden: readonly string[]; viewport: Viewport }
+            | undefined;
+        render(RootBind, {
+            capture: (value: ChartContextValue) => {
+                chart = value;
+            },
+            expose: (exposed: typeof values & object) => {
+                values = exposed;
+            },
+        });
+        await tick();
+        chart?.model.run("viewport.zoom", {
+            axisId: "x",
+            domain: [0, 500_000],
+        });
+        await nextTask();
+        // the model's value is frozen: a deep proxy of it throws on a write to one of its keys
+        expect(Object.isFrozen(chart?.model.get("viewport"))).toBe(true);
+        const viewport = values?.viewport as { x?: readonly number[] };
+        expect(() => {
+            viewport.x = [0, 250_000];
+        }).not.toThrow();
+        await nextTask();
+        expect(chart?.model.get("viewport")).toEqual({ x: [0, 250_000] });
+    });
+
     it("renders a change of the model before the next task", async () => {
         const { chart, container } = rootWith({
             document: LINES,
