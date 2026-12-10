@@ -1,6 +1,6 @@
 ---
 title: Series types
-description: Two-field series from one convention, fields.base - range areas, floating bars, waterfalls - and rule series - lollipops, dumbbells, error bars.
+description: One convention, fields.base, for range areas, floating bars and waterfalls; rule series for lollipops, dumbbells and error bars; bubbles from fields.size.
 ---
 
 A bar or an area is measured from zero. Give it a **second value field** and it is measured from
@@ -8,7 +8,8 @@ that one instead: an area becomes a band between two values (a **range area**), 
 from one value to another (a **floating bar**, a **column range**, a schedule's task, a
 **waterfall**'s step). It is still one `"bar"` or `"area"` series, drawn by the same parts on every
 renderer: what changes is the data. A `"rule"` series draws the same span as a thin segment, a
-mark of its own: a **lollipop**'s stem, a **dumbbell**'s bar, an **error bar**.
+mark of its own: a **lollipop**'s stem, a **dumbbell**'s bar, an **error bar**. A scatter with a
+size field draws each point's area from it: a **bubble** chart.
 
 ## The convention: `fields.base`
 
@@ -535,3 +536,34 @@ asks for caps or heads (`"rule-ends"`): see [Tokens](/docs/concepts/tokens) and
 category, not in a grouped bar's slot. Over one bar series per category (as above), or over
 points, the error bar lands on its bar; beside two or more grouped bar series, put the rules'
 values on a linear axis at the slots' places, or draw them over a single series.
+
+## Bubble
+
+A scatter whose data has a third value, its store's `fields.size`, draws each point with an
+**area proportional to its size**: from rows, name the field with `size` in the series spec. The
+series' `sizeRange` is the smallest and the largest radius, in CSS pixels (default `[2, 24]`).
+
+<Example id="bubble" />
+
+```ts
+const series = [
+    { kind: "scatter", x: "price", y: "rating", size: "sold", sizeRange: [4, 28] },
+] as const;
+```
+
+- **One scale for the chart.** The radius is `min + (max - min) × √(size / largest)`, where
+  `largest` is the largest `|size|` of every sized series of the chart, hidden ones included: two
+  series' bubbles compare, and hiding one never rescales the other. `sizeRadius(size, largest,
+  range)` is the same function, for a size legend of your own.
+- **No point** for a size of 0, below 0 or missing: the keys pass over it, the hover never finds
+  it.
+- `Chart.Point` draws each bubble at **its own radius** (`point.r`) until you give it an `r`;
+  don't set CSS `r` on a bubble's points. `Chart.FocusIndicator` circles a focused bubble at its
+  radius, and the tooltip opens past its edge.
+- The **hover** picks a bubble within its radius (at least 24 px from its centre, as any point).
+- The **tooltip** writes the size after the value (`data-field="size"`, written by the value
+  axis' format); the **data table** has it as a column; the **focus record** carries
+  `fields.size`.
+- On a canvas the painter draws each bubble at its radius, in the series' point shape. WebGL and
+  the worker have no program for a radius per point: they leave a sized series out and list it
+  in `get("unsupported")` with the reason `"size"` ([Painters](/docs/api/painters)).

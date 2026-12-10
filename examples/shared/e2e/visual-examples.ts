@@ -11,6 +11,7 @@ export const VISUAL_CATEGORIES = ["basics", "styling"] as const;
 export const VISUAL_EXAMPLES = [
     "area",
     "basic-line",
+    "bubble",
     "composed-line",
     "custom-legend",
     "custom-render",

@@ -907,7 +907,7 @@ describe("the examples", () => {
     const sources = [...pages.values()];
 
     it("links or embeds every example from a docs page", () => {
-        expect(ids.length).toBe(39);
+        expect(ids.length).toBe(40);
         for (const id of ids) {
             expect(
                 sources.some(
