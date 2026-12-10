@@ -1,6 +1,6 @@
 {
     "name": "@fragiola/charts-react",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Composable, headless React primitives and part hooks for @fragiola/charts: accessible line, area, bar and scatter charts you assemble and style yourself, in SVG, canvas or WebGL.",
     "keywords": [
         "react",
