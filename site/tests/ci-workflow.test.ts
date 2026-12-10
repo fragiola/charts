@@ -514,7 +514,7 @@ describe("the changeset config", () => {
             packageFiles("packages/angular").filter((file) =>
                 file.endsWith("ng-package.json"),
             ),
-        ).toHaveLength(5);
+        ).toHaveLength(6);
     });
 
     it("fails on a build config no pattern matches", () => {

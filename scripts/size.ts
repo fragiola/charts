@@ -86,6 +86,12 @@ const SUBJECTS: readonly Subject[] = [
         dir: baseline,
     },
     {
+        name: "@fragiola/charts/export",
+        what: "the export entry alone (opt-in): SVG, PNG and CSV",
+        source: `import * as exports from ${core("core/src/export.ts")}; globalThis.keep = exports;`,
+        dir: baseline,
+    },
+    {
         name: "@fragiola/charts-react",
         what: "the React adapter with the core it re-exports",
         source: `import * as chart from ${core("react/src/index.ts")}; globalThis.keep = chart;`,
@@ -116,9 +122,15 @@ const SUBJECTS: readonly Subject[] = [
         dir: join(root, "packages", "react"),
     },
     {
+        name: "@fragiola/charts-react + export",
+        what: "the React adapter and its export entry: `useChartExport`",
+        source: `import * as chart from ${core("react/src/index.ts")}; import * as exports from ${core("react/src/export.ts")}; globalThis.keep = { chart, exports };`,
+        dir: join(root, "packages", "react"),
+    },
+    {
         name: "@fragiola/charts-react, every entry",
-        what: "the React adapter with every entry: canvas, WebGL, worker, format",
-        source: `import * as chart from ${core("react/src/index.ts")}; import * as canvas from ${core("react/src/canvas.ts")}; import * as webgl from ${core("react/src/webgl.ts")}; import * as worker from ${core("react/src/worker.ts")}; import * as format from ${core("react/src/format.ts")}; globalThis.keep = { chart, canvas, webgl, worker, format };`,
+        what: "the React adapter with every entry: canvas, WebGL, worker, format, export",
+        source: `import * as chart from ${core("react/src/index.ts")}; import * as canvas from ${core("react/src/canvas.ts")}; import * as webgl from ${core("react/src/webgl.ts")}; import * as worker from ${core("react/src/worker.ts")}; import * as format from ${core("react/src/format.ts")}; import * as exports from ${core("react/src/export.ts")}; globalThis.keep = { chart, canvas, webgl, worker, format, exports };`,
         dir: join(root, "packages", "react"),
     },
     {
