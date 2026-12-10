@@ -10,12 +10,12 @@ export type SpecSeriesKind = "line" | "area" | "bar" | "scatter" | "rule";
  */
 export type FieldOf<Row> = string extends keyof Row
     ? string
-    : [KeysOf<Row>] extends [never]
+    : // every member's string keys (distributive), so a union names all its members' fields
+      [Row extends unknown ? Extract<keyof Row, string> : never] extends [never]
       ? string
-      : KeysOf<Row>;
-
-/** Every member's string keys: rows typed as a union name the fields of all their members. */
-type KeysOf<Row> = Row extends unknown ? Extract<keyof Row, string> : never;
+      : Row extends unknown
+        ? Extract<keyof Row, string>
+        : never;
 
 /**
  * A row of `rows` drawn by series that read the fields `F`: the row itself when it has them, else

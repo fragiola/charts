@@ -18,19 +18,15 @@ import type { FieldOf, SeriesSpec } from "./chart-spec.ts";
 export function defineSeries<Row extends object>(): <
     const S extends readonly SeriesSpec<FieldOf<Row>>[],
 >(
-    series: S & NoUnknownOptions<S>,
+    // each series with no option a `SeriesSpec` does not have: an inferred list is not checked
+    // for unknown keys on its own, so a typo (`stak`) would pass
+    series: S & {
+        readonly [I in keyof S]: {
+            readonly [K in Exclude<keyof S[I], keyof SeriesSpec>]: never;
+        };
+    },
 ) => S {
     return identity;
 }
-
-/**
- * Each series of the list with no option a `SeriesSpec` does not have: an inferred list is not
- * checked for unknown keys on its own, so a typo (`stak`) would pass.
- */
-type NoUnknownOptions<S extends readonly object[]> = {
-    readonly [I in keyof S]: {
-        readonly [K in Exclude<keyof S[I], keyof SeriesSpec>]: never;
-    };
-};
 
 const identity = <S>(series: S): S => series;
